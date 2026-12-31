@@ -1,12 +1,12 @@
 <script lang="ts">
   /**
-   * The Actions page, one component for the PC's telemetry display window and the LAN view's
-   * paired page (docs/plans/specs/telemetry-display-window.md, telemetry-lan-view.md,
+   * The Actions page of the LAN view's paired page (the PC's display window shows cockpits only since
+   * 2026-12-29; docs/plans/specs/telemetry-display-window.md, telemetry-lan-view.md,
    * telemetry-interactive-cockpit.md): the game's actions as big stateful touch buttons
    * (ActionButton.svelte), grouped by category like the Live telemetry screen's Actions tab.
    * The list, the states and the presses are the window's controls store
    * (lib/stores/controls.svelte.ts), configured by the window's root with where a press goes:
-   * the app's own commands (the display window) or the PC's signed LAN API (a device).
+   * the PC's signed LAN API (or the app's own commands, on the PC).
    *
    * - Not ready (game actions off, the game not running; on a device also its own switch): the
    *   reason only, never a button, whether or not the list was read before.

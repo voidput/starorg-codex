@@ -1,7 +1,7 @@
 ---
 title: Release process
 tags: [release, ci]
-updated: 2026-12-23
+updated: 2026-12-30
 ---
 
 # Release process
@@ -109,8 +109,18 @@ The update from 1.13 is tested with a profile the released 1.13.0 wrote with eve
 nothing is lost, only what was on is on, and relay sharing stops. On 2026-12-24 the real 1.13.0 also
 opened what 2.0 left and gave the same answers, except that relay sharing stayed off.
 
-The telemetry relay is in the default build from 2.0 (the installers and the Store package; the
-1.x releases left it out). Release notes for 2.0 must say, in these words or shorter:
+The telemetry relay is in the default build of 2.0 to 2.2 only (the installers and the Store package; the
+1.x releases left it out, and so does 2.3: it is off in `default`, still tested with
+`--features relay`, and returns as a [separate plugin](plans/specs/relay-plugin.md)). Plugins
+from a file (feature `sandbox`) are in `default` since 2.3; the Store build compiles them and takes
+none. Release notes for 2.3 ([text](release-notes-2.3.0.md)) must say, in these words or shorter:
+
+- The Telemetry relay left the app and returns as a separate plugin, which is not out yet. Sharing
+  and See my team stop with this update.
+- Your relay settings and sign-in stay on your PC, unused; 2.2 finds them if you go back. Team parts
+  stay in your cockpits and say what they need.
+
+Release notes for 2.0 must say, in these words or shorter:
 
 - New: share chosen live telemetry with a relay your team runs (Settings > Add-ons > Plugins >
   Telemetry relay). Off until you turn the plugin on, set it up and start sharing.

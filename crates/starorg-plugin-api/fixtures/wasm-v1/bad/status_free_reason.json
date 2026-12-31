@@ -1,0 +1,10 @@
+{
+  "expect": "unknown type",
+  "answer": [
+    {
+      "t": "status",
+      "state": "refused",
+      "reason": "made-up words"
+    }
+  ]
+}

@@ -3,8 +3,8 @@
    * The "Open cockpit" button, the same one everywhere it is
    * (docs/plans/specs/telemetry-interactive-cockpit.md section 7). The button opens what was
    * opened last (a display or a set) or closes it (lib/displaySets.ts `buttonDoes`); the arrow
-   * beside it lists Close all, the saved sets, the cockpits (yours, ready-made, packs), Classic
-   * pages, and "All cockpits…", the page. A cockpit opens in a display of its own; with all of them
+   * beside it lists Close all, the saved sets, the cockpits (yours, ready-made, packs)
+   * and "All cockpits…", the page. A cockpit opens in a display of its own; with all of them
    * open the list says so (Cockpits offers to replace one).
    */
   import { DropdownMenu } from 'bits-ui';
@@ -13,6 +13,7 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import { Button, type ButtonVariant } from '@/components/ui/button';
   import { screenGroups } from '@/lib/designer/screenGroups';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { countText } from '@/lib/displaySets';
   import { DISPLAY_SLOTS } from '@/lib/display';
@@ -30,16 +31,16 @@
   $effect(() => {
     if (open) designer.ensure();
   });
-  const groups = $derived(open ? screenGroups(designer.designs, designer.packItems) : []);
-  const openOn = $derived(new Set(displayWin.openSlots.map((s) => displays.shows[s])));
+  const groups = $derived(open ? screenGroups(designer.designs, designer.packItems, readyDesigns()) : []);
+  const openOn = $derived(new Set(displayWin.openSlots.map((s) => displays.opensWith(s))));
   /** A screen that is already open comes to the front; another one needs a free display. */
-  const noRoom = (id: string | null) => displays.free === null && !openOn.has(id);
+  const noRoom = (id: string) => displays.free === null && !openOn.has(id);
 
   const ITEM = 'data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 relative flex min-h-7 cursor-default items-center gap-2 rounded-md py-1 pr-2 pl-7 text-[13px] outline-hidden select-none pointer-coarse:min-h-11';
   const HEAD = 'text-muted-foreground px-2 pt-2 pb-1 text-[11.5px] font-medium';
 </script>
 
-{#snippet screen(id: string | null, name: string)}
+{#snippet screen(id: string, name: string)}
   <DropdownMenu.Item class={ITEM} disabled={noRoom(id)} onSelect={() => void displays.openScreen(id, name)}>
     {#if openOn.has(id)}<Check class="absolute left-2 size-3.5" aria-hidden="true" />{/if}
     <span class="truncate">{name}</span>{#if openOn.has(id)}<span class="sr-only">, open</span>{/if}

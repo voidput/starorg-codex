@@ -14,9 +14,11 @@
   function close() {
     app.pending = null;
   }
+  /** The user stays: what was asked for does not happen. */
+  const stay = () => app.cancelPending();
   async function save() {
     const pending = app.pending;
-    if (!pending || !app.draft) return close();
+    if (!pending || !app.draft) return stay();
     saving = true;
     const ok = await app.draft.save();
     saving = false;
@@ -37,7 +39,7 @@
   }
 </script>
 
-<Dialog.Root bind:open={() => !!p, (v) => { if (!v && !saving) close(); }}>
+<Dialog.Root bind:open={() => !!p, (v) => { if (!v && !saving) stay(); }}>
   <Dialog.Content class="sm:max-w-md">
     <Dialog.Header>
       <Dialog.Title>{p?.kind === 'apply' ? 'Apply without your unsaved changes?' : 'Save your changes first?'}</Dialog.Title>
@@ -51,11 +53,11 @@
     </Dialog.Header>
     <Dialog.Footer>
       {#if p?.kind === 'apply'}
-        <Button variant="ghost" disabled={saving} onclick={close}>Cancel</Button>
+        <Button variant="ghost" disabled={saving} onclick={stay}>Cancel</Button>
         <Button variant="outline" disabled={saving} onclick={applySaved}>Apply saved settings</Button>
         <Button disabled={saving} onclick={save}>{saving ? 'Saving…' : 'Save & apply'}</Button>
       {:else}
-        <Button variant="ghost" disabled={saving} onclick={close}>Stay</Button>
+        <Button variant="ghost" disabled={saving} onclick={stay}>Stay</Button>
         <Button variant="outline" disabled={saving} onclick={discard}>Discard changes</Button>
         <Button disabled={saving} onclick={save}>{saving ? 'Saving…' : 'Save'}</Button>
       {/if}

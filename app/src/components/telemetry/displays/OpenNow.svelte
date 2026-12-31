@@ -3,7 +3,7 @@
    * Cockpits > "Open now": each open display with the cockpit it shows (a picker changes it), its
    * mode and monitor, and Close; Close all; Save as a set; and the saved sets, one click each.
    * Making a set by hand, editing and deleting are in Display settings (DisplaySetsCard.svelte).
-   * The monitors come from `telemetry_display_windows`, read again when a display opens, closes or
+   * Its monitor comes from `telemetry_display_windows`, read again when a display opens, closes or
    * changes mode, and when this window gets the focus back.
    */
   import { onMount } from 'svelte';
@@ -14,7 +14,7 @@
   import ScreenSelect from './ScreenSelect.svelte';
   import { toContractError } from '@/lib/contract/client';
   import { telemetryApi, type DisplayMonitors, type DisplayWindow } from '@/lib/contract/telemetry';
-  import { DISPLAY_MODE_LABELS, displayName, monitorLabel, type DisplaySlot } from '@/lib/display';
+  import { DISPLAY_MODE_LABELS, displayName, monitorName, monitorPlaces, type DisplaySlot } from '@/lib/display';
   import { MAX_SETS, countText, entriesFromDevices, freshSetId, type DisplaySet } from '@/lib/displaySets';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { displays } from '@/lib/stores/displays.svelte';
@@ -41,15 +41,15 @@
     void loadWindows();
   });
   let mons = $state.raw<DisplayMonitors | null>(null);
-  onMount(() => {
-    void telemetryApi.displayMonitors().then((m) => (mons = m), () => {});
-  });
+  const loadMonitors = () => void telemetryApi.displayMonitors().then((m) => (mons = m), () => {});
+  onMount(loadMonitors);
   function whereIs(s: DisplaySlot): string {
     const m = windows.find((w) => w.slot === s)?.monitor;
     if (!m) return '';
     const list = Array.isArray(mons?.monitors) ? mons.monitors : [];
     const i = list.findIndex((x) => x.name === m.name && x.x === m.x && x.y === m.y);
-    return m.name ?? (i >= 0 ? monitorLabel(list[i]!, i) : '');
+    const name = monitorName(m, i < 0 ? null : i);
+    return list.length > 1 && i >= 0 ? `${name}, ${monitorPlaces(list, mons?.can_place)[i]}` : name;
   }
 
   let saving = $state.raw<DisplaySet | null>(null);
@@ -63,10 +63,10 @@
       toast('error', 'Not read', toContractError(e).message);
     }
   }
-  const nameNow = (s: DisplaySlot) => displays.nameOf(displays.shows[s] ?? '') ?? displays.screenName(s).replace(/^missing: /, '');
+  const nameNow = (s: DisplaySlot) => displays.nameOf(displays.opensWith(s)) ?? displays.screenName(s).replace(/^missing: /, '');
 </script>
 
-<svelte:window onfocus={() => void loadWindows()} />
+<svelte:window onfocus={() => (loadMonitors(), void loadWindows())} />
 
 <section class="grid gap-2" aria-labelledby="cockpits-open">
   <div class="flex min-h-8 flex-wrap items-center gap-2">
@@ -81,8 +81,8 @@
         {const mode = $derived(displayWin.modeOf(s))}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-1.5 text-[13px]">
           <span class="shrink-0 font-medium">{displayName(s)}</span>
-          <ScreenSelect ariaLabel="Cockpit on display {s}" class="w-64 max-w-full pointer-coarse:h-11" value={displays.shows[s]} name={nameNow(s)} onchange={(id, name) => displays.pickScreen(s, id, name)} />
-          {#if displays.shows[s]}<ThemePicker label="Theme on display {s}" own="Its own look" value={displays.themes[s]} onchange={(t) => displays.pickTheme(s, t)} />{/if}
+          <ScreenSelect ariaLabel="Cockpit on display {s}" class="w-64 max-w-full pointer-coarse:h-11" value={displays.opensWith(s)} name={nameNow(s)} onchange={(id, name) => displays.pickScreen(s, id, name)} />
+          <ThemePicker label="Theme on display {s}" own="Its own look" value={displays.themes[s]} onchange={(t) => displays.pickTheme(s, t)} />
           <span class="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{[mode && DISPLAY_MODE_LABELS[mode], whereIs(s)].filter(Boolean).join(', ')}</span>
           <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" aria-label="Close display {s}" disabled={displayWin.busy} onclick={() => void displays.close([s])}>Close</Button>
         </li>

@@ -19,3 +19,16 @@ e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src/lib/contract/samples.gen.json:g
 # Made-up tokens in RepoToken::parse's refused list (counting placeholders 0123...), never real credentials.
 d6a7df6fc29fb16502e50624094d57b8dddfa681:crates/starorg-core/src/source/patch_repo.rs:github-pat:2126
 f062ca3340ba6e6992e047d0248dd7f081a6ec97:crates/starorg-core/src/source/patch_repo.rs:github-pat:2126
+# A counting placeholder in an example of the plugin spec.
+30ef90073b5b17916c25c1fec25dca615097da78:docs/plans/specs/plugin-sandbox.md:generic-api-key:3036
+# A made-up, unsigned value in the redaction test.
+4c963af8c56421108c254c84ca71b00aecf31b16:crates/starorg-telemetry/src/gamelog/redact/tests.rs:jwt:909
+# The words header, claims and signature in base64, in the fixtures of the plugin interface.
+ad32d7c1d3d026ec48c320abfc59431cda5bbdfb:crates/starorg-plugin-api/fixtures/wasm-v1/bad/start_settings_as_array.json:generic-api-key:13
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/bad/start_api_2.json:generic-api-key:15
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/bad/start_room_id_31.json:generic-api-key:15
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/bad/start_room_id_33.json:generic-api-key:15
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/bad/start_room_id_upper.json:generic-api-key:15
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/bad/start_room_id_line_break.json:generic-api-key:15
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/events/http.body:generic-api-key:1
+20e8dcc41023e92f1191dacca99e0e36b10f91c0:crates/starorg-plugin-api/fixtures/wasm-v1/events/start.json:generic-api-key:13

@@ -192,3 +192,91 @@ test('a plugins event that moves Dumper\'s Repo away from the settings copy relo
   const store = readFileSync(new URL('../src/lib/stores/plugins.svelte.ts', import.meta.url), 'utf8');
   assert.match(store, /take\(l: PluginList\): void \{[\s\S]*?if \(settingsBehind\(l, app\.settings\)\) void app\.loadSettings\(\);/);
 });
+
+test('sandboxed plugins in the mock: absent by default; a review is answered once, and an uninstall asks what happens to the data', () => {
+  const plain = createPluginsMock(list, undefined);
+  assert.equal(plain.handlers.plugins_list().packages, undefined);
+  assert.throws(() => plain.handlers.plugin_review_file(), { code: 'invalid' });
+  assert.throws(() => plain.handlers.plugins_repair_stop_list(), { message: 'not available in this version of the app' });
+
+  const packages = { list: samples.plugins_list_packages, review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
+  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages });
+  const installed = (id: string) => row(m.handlers.plugins_list(), id).package!.installed;
+  assert.equal(m.handlers.plugins_list().packages!.stop_list_damaged, false);
+  assert.throws(() => m.handlers.plugins_repair_stop_list(), { code: 'invalid' }, 'only a damaged list');
+  const review = m.handlers.plugin_review_file()!;
+  assert.equal(installed(review.id), null);
+  assert.throws(() => m.handlers.plugin_install({ req: { ticket: review.ticket } }), { code: 'needs-decision' });
+  assert.throws(() => m.handlers.plugin_install({ req: { ticket: review.ticket, log: 'off' } }), { code: 'stale' }, 'used up');
+  m.handlers.plugin_install({ req: { ticket: m.handlers.plugin_review_file()!.ticket, log: 'events' } });
+  assert.equal(installed(review.id)!.log!.now, 'events');
+
+  const feed = 'com.example.feed';
+  const update = m.handlers.plugin_review_index({ req: { id: feed } });
+  m.handlers.plugin_install({ req: { ticket: update.ticket } });
+  assert.equal(installed(feed)!.version, update.version);
+  assert.equal(installed(feed)!.update, null);
+  m.handlers.plugin_set_data_limit({ req: { id: feed, bytes: 1 } });
+  assert.equal(installed(feed)!.data!.limit, installed(feed)!.data!.used, 'never below what is used');
+  const before = m.handlers.plugins_kept_data().items.length;
+  const saved = installed(feed)!.saved_bytes;
+  assert.ok(saved > installed(feed)!.data!.used, 'the database and the rest');
+  m.handlers.plugin_uninstall({ req: { id: feed, saved: 'keep' } });
+  assert.equal(installed(feed), null);
+  assert.equal(m.handlers.plugins_kept_data().items.length, before + 1);
+  assert.equal(m.handlers.plugins_kept_data().items.find((x) => x.id === feed)!.bytes, saved);
+  assert.equal(m.handlers.plugin_delete_kept({ req: { id: feed } }).items.length, before);
+});
+
+test('Connect and Disconnect in the mock: only a running plugin that signs in, and an uninstall ends it', () => {
+  const plain = createPluginsMock(list, undefined);
+  assert.throws(() => plain.handlers.plugin_sign_in({ req: { id: 'com.example.feed' } }), { code: 'invalid' });
+  const packages = { list: structuredClone(samples.plugins_list_packages), review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
+  const id = 'com.example.feed';
+  const feed = packages.list.plugins.find((p: { id: string }) => p.id === id)!;
+  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const signedIn = () => row(m.plugins_list(), id).package!.signed_in;
+  assert.equal(signedIn(), false);
+  assert.throws(() => m.plugin_sign_in({ req: { id } }), { code: 'invalid' }, 'it does not ask for a sign-in');
+
+  feed.package!.installed!.grants.push('sign_in');
+  feed.enabled = true;
+  const own = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const now = () => row(own.plugins_list(), id).package!.signed_in;
+  own.plugin_sign_in({ req: { id } });
+  assert.equal(now(), true);
+  own.plugin_sign_out({ req: { id } });
+  assert.equal(now(), false);
+  own.plugin_sign_in({ req: { id } });
+  own.plugin_uninstall({ req: { id, saved: 'keep' } });
+  assert.equal(now(), false, 'a sign-in is no saved data');
+});
+
+test('private keys in the mock: refused without sandboxed plugins; a key is added by its line and leaves with what it signed', () => {
+  const plain = createPluginsMock(list, undefined);
+  assert.throws(() => plain.handlers.private_keys(), { message: 'not available in this version of the app' });
+  const packages = {
+    list: samples.plugins_list_packages,
+    review: samples.plugin_review,
+    update: samples.plugin_review_update,
+    kept: samples.plugins_kept_data,
+    keys: samples.private_keys,
+  };
+  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const keys = m.private_keys();
+  assert.equal(keys.state, 'ok');
+  assert.equal(keys.plugins[0].key_id, keys.keys[0].key_id);
+  // Made up: "Ed", the 8 bytes of the id, 32 of the key.
+  const line = Buffer.from([0x45, 0x64, 1, 2, 3, 4, 5, 6, 7, 8, ...Array(32).fill(9)]).toString('base64');
+  assert.throws(() => m.private_key_add({ req: { key: 'no key', label: 'x' } }), { code: 'invalid' });
+  assert.throws(() => m.private_key_add({ req: { key: line, label: ' ' } }), { code: 'invalid' });
+  m.private_key_add({ req: { key: `untrusted comment: made up\n${line}\n`, label: 'second' } });
+  assert.equal(m.private_keys().keys[1].key_id, '0807060504030201');
+  m.private_key_remove({ req: { key_id: keys.keys[0].key_id, saved: 'keep' } });
+  assert.deepEqual(m.private_keys().keys.map((k) => k.label), ['second']);
+  assert.equal(m.private_keys().plugins[0].installed, false);
+  assert.throws(() => m.private_keys_start_anew({ req: { saved: 'keep' } }), { code: 'invalid' }, 'only a list that does not read');
+  // The private review is boxed twice: its standing, and the louder line when there is one.
+  const own = samples.plugin_review_private;
+  assert.deepEqual([own.origin, own.standing, own.private.label], ['private', 'private', keys.keys[0].label]);
+});

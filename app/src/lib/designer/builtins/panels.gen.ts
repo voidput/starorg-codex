@@ -3,6 +3,7 @@ import type { PanelGroup } from './_panels.ts';
 import f_combat from './panels/combat.ts';
 import f_controls from './panels/controls.ts';
 import f_dash from './panels/dash.ts';
+import f_everywhere from './panels/everywhere.ts';
 import f_flight from './panels/flight.ts';
 import f_foot from './panels/foot.ts';
 import f_gamelog from './panels/gamelog.ts';
@@ -10,6 +11,8 @@ import f_ground from './panels/ground.ts';
 import f_mining from './panels/mining.ts';
 import f_missions from './panels/missions.ts';
 import f_nav from './panels/nav.ts';
+import f_overlay from './panels/overlay.ts';
+import f_pc from './panels/pc.ts';
 import f_quantum from './panels/quantum.ts';
 import f_showcase from './panels/showcase.ts';
 import f_status from './panels/status.ts';
@@ -22,6 +25,7 @@ export const PANEL_FILES: readonly PanelGroup[] = [
   f_combat,
   f_controls,
   f_dash,
+  f_everywhere,
   f_flight,
   f_foot,
   f_gamelog,
@@ -29,6 +33,8 @@ export const PANEL_FILES: readonly PanelGroup[] = [
   f_mining,
   f_missions,
   f_nav,
+  f_overlay,
+  f_pc,
   f_quantum,
   f_showcase,
   f_status,

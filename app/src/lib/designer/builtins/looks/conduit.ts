@@ -24,5 +24,5 @@ export default builtinLook('conduit', 70, 'Conduit', 'Slate and teal: a band int
   type: { face: 'inter', label_size: 11, value_size: 22, caps: true },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
   frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#2f9e8f', '#24706a', '#3b5566', '#2f9e8f', '#c4553f'], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'dot', button: 'pill', tape: 'ladder' },
+  variants: { instrument: 'slab', bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'dot', button: 'pill', tape: 'ladder' },
 });

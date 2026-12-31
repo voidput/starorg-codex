@@ -13,9 +13,15 @@
  * anything else. `evalRule` treats a missing value (no data, no ship, N/A, or an id this build
  * does not know) as "does not hold" for every operator, `not` included.
  *
+ * A plugin's live value (`plugin.*`) is in no rule: a plugin must not decide what another panel or
+ * page shows (docs/plans/specs/plugin-sandbox.md 22.11). Nor is a value of this PC alone (`pc.*`,
+ * pcValues.ts): what a rule shows or hides would tell elsewhere where the player is.
+ *
  * Shared cases: fixtures/designer-rules.json (repo root), for the Rust twin to read too.
  */
 
+import { isPcId } from './pcValues.ts';
+import { isPluginId } from './pluginValues.ts';
 import { isCleanText } from './text.ts';
 
 export const RULE_MAX_DEPTH = 4;
@@ -86,6 +92,8 @@ function build(v: unknown, depth: number, leaves: { n: number }): Rule {
   // Each field is read once, from the object's own keys.
   const signal = has('signal') ? o.signal : undefined;
   if (!validSignalId(signal)) throw new Refused('a leaf names a signal id');
+  if (isPluginId(signal)) throw new Refused('a live value of a plugin cannot be used in a rule');
+  if (isPcId(signal)) throw new Refused('a value of this PC alone cannot be used in a rule');
   const ops = OPS.filter(has);
   if (ops.length !== 1) throw new Refused('a leaf has exactly one operator');
   leaves.n += 1;

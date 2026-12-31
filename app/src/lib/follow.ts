@@ -1,8 +1,8 @@
 /**
  * "Follow what I'm doing" (docs/plans/specs/telemetry-display-window.md#follow-what-im-doing):
- * the telemetry display window and the Live telemetry page switch to the page that fits what
- * the player does in game ([`followPage`]), off by default, one switch stored with the display's
- * settings (localStorage, both windows). Pure; the runes side is lib/stores/follow.svelte.ts.
+ * the Live telemetry page switches to the page that fits what the player does in game
+ * ([`followPage`]), off by default, one switch stored with the display's settings (localStorage,
+ * every window; a cockpit on a display follows by its own page rules, lib/designer/pageLogic.ts). Pure; the runes side is lib/stores/follow.svelte.ts.
  *
  * Never mid-interaction: a switch waits until the page has not been touched (a press, a key, a
  * wheel) for `FOLLOW_IDLE_MS`. It acts once per context: a context already acted on, or the one
@@ -11,7 +11,6 @@
  * taken as it is (the page opens where you left it); turning the switch on follows at once. No
  * context (menu, loading, offline, a replay) leaves the page.
  */
-import type { DisplayPage } from './display.ts';
 import type { FollowPage } from './followPage.ts';
 import type { TelemetryTab } from './telemetry.ts';
 
@@ -22,21 +21,6 @@ export const FOLLOW_IDLE_MS = 10_000;
 
 /** A saved switch: on only when it says so (off by default). */
 export const parseFollow = (v: string | null | undefined): boolean => v === '1';
-
-/**
- * The display window's page for each context. It has three pages (Cockpit, Missions, Session),
- * and the Cockpit is the one for whatever you do in game: its body is the vitals on foot, the
- * flight and ship in a seat (a ground vehicle too), the quantum strip while traveling. No page
- * of its own for mining or salvage, so those are the ship's.
- */
-export const DISPLAY_FOLLOW: Record<FollowPage, DisplayPage> = { foot: 'cockpit', ship: 'cockpit', ground: 'cockpit', quantum: 'cockpit', mining: 'cockpit', salvage: 'cockpit' };
-
-/**
- * Whether following may switch the display window's page now: never while its Actions page is
- * shown (buttons being pressed stay put); it looks again once that page is left, and takes the
- * context then as it is (`useFollow`'s `active`: shown again counts as just opened).
- */
-export const followActive = (page: DisplayPage): boolean => page !== 'actions';
 
 /**
  * The Live telemetry page's tab for each context: Now (the Cockpit at the top, brought back into
@@ -90,7 +74,7 @@ export const followShown = (m: FollowMarks): FollowMarks => ({ handled: undefine
 
 /**
  * One look of `useFollow` (lib/stores/follow.svelte.ts), pure so tests can walk it: a page shown
- * again (`active` false -> true, the Actions page left) counts as just opened ([`followShown`]),
+ * again (`active` false -> true) counts as just opened ([`followShown`]),
  * then [`followStep`] decides; `on` is the switch while the page is active. Returns the step and
  * the marks to keep (`handled` already moved on for `adopt` and `go`).
  */

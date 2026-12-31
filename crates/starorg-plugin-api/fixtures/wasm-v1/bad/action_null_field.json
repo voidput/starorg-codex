@@ -1,0 +1,10 @@
+{
+  "expect": "wrong type or value",
+  "answer": [
+    {
+      "t": "status",
+      "state": "off",
+      "member": null
+    }
+  ]
+}

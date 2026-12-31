@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "start",
+  "now_ms": 1767225600000,
+  "mono_ms": 42000,
+  "grants": [
+    "log:events"
+  ],
+  "game_running": true,
+  "random": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "app_version": "2.3.0",
+  "api": "1"
+}

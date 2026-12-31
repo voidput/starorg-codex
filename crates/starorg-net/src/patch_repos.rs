@@ -61,7 +61,7 @@ pub struct GitHubPatchRepos {
 
 /// What an API request asks for.
 #[derive(Clone, Copy, PartialEq)]
-enum Ask {
+pub(crate) enum Ask {
     Json,
     /// A file's bytes (the contents address).
     RawFile,
@@ -81,8 +81,13 @@ impl GitHubPatchRepos {
 
     /// A loopback test server in place of both hosts (plain HTTP).
     #[cfg(test)]
-    fn with_hosts(api: &str, raw: &str) -> Self {
+    pub(crate) fn with_hosts(api: &str, raw: &str) -> Self {
         Self::build(api, raw, false)
+    }
+
+    /// The raw file host (`raw.githubusercontent.com`, or a test server).
+    pub(crate) fn raw_host(&self) -> &str {
+        &self.raw
     }
 
     fn build(api: &str, raw: &str, https_only: bool) -> Self {
@@ -118,7 +123,7 @@ impl GitHubPatchRepos {
 
     /// GET `url` and read at most `max` bytes. `api`: send GitHub's API headers and the token
     /// (only to the API host).
-    fn get(&self, url: &str, max: u64, api: Option<Ask>) -> Result<Vec<u8>, RepoError> {
+    pub(crate) fn get(&self, url: &str, max: u64, api: Option<Ask>) -> Result<Vec<u8>, RepoError> {
         // A transport that holds a token asks its API host and nothing else, with the API's
         // headers: a file address on the raw host, or any other, is refused unsent.
         if self.auth.is_some() && (api.is_none() || !url.starts_with(&format!("{}/", self.api))) {
@@ -219,7 +224,7 @@ pub fn classify(
 }
 
 /// `owner/name` of an address, when it is exactly what [`RepoAddr::parse`] makes of it.
-fn repo_part(a: &RepoAddr) -> Result<String, RepoError> {
+pub(crate) fn repo_part(a: &RepoAddr) -> Result<String, RepoError> {
     match RepoAddr::parse(&a.url()) {
         Ok(b) if b == *a => Ok(format!("{}/{}", a.owner, a.name)),
         _ => Err(RepoError::Refused(format!(
@@ -230,7 +235,7 @@ fn repo_part(a: &RepoAddr) -> Result<String, RepoError> {
 }
 
 /// A commit or tree id: 40 lower-case hex digits.
-fn object_id(s: &str) -> Result<&str, RepoError> {
+pub(crate) fn object_id(s: &str) -> Result<&str, RepoError> {
     if s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         Ok(s)
     } else {

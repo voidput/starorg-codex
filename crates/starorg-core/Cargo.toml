@@ -29,11 +29,11 @@ rayon.workspace = true
 [target.'cfg(windows)'.dependencies]
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 
-# Linux only: the memory limit's default hard cap, RLIMIT_DATA, and the workers'
+# Linux only: free disk space (fsutil.rs), the memory limit's default hard cap, RLIMIT_DATA, and the workers'
 # non-dumpable flag (memlimit.rs), through rustix's safe getrlimit/setrlimit/prctl wrappers;
 # already in the tree through tempfile.
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1", default-features = false, features = ["std", "process"] }
+rustix = { version = "1", default-features = false, features = ["std", "process", "fs"] }
 
 [features]
 # Test-only overrides (see fsutil::elevation_blocks_apply). Never in a release binary: only

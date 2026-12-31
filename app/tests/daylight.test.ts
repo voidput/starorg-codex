@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createNavMock } from '../src/lib/contract/mock-nav.ts';
 import type { NavDaylight, NavRow } from '../src/lib/contract/nav.ts';
-import { GUIDE, bearingText, correctionText, fixText, groups, isPaste, leftText, localTime, metres, span, spotAt, ticks } from '../src/lib/daylight.ts';
+import { GUIDE, arrivedPlace, bearingText, correctionText, fixText, groups, isPaste, leftText, localTime, metres, span, spotAt, ticks } from '../src/lib/daylight.ts';
 import { openRequestOf } from '../src/lib/openlink.ts';
 import { isScreen, navGroups, navItems } from '../src/lib/nav.ts';
 
@@ -88,4 +88,13 @@ test('the mock guides: a destination, a line, then "I am here"', () => {
   assert.equal(h.nav_here({ req: dest }).corrections.length, 1);
   assert.equal(h.nav_forget({ req: { correction: 'Nyx1' } }).corrections.length, 0);
   assert.equal(h.nav_forget({ req: { correction: null } }).you, null);
+});
+
+test('I am here stays for the place just arrived at, and for no other', () => {
+  const dest = { body: 'Nyx1', name: 'Synthetic Outpost', loc: [1, 2, 3] as [number, number, number] };
+  assert.equal(arrivedPlace({ dest: null, arrived: 'Synthetic Outpost' }, dest), dest);
+  assert.equal(arrivedPlace({ dest: null, arrived: 'Another' }, dest), null);
+  assert.equal(arrivedPlace({ dest: null, arrived: null }, dest), null, 'ended by hand');
+  assert.equal(arrivedPlace({ dest, arrived: null }, dest), null, 'still on the way');
+  assert.equal(arrivedPlace({ dest: null, arrived: 'Synthetic Outpost' }, null), null);
 });

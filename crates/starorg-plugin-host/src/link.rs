@@ -171,6 +171,10 @@ impl CtxBackend for CtxLink {
         if !self.live() {
             return;
         }
+        // Before the count: any report that is queued already brings it about.
+        if report == Report::PageChanged {
+            self.shared.republish.store(true, Ordering::SeqCst);
+        }
         let queued = &self.shared.reports[self.idx];
         if queued.fetch_add(1, Ordering::SeqCst) >= crate::host::REPORTS_QUEUED {
             queued.fetch_sub(1, Ordering::SeqCst);
@@ -228,6 +232,19 @@ pub(crate) fn ctx_of(
 ) -> Option<(usize, u64)> {
     let link = ctx.backend_any()?.downcast_ref::<CtxLink>()?;
     Arc::ptr_eq(&link.shared, shared).then_some((link.idx, link.run))
+}
+
+/// A refusal made by the runner of a sandboxed plugin (`crate::sandbox`), under the plugin the
+/// context belongs to. Kept when its start is over: a late refusal is still one.
+pub(crate) fn audit_denied(ctx: &starorg_plugin_api::PluginCtx, what: &str) {
+    audit(ctx, AuditKind::Denied, what);
+}
+
+/// An entry under the plugin the context belongs to.
+pub(crate) fn audit(ctx: &starorg_plugin_api::PluginCtx, kind: AuditKind, what: &str) {
+    if let Some(link) = ctx.backend_any().and_then(|b| b.downcast_ref::<CtxLink>()) {
+        link.shared.audit(link.idx, kind, what);
+    }
 }
 
 /// One frame class for one built-in. Reads nothing while that plugin is not started; one

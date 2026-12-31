@@ -8,11 +8,13 @@
  * The items are read-only and keep the id the app gave them at install: a design may place a
  * panel or pick a look by it. The design keeps the pack's and the item's name beside the id
  * (`pack_items`), so a pack that is removed or switched off shows as "missing: <pack>: <item>"
- * where it stood. Pure; node tests (tests/designerpackitems.test.ts).
+ * where it stood. An installed plugin's looks, panels, screens and overlays come the same way and read the
+ * same way (docs/plans/specs/plugin-sandbox.md 22.10), named "Plugin: <name>". Pure; node tests (tests/designerpackitems.test.ts).
  */
+import './wheelMenu.ts';
 import type { PackDocument } from '../contract/packs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
-import { designLookRefs, designPanelRefs, removePanel, type Design } from './designs.ts';
+import { designLookRefs, designPanelRefs, panelsIn, placeOf, removePanel, renamePlace, type Design } from './designs.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_FORMAT, isBuiltinLookId, type Look } from './look.ts';
 import { PANEL_FORMAT, type Panel } from './panel.ts';
 import { SHARE_FORMAT, buildPreview, exportDesign, exportOverlay, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
@@ -29,6 +31,8 @@ export interface PackItem {
   name: string;
   /** From `packs/dev/`, read again while the designer is open. */
   local: boolean;
+  /** From an installed plugin's package; `packName` is the app's own name for it. */
+  plugin: boolean;
   /** The pack's licence as it says; null: none given. */
   license: string | null;
   /** What the import preview says about it (one of the two, by kind); both null: it did not read. */
@@ -75,7 +79,7 @@ function packScreen(ref: string, packName: string, preview: ImportPreview): Pack
   design.hints = { ...design.hints, look: look(design.hints.look) };
   for (const pg of design.pages) {
     if (pg.look) pg.look = look(pg.look);
-    for (const x of pg.panels) x.panel = own(x.panel, panels, Object.hasOwn(BUILTIN_PANELS, x.panel));
+    for (const x of pg.panels) renamePlace(x, (r) => own(r, panels, Object.hasOwn(BUILTIN_PANELS, r)));
   }
   if (Object.keys(names).length) design.pack_items = names;
   return { preview, design, panels, looks };
@@ -106,7 +110,7 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** One pack document read as an import. */
 export function readPackDoc(d: PackDocument, opts: PreviewOpts = {}): PackItem {
   const kind = d.kind === 'look' ? 'look' : d.kind === 'mfd' ? 'screen' : d.kind === 'overlay' ? 'overlay' : 'panel';
-  const out: PackItem = { ref: d.id, kind, pack: d.pack, packName: cleanText(d.pack_name, 60)?.text || d.pack, name: cleanText(d.name, 40)?.text || kind, local: d.local, license: cleanText(d.license, 64)?.text || null, panel: null, look: null, screen: null, overlay: null, error: null };
+  const out: PackItem = { ref: d.id, kind, pack: d.pack, packName: cleanText(d.pack_name, 60)?.text || d.pack, name: cleanText(d.name, 40)?.text || kind, local: d.local, plugin: d.plugin === true, license: cleanText(d.license, 64)?.text || null, panel: null, look: null, screen: null, overlay: null, error: null };
   const bad = (error: string) => ({ ...out, error });
   const r = readShareText(d.text);
   if (!r.ok) return bad(r.error);
@@ -162,20 +166,30 @@ export interface PackGroup {
   pack: string;
   name: string;
   local: boolean;
+  plugin: boolean;
   items: PackItem[];
 }
 
-/** Items of one kind grouped by pack, packs by name, items as the pack lists them. */
+/** Whose items a list shows: "Pack: Night flight", "Plugin: Feed". */
+export const groupLabel = (g: Pick<PackGroup, 'name' | 'plugin'>): string => `${g.plugin ? 'Plugin' : 'Pack'}: ${g.name}`;
+/** Its key: a pack made here, an installed pack and a plugin may have the same id. */
+export const groupKey = (g: Pick<PackGroup, 'pack' | 'local' | 'plugin'>): string => `${g.plugin ? 'p' : g.local ? 'l' : 'i'}:${g.pack}`;
+/** "the pack Night flight", "the plugin Feed". */
+export const itemSource = (it: Pick<PackItem, 'packName' | 'plugin'>): string => `the ${it.plugin ? 'plugin' : 'pack'} ${it.packName}`;
+/** Where a part list says a panel comes from (partList.ts groups by it). */
+export const itemFrom = (it: Pick<PackItem, 'packName' | 'plugin'>): string => `${it.plugin ? 'plugin' : 'pack'}: ${it.packName}`;
+
+/** Items of one kind grouped by pack, packs by name, then the plugins, items as each lists them. */
 export function packGroups(items: readonly PackItem[], kind: PackItem['kind']): PackGroup[] {
   const by = new Map<string, PackGroup>();
   for (const it of items) {
     if (it.kind !== kind) continue;
-    const key = `${it.local ? 'l' : 'i'}:${it.pack}`;
-    const g = by.get(key) ?? { pack: it.pack, name: it.packName, local: it.local, items: [] };
+    const key = groupKey(it);
+    const g = by.get(key) ?? { pack: it.pack, name: it.packName, local: it.local, plugin: it.plugin, items: [] };
     g.items.push(it);
     by.set(key, g);
   }
-  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name) || Number(a.local) - Number(b.local));
+  return [...by.values()].sort((a, b) => Number(a.plugin) - Number(b.plugin) || a.name.localeCompare(b.name) || Number(a.local) - Number(b.local));
 }
 
 /** The user's panels with the packs' that read; the user's own wins an id. */
@@ -242,7 +256,7 @@ export function lookOptions(user: Readonly<Record<string, Look>>, items: readonl
     { label: 'Ship makers', options: builtin((k) => k.startsWith('maker-')) },
     { label: 'Yours', options: Object.entries(user).map(([id, l]) => ({ id, name: l.name })) },
     ...packGroups(items, 'look').map((g) => ({
-      label: `Pack: ${g.name}${g.local ? ' (local)' : ''}`,
+      label: `${groupLabel(g)}${g.local ? ' (local)' : ''}`,
       options: g.items.filter((it) => it.look && !Object.hasOwn(user, it.ref)).map((it) => ({ id: it.ref, name: it.name })),
     })),
   ].filter((g) => g.options.length > 0);
@@ -257,6 +271,7 @@ export interface PackUse {
   /** null: the pack gives none. */
   license: string | null;
   local: boolean;
+  plugin: boolean;
   /** What is copied: `panel "Speed"`, `look "Dim red"`. */
   items: string[];
 }
@@ -272,7 +287,11 @@ export interface DesignShare extends ShareFile {
 function withoutItems(d: Design, gone: ReadonlySet<string>): Design {
   let out = d;
   d.pages.forEach((p, i) => {
-    for (const x of p.panels) if (gone.has(x.panel)) out = removePanel(out, i, x.id);
+    for (const x of p.panels) {
+      const left = panelsIn(x).filter((r) => !gone.has(r));
+      if (!left.length) out = removePanel(out, i, x.id);
+      else if (left.length < panelsIn(x).length) out = { ...out, pages: out.pages.map((q, k) => (k === i ? { ...q, panels: q.panels.map((y) => (y.id === x.id ? placeOf(x.id, left) : y)) } : q)) };
+    }
   });
   return {
     ...out,
@@ -305,8 +324,8 @@ function packsUsed(used: ReadonlySet<string>, panels: Readonly<Record<string, un
     // The user's own under the same id is what would be copied.
     if (!used.has(it.ref) || refs.has(it.ref) || (it.panel ? Object.hasOwn(panels, it.ref) : !it.look || Object.hasOwn(looks, it.ref))) continue;
     refs.add(it.ref);
-    const key = `${it.local}:${it.pack}`;
-    const use = packs.get(key) ?? { pack: it.pack, name: it.packName, license: it.license, local: it.local, items: [] };
+    const key = groupKey(it);
+    const use = packs.get(key) ?? { pack: it.pack, name: it.packName, license: it.license, local: it.local, plugin: it.plugin, items: [] };
     use.items.push(`${it.kind} "${it.name}"`);
     packs.set(key, use);
   }

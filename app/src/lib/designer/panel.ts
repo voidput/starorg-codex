@@ -30,18 +30,26 @@
  *
  * Pure; node tests only (tests/designerpanel.test.ts).
  */
+import { wheelHook } from './wheelHook.ts';
 import type { FollowPage } from '../followPage.ts';
-import { humanName } from '../telemetry.ts';
+import { humanName } from '../actionNames.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
-import { SHAPES, isShape, type Shape } from './shapes.ts';
+import { SHAPES, isShape, type Shape } from './screenShape.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
-import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
+import { defOf, isPluginId } from './pluginValues.ts';
+import { isPcId } from './pcValues.ts';
+import { isServerId } from './serverValues.ts';
+import { isIdentitySignal, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
+import { RECHARGE_SIGNALS, showsRecharge } from './shieldRecharge.ts';
+import { HIT_SIGNALS } from './hitPart.ts';
 import { BODY_SIGNALS } from './body.ts';
 import { JUMP_SIGNALS, JUMP_STYLES, type JumpStyle } from './jumpView.ts';
 import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
 import { MAX_TIMER_ROWS, TIMERS_SIGNALS } from './timersPart.ts';
 import { DAYLIGHT_SIGNALS } from './daylightPart.ts';
+import { QT_FLOOR_PC, QT_FLOOR_SIGNALS } from './qtFloorPart.ts';
+import { SWITCH_IDS, type SwitchId } from './switchIds.ts';
 import { cleanText } from './text.ts';
 
 export const PANEL_FORMAT = 'starorg-codex-panel';
@@ -69,7 +77,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'logbook', 'pages', 'wheel_menu'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -90,10 +98,20 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'app_switch', 'logbook'];
+/**
+ * The indicators that may have a press of their own (`press`); each lamp of `lamps` has its own instead.
+ * An element or lamp stays what it reads: a press is something it also has (docs/plans/specs/cockpit-controls.md).
+ */
+export const PRESS_KINDS: readonly ElementKind[] = ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'shield', 'timer', 'levels', 'dial', 'steps', 'progress', 'ship'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
+/** The lists of a `logbook` (logbookPart.ts). */
+export const LOG_LISTS = ['steps', 'contracts', 'cooldowns', 'sessions', 'totals'] as const;
+export type LogList = (typeof LOG_LISTS)[number];
+/** The most rows a `logbook` lists. */
+export const MAX_LOG_ROWS = 20;
 export const FRAME_EDGES = ['box', 'top', 'bottom', 'left', 'right'] as const;
 // Controls (step U7). One press by a person sends one action: a state or a rule only picks which one
 // a press would send and what the key shows. Nothing here can press by itself.
@@ -104,6 +122,8 @@ export const MIN_SLICES = 2;
 export const MAX_SLICES = 12;
 export const KEY_LOOKS = ['on', 'off', 'moving'] as const;
 export const PAGE_GOES = ['next', 'previous', 'follow', 'named'] as const;
+/** What the `pages` key does. A kind of its own: a build that does not know it keeps its place. */
+export const PAGES_GOES = ['overview', 'back'] as const;
 // The instruments (step U7): their fixed lists and caps.
 export const LEVEL_STYLES = ['nested', 'row', 'columns'] as const;
 export const PROGRESS_STYLES = ['ring', 'bar'] as const;
@@ -180,6 +200,18 @@ interface Base {
   show?: Rule;
   /** SIZED_KINDS only. */
   size?: TextSize;
+  /** PRESS_KINDS only. */
+  press?: Press;
+}
+
+/**
+ * What a press on an indicator sends: `tap` one game action, `hold` another, at least one of them.
+ * A dangerous action is only ever the `tap`, which is then armed by holding, and has no `hold` beside it.
+ */
+export interface Press {
+  tap?: string;
+  hold?: string;
+  enabled?: Enabled;
 }
 
 export interface ReadoutEl extends Base {
@@ -207,6 +239,8 @@ export interface BarEl extends Base {
   dir?: (typeof BAR_DIRS)[number];
   /** Fill outward from the middle (center zero), for signed or balanced readings. */
   bipolar?: boolean;
+  /** "Flash on a hit": the part a fall of 3 points or more takes shows red and fades; a hull under 25 % blinks (hitPart.ts). */
+  hit?: boolean;
 }
 export interface GaugeEl extends Base {
   kind: 'gauge';
@@ -216,6 +250,8 @@ export interface GaugeEl extends Base {
   sweep?: (typeof GAUGE_SWEEPS)[number];
   /** Fill outward from top center (center zero), e.g. roll or trim arcs. */
   bipolar?: boolean;
+  /** "Flash on a hit": the part a fall of 3 points or more takes shows red and fades; a hull under 25 % blinks (hitPart.ts). */
+  hit?: boolean;
 }
 export interface TapeEl extends Base {
   kind: 'tape';
@@ -232,6 +268,8 @@ export interface LampItem {
   label?: string;
   icon?: IconName;
   map?: Record<string, string>;
+  /** A lamp of a grid only (`lamps`); a ship's marks have none. */
+  press?: Press;
 }
 export interface LampEl extends Base, LampItem {
   kind: 'lamp';
@@ -246,6 +284,8 @@ export interface ShieldEl extends Base {
   signal: string;
   /** Also show the total. */
   total?: boolean;
+  /** `false` hides when each face starts to recharge (shieldRecharge.ts); shown otherwise. */
+  recharge?: boolean;
 }
 export interface SparkEl extends Base {
   kind: 'spark';
@@ -263,10 +303,12 @@ export interface ListEl extends Base {
   signal: string;
   rows?: number;
 }
-/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap is the file's. */
+/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap and the filling are the file's. */
 export interface GunsEl extends Base {
   kind: 'guns';
   rows?: number;
+  /** The rows fill the box, evenly spread. */
+  fill?: boolean;
 }
 /** The body figure (body.ts): the parts Game.log last reported injured, a fixed source with no fields of its own. */
 export interface BodyEl extends Base {
@@ -279,6 +321,10 @@ export interface BodyEl extends Base {
 export interface JumpViewEl extends Base {
   kind: 'jump_view';
   style?: JumpStyle;
+}
+/** How high to climb before quantum travel (qtFloorPart.ts), a fixed source with no fields of its own. This PC's own windows only. */
+export interface QtFloorEl extends Base {
+  kind: 'qt_floor';
 }
 /** The way to the destination (nav.ts), a fixed source: turn, distance, time and height under a heading scale. */
 export interface NavStripEl extends Base {
@@ -372,10 +418,24 @@ export interface PageEl extends Base {
   label?: string;
   icon?: IconName;
 }
+/** Opens the overview of every page of the design it is on, or goes back to the page above. It sends nothing to the game. */
+export interface PagesEl extends Base {
+  kind: 'pages';
+  go: (typeof PAGES_GOES)[number];
+  label?: string;
+  icon?: IconName;
+}
 /** How the alerts sound on this PC: On, Critical only, Off (soundMode.ts). It sends nothing to the game. */
 export interface SoundsEl extends Base {
   kind: 'sounds';
   label?: string;
+}
+/** One part of the app on or off (appSwitch.ts). Its name and state come from the app, never from here; it sends nothing to the game, and no rule presses it. */
+export interface AppSwitchEl extends Base {
+  kind: 'app_switch';
+  switch: SwitchId;
+  icon?: IconName;
+  size?: TextSize;
 }
 /** The tracked contract's place on StarOrg Lab's map, without its name (contractMap.ts). It sends nothing to the game. */
 export interface MapEl extends Base {
@@ -393,8 +453,48 @@ export interface WheelEl extends Base {
   label?: string;
   enabled?: Enabled;
 }
+/**
+ * Every emote the game lists, as keys, with pages where they do not fit (emotesPart.ts): the
+ * window's own list of game actions, no fields of its own.
+ */
+export interface EmotesEl extends Base {
+  kind: 'emotes';
+}
+/** Where a slice of a wheel menu goes: the overview, the page above, or (`pages`) every page of the design as slices in its place. */
+export const SLICE_GOES = [...PAGES_GOES, 'pages'] as const;
+/** A slice that moves between the pages of the design: one by its name, or one of `SLICE_GOES`. */
+export type PageSlice = { label: string; icon?: IconName } & ({ page: string } | { go: (typeof SLICE_GOES)[number] });
+/** A slice that opens a ring of its own. */
+export interface GroupSlice {
+  label: string;
+  icon?: IconName;
+  items: Slice[];
+}
+export type Slice = Choice | PageSlice | GroupSlice;
+/**
+ * A wheel whose slices are an action, a page of the design or a further ring (wheelMenu.ts); in a
+ * ring below the first the hub goes back. `drag`: a finger may also slide from the hub and let go.
+ */
+export interface WheelMenuEl extends Base {
+  kind: 'wheel_menu';
+  items: Slice[];
+  label?: string;
+  enabled?: Enabled;
+  drag?: boolean;
+}
+/**
+ * One list of the player's own log (logbookPart.ts): the steps of the followed contract, the open
+ * contracts, the cooldowns, the sessions kept, the totals. It binds no signal: titles and history
+ * stay in the windows of the PC, and anywhere else the part says so. No money in any of them.
+ */
+export interface LogbookEl extends Base {
+  kind: 'logbook';
+  of: LogList;
+  /** Rows at most; as many as fit without it. */
+  rows?: number;
+}
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | WheelMenuEl | EmotesEl | PagesEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -419,6 +519,8 @@ export interface LevelsEl extends Base {
   kind: 'levels';
   items: LevelItem[];
   style?: (typeof LEVEL_STYLES)[number];
+  /** "Flash on a hit": the part a fall of 3 points or more takes shows red and fades; a hull under 25 % blinks (hitPart.ts). */
+  hit?: boolean;
 }
 /** A limit drawn on a scale: a thick mark, in a tone when it has one. */
 export interface Mark {
@@ -503,7 +605,7 @@ export interface ShipEl extends Base {
   hull?: string;
   marks?: LampItem[];
 }
-interface TeamBase extends Omit<Base, 'size'> {
+interface TeamBase extends Omit<Base, 'size' | 'press'> {
   label?: string;
   /** Draw nothing while there is no team, target or call. */
   hide_empty?: boolean;
@@ -554,7 +656,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl;
+export type Element = LogbookEl | ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | WheelMenuEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -720,7 +822,7 @@ interface Ctx {
   full: boolean;
 }
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
 interface ElOpts {
   /** Remove dangerous buttons (an import without "keep"). */
@@ -730,12 +832,14 @@ interface ElOpts {
   /** A stored document: keep an unknown element's own fields (`PlaceholderEl.raw`). */
   keepRaw: boolean;
 }
+/** For the reader of a kind that lives in a file of its own (wheelMenu.ts). */
+export type { Ctx, ElOpts };
 
 function obj(v: unknown): Raw | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
 }
 
-function own(o: Raw, k: string): unknown {
+export function own(o: Raw, k: string): unknown {
   return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
 }
 
@@ -768,12 +872,12 @@ function overlaps(a: Rect, b: Rect): boolean {
 const at = (path: string, key: string) => (path ? `${path}.${key}` : key);
 
 /** An issue, while fewer than MAX_REPORT are listed. */
-function issue(ctx: Ctx, i: PanelIssue): void {
+export function issue(ctx: Ctx, i: PanelIssue): void {
   if (ctx.issues.length < MAX_REPORT) ctx.issues.push(i);
   else ctx.over.issues += 1;
 }
 
-function text(o: Raw, key: string, max: number, path: string, ctx: Ctx): string | undefined {
+export function text(o: Raw, key: string, max: number, path: string, ctx: Ctx): string | undefined {
   const raw = own(o, key);
   if (raw === undefined) return undefined;
   const t = cleanText(raw, max);
@@ -801,7 +905,7 @@ function bounded(o: Raw, key: string, lo: number, hi: number, whole: boolean, pa
   return v;
 }
 
-function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
+export function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
   const raw = own(o, 'icon');
   if (raw === undefined) return undefined;
   if (isIcon(raw)) return raw;
@@ -811,8 +915,9 @@ function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
 
 /** Note a signal id this build lacks or one of identity class: once per place, MAX_REPORT at most. */
 function noteSignal(id: string, path: string, ctx: Ctx): SignalDef | undefined {
-  const def = signalDef(id);
-  if (!def) note(ctx, 'newer', `signal:${id}@${path}`, () => ctx.newer.push({ path, what: 'signal', name: id }));
+  const def = defOf(id);
+  // A plugin's live value of no installed plugin says so itself; no newer version of the app has it.
+  if (!def && !isPluginId(id)) note(ctx, 'newer', `signal:${id}@${path}`, () => ctx.newer.push({ path, what: 'signal', name: id }));
   // `nav.*` is not refused, only hidden until the player shows it (values.ts `neverShown`).
   if (isIdentitySignal(id) && !isPositionSignal(id)) note(ctx, 'identity', `identity:${id}@${path}`, () => ctx.identity.push({ path, signal: id }));
   return def;
@@ -840,7 +945,7 @@ function signal(o: Raw, key: string, use: SignalUse, path: string, ctx: Ctx): st
   return raw;
 }
 
-function rule(raw: unknown, path: string, ctx: Ctx): Rule | null {
+export function rule(raw: unknown, path: string, ctx: Ctx): Rule | null {
   const r = validateRule(raw);
   if (!r.ok) {
     issue(ctx, { path, code: 'bad_rule', detail: r.error });
@@ -923,7 +1028,7 @@ function optSignal(o: Raw, key: string, use: SignalUse, path: string, ctx: Ctx):
 }
 
 /** A capped list of objects: each read by `read`, those it refuses left out; empty is a `bad_value`. */
-function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read: (o: Raw, path: string) => T | null): T[] {
+export function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read: (o: Raw, path: string) => T | null): T[] {
   const raw = own(o, key);
   const out: T[] = [];
   if (Array.isArray(raw)) {
@@ -945,7 +1050,7 @@ function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read
 }
 
 /** An action by name; null (element dropped) when it is not one. */
-function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
+export function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
   const a = own(o, key);
   if (validActionName(a)) return a;
   issue(ctx, { path: `${path}.${key}`, code: 'bad_action' });
@@ -953,15 +1058,15 @@ function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
 }
 
 /** On an import: a dangerous action is listed as removed and what sends it goes. */
-function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts): boolean {
+export function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts, entry = actionEntry): boolean {
   if (!opts.strip || !opts.dangerous.includes(action)) return false;
-  opts.removed.push(actionEntry(action, label, path, opts.dangerous));
+  opts.removed.push(entry(action, label, path, opts.dangerous));
   issue(ctx, { path, code: 'dangerous_removed', detail: action });
   return true;
 }
 
 /** `enabled`: a rule and a reason; a rule that cannot be read leaves the control never pressable. */
-function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
+export function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
   const raw = own(o, 'enabled');
   if (raw === undefined) return undefined;
   const eo = obj(raw);
@@ -971,6 +1076,36 @@ function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
   if (when) return reason ? { when, reason } : { when };
   // Dropping it would make a guarded control pressable: it stays, held shut by a rule nothing meets.
   return { when: { signal: 'game.running', is: 'never' }, reason: reason ?? 'Its rule cannot be read' };
+}
+
+/**
+ * An indicator's `press`. What cannot be used is said and left out, and with nothing left there is no
+ * press: the indicator itself always stays. A dangerous action is never a `hold`, and leaves none beside it.
+ */
+function press(o: Raw, kind: ElementKind, path: string, ctx: Ctx, opts: ElOpts): Press | undefined {
+  const raw = own(o, 'press');
+  if (raw === undefined) return undefined;
+  const p = `${path}.press`;
+  const po = obj(raw);
+  const bad = (key: string, detail?: string) => issue(ctx, { path: key, code: 'bad_value', ...(detail ? { detail } : {}) });
+  if (!po) return void bad(p);
+  const read = (how: 'tap' | 'hold'): string | undefined => {
+    const a = own(po, how);
+    if (a === undefined) return undefined;
+    if (!validActionName(a)) return void bad(`${p}.${how}`);
+    const goes = opts.strip && opts.dangerous.includes(a) && dangerousGoes(a, cleanText(own(o, 'label'), MAX_LABEL)?.text, `${p}.${how}`, ctx, opts, pressEntry(kind, how));
+    return goes ? undefined : a;
+  };
+  const tap = read('tap');
+  let hold = read('hold');
+  if (hold && (opts.dangerous.includes(hold) || (tap && opts.dangerous.includes(tap)))) {
+    bad(`${p}.hold`, opts.dangerous.includes(hold) ? 'a dangerous action can only be the tap, armed by holding' : 'a dangerous tap leaves no hold');
+    hold = undefined;
+  }
+  const on = enabled(po, p, ctx);
+  if (tap || hold) return { ...(tap ? { tap } : {}), ...(hold ? { hold } : {}), ...(on ? { enabled: on } : {}) };
+  if (own(po, 'tap') === undefined && own(po, 'hold') === undefined) bad(p);
+  return undefined;
 }
 
 /** Limits on a scale: numbers in the signal's own unit. */
@@ -988,7 +1123,7 @@ function marks(o: Raw, key: string, path: string, ctx: Ctx): Mark[] | undefined 
   return out.length ? out : undefined;
 }
 
-function flag(o: Raw, key: string, path: string, ctx: Ctx): boolean | undefined {
+export function flag(o: Raw, key: string, path: string, ctx: Ctx): boolean | undefined {
   const raw = own(o, key);
   if (raw === undefined || typeof raw === 'boolean') return raw;
   issue(ctx, { path: `${path}.${key}`, code: 'bad_value' });
@@ -1007,8 +1142,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     return null;
   }
   const kindRaw = own(o, 'kind');
-  const kind = oneOf(kindRaw, ELEMENT_KINDS);
-  if (!kind) {
+  const known = oneOf(kindRaw, ELEMENT_KINDS);
+  // A switch of a later version is kept as a kind it does not know is, not lost with the next save.
+  const kind = known === 'app_switch' && !oneOf(own(o, 'switch'), SWITCH_IDS) ? null : known;
+  if (!kind || (kind === 'wheel_menu' && !wheelHook.code)) {
     const wanted = typeof kindRaw === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(kindRaw) ? kindRaw : '?';
     note(ctx, 'newer', `kind:${wanted}@${path}`, () => ctx.newer.push({ path, what: 'kind', name: wanted }));
     if (opts.keepRaw && wanted !== '?' && wanted !== 'placeholder') {
@@ -1025,7 +1162,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     show = r;
   }
   const textSize = SIZED_KINDS.includes(kind) ? pick(o, 'size', SIZES, path, ctx) : undefined;
-  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}) };
+  const presses = PRESS_KINDS.includes(kind) ? press(o, kind, path, ctx, opts) : undefined;
+  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}), ...(presses ? { press: presses } : {}) };
   const label = () => text(o, 'label', MAX_LABEL, path, ctx);
   const sig = (use: SignalUse) => signal(o, 'signal', use, path, ctx);
   const set = <T extends object>(el: T, extra: Record<string, unknown>): T => {
@@ -1060,7 +1198,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'gauge': {
       const s = sig(kind);
       if (!s) return null;
-      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx), bipolar: flag(o, 'bipolar', path, ctx) });
+      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx), bipolar: flag(o, 'bipolar', path, ctx), hit: flag(o, 'hit', path, ctx) });
       if (kind === 'bar') return set(el, { dir: pick(o, 'dir', BAR_DIRS, path, ctx) });
       return set(el, { sweep: pick(o, 'sweep', GAUGE_SWEEPS, path, ctx) });
     }
@@ -1088,7 +1226,9 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
           }
           const io = obj(raw[i]);
           const it = io ? lampItem(io, `${path}.items.${i}`, ctx) : null;
-          if (it) items.push(it);
+          if (!it) continue;
+          const pr = press(io!, 'lamp', `${path}.items.${i}`, ctx, opts);
+          items.push(pr ? { ...it, press: pr } : it);
         }
       }
       if (!items.length) {
@@ -1101,7 +1241,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       const s = sig('shield');
       if (!s) return null;
       const total = own(o, 'total');
-      return set({ kind, ...base, signal: s } as ShieldEl, { total: typeof total === 'boolean' ? total : undefined });
+      const recharge = own(o, 'recharge');
+      return set({ kind, ...base, signal: s } as ShieldEl, { total: typeof total === 'boolean' ? total : undefined, recharge: typeof recharge === 'boolean' ? recharge : undefined });
     }
     case 'spark': {
       const s = sig('spark');
@@ -1119,7 +1260,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base, signal: s } as ListEl, { rows: bounded(o, 'rows', 1, 12, true, path, ctx) });
     }
     case 'guns':
-      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx) });
+      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx), fill: flag(o, 'fill', path, ctx) });
     case 'nav_strip':
       return set({ kind, ...base } as NavStripEl, { plain: flag(o, 'plain', path, ctx) });
     case 'nav_radar':
@@ -1130,6 +1271,12 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as DaylightEl, {});
     case 'body':
       return set({ kind, ...base } as BodyEl, {});
+    case 'qt_floor':
+      return set({ kind, ...base } as QtFloorEl, {});
+    case 'emotes':
+      return set({ kind, ...base } as EmotesEl, {});
+    case 'logbook':
+      return set({ kind, ...base, of: pick(o, 'of', LOG_LISTS, path, ctx) ?? 'steps' } as LogbookEl, { rows: bounded(o, 'rows', 1, MAX_LOG_ROWS, true, path, ctx) });
     case 'jump_view':
       return set({ kind, ...base } as JumpViewEl, { style: pick(o, 'style', JUMP_STYLES, path, ctx) });
     case 'button': {
@@ -1194,6 +1341,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (list.length < MIN_SLICES) return none(ctx, `${path}.items`);
       return set({ kind, ...base, items: list } as WheelEl, { label: label(), enabled: enabled(o, path, ctx) });
     }
+    case 'wheel_menu': {
+      const m = wheelHook.code!.read(o, path, ctx, opts);
+      return m && { ...base, ...m };
+    }
     case 'stepper': {
       const [minus, plus] = [actionOf(o, 'minus', path, ctx), actionOf(o, 'plus', path, ctx)];
       if (!minus || !plus) return null;
@@ -1213,8 +1364,14 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (!go || (go === 'named' && !page)) return none(ctx, `${path}.${go ? 'page' : 'go'}`);
       return set({ kind, ...base, go } as PageEl, { page: go === 'named' ? page : undefined, label: label(), icon: icon(o, path, ctx) });
     }
+    case 'pages': {
+      const go = pick(o, 'go', PAGES_GOES, path, ctx);
+      return go ? set({ kind, ...base, go } as PagesEl, { label: label(), icon: icon(o, path, ctx) }) : none(ctx, `${path}.go`);
+    }
     case 'sounds':
       return set({ kind, ...base } as SoundsEl, { label: label() });
+    case 'app_switch':
+      return set({ kind, ...base, switch: oneOf(own(o, 'switch'), SWITCH_IDS)! } as AppSwitchEl, { icon: icon(o, path, ctx) });
     case 'map':
       return set({ kind, ...base } as MapEl, { label: label() });
     case 'party':
@@ -1264,7 +1421,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
         return s ? set({ signal: s } as LevelItem, { label: text(io, 'label', MAX_LABEL, p, ctx), tones: tones(io, p, ctx) }) : null;
       });
       if (!list.length) return none(ctx, `${path}.items`);
-      return set({ kind, ...base, items: list } as LevelsEl, { style: pick(o, 'style', LEVEL_STYLES, path, ctx) });
+      return set({ kind, ...base, items: list } as LevelsEl, { style: pick(o, 'style', LEVEL_STYLES, path, ctx), hit: flag(o, 'hit', path, ctx) });
     }
     case 'dial': {
       const s = sig('dial');
@@ -1317,7 +1474,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
         const s = signal(io, 'signal', 'chart_item', p, ctx);
         if (!s) return null;
         // One scale: a line in another unit would have to lie about its height.
-        const k = signalDef(s)?.kind;
+        const k = defOf(s)?.kind;
         const u = k?.t === 'number' ? k.unit : null;
         if (u !== null && unit !== null && u !== unit) issue(ctx, { path: `${p}.signal`, code: 'wrong_kind', detail: s });
         unit ??= u;
@@ -1537,9 +1694,25 @@ export function isRelabelled(label: string | undefined, action: string): boolean
   return l !== norm(name) && l !== norm(name.slice(name.indexOf(': ') + 1)) && l !== norm(action);
 }
 
-function actionEntry(action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry {
+export function actionEntry(action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry {
   const actionName = humanName(action);
   return { path, action, actionName, label: label ?? actionName, relabelled: isRelabelled(label, action), dangerous: dangerous.includes(action) };
+}
+
+/** The same for an indicator's press: its own name (its kind without one) and how it is pressed. Without a name it claims nothing. */
+const pressEntry = (kind: string, how: 'tap' | 'hold') => (action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry => ({
+  ...actionEntry(action, label, path, dangerous),
+  label: `${label ?? kind[0]!.toUpperCase() + kind.slice(1)}: ${how}`,
+});
+
+/** Whether a `ButtonEntry`'s path is an indicator's press: a dangerous one is held to arm there, a button asks. */
+export const isPressPath = (path: string): boolean => /\.press\.(tap|hold)$/.test(path);
+
+/** Every press on an element: its own, or its lamps', each with its path. */
+export function pressesOf(e: Element, path = ''): { press: Press; label?: string; path: string }[] {
+  if (e.kind === 'lamps') return e.items.flatMap((x, i) => (x.press ? [{ press: x.press, label: x.label, path: `${path}.items.${i}.press` }] : []));
+  if (!('press' in e) || !e.press) return [];
+  return [{ press: e.press, label: 'label' in e ? e.label : undefined, path: `${path}.press` }];
 }
 
 /** Every action one element can send, each with what the key shows then: a state cannot hide one. */
@@ -1553,11 +1726,20 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
     case 'selector':
     case 'wheel':
       return e.items.map((c, i) => at(c.action, c.label, `${path}.items.${i}`));
+    case 'wheel_menu':
+      return wheelHook.code!.actions(e, path, dangerous);
     case 'stepper':
       return [at(e.minus, `${e.label ?? ''} \u2212`.trim(), `${path}.minus`), at(e.plus, `${e.label ?? ''} +`.trim(), `${path}.plus`)];
     default:
-      return [];
+      return pressesOf(e, path).flatMap((x) => (['tap', 'hold'] as const).flatMap((how) => (x.press[how] ? [pressEntry(e.kind === 'lamps' ? 'lamp' : e.kind, how)(x.press[how], x.label, `${x.path}.${how}`, dangerous)] : [])));
   }
+}
+
+/** Every part of every arrangement, those in the cases of a stack too. */
+export function partsOf(panel: Panel): Element[] {
+  const out: Element[] = [];
+  for (const [els, root] of arrangements(panel)) walk(els, root, (e) => out.push(e));
+  return out;
 }
 
 /** Every button of every arrangement: what it shows beside the action it really presses. */
@@ -1580,10 +1762,30 @@ export function isMessageLine(p: Pick<Panel, 'elements'>): boolean {
   return p.elements.length > 0 && onlyBanners(p.elements);
 }
 
-/** Drawn without its title and plate: page keys alone, or a message line or team parts (they have their own plates) given no title. */
-export function isBare(p: Pick<Panel, 'elements' | 'title'>): boolean {
+/** Only this PC's own values (pcValues.ts), as figures or words. */
+function onlyPcWords(els: readonly Element[]): boolean {
+  return els.every((e) => (e.kind === 'readout' && isPcId(e.signal)) || (e.kind === 'stack' && e.cases.every((c) => onlyPcWords(c.elements)) && onlyPcWords(e.else ?? [])));
+}
+
+/**
+ * Drawn without its title and plate: page keys alone, or a message line or team parts (they have their
+ * own plates) given no title, or a line of this PC's own values one row high given none (the place
+ * beside the warning line) or with app switches in it (a header row): a head would take the whole row.
+ */
+export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel, 'size'>>): boolean {
   if (!p.elements.length) return false;
-  return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+  if (!p.title && p.size?.default[1] === 1 && (onlyPcWords(p.elements) || p.elements.some((e) => e.kind === 'app_switch'))) return true;
+  return p.elements.every((e) => e.kind === 'page' || e.kind === 'pages') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+}
+
+/**
+ * A panel that shows nothing but this PC's own values (`pc.*`: place, destination, climb height; the logbook), in
+ * every arrangement: where they are never sent it would be a tile of "Not shown here". The server
+ * the player is on is not among them: its part keeps its place there and says so.
+ */
+export function isPcOnly(p: Panel): boolean {
+  const only = (els: readonly Element[]): boolean => els.every((e) => e.kind === 'qt_floor' || e.kind === 'logbook' || (e.kind === 'readout' && isPcId(e.signal) && !isServerId(e.signal)) || (e.kind === 'stack' && [...e.cases.map((c) => c.elements), e.else ?? []].every(only)));
+  return arrangements(p).every(([els]) => els.length > 0 && only(els));
 }
 
 /** Every signal id the panel reads (bindings, button states, rules), once each, in order of first use. */
@@ -1594,6 +1796,7 @@ export function signalsOf(panel: Panel): string[] {
   };
   for (const [els] of arrangements(panel)) walk(els, '', (e) => {
     if ('show' in e && e.show) ruleSignals(e.show).forEach(add);
+    for (const x of pressesOf(e)) if (x.press.enabled) ruleSignals(x.press.enabled.when).forEach(add);
     switch (e.kind) {
       case 'button':
         add(e.state);
@@ -1609,13 +1812,20 @@ export function signalsOf(panel: Panel): string[] {
         e.items.forEach((x) => x.when && ruleSignals(x.when).forEach(add));
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
+      case 'wheel_menu':
+        wheelHook.code!.rules(e).forEach((r) => ruleSignals(r).forEach(add));
+        break;
       case 'stepper':
         add(e.signal);
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
       case 'page':
+      case 'pages':
       case 'sounds':
+      case 'app_switch':
       case 'map':
+      case 'emotes':
+      case 'logbook':
         break;
       case 'lamps':
         e.items.forEach((i) => add(i.signal));
@@ -1626,12 +1836,17 @@ export function signalsOf(panel: Panel): string[] {
       case 'levels':
       case 'chart':
         e.items.forEach((i) => add(i.signal));
+        if (e.kind === 'levels' && e.hit) HIT_SIGNALS.forEach(add);
         break;
       case 'steps':
         e.steps.forEach((x) => ruleSignals(x.when).forEach(add));
         break;
       case 'guns':
         GUN_SIGNALS.forEach(add);
+        break;
+      case 'shield':
+        add(e.signal);
+        if (showsRecharge(e)) RECHARGE_SIGNALS.forEach(add);
         break;
       case 'nav_strip':
         STRIP_SIGNALS.forEach(add);
@@ -1650,6 +1865,9 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'jump_view':
         JUMP_SIGNALS.forEach(add);
+        break;
+      case 'qt_floor':
+        [...QT_FLOOR_SIGNALS, ...QT_FLOOR_PC].forEach(add);
         break;
       case 'banner':
         e.items.forEach((x) => ruleSignals(x.when).forEach(add));
@@ -1677,6 +1895,11 @@ export function signalsOf(panel: Panel): string[] {
       case 'help':
       case 'squad':
       case 'placeholder':
+        break;
+      case 'bar':
+      case 'gauge':
+        add(e.signal);
+        if (e.hit) HIT_SIGNALS.forEach(add);
         break;
       default:
         add(e.signal);

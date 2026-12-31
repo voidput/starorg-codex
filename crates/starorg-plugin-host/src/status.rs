@@ -19,6 +19,18 @@ pub enum Capability {
     /// Pictures of the game window (threat model T19). Never granted to a third-party plugin;
     /// granted to no plugin in this version (the registry refuses a manifest that asks).
     Screen,
+    /// The sandbox keys (plugin-sandbox spec section 5): only a first-party built-in has them
+    /// (the registry refuses the rest).
+    Shared,
+    UserOrigin,
+    SignIn,
+    Secrets,
+    Team,
+    Log,
+    Data,
+    Values,
+    Content,
+    Memory,
 }
 
 impl Capability {
@@ -34,6 +46,16 @@ impl Capability {
             Capability::Frames => "frames",
             Capability::Trusted => "trusted",
             Capability::Screen => "screen",
+            Capability::Shared => "shared",
+            Capability::UserOrigin => "user_origin",
+            Capability::SignIn => "sign_in",
+            Capability::Secrets => "secrets",
+            Capability::Team => "team",
+            Capability::Log => "log",
+            Capability::Data => "data",
+            Capability::Values => "values",
+            Capability::Content => "content",
+            Capability::Memory => "memory",
         }
     }
 }

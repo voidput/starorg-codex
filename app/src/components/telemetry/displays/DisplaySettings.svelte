@@ -4,24 +4,20 @@
    * docs/plans/specs/telemetry-display-window.md): how the displays open and what they show. What
    * is open now is OpenNow.svelte.
    * - Display sets (DisplaySetsCard.svelte).
-   * - The cards under them are one display's own; with "Display 1 / 2 / 3" picked above them.
+   * - The cards under them are one display's own; with "Display 1", "Display 2"... picked above them.
    * - Monitor: where it opens next time, from `telemetry_display_monitors` (centred there at its
    *   saved size), or where the desktop puts it; "Fullscreen when it opens" on that monitor. Not
    *   while it is open (it saves its own place as it moves: drag it there) and not under Wayland
    *   (`can_place` false: the desktop places windows).
    * - Window mode: DisplayModeSetting, the same component as Settings > Add-ons > Live telemetry
    *   (Windowed, Borderless, Fullscreen while open).
-   * - What it shows: its cockpit (a screen design, or the classic pages) and how it is used (touch,
-   *   pointer, view only: `VIEW_INPUT_KEY`); while it is open, the page it shows now (following included; the display
-   *   says so under `DISPLAY_SHOWN_KEY`), else the page it opens on (Cockpit, Missions, Session,
-   *   and Actions while shown; the same remembered page its own tabs set). A pick switches an
-   *   open display at once, even to the saved page (`writePage`); "Actions page" (big buttons
-   *   that press game actions; on by default for every display, new or used before, until
-   *   turned off here: `actionsPageOn`); "Cockpit buttons" (the cockpit's lamps, gauges and
-   *   pills press their game actions, in both PC windows; on by default: `cockpitButtonsOn`); and
-   *   "Follow what I'm doing"
-   *   (lib/follow.ts, off by default; the same switch as the display's bar).
-   * Ownership: the monitor and the first page are set here only (Settings links here); the mode
+   * - What it shows: its cockpit and how it is used (touch, pointer, view only: `VIEW_INPUT_KEY`);
+   *   "Place and destination" (this display's own switch, viewPlaces.svelte.ts); "Cockpit buttons"
+   *   (the lamps, gauges and pills of the Live telemetry page's cockpit press their game actions;
+   *   on by default: `cockpitButtonsOn`; the keys of a cockpit on a display are its own); and
+   *   "Follow what I'm doing" (the Live telemetry page's, lib/follow.ts, off by default; the same
+   *   switch as in Settings).
+   * Ownership: the monitor and the cockpit are set here only (Settings links here); the mode
    * is one setting shown in both places. All of it is the display's own saved state
    * (localStorage, displayWindow.ts), never a copy.
    */
@@ -34,20 +30,23 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import DisplaySetsCard from '@/components/telemetry/displays/DisplaySetsCard.svelte';
+  import HeaderSelect from '@/components/designer/HeaderSelect.svelte';
   import ScreenSelect from '@/components/telemetry/displays/ScreenSelect.svelte';
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { toContractError } from '@/lib/contract/client';
   import { telemetryApi, type DisplayMonitors } from '@/lib/contract/telemetry';
-  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_PAGE_LABELS, DISPLAY_SLOTS, actionsPageOn, cockpitButtonsOn, displayKeys, displayName, monitorLabel, monitorOf, pageShownOf, pagesFor, parseActionsPage, parseCockpitButtons, parsePage, type DisplayGeometry, type DisplayPage, type DisplaySlot } from '@/lib/display';
-  import { chooseMonitor, readSaved, savedPage, savePage, setOpenFullscreen, shownPage } from '@/lib/displayWindow';
+  import { DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_SLOTS, cockpitButtonsOn, displayName, monitorLabel, monitorOf, parseCockpitButtons, type DisplayGeometry, type DisplaySlot } from '@/lib/display';
+  import { chooseMonitor, readSaved, setOpenFullscreen } from '@/lib/displayWindow';
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { slotsShown } from '@/lib/displaySets';
   import { displays } from '@/lib/stores/displays.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { VIEW_INPUT_KEY, parseInputChoice, viewWin } from '@/lib/designer/viewer';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { followSetting } from '@/lib/stores/follow.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
-  import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, backgroundNote } from '@/lib/displayAutoOpen';
+  import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, autoWhat, backgroundNote, type AutoWhatSaved } from '@/lib/displayAutoOpen';
   import { relaySendsTo } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -64,10 +63,9 @@
   function pickSlot(s: DisplaySlot) {
     slot = s;
     saved = readSaved(s);
-    savedP = savedPage(s);
-    shown = shownPage(s);
     input = readInput(s);
     saveError = null;
+    placesError = null;
   }
 
   // ---- How it is used ------------------------------------------------------------------------
@@ -112,9 +110,11 @@
     if (!isOpen) saved = readSaved(slot);
   });
   const list = $derived(Array.isArray(mons?.monitors) ? mons.monitors : []);
+  /** Three, more with more monitors, and every one that is or was in use. */
+  const offered = $derived(slotsShown(list.length, DISPLAY_SLOTS.filter((s) => displayWin.isOpen(s) || readSaved(s) !== null || displays.shows[s] !== null)));
   const canPlace = $derived(!!mons?.can_place);
   const AUTO = 'auto';
-  const options = $derived([{ id: AUTO, label: 'Where the desktop puts it' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i) }))]);
+  const options = $derived([{ id: AUTO, label: 'Where the desktop puts it' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i, list, canPlace) }))]);
   const at = $derived(monitorOf(saved, list));
   const chosen = $derived(at === null ? AUTO : String(at));
   const monitorLocked = $derived(isOpen || !canPlace);
@@ -131,19 +131,6 @@
   }
 
   // ---- What it shows -------------------------------------------------------------------------
-  // The two saved keys, read again on every `storage` event (the display's own tabs save the page;
-  // it says what it shows now, following included): never a stale copy.
-  let savedP = $state<DisplayPage>(savedPage(1));
-  let shown = $state<DisplayPage | null>(shownPage(1));
-  function readActions(): boolean {
-    try {
-      return actionsPageOn(localStorage);
-    } catch {
-      // Storage blocked: the default (on), as the display itself shows it.
-      return true;
-    }
-  }
-  let actionsOn = $state(readActions());
   function readButtons(): boolean {
     try {
       return cockpitButtonsOn(localStorage);
@@ -155,28 +142,11 @@
   let buttonsOn = $state(readButtons());
   onMount(() => {
     const onStorage = (e: StorageEvent) => {
-      const k = displayKeys(slot);
-      if (e.key === k.page && e.newValue) savedP = parsePage(e.newValue);
-      else if (e.key === k.shown) shown = e.newValue ? parsePage(e.newValue) : null;
-      else if (e.key === DISPLAY_ACTIONS_KEY) actionsOn = parseActionsPage(e.newValue) ?? actionsOn;
-      else if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) buttonsOn = parseCockpitButtons(e.newValue) ?? buttonsOn;
+      if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) buttonsOn = parseCockpitButtons(e.newValue) ?? buttonsOn;
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   });
-  /** While open, the page it shows now; closed, the page it opens on (the cockpit for a hidden Actions page). */
-  const page = $derived(parsePage(pageShownOf(isOpen, shown, savedP), pagesFor(actionsOn)));
-  const pageOptions = $derived(pagesFor(actionsOn).map((id) => ({ id, label: DISPLAY_PAGE_LABELS[id] })));
-  let actionsError = $state<string | null>(null);
-  function pickActions(on: boolean) {
-    actionsOn = on;
-    try {
-      localStorage.setItem(DISPLAY_ACTIONS_KEY, on ? '1' : '0');
-      actionsError = null;
-    } catch {
-      actionsError = 'Not saved: this window cannot store settings.';
-    }
-  }
   let buttonsError = $state<string | null>(null);
   function pickButtons(on: boolean) {
     buttonsOn = on;
@@ -187,10 +157,11 @@
       buttonsError = 'Not saved: this window cannot store settings.';
     }
   }
-  function pickPage(p: DisplayPage) {
-    savedP = p;
-    if (isOpen) shown = p;
-    savePage(slot, p);
+  // Place, destination and climb height on this display's cockpit: its own switch, on by default.
+  const places = $derived(viewPlaces(viewWin(slot)));
+  let placesError = $state<string | null>(null);
+  function pickPlaces(on: boolean) {
+    placesError = places.set(on) ? null : 'Not saved: this window cannot store settings.';
   }
 
   let followError = $state<string | null>(null);
@@ -203,6 +174,12 @@
   }
   const triggerOptions = AUTO_TRIGGERS.map((id) => ({ id, label: AUTO_TRIGGER_LABELS[id] }));
   const everyOptions = CHECK_EVERY_S.map((s) => ({ id: s, label: `${s} s` }));
+  const which = $derived(autoWhat(autoOpenSetting.what, displays.sets));
+  const whichOptions = $derived<{ id: AutoWhatSaved; label: string }[]>([
+    { id: 'last', label: 'What I opened last' },
+    ...displays.sets.map((s) => ({ id: `set:${s.id}` as const, label: s.name })),
+    ...(which.kind === 'gone' ? [{ id: autoOpenSetting.what, label: 'A set that is gone' }] : []),
+  ]);
   const notSaved = (ok: boolean) => (autoError = ok ? null : 'Not saved: this window cannot store settings.');
   // What the background read shares (relay, LAN view), as the Live telemetry settings say it.
   onMount(() => {
@@ -217,8 +194,8 @@
   <DisplaySetsCard {mons} />
 
   <div class="flex flex-wrap items-center gap-3">
-    <span class="text-[13px] font-medium">Settings of</span>
-    <Segmented ariaLabel="Display these settings are for" size="sm" options={DISPLAY_SLOTS.map((s) => ({ id: s, label: displayName(s) }))} value={slot} onchange={pickSlot} />
+    <span class="text-[13px] font-medium">Settings of{offered.length > 4 ? ' display' : ''}</span>
+    <Segmented ariaLabel="Display these settings are for" size="sm" options={offered.map((s) => ({ id: s, label: offered.length > 4 ? String(s) : displayName(s) }))} value={slot} onchange={pickSlot} />
   </div>
 
   <Card.Root aria-labelledby="{uid}-where">
@@ -275,7 +252,21 @@
           <span class="text-[12.5px] font-medium">Cockpit</span>
           <span class="text-muted-foreground text-[12px]">What this display shows.</span>
         </div>
-        <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={opensWith} name={displays.nameOf(opensWith ?? '') ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.pickScreen(slot, id, name)} />
+        <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={opensWith} name={displays.nameOf(opensWith) ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.pickScreen(slot, id, name)} />
+      </div>
+      <div class="grid gap-2 rounded-md border px-3 py-2" id="display-header" data-setting-row>
+        <div class="grid gap-0.5">
+          <span class="text-[12.5px] font-medium">Header row</span>
+          <span class="text-muted-foreground text-[12px]">The same on every page of every cockpit. App switches are small icons beside the page tabs; a panel with anything else is a row under them. A paired device shows it too, but app switches are set on the PC. Any panel one row high can be one.</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label class="min-w-48 flex-1 text-[12.5px]" for="{uid}-header-all">On all displays</label>
+          <HeaderSelect id="{uid}-header-all" class="w-64 max-w-full" />
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label class="min-w-48 flex-1 text-[12.5px]" for="{uid}-header-own">On display {slot}</label>
+          {#key slot}<HeaderSelect id="{uid}-header-own" win={viewWin(slot)} class="w-64 max-w-full" />{/key}
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-input" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
@@ -284,32 +275,16 @@
         </div>
         <Segmented ariaLabel="Input of display {slot}" size="sm" value={input} onchange={pickInput} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
-      {#if !opensWith}
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-page" data-setting-row>
-        <div class="grid min-w-48 flex-1 gap-0.5">
-          <span class="text-[12.5px] font-medium">Page it shows</span>
-          <span class="text-muted-foreground text-[12px]">{isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
-        </div>
-        <Segmented ariaLabel="Page the display shows" size="sm" options={pageOptions} value={page} onchange={pickPage} />
-      </div>
-      {/if}
-      <div class="grid gap-1 rounded-md border px-3 py-2" id="display-actions" data-setting-row>
-        <SwitchRow
-          id="{uid}-actions"
-          size="sm"
-          label="Actions page"
-          hint={'Big buttons that press game actions (lights, landing gear, shields…), grouped like the Actions tab on the Live telemetry page. They work while "Allow game actions" is on and the game runs; dangerous ones ask first, every time.'}
-          checked={actionsOn}
-          onchange={pickActions}
-        />
-        {#if actionsError}<span class="text-destructive text-[12px]" role="alert">{actionsError}</span>{/if}
+      <div class="grid gap-1 rounded-md border px-3 py-2" id="display-places" data-setting-row>
+        <SwitchRow id="{uid}-places" size="sm" label="Place and destination" hint="Only on this PC's own windows. Never on a stream, a phone or the relay." checked={places.on} onchange={pickPlaces} />
+        {#if placesError}<span class="text-destructive text-[12px]" role="alert">{placesError}</span>{/if}
       </div>
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-cockpit-buttons" data-setting-row>
         <SwitchRow
           id="{uid}-cockpit-buttons"
           size="sm"
           label="Cockpit buttons"
-          hint={'The Cockpit\'s lamps, gauges and pills press their game action: tap to switch, hold where the game holds, and hold a dangerous one 1 second to arm it, then let go to send. Here and on the Live telemetry page; a paired phone follows its own "Allow actions". They work while "Allow game actions" is on and the game runs.'}
+          hint={'On the Live telemetry page, the cockpit\'s lamps, gauges and pills press their game action: tap to switch, hold where the game holds, and hold a dangerous one 1 second to arm it, then let go to send. The keys of a cockpit on a display are its own, and a paired phone follows its own "Allow actions". They work while "Allow game actions" is on and the game runs.'}
           checked={buttonsOn}
           onchange={pickButtons}
         />
@@ -320,13 +295,13 @@
           id="{uid}-follow"
           size="sm"
           label="Follow what I'm doing"
-          hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now. Off by default; the display's bar has the same switch."
+          hint="When what you do in game changes, the Live telemetry page goes back to Now. Off by default. A cockpit on a display turns its pages by its own rules."
           checked={followSetting.on}
           onchange={pickFollow}
         >
           {#snippet details()}
             <span class="text-muted-foreground text-[12px]">
-              A change is going on foot, taking a seat in a ship or a ground vehicle, quantum travel, and the mining or salvage mode. The cockpit shows what fits each one by itself. A page switches only after the window has been left alone for 10 seconds, so it never moves while you use it; a page you pick yourself stays until the next change. The menu, loading screens and replays switch nothing.
+              A change is going on foot, taking a seat in a ship or a ground vehicle, quantum travel, and the mining or salvage mode. A cockpit on a display turns its pages by its own rules, whatever this says. The page switches only after the window has been left alone for 10 seconds, so it never moves while you use it; a page you pick yourself stays until the next change. The menu, loading screens and replays switch nothing.
             </span>
           {/snippet}
         </SwitchRow>
@@ -337,11 +312,20 @@
           id="{uid}-auto-open"
           size="sm"
           label="Open the display when the game starts"
-          hint="Opens what you opened last, a display or a set, once per game, where and how it was, without taking the focus from the game (except when it opens fullscreen on Windows). Closed by hand, it waits for the next game start. With Live telemetry on."
+          hint="Opens what you choose under Which, once per game, where and how it was, without taking the focus from the game (except when it opens fullscreen on Windows). Closed by hand, it waits for the next game start. With Live telemetry on."
           checked={autoOpenSetting.open}
           onchange={(on) => pickAuto('open', on)}
         />
         {#if autoOpenSetting.open}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5" id="display-auto-what">
+            <div class="grid min-w-48 flex-1 gap-0.5">
+              <span class="text-[12.5px] font-medium">Which</span>
+              <span class="text-[12px] {which.kind === 'gone' ? 'text-warning' : 'text-muted-foreground'}" role={which.kind === 'gone' ? 'status' : undefined}>
+                {which.kind === 'gone' ? 'The set it opened is gone: it opens what you opened last.' : which.kind === 'set' ? 'This display set, each display on its own monitor.' : 'A display or a set, where and how it was.'}
+              </span>
+            </div>
+            <SelectField ariaLabel="Which displays open with the game" options={whichOptions} value={autoOpenSetting.what} onchange={(w) => notSaved(autoOpenSetting.setWhat(w))} />
+          </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <div class="grid min-w-48 flex-1 gap-0.5">
               <span class="text-[12.5px] font-medium">Open it</span>

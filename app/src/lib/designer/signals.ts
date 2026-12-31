@@ -6,7 +6,7 @@
  * tests/designersignals.test.ts fails when this file and a fresh generation differ.
  */
 
-export const CATALOGUE_VERSION = 7;
+export const CATALOGUE_VERSION = 9;
 
 export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity' | 'actor' | 'nav' | 'timers';
 export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits' | 'bpm' | '°C' | 'kg/m³';
@@ -389,6 +389,19 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "timers.next6.name", family: 'timers', kind: { t: 'text', maxChars: 48 }, identity: false, since: 7, retired: null, verified: true, needsShip: false },
   { id: "timers.next6.state", family: 'timers', kind: { t: 'state', keys: ["closed","open","running","ready","imploded"] }, identity: false, since: 7, retired: null, verified: true, needsShip: false },
   { id: "timers.next6.at", family: 'timers', kind: { t: 'time_ms' }, identity: false, since: 7, retired: null, verified: true, needsShip: false },
+  { id: "ship.quantum.destination_kind", family: 'ship', kind: { t: 'state', keys: ["marker","world","station","surface","rocks"] }, identity: false, since: 8, retired: null, verified: false, needsShip: true },
+  { id: "ship.face1.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face1.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face2.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face2.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face3.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face3.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face4.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face4.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face5.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face5.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face6.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "ship.face6.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

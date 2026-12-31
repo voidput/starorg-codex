@@ -8,11 +8,14 @@
  * - The action is fixed when the finger goes down (`guardDown`); if it changed under the finger in
  *   the last 300 ms before that, the press is ignored and said so.
  */
-import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
+import { evalRule, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
 import type { SignalDef } from './signals.ts';
-import { MISSING_WORD, defaultTone, keyWord, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
+import { MISSING_WORD, defaultTone, keyWord, isMissing, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
+import type { ButtonView } from '../cockpit/press.ts';
+import { stateIndex, unreadable } from './keyState.ts';
+export { stateIndex, unreadable } from './keyState.ts';
 
 /** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
 export type KeyLook = 'on' | 'off' | 'moving' | 'unknown' | 'plain';
@@ -163,6 +166,53 @@ export function saysIt(label: string, name: string): boolean {
   return l.length > 0 && l.every((w) => own.has(w));
 }
 
+const PRESS = 'Press: ';
+
+/**
+ * What a press really sends, where a key's own words (`label`) say something else than the action's
+ * name (`real`); '' where they say it. One rule for every key that sends a game action: a button, a
+ * switch, a choice and a wheel's slice, whoever made the panel.
+ */
+export const pressLine = (label: string, real: string): string => (label && !saysIt(label, real) ? `${PRESS}${real}` : '');
+
+/** The part of a key's line that stays while it cannot be pressed: what it would send, never a note. */
+export const pressOnly = (hint: string): string => (hint.startsWith(PRESS) ? hint : '');
+
+/** The line under a key's name, but for "Press: ...": an answer to a press, or a note. */
+export interface KeyLine {
+  answer: string;
+  note: string;
+  tone: 'ok' | 'warn' | 'danger' | null;
+}
+
+/**
+ * What a key says under its name now (its button's view `v`), beside what a press really sends, which
+ * `keyWords` never leaves out. `said`: its own word for a moment (the action had just changed); `off`:
+ * its panel says why it cannot be pressed; `asks`: a dangerous action asks here first. A caution
+ * colours the line; its words show where the key has no line of what is sent.
+ */
+export function keyLine(v: Pick<ButtonView, 'word' | 'phase' | 'disabled' | 'dangerous' | 'warns'>, o: { said: string; off: boolean; hint: string; asks: boolean }): KeyLine {
+  if (o.said) return { answer: o.said, note: '', tone: 'warn' };
+  if (v.word) return { answer: v.word.text, note: '', tone: v.word.ok ? 'ok' : 'warn' };
+  if (v.phase === 'sending') return { answer: 'Sending\u2026', note: '', tone: null };
+  if (v.phase === 'waiting') return { answer: 'Sent, waiting\u2026', note: '', tone: null };
+  // Why it cannot be pressed: in its tooltip and spoken name, and once in the panel's head; the face only dims.
+  if (o.off || v.disabled) return { answer: '', note: '', tone: null };
+  if (v.dangerous && o.asks) return { answer: '', note: 'Asks first', tone: 'danger' };
+  if (v.warns) return { answer: '', note: v.warns, tone: 'warn' };
+  return { answer: '', note: pressOnly(o.hint) ? '' : o.hint, tone: null };
+}
+
+/**
+ * The line under a button: what a press really sends where the key's own words say something else,
+ * whatever its state reads (unknown, not verified, N/A, no ship): that is when a wrong label misleads
+ * most. The note of its face shows only where there is no such line.
+ */
+export function buttonHint(el: Pick<ButtonEl, 'label' | 'state' | 'states'>, name: string, real: string, face: KeyFaceView): string {
+  const press = el.states?.length || el.label ? pressLine(name, real) : '';
+  return press || (face.look === 'unknown' ? '' : (face.note ?? ''));
+}
+
 const quiet = (r: Reading) => r.t === 'state' && ['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED', 'CLOSED', 'FREE', 'ARMED', 'NONE'].includes(r.key);
 
 /** The face of a key bound to one signal (`state`), or to none. */
@@ -187,27 +237,6 @@ export function keyFace(o: { label: string; icon?: IconName; action: string; r: 
   }
   const on = r.t === 'bool' ? r.v : r.t === 'state' ? (r.on ?? !quiet(r)) : false;
   return { ...base, look: on ? 'on' : 'off', tone, word: key };
-}
-
-/** The first state whose rule holds, or -1. */
-export function stateIndex(states: readonly { when: Rule }[], rule: RuleValues): number {
-  return states.findIndex((s) => evalRule(s.when, rule));
-}
-
-/**
- * Why nothing can be said: every signal the rules read is missing now. Null while at least one is
- * there (then "no rule holds" is an answer), and for rules over nothing.
- */
-export function unreadable(rules: readonly Rule[], sig: TelemetrySignals | null): MissingReading | null {
-  const ids = [...new Set(rules.flatMap((r) => ruleSignals(r)))];
-  if (!ids.length) return null;
-  let first: MissingReading | null = null;
-  for (const id of ids) {
-    const r = readSignal(sig, id);
-    if (!isMissing(r)) return null;
-    first ??= r;
-  }
-  return first;
 }
 
 export interface ButtonNow {
@@ -283,7 +312,7 @@ export function guardClick(s: GuardState, now: number): string | null {
 
 /** What a page button needs of the design it is on (DesignViewer.svelte gives it by context). */
 export interface PageNav {
-  pages: readonly { id: string; name: string }[];
+  pages: readonly { id: string; name: string; parent?: string; shared?: boolean }[];
   /** The page shown. */
   current: number;
   /** Following what the player does is paused by a page picked by hand. */
@@ -292,6 +321,19 @@ export interface PageNav {
   follows: boolean;
   go(index: number): void;
   follow(): void;
+  /** Following was switched off here ("Page follow"): it stays so until it is switched on again. */
+  held: boolean;
+  hold(): void;
+  /** What next and previous go through (pageGroups.ts `pageRow`), as indexes; absent: every page. */
+  order?: readonly number[];
+  /** The pages of the group shown: a name two groups have means theirs. */
+  near?: readonly number[];
+  /** The page Back goes to by name; null: nowhere. */
+  above?: string | null;
+  back?(): void;
+  /** The page overview is open. */
+  open?: boolean;
+  overview?(): void;
 }
 
 export interface PageTarget {
@@ -310,18 +352,29 @@ export function pageTarget(e: { go: 'next' | 'previous' | 'follow' | 'named'; pa
   if (e.go === 'follow') {
     const label = own('Follow me');
     if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
-    return { index: null, label, on: nav.follows && !nav.paused, reason: nav.follows ? null : 'This design does not follow' };
+    return { index: null, label, on: nav.follows && !nav.paused && !nav.held, reason: nav.follows ? null : 'This design does not follow' };
   }
   if (e.go === 'named') {
     const label = own(e.page ?? 'Page');
     if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
-    const i = nav.pages.findIndex((p) => fold(p.name) === fold(e.page ?? ''));
+    const named = (k: number) => fold(nav.pages[k]!.name) === fold(e.page ?? '');
+    const i = nav.near?.find(named) ?? nav.pages.findIndex((_, k) => named(k));
     return { index: i < 0 ? null : i, label, on: i === nav.current && i >= 0, reason: i < 0 ? `No page "${e.page}"` : null };
   }
   const label = own(e.go === 'next' ? 'Next' : 'Previous');
   if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
-  const to = nav.current + (e.go === 'next' ? 1 : -1);
-  return to < 0 || to >= nav.pages.length ? { index: null, label, on: false, reason: e.go === 'next' ? 'The last page' : 'The first page' } : { index: to, label, on: false, reason: null };
+  const order = nav.order ?? nav.pages.map((_, k) => k);
+  const to = order[order.indexOf(nav.current) + (e.go === 'next' ? 1 : -1)];
+  return to === undefined ? { index: null, label, on: false, reason: e.go === 'next' ? 'The last page' : 'The first page' } : { index: to, label, on: false, reason: null };
+}
+
+/** The face of the `pages` key: the overview of every page, or Back. */
+export function pagesTarget(e: { go: 'overview' | 'back'; label?: string }, nav: PageNav | null): PageTarget {
+  const label = e.label ?? (e.go === 'back' ? 'Back' : 'All pages');
+  const face = (on: boolean, reason: string | null): PageTarget => ({ index: null, label, on, reason });
+  if (!nav) return face(false, 'Only on a screen design');
+  if (e.go === 'back') return face(false, nav.above ? null : 'Nothing to go back to');
+  return face(!!nav.open, null);
 }
 
 // ---- Fitting -----------------------------------------------------------------------------------------
@@ -387,6 +440,43 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   if (icon < 15) icon = 0;
   const r = (x: number) => Math.round(x * 10) / 10;
   return { stack: true, icon: r(icon), label: r(label), word: r(word), sub: r(sub), ...(two ? { two } : {}) };
+}
+
+export interface KeyWords {
+  /** The name drawn: the key's own, or its action's where the line "Press: ..." is not drawn. */
+  label: string;
+  /** The line under it; left out (for screen readers) where `fit.sub` is 0. */
+  sub: string;
+  /** The key's own label gave way to the action's name. */
+  swapped: boolean;
+  fit: KeyFit;
+}
+
+/**
+ * What a key's face says in a tile of `w` by `h`. A key whose label says something else than its action
+ * (`press`, from `pressLine`) always shows the action: in the line "Press: ...", whole, or, in a tile
+ * too small for it and while an `answer` ("Sending...", "Hold to switch off") takes the line, as the
+ * name itself. So no size and no moment leaves only the misleading label. A `note` (a caution, "Asks
+ * first") gives way to the line.
+ */
+export function keyWords(i: { w: number; h: number; label: string; word: string; press: string; answer?: string; note?: string; icon: boolean; px: number; wide?: number; /** Sizes the name as if it were this text. */ like?: string }): KeyWords {
+  const answer = i.answer ?? '';
+  const other = answer || (i.note ?? '');
+  const longest = (s: string) => Math.max(...s.split(' ').map((x) => x.length));
+  const fit = (label: string, sub: string) => keyFit({ w: i.w, h: i.h, label: label.length, word: i.word.length, sub: sub.length, icon: i.icon, px: i.px, wide: i.wide, longest: longest(label) });
+  if (!i.press) return { label: i.label, sub: other, swapped: false, fit: fit(i.like ?? i.label, other) };
+  if (!answer) {
+    const f = fit(i.like ?? i.label, i.press);
+    if (f.sub && run(longest(i.press), i.wide ?? 1) * f.sub <= i.w) return { label: i.label, sub: i.press, swapped: false, fit: f };
+  }
+  const real = i.press.slice(PRESS.length);
+  return { label: real, sub: other, swapped: true, fit: fit(real, other) };
+}
+
+/** What sizes a wheel's slice: the longer of its label and, where that says something else, its action's name (`keyWords` may draw either). */
+export function sliceName(label: string, real: string): { label: string; must: boolean } {
+  const must = pressLine(label, real) !== '';
+  return { label: must && real.length > label.length ? real : label, must };
 }
 
 /** Columns and rows for `n` equal tiles in `w` by `h`: the split whose tiles are widest for their height without being slivers. */

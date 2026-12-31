@@ -1,0 +1,4 @@
+{
+  "t": "ws_send",
+  "text": "{\"op\":\"hello\",\"v\":1,\"role\":\"pub\",\"room\":\"Test Wing\",\"token\":\"aGVhZGVy.Y2xhaW1z.c2lnbmF0dXJl\"}"
+}

@@ -2,6 +2,7 @@
 // touch check and the built-in wheel panels (docs/plans/specs/radial-wheel.md). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../src/lib/designer/wheelMenu.ts';
 import { MAX_SLICES, PANEL_FORMAT, actionsOf, parsePanel, signalsOf, type PanelParse, type WheelEl } from '../src/lib/designer/panel.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
 import { WHEEL_CORNERS, wheelFace, wheelForm, wheelHit, wheelRing, wheelStep, wheelTouch, wheelUnrolled } from '../src/lib/designer/wheel.ts';
@@ -166,7 +167,7 @@ test('built-in wheels: listed, parse clean, emotes stateless and the ship wheel 
   for (const [id, panel] of Object.entries(wheels.panels)) {
     const r = ok(parsePanel(panel, { source: 'stored' }));
     assert.deepEqual(r.issues, [], id);
-    assert.equal(r.panel.elements[0].kind, 'wheel', id);
+    assert.equal(r.panel.elements[0].kind, /-(pages|actions)-wheel$/.test(id) ? 'wheel_menu' : 'wheel', id);
   }
   const emotes = wheels.panels['builtin-emote-wheel'].elements[0] as WheelEl;
   assert.ok(emotes.items.every((c) => !c.when && c.action.startsWith('emote_')));
@@ -187,4 +188,16 @@ test('face: a wide face where its names hold 11 px, else the plain one (a staror
   assert.equal(wheelFace(ship, 420, 420, 1.22, true), 1.22);
   // A plain look is never touched.
   assert.equal(wheelFace(ship, 136, 262, 1, true), 1);
+});
+
+test('a ring of icons alone is not used where a slice must say what it sends', () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => ({ label: `Emote number ${i}`, icon: 'x' }));
+  let quiet = 0;
+  for (let s = 200; s <= 520; s += 10) {
+    const f = wheelForm(twelve, s, s);
+    const must = wheelForm(twelve.map((c, i) => ({ ...c, must: i === 3 })), s, s);
+    if (f.names === false) quiet++;
+    assert.notEqual(must.names, false, `${s}`);
+  }
+  assert.ok(quiet > 0, 'the icons alone are used at some size');
 });

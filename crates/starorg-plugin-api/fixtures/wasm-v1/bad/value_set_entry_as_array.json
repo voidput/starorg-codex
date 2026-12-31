@@ -1,0 +1,14 @@
+{
+  "expect": "wrong type or value",
+  "answer": [
+    {
+      "t": "value_set",
+      "values": [
+        [
+          "queue",
+          1
+        ]
+      ]
+    }
+  ]
+}

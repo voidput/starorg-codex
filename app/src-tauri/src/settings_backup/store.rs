@@ -365,6 +365,12 @@ fn plain_dir(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())
 }
 
+/// Written by a version whose copy taken before a restore does not say that its `user/` folder is
+/// a shared one.
+fn before_2_3(app_version: &str) -> bool {
+    ["2.1.", "2.2."].iter().any(|v| app_version.starts_with(v))
+}
+
 /// The paths of `copy` that are new or other than in `before`, and those only `before` has.
 pub fn changed(before: Option<&Copy>, copy: &Copy) -> Vec<String> {
     let map = |c: &Copy| -> BTreeMap<String, String> {
@@ -381,8 +387,11 @@ pub fn changed(before: Option<&Copy>, copy: &Copy) -> Vec<String> {
     // A copy taken before a restore into a channel that shares its `user/` folder holds that folder
     // too (it names the channels sharing it); the channel's own copies hold its `USER.cfg` alone.
     // Between such two only `USER.cfg` is compared: the folder is not one of the set's files.
-    let wide =
-        |c: &Copy| c.manifest.reason == Reason::BeforeRestore && c.manifest.channels.len() > 1;
+    // Before 2.3 such a copy named one channel only ([`before_2_3`]).
+    let wide = |c: &Copy| {
+        c.manifest.reason == Reason::BeforeRestore
+            && (c.manifest.channels.len() > 1 || before_2_3(&c.manifest.app_version))
+    };
     let narrow = |c: &Copy| {
         c.manifest.reason != Reason::BeforeRestore
             && c.manifest.files.iter().all(|f| f.path == USER_CFG)

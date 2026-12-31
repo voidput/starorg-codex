@@ -10,11 +10,13 @@
 //!   Settings sections call, so the two cannot disagree.
 //! - The audit list holds ids, capability names and counts, never a value.
 
+pub use super::plugin_packages::*;
 use super::types::*;
 use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
 use starorg_plugin_api as api;
 use starorg_plugin_host as host;
+use starorg_plugin_host::private::is_private_slot;
 
 /// Event name of [`PluginList`]: the whole list after every host pass that changed a state,
 /// an activity line or a hold.
@@ -214,6 +216,9 @@ pub struct PluginOption {
     /// A choice's value; none for a switch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
+    /// The words are a private plugin's, not the app's: say so beside it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 impl From<&host::OptionStatus> for PluginOption {
@@ -225,6 +230,7 @@ impl From<&host::OptionStatus> for PluginOption {
             on: o.on,
             choices: o.choices.clone(),
             value: o.value.clone(),
+            own: false,
         }
     }
 }
@@ -265,6 +271,9 @@ pub struct PluginInfo {
     /// Its options (extra switches), in key order. Older samples have none.
     #[serde(default)]
     pub options: Vec<PluginOption>,
+    /// A sandboxed plugin's package. No shipped build has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<PluginPackage>,
 }
 
 impl From<&host::PluginStatus> for PluginInfo {
@@ -291,6 +300,7 @@ impl From<&host::PluginStatus> for PluginInfo {
             setup: p.setup.as_ref().map(|s| s.as_str().to_owned()),
             note: p.note.clone(),
             options: p.options.iter().map(PluginOption::from).collect(),
+            package: None,
         }
     }
 }
@@ -305,14 +315,19 @@ pub struct PluginList {
     pub error: Option<String>,
     /// In start order.
     pub plugins: Vec<PluginInfo>,
+    /// Only in a build with sandboxed plugins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packages: Option<PluginPackagesInfo>,
 }
 
+/// The host's part of the list; [`PluginBackend::plugin_list`] adds the packages.
 impl From<&host::PluginList> for PluginList {
     fn from(l: &host::PluginList) -> Self {
         Self {
             api: l.api.clone(),
             error: l.error.clone(),
             plugins: l.plugins.iter().map(PluginInfo::from).collect(),
+            packages: None,
         }
     }
 }
@@ -443,32 +458,78 @@ pub trait PluginBackend {
     fn plugins_list(&self) -> CmdResult<PluginList> {
         let h = self.plugins_host();
         h.refresh();
-        Ok((&h.list()).into())
+        Ok(self.plugin_list(&h.list()))
+    }
+
+    /// The sandboxed plugins, in a build that has some.
+    fn plugins_packages(&self) -> Option<&dyn PluginPackages> {
+        None
+    }
+
+    /// The host's list as served: with what is installed in each slot.
+    fn plugin_list(&self, l: &host::PluginList) -> PluginList {
+        let mut out = PluginList::from(l);
+        if let Some(p) = self.plugins_packages() {
+            out.packages = p.info();
+            out.plugins.retain(|row| !p.hides(&row.id));
+            for row in &mut out.plugins {
+                row.package = p.package(&row.id);
+                row.options.extend(p.options(&row.id));
+            }
+            // A slot with nothing in it uses nothing, whether or not its own row is shown.
+            let there = |id: &str| {
+                let package = p.package(id);
+                package.is_none_or(|p| p.installed.is_some())
+            };
+            for row in &mut out.plugins {
+                row.used_by.retain(|r| there(&r.id));
+            }
+        } else {
+            out.plugins.retain(|row| !is_private_slot(&row.id));
+            for row in &mut out.plugins {
+                row.used_by.retain(|r| !is_private_slot(&r.id));
+            }
+        }
+        out
     }
 
     /// The user's switch from the Plugins list. Switching a provider off while its
     /// dependents are on answers `needs_confirm` and changes nothing until `confirm`.
     fn plugin_set_enabled(&self, req: PluginSetRequest) -> CmdResult<PluginSetResult> {
+        if req.enabled
+            && let Some(p) = self.plugins_packages()
+        {
+            p.before_start(&req.id);
+        }
         let r = self
             .plugins_host()
             .set_enabled(&req.id, req.enabled, req.confirm);
-        Ok((&r).into())
+        let mut out = PluginSetResult::from(&r);
+        out.list = self.plugin_list(&r.list);
+        Ok(out)
     }
 
-    /// "Try again" on a stopped plugin.
-    /// One of a plugin's options; never starts or stops it.
+    /// One of a plugin's options; never starts or stops it (a sandboxed one gets a fresh
+    /// instance).
     fn plugin_set_option(&self, req: PluginOptionRequest) -> CmdResult<PluginList> {
         let host = self.plugins_host();
+        if let Some(p) = self.plugins_packages().filter(|_| req.value.is_none())
+            && p.options(&req.id).iter().any(|o| o.key == req.key)
+        {
+            p.set_option(&req.id, &req.key, req.on)?;
+            return Ok(self.plugin_list(&host.list()));
+        }
         match &req.value {
             Some(v) => host.set_choice(&req.id, &req.key, v),
             None => host.set_option(&req.id, &req.key, req.on),
         }
-        .map(|l| (&l).into())
+        .map(|l| self.plugin_list(&l))
         .map_err(|m| AppError::new(ErrorCode::Invalid, m))
     }
 
+    /// "Try again" on a stopped plugin.
     fn plugin_retry(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
-        Ok((&self.plugins_host().retry(&req.id)).into())
+        Ok(self.plugin_list(&self.plugins_host().retry(&req.id)))
     }
 
     fn plugins_audit(&self) -> CmdResult<PluginAudit> {
@@ -481,6 +542,128 @@ pub trait PluginBackend {
                 .collect(),
         })
     }
+
+    /// Reviews the newest version of a sandboxed plugin on the official list: a first install,
+    /// or an update.
+    fn plugin_review_index(&self, req: PluginIdRequest) -> CmdResult<PluginReview> {
+        packages(self)?.review_index(&req.id)
+    }
+
+    /// Reviews a file the user picks in the system's file dialog; `None`: nothing was picked.
+    fn plugin_review_file(&self) -> CmdResult<Option<PluginReview>> {
+        packages(self)?.review_file()
+    }
+
+    fn plugin_review_cancel(&self, req: PluginTicketRequest) -> CmdResult<()> {
+        packages(self)?.cancel(req.ticket);
+        Ok(())
+    }
+
+    /// Installs what was reviewed. What needs a yes is asked here, by system dialogs.
+    fn plugin_install(&self, req: PluginInstallRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.install(req))
+    }
+
+    /// The log level of an installed plugin: off and down at once, up through the dialogs.
+    fn plugin_set_log(&self, req: PluginLogRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.set_log(req))
+    }
+
+    /// The user's limit for a plugin's database, held between what it uses and what it may ask.
+    fn plugin_set_data_limit(&self, req: PluginDataLimitRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.set_data_limit(req))
+    }
+
+    /// Deletes the plugin's database; the plugin stays.
+    fn plugin_delete_data(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.delete_data(&req.id))
+    }
+
+    /// After a database did not read: an empty one, and the old file stays beside it.
+    fn plugin_start_empty(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.start_empty(&req.id))
+    }
+
+    /// The user pressed Connect at a plugin that signs in at a host it names. The list comes back
+    /// at once; `signed_in` changes when the browser is done and the plugin kept its sign-in.
+    fn plugin_sign_in(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.sign_in(&req.id))
+    }
+
+    /// The user pressed Disconnect.
+    fn plugin_sign_out(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.sign_out(&req.id))
+    }
+
+    fn plugin_uninstall(&self, req: PluginUninstallRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.uninstall(req))
+    }
+
+    /// Only while the list of installed plugins does not read.
+    fn plugins_remove_all(&self) -> CmdResult<PluginList> {
+        changed(self, |p| p.remove_all())
+    }
+
+    /// Only while the stop list on this PC is damaged: a fresh official list takes its place.
+    fn plugins_repair_stop_list(&self) -> CmdResult<PluginList> {
+        changed(self, |p| p.repair_stop_list())
+    }
+
+    /// Whose live values there can be, and what each is; empty in a build without sandboxed
+    /// plugins. The values themselves are in `telemetry_signals`.
+    fn plugin_values(&self) -> CmdResult<Vec<PluginValueSource>> {
+        let p = self.plugins_packages();
+        Ok(p.map(|p| p.value_sources()).unwrap_or_default())
+    }
+
+    /// The user's own signing keys and what they signed.
+    fn private_keys(&self) -> CmdResult<PrivateKeys> {
+        packages(self)?.private_keys()
+    }
+
+    /// "Try again" at a keyring that gave no answer: it is asked once more, and what waits for it
+    /// starts if it answers.
+    fn private_keys_retry(&self) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_keys_retry())
+    }
+
+    /// Adds a key, after a system dialog. Only with Developer tools on.
+    fn private_key_add(&self, req: PrivateKeyAddRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_key_add(req))
+    }
+
+    /// Removes a key and uninstalls what it signed, after a system dialog.
+    fn private_key_remove(&self, req: PrivateKeyRemoveRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_key_remove(req))
+    }
+
+    /// Only while the list of keys does not read: an empty one, and every private plugin goes.
+    fn private_keys_start_anew(&self, req: PrivateKeysAnewRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_keys_start_anew(req))
+    }
+
+    fn plugins_kept_data(&self) -> CmdResult<PluginKeptData> {
+        Ok(packages(self)?.kept())
+    }
+
+    fn plugin_delete_kept(&self, req: PluginIdRequest) -> CmdResult<PluginKeptData> {
+        let p = packages(self)?;
+        p.delete_kept(&req.id)?;
+        Ok(p.kept())
+    }
+}
+
+fn packages<B: PluginBackend + ?Sized>(b: &B) -> CmdResult<&dyn PluginPackages> {
+    b.plugins_packages().ok_or_else(not_available)
+}
+
+/// Runs `change` and answers the list as it is after it.
+fn changed<B: PluginBackend + ?Sized>(
+    b: &B,
+    change: impl FnOnce(&dyn PluginPackages) -> CmdResult<()>,
+) -> CmdResult<PluginList> {
+    change(packages(b)?)?;
+    b.plugins_list()
 }
 
 macro_rules! plugin_commands {
@@ -502,6 +685,50 @@ plugin_commands! {
     plugin_retry(req: PluginIdRequest) -> PluginList;
     plugins_audit() -> PluginAudit;
     plugin_set_option(req: PluginOptionRequest) -> PluginList;
+    plugin_review_index(req: PluginIdRequest) -> PluginReview;
+    plugin_review_file() -> Option<PluginReview>;
+    plugin_review_cancel(req: PluginTicketRequest) -> ();
+    plugins_kept_data() -> PluginKeptData;
+    plugin_values() -> Vec<PluginValueSource>;
+    plugin_delete_kept(req: PluginIdRequest) -> PluginKeptData;
+    private_keys() -> PrivateKeys;
+}
+
+/// The commands that change a sandboxed plugin. Every window hears of it: a plugin that is off
+/// changes no state of the host, which would say so itself.
+macro_rules! package_commands {
+    ($( $name:ident ( $($arg:ident : $ty:ty),* );)*) => {
+        $(
+            #[tauri::command(rename_all = "snake_case")]
+            pub async fn $name<R: tauri::Runtime>(
+                app: tauri::AppHandle<R>,
+                state: tauri::State<'_, BackendState>,
+                $($arg: $ty),*
+            ) -> CmdResult<PluginList> {
+                use tauri::Emitter;
+                let list = run(&state, move |b| b.$name($($arg),*)).await?;
+                let _ = app.emit(PLUGINS_EVENT, &list);
+                Ok(list)
+            }
+        )*
+    };
+}
+
+package_commands! {
+    plugin_install(req: PluginInstallRequest);
+    plugin_set_log(req: PluginLogRequest);
+    plugin_set_data_limit(req: PluginDataLimitRequest);
+    plugin_delete_data(req: PluginIdRequest);
+    plugin_start_empty(req: PluginIdRequest);
+    plugin_sign_in(req: PluginIdRequest);
+    plugin_sign_out(req: PluginIdRequest);
+    plugin_uninstall(req: PluginUninstallRequest);
+    plugins_remove_all();
+    plugins_repair_stop_list();
+    private_keys_retry();
+    private_key_add(req: PrivateKeyAddRequest);
+    private_key_remove(req: PrivateKeyRemoveRequest);
+    private_keys_start_anew(req: PrivateKeysAnewRequest);
 }
 
 /// The Plugins list's switch. Live telemetry's own sections read their status again after it
@@ -526,4 +753,25 @@ pub const PLUGIN_COMMAND_NAMES: &[&str] = &[
     "plugin_retry",
     "plugins_audit",
     "plugin_set_option",
+    "plugin_review_index",
+    "plugin_review_file",
+    "plugin_review_cancel",
+    "plugin_install",
+    "plugin_set_log",
+    "plugin_set_data_limit",
+    "plugin_delete_data",
+    "plugin_start_empty",
+    "plugin_sign_in",
+    "plugin_sign_out",
+    "plugin_uninstall",
+    "plugins_remove_all",
+    "plugins_repair_stop_list",
+    "plugins_kept_data",
+    "plugin_delete_kept",
+    "plugin_values",
+    "private_keys",
+    "private_keys_retry",
+    "private_key_add",
+    "private_key_remove",
+    "private_keys_start_anew",
 ];

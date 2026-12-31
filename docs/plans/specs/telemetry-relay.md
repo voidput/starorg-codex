@@ -2,10 +2,15 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-30
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
+
+**2026-12-25 (owner): this describes 2.0 to 2.2.** In 2.3 the relay is no built-in plugin. It
+moves to its own repository and runs in the [plugin sandbox](plugin-sandbox.md); what stays in
+the app and what moves is in [relay plugin](relay-plugin.md). Sharing does not carry over the
+update: it is off until the plugin is installed and Start sharing is answered again.
 
 **In every shipped build since 2.0 (owner decision, 2026-12-23).** The app crate's `relay` cargo
 feature (`crate::relay::RELAY_AVAILABLE`) is in `default`, like `lan` and `overlay`; it was left
@@ -327,6 +332,40 @@ screen = blueprints | mining | commodities | loot | wikelo | shops | missions
 - Because open links work without the relay, dev, AppImage and portable runs register the
   scheme at start-up in every build again (the release switch had turned that off); the other
   registration rules stay. Relay links in a build without the relay are still ignored.
+
+## Ship list links share the handler (2026-12-30)
+
+A fifth kind, agreed with RSI+ as its sender ([user guide](../../user-guide.md#a-ship-list-from-a-link),
+[fleet import](starorg-codex-v1-addendum.md)):
+
+```text
+starorg-codex://fleet/import?ships=Arrow,2x%20Cutlass%20Black
+```
+
+- `deeplink.rs` routes host `fleet` to `app/src-tauri/src/fleetlink.rs`; same three arrival paths, same
+  `[exe, link]` rule, same `MAX_LINK`, every build.
+- The link is read as it was sent, from the command line, on a cold start (`first_links`) and a second
+  instance (`on_second_instance`). The deep-link plugin's open-url event has only the URL parser's form,
+  in which `/x/../import`, `fleet:/import` and `@fleet/import` look valid, so it passes a ship list link
+  over (`command_line_only`): one arrival, handled once.
+- `parse_fleet_link` checks that text: path exactly `/import`, exactly one key
+  `ships`, no port, userinfo or fragment. Split on raw commas, then each entry percent-decoded once,
+  strictly (`+` stays a plus). Caps: 200 entries, 100 characters each (`TEXT_LINE_MAX` of the
+  importer). Refused after decoding: control, line break, bidirectional and invisible characters, and an
+  entry that does not start with a letter or digit, so none can become a `#` comment or turn the list into
+  a JSON file for the importer. Blank entries are dropped; none left is refused. A count outside 1 to
+  999 is no count: that entry shows up under "Not matched".
+- **Prefill only.** Any website can open the link. `PendingOpen<FleetLink>` holds the list (latest wins,
+  10 minutes, cleared when fetched); the event `fleet-link` has no payload, since every window hears
+  events, and only the main window may call `open_pending_fleet_link`. The UI (`app/src/lib/fleetlink.ts`)
+  fills the import dialog's paste box; the check and the import stay the user's clicks.
+- The user's work wins: typed text, a report or a running check or import stays, and the dialog offers
+  the list. It waits behind another dialog, the setup wizard and a page without game data (which
+  says so), in memory only. A waiting list goes after 10 minutes, when the user goes to another page and
+  when they stay on one with unsaved changes; a message says so. The list in the box goes when the dialog
+  closes, unless the user edited it.
+- Activity: the number of entries, or length and reason. No log has a name or the link.
+- Checks: `fleetlink_tests.rs`, `app/tests/fleetlink.test.ts`, `app/scripts/keyboard-fleet-link.cjs`.
 
 ## Open questions
 

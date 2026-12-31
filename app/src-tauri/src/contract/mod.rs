@@ -11,14 +11,17 @@
 //! Command names are snake_case and take one argument named `req` (or none), so the TS client
 //! is a straight `invoke(name, { req })`.
 
+pub mod app_switches;
 pub mod assets;
 pub mod cockpit;
+pub mod design_draft_live;
 pub mod design_drafts;
 pub mod dev;
 pub mod devices;
 pub mod finder;
 pub mod fleet;
 pub mod game_overlay;
+pub mod hotkeys;
 pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -35,6 +38,8 @@ pub mod mock_devices;
 pub mod mock_finder;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_game_overlay;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_hotkeys;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -57,20 +62,28 @@ pub mod mock_settings_backup;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_trade_log;
 pub mod nav;
 pub mod open;
 pub mod overlay;
 pub mod packs;
+mod pc_values;
+pub mod plugin_links;
+pub mod plugin_packages;
 pub mod plugins;
 pub mod real;
 pub mod refinery;
 pub mod relay;
+pub mod relay_slot;
 pub mod schema;
+pub(crate) mod server_values;
 pub mod settings_backup;
 pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
 pub mod timers;
+pub mod trade_log;
 pub mod types;
 
 use std::sync::Arc;
@@ -97,9 +110,11 @@ pub const DUMPERS_OFF: &str =
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the global keys the
+/// [`hotkeys::HotkeyBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; Settings backup the [`settings_backup::SettingsBackupBackend`] half;
+/// the Trade log the [`trade_log::TradeLogBackend`] half;
 /// content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
@@ -113,11 +128,13 @@ pub trait Backend:
     + lan::LanBackend
     + overlay::OverlayBackend
     + game_overlay::GameOverlayBackend
+    + hotkeys::HotkeyBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
     + nav::NavBackend
     + settings_backup::SettingsBackupBackend
+    + trade_log::TradeLogBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
@@ -442,6 +459,10 @@ pub trait Backend:
     fn window_settings(&self) -> CmdResult<WindowSettings>;
     /// Save the switches; the tray icon is added or removed at once.
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings>;
+    /// "Start StarOrg Codex when the PC starts", as the system has it now (crate::autostart).
+    fn autostart_status(&self) -> CmdResult<AutostartStatus>;
+    /// Write this copy's entry, or take the app's own entry out.
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus>;
 }
 
 /// Managed state: the selected backend.
@@ -602,6 +623,8 @@ commands! {
     storage_clean_old_caches(req: CleanOldCachesRequest) -> OldCachesCleaned;
     window_settings() -> WindowSettings;
     set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
+    autostart_status() -> AutostartStatus;
+    set_autostart(req: AutostartRequest) -> AutostartStatus;
 }
 
 /// Saves the settings, then zooms the window's webview to the saved interface size
@@ -815,6 +838,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_clean_old_caches,
             $crate::contract::window_settings,
             $crate::contract::set_window_settings,
+            $crate::contract::autostart_status,
+            $crate::contract::set_autostart,
             $crate::contract::telemetry::telemetry_status,
             $crate::contract::telemetry::telemetry_configure,
             $crate::contract::telemetry::telemetry_start,
@@ -879,7 +904,13 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_team,
             $crate::contract::relay::relay_need_help,
             $crate::contract::relay::relay_answer,
+            $crate::contract::relay::relay_slot,
+            $crate::contract::relay::relay_slot_answer,
+            $crate::contract::relay::relay_forget_saved,
+            $crate::contract::relay::relay_check_address,
+            $crate::contract::relay::relay_confirm_address,
             $crate::contract::open::open_pending_link,
+            $crate::contract::open::open_pending_fleet_link,
             $crate::contract::lan::lan_status,
             $crate::contract::lan::lan_configure,
             $crate::contract::lan::lan_pair_begin,
@@ -905,6 +936,32 @@ macro_rules! contract_handler {
             $crate::contract::plugins::plugin_retry,
             $crate::contract::plugins::plugins_audit,
             $crate::contract::plugins::plugin_set_option,
+            $crate::contract::plugins::plugin_review_index,
+            $crate::contract::plugins::plugin_review_file,
+            $crate::contract::plugins::plugin_review_cancel,
+            $crate::contract::plugins::plugin_install,
+            $crate::contract::plugins::plugin_set_log,
+            $crate::contract::plugins::plugin_set_data_limit,
+            $crate::contract::plugins::plugin_delete_data,
+            $crate::contract::plugins::plugin_start_empty,
+            $crate::contract::plugins::plugin_sign_in,
+            $crate::contract::plugins::plugin_sign_out,
+            $crate::contract::plugins::plugin_uninstall,
+            $crate::contract::plugins::plugins_remove_all,
+            $crate::contract::plugins::plugins_repair_stop_list,
+            $crate::contract::plugins::plugins_kept_data,
+            $crate::contract::plugins::plugin_delete_kept,
+            $crate::contract::plugins::plugin_values,
+            $crate::contract::plugins::private_keys,
+            $crate::contract::plugins::private_keys_retry,
+            $crate::contract::plugins::private_key_add,
+            $crate::contract::plugins::private_key_remove,
+            $crate::contract::plugins::private_keys_start_anew,
+            $crate::contract::plugin_links::plugin_link_pending,
+            $crate::contract::plugin_links::plugin_link_answer,
+            $crate::contract::plugin_links::plugin_links,
+            $crate::contract::plugin_links::plugin_link_ask_again,
+            $crate::contract::plugin_links::plugin_open,
             $crate::contract::devices::devices_list,
             $crate::contract::devices::device_outputs,
             $crate::contract::devices::device_bindings,
@@ -939,6 +996,9 @@ macro_rules! contract_handler {
             $crate::contract::settings_backup::settings_backup_pick_folder,
             $crate::contract::settings_backup::settings_backup_forget_folder,
             $crate::contract::settings_backup::settings_backup_joysticks,
+            $crate::contract::trade_log::trade_log_view,
+            $crate::contract::trade_log::trade_log_read_old,
+            $crate::contract::trade_log::trade_log_clear,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -955,6 +1015,10 @@ macro_rules! contract_handler {
             $crate::contract::game_overlay::game_overlay_arrange_beat,
             $crate::contract::game_overlay::game_overlay_arrange_save,
             $crate::contract::game_overlay::game_overlay_arrange_end,
+            $crate::contract::game_overlay::game_overlay_fov,
+            $crate::contract::hotkeys::hotkeys_status,
+            $crate::contract::hotkeys::hotkeys_set,
+            $crate::contract::hotkeys::hotkeys_configure,
             $crate::contract::packs::packs_list,
             $crate::contract::packs::packs_preview_file,
             $crate::contract::packs::packs_preview_folder,
@@ -974,10 +1038,21 @@ macro_rules! contract_handler {
             $crate::contract::design_drafts::design_draft_answer,
             $crate::contract::design_drafts::design_draft_save,
             $crate::contract::design_drafts::design_picture_answer,
+            $crate::contract::design_draft_live::design_draft_round,
+            $crate::contract::design_draft_live::design_draft_go_back,
+            $crate::contract::design_draft_live::design_draft_comments,
+            $crate::contract::design_draft_live::design_draft_comment_put,
+            $crate::contract::design_draft_live::design_draft_comment_reopen,
+            $crate::contract::design_draft_live::design_draft_comments_delete,
+            $crate::contract::design_draft_live::design_draft_show,
+            $crate::contract::design_draft_live::design_draft_hide,
+            $crate::contract::design_draft_live::design_draft_on_display,
             $crate::contract::refinery::refinery_orders_get,
             $crate::contract::refinery::refinery_orders_save,
             $crate::contract::timers::timers_get,
             $crate::contract::timers::timers_change,
+            $crate::contract::app_switches::app_switches_get,
+            $crate::contract::app_switches::app_switch_set,
         ]
     };
 }
@@ -1161,6 +1236,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_clean_old_caches",
     "window_settings",
     "set_window_settings",
+    "autostart_status",
+    "set_autostart",
     "telemetry_status",
     "telemetry_configure",
     "telemetry_start",
@@ -1225,7 +1302,13 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_team",
     "relay_need_help",
     "relay_answer",
+    "relay_slot",
+    "relay_slot_answer",
+    "relay_forget_saved",
+    "relay_check_address",
+    "relay_confirm_address",
     "open_pending_link",
+    "open_pending_fleet_link",
     "lan_status",
     "lan_configure",
     "lan_pair_begin",
@@ -1251,6 +1334,32 @@ pub const COMMAND_NAMES: &[&str] = &[
     "plugin_retry",
     "plugins_audit",
     "plugin_set_option",
+    "plugin_review_index",
+    "plugin_review_file",
+    "plugin_review_cancel",
+    "plugin_install",
+    "plugin_set_log",
+    "plugin_set_data_limit",
+    "plugin_delete_data",
+    "plugin_start_empty",
+    "plugin_sign_in",
+    "plugin_sign_out",
+    "plugin_uninstall",
+    "plugins_remove_all",
+    "plugins_repair_stop_list",
+    "plugins_kept_data",
+    "plugin_delete_kept",
+    "plugin_values",
+    "private_keys",
+    "private_keys_retry",
+    "private_key_add",
+    "private_key_remove",
+    "private_keys_start_anew",
+    "plugin_link_pending",
+    "plugin_link_answer",
+    "plugin_links",
+    "plugin_link_ask_again",
+    "plugin_open",
     "devices_list",
     "device_outputs",
     "device_bindings",
@@ -1285,6 +1394,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "settings_backup_pick_folder",
     "settings_backup_forget_folder",
     "settings_backup_joysticks",
+    "trade_log_view",
+    "trade_log_read_old",
+    "trade_log_clear",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
@@ -1301,6 +1413,10 @@ pub const COMMAND_NAMES: &[&str] = &[
     "game_overlay_arrange_beat",
     "game_overlay_arrange_save",
     "game_overlay_arrange_end",
+    "game_overlay_fov",
+    "hotkeys_status",
+    "hotkeys_set",
+    "hotkeys_configure",
     "packs_list",
     "packs_preview_file",
     "packs_preview_folder",
@@ -1320,10 +1436,21 @@ pub const COMMAND_NAMES: &[&str] = &[
     "design_draft_answer",
     "design_draft_save",
     "design_picture_answer",
+    "design_draft_round",
+    "design_draft_go_back",
+    "design_draft_comments",
+    "design_draft_comment_put",
+    "design_draft_comment_reopen",
+    "design_draft_comments_delete",
+    "design_draft_show",
+    "design_draft_hide",
+    "design_draft_on_display",
     "refinery_orders_get",
     "refinery_orders_save",
     "timers_get",
     "timers_change",
+    "app_switches_get",
+    "app_switch_set",
 ];
 
 #[cfg(test)]
@@ -1336,6 +1463,8 @@ mod tests_dev;
 mod tests_devices;
 #[cfg(test)]
 mod tests_game_overlay;
+#[cfg(test)]
+mod tests_hotkeys;
 #[cfg(test)]
 mod tests_joysticks;
 #[cfg(test)]
@@ -1354,3 +1483,5 @@ mod tests_relay;
 mod tests_settings_backup;
 #[cfg(test)]
 mod tests_telemetry;
+#[cfg(test)]
+mod tests_trade_log;

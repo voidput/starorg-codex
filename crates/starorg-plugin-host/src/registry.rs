@@ -9,8 +9,10 @@ use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use starorg_plugin_api::{Manifest, Party, Plugin, PluginId, Rule, Version};
-use starorg_signals::Family;
+use starorg_plugin_api::{
+    Manifest, Party, Plugin, PluginId, Rule, Version, within_private_maximum,
+};
+use starorg_signals::{Family, Source};
 
 /// Ids starting with this are the compiled-in set (threat model R10).
 pub const BUILT_IN_PREFIX: &str = "tools.starorg.";
@@ -18,6 +20,9 @@ pub const BUILT_IN_PREFIX: &str = "tools.starorg.";
 /// plugin that is not built in may not claim it. Ids saved under it (plugin storage files) are
 /// moved to [`BUILT_IN_PREFIX`] when a host starts.
 pub const LEGACY_BUILT_IN_PREFIX: &str = "com.voidput.";
+
+/// The id of a private slot is this and a number.
+pub const PRIVATE_SLOT_PREFIX: &str = "tools.starorg.private";
 
 /// Where a plugin came from. Set by the registry, never by a manifest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -27,6 +32,9 @@ pub enum PluginOrigin {
     /// Loaded at run time (P5). No code path creates one in 2.0; the registry tests use it to
     /// hold the built-in-only rules.
     Loaded,
+    /// One of the two compiled-in rows for a plugin signed with a key the user added on this PC
+    /// (plugin-sandbox spec section 22.15). Its stub is the app's; what runs in it is not.
+    PrivateSlot,
 }
 
 impl PluginOrigin {
@@ -35,6 +43,7 @@ impl PluginOrigin {
         match self {
             PluginOrigin::BuiltIn => "Built-in",
             PluginOrigin::Loaded => "Loaded",
+            PluginOrigin::PrivateSlot => "Private",
         }
     }
 
@@ -44,7 +53,7 @@ impl PluginOrigin {
     pub fn party(self, stated: Option<Party>) -> Party {
         match self {
             PluginOrigin::BuiltIn => stated.unwrap_or(Party::First),
-            PluginOrigin::Loaded => Party::Third,
+            PluginOrigin::Loaded | PluginOrigin::PrivateSlot => Party::Third,
         }
     }
 }
@@ -89,6 +98,20 @@ pub enum SealError {
         id: PluginId,
         key: &'static str,
     },
+    /// A key of a sandboxed plugin (`shared`, `user_origin`, `sign_in`, `secrets`, `team`,
+    /// `log`, or `signal_sources` beyond the game) on a plugin that is not a first-party built-in
+    /// (plugin-sandbox spec section 5, rule 1): loaded, or a built-in whose manifest says
+    /// `party = "third"`.
+    FirstPartyOnly {
+        id: PluginId,
+        key: &'static str,
+    },
+    /// A private slot whose stub asks for more than any private plugin may have, or whose id is
+    /// no private slot's.
+    PrivateSlot {
+        id: PluginId,
+        why: String,
+    },
     /// A `device` kind with `signals`; `holds` without `requires`.
     KindRule {
         id: String,
@@ -126,6 +149,13 @@ impl fmt::Display for SealError {
                     "{id}: capabilities.{key} is not available in this version"
                 )
             }
+            SealError::FirstPartyOnly { id, key } => {
+                write!(
+                    f,
+                    "{id}: capabilities.{key} is for StarOrg's own built-in plugins only"
+                )
+            }
+            SealError::PrivateSlot { id, why } => write!(f, "{id}: {why}"),
             SealError::KindRule { id, why } => write!(f, "{id}: {why}"),
         }
     }
@@ -183,9 +213,22 @@ impl Registry {
         }
     }
 
+    /// The ids registered so far, as their manifests give them.
+    pub fn ids(&self) -> Vec<PluginId> {
+        let manifests = self.pending.iter().filter_map(|p| p.text);
+        manifests
+            .filter_map(|t| Manifest::parse(t).ok().map(|m| m.id))
+            .collect()
+    }
+
     /// The only way in during 2.0. A plugin that is unavailable is still registered.
     pub fn register_builtin(&mut self, plugin: Arc<dyn Plugin>) {
         self.register(plugin, PluginOrigin::BuiltIn);
+    }
+
+    /// A row for a private plugin, with the app's own stub.
+    pub fn register_private(&mut self, plugin: Arc<dyn Plugin>) {
+        self.register(plugin, PluginOrigin::PrivateSlot);
     }
 
     pub(crate) fn register(&mut self, plugin: Arc<dyn Plugin>, origin: PluginOrigin) {
@@ -252,9 +295,10 @@ impl Registry {
             }
             if p.origin != PluginOrigin::BuiltIn {
                 // The old prefix stays reserved too: nothing loaded may look first-party.
-                if let Some(prefix) = [BUILT_IN_PREFIX, LEGACY_BUILT_IN_PREFIX]
-                    .into_iter()
-                    .find(|p| id.as_str().starts_with(p))
+                if p.origin == PluginOrigin::Loaded
+                    && let Some(prefix) = [BUILT_IN_PREFIX, LEGACY_BUILT_IN_PREFIX]
+                        .into_iter()
+                        .find(|p| id.as_str().starts_with(p))
                 {
                     errors.push(SealError::BadManifest {
                         id: id.to_string(),
@@ -288,6 +332,52 @@ impl Registry {
                         key,
                     },
                 });
+            }
+            // The sandbox keys (plugin-sandbox spec section 5, rule 1), after the pattern of
+            // `screen`: only a first-party built-in. Anything loaded is third party whatever its
+            // manifest says, so a `party` key gives a loaded plugin nothing.
+            if p.origin == PluginOrigin::PrivateSlot {
+                // Held to the compiled maximum of a private plugin instead. The stub names no
+                // host: each one is the package's, and is held to the maximum there.
+                let mut refuse = |why: String| {
+                    let id = id.clone();
+                    errors.push(SealError::PrivateSlot { id, why });
+                };
+                if !id.as_str().starts_with(PRIVATE_SLOT_PREFIX) {
+                    refuse("this is not the id of a private slot".into());
+                }
+                // Its switches are the app's own ("Sharing"), whose names no package may take.
+                let mut stub = manifest.clone();
+                stub.settings.clear();
+                if let Err(e) = within_private_maximum(&stub, |_| true) {
+                    refuse(e.to_string());
+                }
+            } else if p.origin.party(manifest.party) != Party::First {
+                let caps = &manifest.capabilities;
+                for (key, used) in [
+                    (
+                        "signal_sources",
+                        caps.signal_sources.has(Source::Replay)
+                            || caps.signal_sources.has(Source::Mock),
+                    ),
+                    ("shared", !caps.shared.is_empty()),
+                    ("user_origin", !caps.user_origin.is_empty()),
+                    ("sign_in", caps.sign_in),
+                    ("secrets", !caps.secrets.is_empty()),
+                    ("team", caps.team),
+                    ("log", caps.log.is_some()),
+                    ("data", caps.data.is_some()),
+                    ("values", caps.values.is_some()),
+                    ("content", !caps.content.is_empty()),
+                    ("memory", caps.memory.is_some()),
+                ] {
+                    if used {
+                        errors.push(SealError::FirstPartyOnly {
+                            id: id.clone(),
+                            key,
+                        });
+                    }
+                }
             }
             if index.contains_key(&id) {
                 errors.push(SealError::DuplicateId(id));

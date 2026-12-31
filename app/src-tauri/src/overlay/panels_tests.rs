@@ -382,3 +382,52 @@ fn teammates_wait_for_their_switch() {
     assert!(seen.iter().all(|(e, _)| e != "team"), "{seen:?}");
     r.h.shutdown();
 }
+
+/// The server the player is on never goes to a stream: the part keeps its place, which the page
+/// draws as "Not shown here", and no byte of the stream has the value.
+#[test]
+fn the_server_never_reaches_a_panel_source() {
+    let r = rig();
+    let _log =
+        crate::contract::server_values::test_on_server(r.b.telemetry_host(), "mock_mark9z_1_777");
+    let own = json!(r.b.telemetry_signals().unwrap()).to_string();
+    assert!(own.contains("MARK9Z"), "the app's own window has it");
+    let mut doc = CockpitDoc::empty();
+    doc.panels.insert(
+        "p-1".into(),
+        json!({"format": "starorg-codex-panel", "version": 1, "name": "Mine", "size": {"default": [8, 6]}, "elements": crate::contract::server_values::test_parts()}),
+    );
+    // Every switch a source has is on.
+    doc.overlays.insert(
+        "panel-1".into(),
+        json!({"name": "Server", "panel": "p-1", "look": "ops", "w": 640, "h": 360, "crime_stat": true, "teammates": true}),
+    );
+    r.b.cockpit_layouts_save(CockpitLayoutsSave {
+        doc,
+        base_rev: r.rev,
+    })
+    .unwrap();
+    let mut p = r.open("/p/panel-1/events");
+    let hello = p.wait("hello", "the page opens", |_| true).to_string();
+    assert!(
+        hello.contains("\"signal\":\"pc.shard\"") && hello.contains("\"signal\":\"pc.region\""),
+        "the parts stay: {hello}"
+    );
+    p.during(Duration::from_millis(1500));
+    let raw = String::from_utf8_lossy(&p.raw);
+    assert!(raw.contains("event: values"), "{raw}");
+    for never in [
+        "MARK9Z",
+        "mark9z",
+        "777",
+        "\"pc.shard\":",
+        "\"pc.region\":",
+        "\"pc.server\":",
+        "\"pc.channel\":",
+        "\"pc.server.time\":",
+    ] {
+        assert!(!raw.contains(never), "{never}: {raw}");
+    }
+    r.h.shutdown();
+    r.b.telemetry_host().stop();
+}

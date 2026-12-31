@@ -53,7 +53,7 @@
     {@const panel = own ? withParty(own, p.party) : null}
     <div class="of-part" class:of-off={!on} data-face-part={p.id} style:left="{p.x * 100}%" style:top="{p.y * 100}%" style:width="{p.w * 100}%" style:height="{p.h * 100}%">
       {#if panel}
-        <PanelBody {panel} {look} values={sample} {rule} now={NOW} {team} teamNow={team ? 0 : undefined} stale={false} input="view" preview scale={overlayScale(d)} own={p.scale ?? 1} />
+        <PanelBody {panel} {look} values={sample} {rule} now={NOW} {team} teamNow={team ? 0 : undefined} stale={false} input="view" preview overlay scale={overlayScale(d)} own={p.scale ?? 1} nobox={p.bare} />
       {:else if p.alerts}
         <OverlayAlertsPart cards={SAMPLE_CARDS} {look} still scale={partScale(d, p)} fromBottom={p.y + p.h / 2 > 0.5} />
       {:else}

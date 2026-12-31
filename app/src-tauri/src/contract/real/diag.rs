@@ -680,6 +680,16 @@ pub fn redact(b: &RealBackend, text: &str) -> (String, u32) {
     (out, n)
 }
 
+/// The end of Activity as the report has it, newest first.
+pub fn recent_log<'a>(log: impl DoubleEndedIterator<Item = &'a LogEntry>) -> String {
+    let mut text = String::from("## Recent log\n");
+    for e in log.rev().take(50) {
+        let message = crate::pluginlink::for_report(&e.message);
+        text.push_str(&format!("{} {} {message}\n", e.time, kebab(&e.level)));
+    }
+    text
+}
+
 pub fn diagnostics(b: &RealBackend) -> Diagnostics {
     let mut text = format!(
         "StarOrg Codex {} diagnostics ({})\n\n",
@@ -700,6 +710,10 @@ pub fn diagnostics(b: &RealBackend) -> Diagnostics {
     text.push_str(&crate::plugins::diagnostics_section(
         b.plugins_runtime().host(),
     ));
+    text.push_str(&crate::plugins::packages_section(
+        b.plugins_runtime().host(),
+        b.plugins_runtime().packages(),
+    ));
     text.push_str(&crate::devices::diagnostics_section(b));
     // Content packs: ids, versions and kinds only (a pack's name or text could be anything).
     let packs = crate::contract::packs::PacksBackend::packs_store(b).diagnostics();
@@ -712,10 +726,7 @@ pub fn diagnostics(b: &RealBackend) -> Diagnostics {
         text.push('\n');
     }
     text.push('\n');
-    text.push_str("## Recent log\n");
-    for e in b.mem().log.iter().rev().take(50) {
-        text.push_str(&format!("{} {} {}\n", e.time, kebab(&e.level), e.message));
-    }
+    text.push_str(&recent_log(b.mem().log.iter()));
     let (text, redacted) = redact(b, &text);
     let stamp = fsutil::stamp(fsutil::unix_now());
     Diagnostics {

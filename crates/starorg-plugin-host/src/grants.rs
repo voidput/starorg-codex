@@ -70,6 +70,36 @@ pub(crate) fn implicit(m: &Manifest, in_use: bool) -> Vec<Grant> {
     if c.screen {
         add(Capability::Screen, String::new());
     }
+    for g in &c.shared {
+        add(Capability::Shared, g.as_str().to_string());
+    }
+    for g in &c.user_origin {
+        add(Capability::UserOrigin, g.as_str().to_string());
+    }
+    if c.sign_in {
+        add(Capability::SignIn, String::new());
+    }
+    for g in &c.secrets {
+        add(Capability::Secrets, g.as_str().to_string());
+    }
+    if c.team {
+        add(Capability::Team, String::new());
+    }
+    if let Some(level) = c.log {
+        add(Capability::Log, level.as_str().to_string());
+    }
+    if let Some(bytes) = c.data {
+        add(Capability::Data, format!("{bytes} bytes"));
+    }
+    if let Some(n) = c.values {
+        add(Capability::Values, n.to_string());
+    }
+    for g in &c.content {
+        add(Capability::Content, g.as_str().to_string());
+    }
+    if let Some(bytes) = c.memory {
+        add(Capability::Memory, format!("{bytes} bytes"));
+    }
     out
 }
 
@@ -79,5 +109,44 @@ pub(crate) fn what(g: &Grant) -> String {
         g.capability.as_str().to_string()
     } else {
         format!("{}:{}", g.capability.as_str(), g.scope)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Task S8: a first-party built-in with the sandbox keys shows each as a grant, so none is
+    /// silent.
+    #[test]
+    fn sandbox_keys_are_listed_as_grants() {
+        let m = Manifest::parse(
+            "[plugin]\nid = \"com.example.s\"\nname = \"S\"\ndescription = \"S.\"\n\
+             version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
+             shared = [\"frame\", \"help\"]\nuser_origin = [\"ws\"]\nsign_in = true\n\
+             secrets = [\"token\"]\nteam = true\nlog = \"redacted\"\n\
+             data = \"1MiB\"\nvalues = 2\ncontent = [\"looks\"]\nmemory = \"1MiB\"\n\
+             net = [\"api.example.org\", \"hooks.example.com/in/abc/\"]\n",
+        )
+        .unwrap();
+        let got: Vec<String> = implicit(&m, true).iter().map(what).collect();
+        assert_eq!(
+            got,
+            [
+                "net:api.example.org",
+                "net:hooks.example.com/in/abc/",
+                "shared:frame",
+                "shared:help",
+                "user_origin:ws",
+                "sign_in",
+                "secrets:token",
+                "team",
+                "log:redacted",
+                "data:1048576 bytes",
+                "values:2",
+                "content:looks",
+                "memory:1048576 bytes"
+            ]
+        );
     }
 }

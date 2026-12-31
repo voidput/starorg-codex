@@ -135,24 +135,36 @@ pub fn start_fresh(waiting: &[OldFolder]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// One line on `found`, or `None` when there is nothing to say.
+/// One line on `found`, or `None` when there is nothing to say. How to move them is said only for
+/// those whose new folder is not there.
 pub fn notice(found: &[OldFolder]) -> Option<String> {
-    let list = |f: fn(&OldFolder) -> &PathBuf| {
-        found
-            .iter()
-            .map(|p| f(p).display().to_string())
+    if found.is_empty() {
+        return None;
+    }
+    let list = |of: Vec<&PathBuf>| {
+        of.iter()
+            .map(|p| p.display().to_string())
             .collect::<Vec<_>>()
             .join("; ")
     };
-    (!found.is_empty()).then(|| {
+    let missing: Vec<&PathBuf> = found
+        .iter()
+        .map(|p| &p.new)
+        .filter(|p| !exists(p))
+        .collect();
+    let how = if missing.is_empty() {
+        "The new folders are in use: delete the old ones when you no longer need them.".to_string()
+    } else {
         format!(
-            "Folders from before version 0.3 are still here: {}. This version does not use them. \
-             StarOrg Codex {LAST_MOVER} is the last version that moves them: start it once while \
+            "StarOrg Codex {LAST_MOVER} is the last version that moves them: start it once while \
              the new folders ({}) are not there. Or delete the old ones when you no longer need them.",
-            list(|p| &p.old),
-            list(|p| &p.new)
+            list(missing)
         )
-    })
+    };
+    Some(format!(
+        "Folders from before version 0.3 are still here: {}. This version does not use them. {how}",
+        list(found.iter().map(|p| &p.old).collect())
+    ))
 }
 
 fn told_file(dirs: &AppDirs) -> PathBuf {
@@ -282,6 +294,13 @@ mod tests {
         std::fs::create_dir_all(t.path().join(".config/starorg-strings")).unwrap();
         std::fs::create_dir_all(&l.config).unwrap();
         assert!(waiting(&l).is_empty(), "both");
-        assert_eq!(present(&l).len(), 1, "still told about");
+        let found = present(&l);
+        assert_eq!(found.len(), 1, "still told about");
+        // In use: nothing to move any more, so no version to start and no folder to take away.
+        let said = notice(&found).unwrap();
+        assert!(said.contains(&found[0].old.display().to_string()), "{said}");
+        assert!(said.contains("delete the old ones"), "{said}");
+        assert!(!said.contains("StarOrg Codex 2"), "{said}");
+        assert!(!said.contains("are not there"), "{said}");
     }
 }

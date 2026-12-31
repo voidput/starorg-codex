@@ -5,7 +5,7 @@
  * the page's states, from the Rust samples (`scenes()` in tests_game_overlay.rs): off,
  * telemetry-off, no-design, library-missing, library-missing-kde, library-too-old, desktop-cannot,
  * rule, game-not-running, game-not-in-front, hidden, opening, nothing-to-show,
- * page-failed, error, shown, monitor-missing, preview. The buttons change it as in the app; the
+ * page-failed, error, stopped, shown, monitor-missing, preview. The buttons change it as in the app; the
  * browser has no game, so a switch turned on waits for one.
  *
  * Arrange on screen: `&gameoverlay=arrange` (`arrange-saving`, `arrange-draft`) for the app's pages;
@@ -13,7 +13,7 @@
  * (mock-arrange.ts gives its message): it is answered here as the host and the app would.
  */
 import type { MockArrangePage } from './mock-arrange';
-import type { ArrangeEnd, ArrangeOutcome, GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayMessage, GameOverlayPatch, GameOverlayPrefs, GameOverlayStatus } from './gameOverlay';
+import type { ArrangeEnd, ArrangeOutcome, GameFov, GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayMessage, GameOverlayPatch, GameOverlayPrefs, GameOverlayStatus } from './gameOverlay';
 
 type Handlers = { [K in keyof GameOverlayCommandMap]: (args: GameOverlayCommandMap[K][0]) => GameOverlayCommandMap[K][1] };
 
@@ -58,7 +58,7 @@ const CAN: Record<keyof GameOverlayPrefs, (v: unknown) => boolean> = {
 };
 
 export function createGameOverlayMock(
-  samples: { game_overlay_status?: GameOverlayStatus; game_overlay_scenes?: Record<string, GameOverlayStatus> },
+  samples: { game_overlay_status?: GameOverlayStatus; game_overlay_fov?: GameFov; game_overlay_scenes?: Record<string, GameOverlayStatus> },
   param: string | null,
   fail: (code: 'invalid' | 'not-found', message: string) => never,
   /** Whether an overlay is saved in this place; every place counts when the caller cannot say. */
@@ -242,6 +242,7 @@ export function createGameOverlayMock(
       endArrange(req.why);
       return null;
     },
+    game_overlay_fov: () => structuredClone(samples.game_overlay_fov ?? { vertical: null }),
   };
   return {
     handlers,

@@ -9,11 +9,14 @@
 import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
+import type { OnlyId } from '@/components/wizard/features';
+import { setupDone, setupOpensItself } from '@/lib/setupDone';
 import { screenOf } from '@/lib/palette';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, landingOf, titleOf, type OldScreenId, type ScreenId } from '@/lib/nav';
+import { LINK_TTL_MS, fleetLinkOf, listExpired, type WaitingList } from '@/lib/fleetlink';
 import { openRequestOf, searchFor, type OpenRequest } from '@/lib/openlink';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
@@ -57,8 +60,22 @@ class AppState {
   channelName = $state<string | null>(null);
   job = $state<T.JobProgress | null>(null);
   busy = $state(false);
-  /** The wizard is open (first run, or re-run from Settings). */
+  /** The wizard is open (first run, or opened again at any time). */
   wizard = $state(false);
+  /** The one thing setup is open for ("Change" beside a feature); null: all of it. */
+  wizardOnly = $state<OnlyId | null>(null);
+  /** What had the keyboard when setup opened: it gets it back (App.svelte), unless setup closes to go somewhere else. */
+  wizardFrom: HTMLElement | null = null;
+  /** Open setup: all of it, or straight at one thing. */
+  openWizard(only: OnlyId | null = null): void {
+    this.wizardFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.wizardOnly = only;
+    this.wizard = true;
+  }
+  /** "Set up LIVE": the game text only. Someone who never finished the first setup goes on with that one, where it was left. */
+  setUpText(): void {
+    this.openWizard(this.overview?.first_run && !setupDone() ? null : 'strings');
+  }
   /** Current screen; `?screen=` deep-links it (headless renders). */
   screen = $state<ScreenId>(FIRST.screen);
   /** Cockpits opens its "Display settings" part on its next open (a link to the older Display window page). */
@@ -80,6 +97,11 @@ class AppState {
   /** A search from a `starorg-codex://open/...` link, for one screen to take once
    * (`takeOpenSearch`). Dropped when the user navigates to another screen first. */
   openRequest = $state.raw<OpenRequest | null>(null);
+  /** Entries of a `starorg-codex://fleet/import` link, for the Ships screen's import box to take
+   * once. In memory only. That screen may lack a set-up channel or game data first: they wait there
+   * for `LINK_TTL_MS`, until a newer list replaces them, the user discards them or goes elsewhere. */
+  fleetLink = $state.raw<WaitingList | null>(null);
+  private fleetLinkTimer: ReturnType<typeof setTimeout> | undefined;
   /** What Ctrl+K picked, for its screen to select once (`takePick`); dropped like `openRequest`. */
   pick = $state.raw<T.HitTarget | null>(null);
   pending = $state.raw<Pending | null>(null);
@@ -136,7 +158,9 @@ class AppState {
       this.job = p.phase === 'running' ? p : null;
     });
     await Promise.all([this.refresh(), this.loadSettings()]);
-    if (this.overview?.first_run) this.wizard = true;
+    // Someone who set up without the game text has no channel set up, and is done all the same;
+    // "Set up later" is an answer too.
+    if (setupOpensItself(!!this.overview?.first_run)) this.openWizard();
     else this.stepQueue();
   }
 
@@ -365,6 +389,13 @@ class AppState {
     else proceed();
   }
 
+  /** The unsaved-changes dialog closed without going on. A ship list that asked for the Ships
+   * screen does not open there later by itself. */
+  cancelPending(): void {
+    this.pending = null;
+    if (this.screen !== 'ships') this.loseFleetLink('you stayed on this page');
+  }
+
   go(to: ScreenId | OldScreenId): void {
     const { screen: s, settings } = landingOf(to)!;
     if (settings) this.displaySettings = true;
@@ -377,6 +408,7 @@ class AppState {
     this.guarded('leave', `open ${titleOf(findNav(s))}`, () => {
       this.screen = s;
       this.navSeq++;
+      if (s !== 'ships') this.loseFleetLink('you left the Ships page');
     });
   }
 
@@ -400,6 +432,44 @@ class AppState {
     const q = searchFor(this.openRequest, screen);
     if (q !== null) this.openRequest = null;
     return q;
+  }
+
+  /**
+   * A ship list from a link (lib/fleetlink.ts): the Ships screen, whose import dialog takes the
+   * list. Navigates as an open link does; on the Ships screen already, nothing moves the focus
+   * out of an open dialog. Checks, imports and saves nothing.
+   */
+  openFleetLink(l: unknown): void {
+    const ships = fleetLinkOf(l);
+    if (!ships) return;
+    this.dropFleetLink();
+    this.fleetLink = { ships, at: Date.now() };
+    this.fleetLinkTimer = setTimeout(() => this.loseFleetLink('it waited for 10 minutes'), LINK_TTL_MS);
+    if (this.screen !== 'ships') this.go('ships');
+  }
+
+  /** The waiting ship list, cleared; null when there is none or it waited too long (the timer
+   * stands still while the computer sleeps). */
+  takeFleetLink(): string[] | null {
+    const l = this.fleetLink;
+    if (l && listExpired(l, Date.now())) {
+      this.loseFleetLink('it waited for 10 minutes');
+      return null;
+    }
+    this.dropFleetLink();
+    return l?.ships ?? null;
+  }
+
+  dropFleetLink(): void {
+    clearTimeout(this.fleetLinkTimer);
+    this.fleetLink = null;
+  }
+
+  /** Drop a waiting ship list and say so: it never goes unseen. */
+  private loseFleetLink(why: string): void {
+    if (!this.fleetLink) return;
+    this.dropFleetLink();
+    toast('info', 'The ship list from a link was dropped', `Not imported: ${why}. Open the link again to use it.`, undefined, null);
   }
 
   /** Ctrl+K: the hit's screen, with the hit selected there. */

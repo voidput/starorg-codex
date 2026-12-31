@@ -14,13 +14,15 @@
   import { Button } from '@/components/ui/button';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
+  import { onSwitchAsk } from '@/lib/stores/appSwitches.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { missingScreen, showInView } from '@/lib/designer/show';
-  import { packGroups } from '@/lib/designer/packItems';
-  import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
+  import { groupKey, groupLabel, packGroups } from '@/lib/designer/packItems';
+  import { MAX_DESIGNS, SHAPE_LABEL, designPanelRefs, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { toContractError } from '@/lib/contract/client';
@@ -29,6 +31,8 @@
   import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor, inTheme } from '@/lib/designer/viewer';
+  import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import ThemePicker from '@/components/designer/ThemePicker.svelte';
   import { readTheme, writeTheme } from '@/lib/designer/themes';
   import OpenOn from '@/components/telemetry/displays/OpenOn.svelte';
@@ -38,7 +42,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { localPad, mainReady } from '@/lib/actionsPad';
@@ -89,6 +93,8 @@
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
   /** Asked for by a card's "This window": at once, as soon as there is something to show. */
   let full = $state(!!next?.full);
+  // An app switch pressed on it asks its question in this window: over the page, not under the full view.
+  onMount(() => onSwitchAsk(() => (full = false)));
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.shown, chosen));
@@ -107,10 +113,10 @@
   const packs = $derived(packGroups(designer.packItems, 'screen'));
   /** The signals of every panel on it (for the log watches it needs). */
   const signalIds = $derived(
-    design ? design.pages.flatMap((p) => p.panels.flatMap((x) => {
-      const panel = panelFor(x.panel, designer.panels);
+    design ? designPanelRefs(design).flatMap((ref) => {
+      const panel = panelFor(ref, designer.panels);
       return panel ? signalsOf(panel) : [];
-    })) : [],
+    }) : [],
   );
   const readyMade = $derived(!!design && !!builtinDesignOf(design.id) && !designer.designs.some((d) => d.id === design.id));
   const noRoom = $derived.by(() => {
@@ -149,6 +155,7 @@
     theme = v;
     writeTheme('main', v);
   }
+  const places = viewPlaces('main');
   function setInput(v: string) {
     inputChoice = v;
     write(VIEW_INPUT_KEY('main'), v === 'auto' ? null : v);
@@ -174,8 +181,8 @@
           {#if designer.designs.length}
             <optgroup label="Yours">{#each designer.designs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</optgroup>
           {/if}
-          <optgroup label="Ready-made">{#each BUILTIN_DESIGNS as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
-          {#each packs as g (g.pack + g.local)}<optgroup label="Pack: {g.name}">{#each g.items.filter((it) => it.screen) as it (it.ref)}<option value={it.ref}>{it.name}</option>{/each}</optgroup>{/each}
+          <optgroup label="Ready-made">{#each readyDesigns(design.id) as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
+          {#each packs as g (groupKey(g))}<optgroup label={groupLabel(g)}>{#each g.items.filter((it) => it.screen) as it (it.ref)}<option value={it.ref}>{it.name}</option>{/each}</optgroup>{/each}
         </select>
       </div>
       <div class="grid gap-1">
@@ -186,6 +193,8 @@
         <span class="text-[12px] font-medium">This window is</span>
         <Segmented ariaLabel="Input of this window" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
+      <!-- One switch for this window's cockpits: here and on the Live telemetry page. -->
+      <SwitchRow id="{uid}-places" size="sm" label="Place and destination" hint="Only on this PC's own windows. Never on a stream, a phone or the relay." checked={places.on} onchange={(on) => void places.set(on)} />
       <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
       <OpenOn {design} {theme} size="default" disabled={!!gone} />
       {#if readyMade}

@@ -3,7 +3,7 @@
  * Rust compares (app/src-tauri/src/joysticks/order.rs); every sentence of the page is here.
  * Pure: no store, no DOM, so node tests read it.
  */
-import type { JoystickBlock, JoystickGap, JoystickSlotRow, JoystickSlots, JoystickStick } from './contract/joysticks';
+import type { JoystickBlock, JoystickFlightInput, JoystickGap, JoystickMove, JoystickSlotRow, JoystickSlots, JoystickStick } from './contract/joysticks';
 import { fmtDateTime, type StatusTone } from './format.ts';
 
 export const TEXT = {
@@ -17,6 +17,9 @@ export const TEXT = {
   unreadable: 'The order you saved before cannot be read any more. Save it again when your binds feel right.',
   saves: 'The game saves this change.',
   after: 'Look here again afterwards. Save the order as good only when your binds feel right.',
+  flight: 'What moves your ship, as the game last saved its controls. To change it, use Options, Keybindings in the game.',
+  notOnStick: 'Not on a stick',
+  flightNote: 'Keys, the mouse and a gamepad are not listed. Full input at 85% means the axis gives everything it has from 85% of its travel on.',
 } as const;
 
 export interface Headline {
@@ -143,6 +146,68 @@ export function stickName(s: JoystickStick, all: readonly JoystickSlotRow[]): st
   const other = all.some((r) => [r.now, r.saved].some((x) => x && x.name === s.name && x.guid !== s.guid));
   return other && s.guid ? `${s.name} (${s.guid.slice(0, 8)})` : s.name || s.guid;
 }
+
+const MOVES: Record<JoystickMove, { label: string; low: string; high: string }> = {
+  pitch: { label: 'Pitch', low: 'nose down', high: 'nose up' },
+  yaw: { label: 'Yaw', low: 'left', high: 'right' },
+  roll: { label: 'Roll', low: 'left', high: 'right' },
+  strafe_lateral: { label: 'Strafe left and right', low: 'left', high: 'right' },
+  strafe_vertical: { label: 'Strafe up and down', low: 'down', high: 'up' },
+  throttle: { label: 'Throttle, forward and back', low: 'back', high: 'forward' },
+};
+
+const AXIS: Record<string, string> = { x: 'X axis', y: 'Y axis', z: 'Z axis', rotx: 'X rotation', roty: 'Y rotation', rotz: 'Z rotation', slider1: 'Slider 1', slider2: 'Slider 2' };
+
+/** The game's name of a control in words; one the app does not know stays as the game writes it. */
+export function controlName(input: string): string {
+  const one = (part: string): string => {
+    const button = /^button(\d+)$/.exec(part);
+    if (button) return `Button ${button[1]}`;
+    const hat = /^hat(\d+)_(up|down|left|right)$/.exec(part);
+    if (hat) return `Hat ${hat[1]} ${hat[2]}`;
+    return Object.hasOwn(AXIS, part) ? AXIS[part]! : part;
+  };
+  return input.split('+').map(one).join(' + ');
+}
+
+const isAxis = (input: string): boolean => Object.hasOwn(AXIS, input.split('+').at(-1) ?? '');
+
+/** One line of the flight table. */
+export interface FlightLine {
+  slot: string;
+  control: string;
+  /** Empty for a button or a hat: the page does not know it for those. */
+  inverted: '' | 'Yes' | 'No';
+  full: string;
+  from: 'Game default' | 'Set by you';
+}
+
+/** The flight table: a move with its lines; no line: nothing on a stick. The two ways of a move on one slot share a line. */
+export function flightRows(v: JoystickSlots): { move: JoystickMove; label: string; lines: FlightLine[] }[] {
+  if (!Array.isArray(v.flight)) return [];
+  return v.flight.map(({ move, inputs }) => {
+    const words = MOVES[move];
+    const lines: FlightLine[] = [];
+    const pairs = new Map<string, FlightLine>();
+    for (const i of inputs) {
+      const from = i.game_default ? 'Game default' : 'Set by you';
+      const control = i.way ? `${controlName(i.input)} (${words[i.way]})` : controlName(i.input);
+      const pair = i.way && !isAxis(i.input) ? `${i.slot} ${from}` : null;
+      const before = pair === null ? undefined : pairs.get(pair);
+      if (before) {
+        before.control += `, ${control}`;
+        continue;
+      }
+      const axis = isAxis(i.input);
+      const line: FlightLine = { slot: `js${i.slot}`, control, inverted: axis ? yesNo(i) : '', full: i.saturation === null ? '' : `${i.saturation}%`, from };
+      if (pair !== null) pairs.set(pair, line);
+      lines.push(line);
+    }
+    return { move, label: words.label, lines };
+  });
+}
+
+const yesNo = (i: JoystickFlightInput): 'Yes' | 'No' => (i.inverted ? 'Yes' : 'No');
 
 /** What the answer rests on: what a file says, and what the app cannot see. */
 export function sources(v: JoystickSlots): { known: string[]; guessed: string[] } {

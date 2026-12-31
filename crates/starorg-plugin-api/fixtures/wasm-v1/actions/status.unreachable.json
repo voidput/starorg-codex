@@ -1,0 +1,6 @@
+{
+  "t": "status",
+  "state": "unreachable",
+  "reason": "connection_lost",
+  "retry_in_s": 4
+}

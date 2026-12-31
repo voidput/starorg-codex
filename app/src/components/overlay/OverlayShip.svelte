@@ -16,10 +16,11 @@
   import OverlayShieldDiagram from './OverlayShieldDiagram.svelte';
   import OverlaySpeed from './OverlaySpeed.svelte';
   import OverlaySystems from './OverlaySystems.svelte';
-  import { LOW, overlayBarExtras, overlayBarTitle, type BarPart } from '@/lib/overlay/items';
+  import { overlayBarExtras, overlayBarTitle, type BarPart } from '@/lib/overlay/items';
+  import { LOW } from '@/lib/overlay/low';
   import { qtRing } from '@/lib/overlay/graphic';
   import { part as appear } from '@/lib/overlay/motion';
-  import { fixed } from '@/lib/telemetry';
+  import { fixed } from '@/lib/telemetryFormat';
   import type { BarData } from '@/lib/overlay/types';
 
   let { bar, part, shape, showFoot, hits, peak, pos }: { bar: BarData | null; part: BarPart; shape: 'row' | 'card'; showFoot: boolean; hits: number[]; peak: number; pos: 'left' | 'center' | 'right' } = $props();

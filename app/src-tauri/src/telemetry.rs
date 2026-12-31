@@ -101,6 +101,7 @@ use starorg_telemetry::qtfloor::{QtFloors, QtHold};
 use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
+use starorg_telemetry::shields::{Recharge, ShieldTable};
 use starorg_telemetry::trigger::{DANGEROUS, TriggerGate, TriggerableAction};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -230,11 +231,30 @@ pub enum GameLogSource {
     Mock,
 }
 
+/// Makes the reader's tap ([`TelemetryHost::set_log_tap`]).
+#[cfg(feature = "sandbox")]
+pub type MakeLogTap = Arc<dyn Fn() -> Box<dyn gamelog::LineTap> + Send + Sync>;
+
+/// The tap that is wanted now, for this reader and the next.
+#[cfg(feature = "sandbox")]
+#[derive(Default)]
+struct LogTapCell {
+    make: Mutex<Option<MakeLogTap>>,
+    changes: std::sync::atomic::AtomicU64,
+}
+
 /// What the reader thread and the commands share.
 struct GameLogShared {
     log: GameLog,
+    #[cfg(feature = "sandbox")]
+    tap: Arc<LogTapCell>,
+    /// [`LogTapCell::changes`] when the log's tap was last set.
+    #[cfg(feature = "sandbox")]
+    tap_seen: u64,
     source: &'static str,
     found: bool,
+    /// A long log is still being read in: what it says is the past.
+    behind: bool,
     rotations: u32,
     /// Backups still to read into the join history.
     backfill_pending: u32,
@@ -243,6 +263,20 @@ struct GameLogShared {
 }
 
 impl GameLogShared {
+    /// Sets or removes the tap when another one is wanted since the last read.
+    #[cfg(feature = "sandbox")]
+    fn sync_tap(&mut self) {
+        let (changes, make) = {
+            let make = lock(&self.tap.make);
+            (self.tap.changes.load(Ordering::Acquire), make.clone())
+        };
+        if self.tap_seen != changes {
+            self.tap_seen = changes;
+            // Not under the cell's lock: the maker takes locks of its own.
+            self.log.set_tap(make.map(|make| make()));
+        }
+    }
+
     fn view(&self, sessions_rev: u64, usage_rev: u64) -> GameLogView {
         let mut v = self.log.view(self.source, self.found, self.rotations);
         v.sessions_rev = sessions_rev;
@@ -850,6 +884,128 @@ struct Kept {
     raw: serde_json::Value,
     /// The replay session it came from; `None`: a live stream.
     replay: Option<u64>,
+    /// What it says of where the player is.
+    seen: Whereabouts,
+    /// The shard id `game.debug` gave, and when: with this frame, or carried over from
+    /// the ones just before it ([`TelemetryHost::keep_latest`]).
+    shard: Option<(Instant, String)>,
+}
+
+/// The server the player is on, for the player's own screens on this PC alone
+/// ([`TelemetryHost::latest_server`]). Nothing may put it in anything served or sent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ServerSeen {
+    /// `USE1B · 020`.
+    pub shard: Seen,
+    /// `US East`.
+    pub region: Seen,
+    /// `US East · shard 020`.
+    pub line: Seen,
+    /// `USE1B`.
+    pub code: Seen,
+    /// `020`, as the game writes it.
+    pub number: Seen,
+    /// The whole id, as the game writes it.
+    pub id: Seen,
+    /// `LIVE`, `PTU`: the channel the game's stream is from.
+    pub channel: Seen,
+    /// Seconds on this shard.
+    pub time: Seen,
+    /// The login queue's own estimate, seconds.
+    pub queue_eta: Seen,
+}
+
+impl ServerSeen {
+    fn all(v: Seen) -> Self {
+        Self {
+            shard: v.clone(),
+            region: v.clone(),
+            line: v.clone(),
+            code: v.clone(),
+            number: v.clone(),
+            id: v.clone(),
+            channel: v.clone(),
+            time: v.clone(),
+            queue_eta: v,
+        }
+    }
+
+    /// What the id alone says: no region, which waits for the log where only a frame names the id.
+    fn name(&mut self, id: &str) -> Option<gamelog::session::ShownShard> {
+        let of = |v: Option<String>| v.map_or(Seen::Nothing, Seen::Name);
+        let s = gamelog::session::shown_shard(id);
+        self.id = of(gamelog::session::shown_id(id).map(str::to_owned));
+        self.shard = of(s.as_ref().map(|s| s.short.clone()));
+        self.code = of(s.as_ref().map(|s| s.code.clone()));
+        self.number = of(s.as_ref().and_then(|s| s.number.clone()));
+        s
+    }
+}
+
+/// One value of [`ServerSeen`], or why there is none.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Seen {
+    /// On no server, or nothing says which.
+    #[default]
+    Nothing,
+    /// "Read Game.log events" is off, and only that log would say it.
+    NeedsLog,
+    /// A recording plays: its server is not the one the player is on.
+    Recording,
+    Name(String),
+    Secs(i64),
+}
+
+/// Where the player is and goes, from the latest frame, for this PC's own windows alone
+/// ([`TelemetryHost::latest_whereabouts`]). Nothing here may put it in anything served or sent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Whereabouts {
+    /// The frame's place; `None` without one.
+    pub place: Option<starorg_telemetry::frames::Place>,
+    /// Game.log's line on it, only where the frame names no place.
+    pub log_line: Option<String>,
+    /// The quantum destination's name.
+    pub destination: Option<String>,
+    pub floor: Option<starorg_telemetry::qtfloor::QtFloor>,
+    /// The streamed build's game data is read (`!Frame::qt_no_data`); `None` without a frame.
+    pub data_read: Option<bool>,
+}
+
+impl Whereabouts {
+    fn of(f: &Frame) -> Self {
+        let ship = f.snapshot.ship.as_ref();
+        Self {
+            place: f.snapshot.place.clone(),
+            log_line: None,
+            destination: ship
+                .and_then(|s| s.quantum.as_ref())
+                .and_then(|q| q.destination.clone()),
+            floor: f.qt_floor.clone(),
+            data_read: Some(!f.qt_no_data),
+        }
+    }
+}
+
+/// A build's shields for [`TelemetryHost::set_shields`].
+pub enum Shields {
+    /// At hand.
+    Ready(Arc<ShieldTable>),
+    /// `read` gets them from the disk: called once, off the caller's thread, when a frame first
+    /// has shield faces. `build` names the build, whose shields are kept for the next stream.
+    Later {
+        build: String,
+        read: Box<dyn FnOnce() -> Option<ShieldTable> + Send>,
+    },
+}
+
+/// What [`TelemetryHost::set_shields`] handed over, and what was read of it.
+#[derive(Default)]
+struct ShieldSlot {
+    /// Counts the calls: a read that ends after the next one is not used.
+    turn: u64,
+    build: Option<String>,
+    table: Option<Arc<ShieldTable>>,
+    read: Option<Box<dyn FnOnce() -> Option<ShieldTable> + Send>>,
 }
 
 /// The running stream, if any, the trigger gate, the graphs' history and the recorder.
@@ -865,11 +1021,18 @@ pub struct TelemetryHost {
     usage: Arc<Mutex<UsageStore>>,
     /// The user's Game.log watches, for this reader and the next ([`Self::set_log_watches`]).
     log_watches: Arc<Mutex<Vec<LogWatch>>>,
+    /// The sandboxed plugins' tap on Game.log's lines ([`Self::set_log_tap`]).
+    #[cfg(feature = "sandbox")]
+    log_tap: Arc<LogTapCell>,
     /// The mission run history ("Missions"; a file in the data folder, memory on the mock).
     mission_runs: Arc<Mutex<RunStore>>,
     /// The latest frame (live or replay), when it came and the replay session it came from
     /// (`None`: live), for the control states.
     latest: Arc<Mutex<Option<Kept>>>,
+    /// What [`Self::latest_whereabouts`] last said, and how often it changed.
+    whereabouts: Arc<Mutex<(u64, Whereabouts)>>,
+    /// The same for [`Self::latest_server`].
+    server: Arc<Mutex<(u64, ServerSeen)>>,
     /// The telemetry relay's input (live game streams only).
     relay: Arc<Mutex<Option<RelayTap>>>,
     /// The telemetry bridge's latest state: every stream's frames and link changes, and the
@@ -894,6 +1057,8 @@ pub struct TelemetryHost {
     qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
     /// The streamed build's names for ship guns ([`Self::set_gun_names`]).
     gun_names: Arc<Mutex<Option<Arc<GunNames>>>>,
+    /// The streamed build's shields ([`Self::set_shields`]).
+    shields: Arc<Mutex<ShieldSlot>>,
     /// The streamed build's place names, for the open contracts ([`Self::set_mission_places`]).
     mission_places: Arc<Mutex<Option<Arc<PlaceIndex>>>>,
     /// The last body's floor, held over frames that name none, for one session.
@@ -1124,7 +1289,8 @@ fn threshold(t: &Trigger) -> (Option<f64>, Option<f64>) {
 /// Settings -> Add-ons -> Live telemetry -> Notifications and the screen's Alerts panel: the rules as
 /// the user has them next to their defaults, and the recent alerts.
 pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
-    alerts_view_with(host, a, crate::relay::RELAY_AVAILABLE)
+    let relay = crate::relay::RELAY_AVAILABLE || cfg!(feature = "relay-plugin");
+    alerts_view_with(host, a, relay)
 }
 
 /// [`alerts_view`], with the rules about teammates (`relay`: this build has it) or without.
@@ -1276,8 +1442,12 @@ impl TelemetryHost {
             usage: Arc::new(Mutex::new(UsageStore::new(sessions.clone()))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
             log_watches: Arc::default(),
+            #[cfg(feature = "sandbox")]
+            log_tap: Arc::default(),
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
+            whereabouts: Arc::default(),
+            server: Arc::default(),
             relay: Arc::default(),
             signals: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
@@ -1289,6 +1459,7 @@ impl TelemetryHost {
             farm_inputs: Arc::default(),
             qt_floors: Arc::default(),
             gun_names: Arc::default(),
+            shields: Arc::default(),
             mission_places: Arc::default(),
             qt_hold: Arc::default(),
             dial: DialState::default(),
@@ -1318,6 +1489,63 @@ impl TelemetryHost {
     /// frames then carry the tidied class name). See [`starorg_telemetry::guns`].
     pub fn set_gun_names(&self, names: Option<Arc<GunNames>>) {
         *lock(&self.gun_names) = names;
+    }
+
+    /// The build's shields and which of them each ship has when bought (loaded or cached game data
+    /// only; `None`: not read yet, a shield face then has no countdown until its ship's first
+    /// recharge was measured). See [`starorg_telemetry::shields`].
+    pub fn set_shields(&self, shields: Option<Shields>) {
+        let mut slot = lock(&self.shields);
+        let (build, table, read) = match shields {
+            // Read before: the same build has the same shields.
+            Some(Shields::Later { build, .. })
+                if slot.table.is_some() && slot.build.as_ref() == Some(&build) =>
+            {
+                return;
+            }
+            Some(Shields::Later { build, read }) => (Some(build), None, Some(read)),
+            Some(Shields::Ready(t)) => (None, Some(t), None),
+            None => (None, None, None),
+        };
+        *slot = ShieldSlot {
+            turn: slot.turn + 1,
+            build,
+            table,
+            read,
+        };
+    }
+
+    /// The build's shields. The first frame with shield faces has them read, on a thread of its
+    /// own ([`Shields::Later`]); `None` until that is done.
+    fn shields_for(&self, f: &Frame) -> Option<Arc<ShieldTable>> {
+        let mut slot = lock(&self.shields);
+        if slot.table.is_none()
+            && f.snapshot
+                .ship
+                .as_ref()
+                .is_some_and(|s| !s.shield_faces.is_empty())
+            && let Some(read) = slot.read.take()
+        {
+            let (turn, shared) = (slot.turn, self.shields.clone());
+            // Not started: as without game data.
+            let _ = std::thread::Builder::new()
+                .name("starorg-telemetry-shields".into())
+                .spawn(move || {
+                    let table = read().map(Arc::new);
+                    let mut slot = lock(&shared);
+                    // Another channel's or build's were asked for meanwhile.
+                    if slot.turn == turn {
+                        slot.table = table;
+                    }
+                });
+        }
+        slot.table.clone()
+    }
+
+    /// When the shield faces recharge, after this frame of `session`.
+    fn recharge(&self, session: u64, f: &Frame) -> Vec<Recharge> {
+        let table = self.shields_for(f);
+        self.signals.recharge(session, f, table.as_deref())
     }
 
     /// The build's star map places (cached game data only; `None`: not read yet, contracts then
@@ -1556,11 +1784,157 @@ impl TelemetryHost {
 
     /// Keep a frame for [`Self::control_states`]; `replay`: the replay session it is from.
     fn keep_latest(&self, f: &Frame, replay: Option<u64>) {
-        *lock(&self.latest) = Some(Kept {
-            at: Instant::now(),
+        let now = Instant::now();
+        let mut latest = lock(&self.latest);
+        let shard = match &f.snapshot.perf {
+            Some(p) => p
+                .shard_id
+                .as_deref()
+                .and_then(gamelog::session::shown_id)
+                .map(|id| (now, id.to_owned())),
+            // The game sends `game.debug` in a few frames only: what it said last holds for as
+            // long as the server card holds it, and no longer than the frames keep coming (a
+            // loading screen to another server is a gap in them).
+            None => latest
+                .take()
+                .filter(|k| {
+                    k.replay == replay
+                        && k.at.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S
+                })
+                .and_then(|k| k.shard)
+                .filter(|(at, _)| {
+                    at.elapsed().as_millis() as i64 <= gamelog::missions::NET_FRESH_MS
+                }),
+        };
+        *latest = Some(Kept {
+            at: now,
             raw: f.raw.clone(),
             replay,
+            seen: Whereabouts::of(f),
+            shard,
         });
+    }
+
+    /// Tests: a frame as if it had come `age` ago.
+    #[cfg(test)]
+    pub(crate) fn keep_for_tests(&self, f: &Frame, age: Duration, replay: Option<u64>) {
+        self.keep_latest(f, replay);
+        if let Some(k) = lock(&self.latest).as_mut() {
+            k.at = k.at.checked_sub(age).unwrap();
+        }
+    }
+
+    /// Whether the kept frame came from the replay that still runs: it never goes stale.
+    fn still_playing(&self, replay: Option<u64>) -> bool {
+        replay.is_some_and(|s| {
+            let r = lock(&self.state);
+            r.session == s && r.replay.is_some()
+        })
+    }
+
+    /// Where the player is and goes, and a number that only grows, with every change of it. Empty
+    /// without a frame and once a live one is older than
+    /// [`starorg_telemetry::controls::STALE_S`]; the frame of a replay still running never is. For
+    /// this PC's own windows alone (the one caller: `TelemetryBackend::telemetry_signals`).
+    pub fn latest_whereabouts(&self) -> (u64, Whereabouts) {
+        let kept = lock(&self.latest)
+            .as_ref()
+            .map(|k| (k.at, k.replay, k.seen.clone()));
+        let mut now = kept
+            .filter(|(at, replay, _)| {
+                self.still_playing(*replay)
+                    || at.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S
+            })
+            .map(|(_, replay, mut w)| {
+                // A recording has no Game.log: the log being read is of another time.
+                if w.place.is_none() && replay.is_none() {
+                    w.log_line = self.gamelog_where();
+                }
+                w
+            })
+            .unwrap_or_default();
+        let mut last = lock(&self.whereabouts);
+        if last.1 != now {
+            std::mem::swap(&mut last.1, &mut now);
+            last.0 += 1;
+        }
+        last.clone()
+    }
+
+    /// The server the player is on, and a number that only grows, with every change of it. For
+    /// this PC's own screens alone: the app's own windows and the overlay over the game.
+    ///
+    /// Game.log wins wherever it is read, also when it names no server: it says when the player
+    /// joins and leaves, the frames only what they last held. Without it the short name is the
+    /// fresh frames' own (`game.debug`), and the region waits for the log. Nothing at all once the
+    /// game's stream is gone (the game closed), whatever the log's last line says.
+    pub fn latest_server(&self) -> (u64, ServerSeen) {
+        let mut now = self.server_now();
+        let mut last = lock(&self.server);
+        if last.1 != now {
+            std::mem::swap(&mut last.1, &mut now);
+            last.0 += 1;
+        }
+        last.clone()
+    }
+
+    fn server_now(&self) -> ServerSeen {
+        // A fresh live frame, with the shard it names.
+        let frame = lock(&self.latest)
+            .as_ref()
+            .filter(|k| {
+                k.replay.is_none()
+                    && k.at.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S
+            })
+            .map(|k| k.shard.as_ref().map(|(_, id)| id.clone()));
+        let now = now_ms() as i64;
+        let secs = |v: Option<i64>| v.map_or(Seen::Nothing, |s| Seen::Secs(s.max(0)));
+        let r = lock(&self.state);
+        if r.replay.is_some() {
+            return ServerSeen::all(Seen::Recording);
+        }
+        if r.source.is_none() || !matches!(r.link, LinkStatus::Connected) {
+            return ServerSeen::default();
+        }
+        let channel = r.target.as_ref().map(|t| Seen::Name(t.channel.clone()));
+        let mut out = ServerSeen::default();
+        let mut read = false;
+        if let Some(g) = &r.gamelog {
+            let g = lock(&g.shared);
+            read = g.found && !g.behind;
+            if read {
+                // The stream of a game that hangs can stay open.
+                if gamelog::missions::game_closed(g.log.written_ms(), frame.is_some(), now) {
+                    return out;
+                }
+                out.queue_eta = secs(g.log.queue_eta_s());
+                if let Some((id, since)) = g.log.server_now() {
+                    if let Some(s) = out.name(id) {
+                        out.line = Seen::Name(match &s.number {
+                            Some(n) => format!("{} · shard {n}", s.region),
+                            None => s.region.clone(),
+                        });
+                        out.region = Seen::Name(s.region);
+                    }
+                    out.time = secs(since.map(|t| (now - t) / 1000));
+                }
+            }
+        } else if frame.is_some() {
+            // As the other parts of the log: its switch is named only while the game sends.
+            out = ServerSeen::all(Seen::NeedsLog);
+        }
+        if !read && let Some(id) = frame.flatten() {
+            out.name(&id);
+        }
+        out.channel = channel.unwrap_or_default();
+        out
+    }
+
+    fn gamelog_where(&self) -> Option<String> {
+        let r = lock(&self.state);
+        r.gamelog
+            .as_ref()
+            .and_then(|g| lock(&g.shared).log.where_line())
     }
 
     /// Every mapped action resolved against the latest frame (`NO DATA` once a live one is
@@ -1575,10 +1949,7 @@ impl TelemetryHost {
     ) -> starorg_telemetry::controls::ControlStatesView {
         use starorg_telemetry::controls;
         let latest = lock(&self.latest).clone();
-        let playing = latest.as_ref().and_then(|k| k.replay).is_some_and(|s| {
-            let r = lock(&self.state);
-            r.session == s && r.replay.is_some()
-        });
+        let playing = self.still_playing(latest.as_ref().and_then(|k| k.replay));
         let latest = latest.map(|k| {
             let age = if playing {
                 0.0
@@ -1887,6 +2258,7 @@ impl TelemetryHost {
             fired,
         };
         let alerts = (r.alerts.notifications != Notifications::Off).then(|| input(&fired.told));
+        let recharge = self.recharge(session, f);
         let bus = frame_batch(
             starorg_telemetry::controls::embedded(),
             FrameInput {
@@ -1895,6 +2267,7 @@ impl TelemetryHost {
                 alerts,
                 log_armistice: self.signals.log_armistice(session),
                 jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
+                recharge: &recharge,
             },
         );
         (bus, alert_batch(input(&fired.seen)))
@@ -2844,6 +3217,7 @@ impl TelemetryHost {
                 master: ctx.master,
                 since: None,
             };
+            let recharge = self.recharge(session, f);
             let batch = frame_batch(
                 starorg_telemetry::controls::embedded(),
                 FrameInput {
@@ -2852,6 +3226,7 @@ impl TelemetryHost {
                     alerts: None,
                     log_armistice: None,
                     jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
+                    recharge: &recharge,
                 },
             );
             self.signals.frame(
@@ -2970,6 +3345,9 @@ impl TelemetryHost {
                     return;
                 }
                 last_emit = Some(now);
+            } else if let Some(f) = &f {
+                // A hit between two frames that are shown counts too.
+                self.recharge(session, f);
             }
             i += 1;
             next_at = now + Self::gap(src.as_ref(), i, speed);
@@ -2996,6 +3374,25 @@ impl TelemetryHost {
             lock(&g.shared).log.set_watches(&watches);
         }
         *lock(&self.log_watches) = watches;
+    }
+
+    /// Every line of the channel's own Game.log also goes to a tap `make` makes (`None`: to no
+    /// one), from the next read on, and so with every later reader. The synthetic lines never
+    /// do. Does not wait for a running read, and does not turn the reader on.
+    #[cfg(feature = "sandbox")]
+    pub fn set_log_tap(&self, make: Option<MakeLogTap>) {
+        let mut wanted = lock(&self.log_tap.make);
+        *wanted = make;
+        self.log_tap.changes.fetch_add(1, Ordering::Release);
+    }
+
+    /// A sandboxed plugin that runs takes the log's lines: with Game.log reading on it wants the
+    /// stream in the background, which is what reads the log (`background_choice`).
+    pub fn log_is_wanted(&self) -> bool {
+        #[cfg(feature = "sandbox")]
+        return lock(&self.log_tap.make).is_some();
+        #[cfg(not(feature = "sandbox"))]
+        false
     }
 
     /// Follow `source` for the current stream (`None` stops the reader). `people`: keep the
@@ -3064,11 +3461,16 @@ impl TelemetryHost {
         };
         let shared = Arc::new(Mutex::new(GameLogShared {
             log,
+            #[cfg(feature = "sandbox")]
+            tap: self.log_tap.clone(),
+            #[cfg(feature = "sandbox")]
+            tap_seen: 0,
             source: match source {
                 GameLogSource::Channel(_) => "game_log",
                 GameLogSource::Mock => "mock",
             },
             found: false,
+            behind: false,
             rotations: 0,
             backfill_pending: backfill.pending() as u32,
             missions_backfill_pending: mission_backfill.pending() as u32,
@@ -3200,8 +3602,11 @@ impl TelemetryHost {
                     // File IO first, without the lock; then fold under it.
                     let r = t.read();
                     let mut g = lock(shared);
+                    #[cfg(feature = "sandbox")]
+                    g.sync_tap();
                     gamelog::tail::apply(&r, &mut g.log, now());
                     g.found = t.found;
+                    g.behind = r.more;
                     g.rotations = t.rotations;
                     r.more
                 }
@@ -4033,6 +4438,59 @@ mod tests {
         assert!(host.recordings().is_empty());
     }
 
+    /// The synthetic lines go to no tap; the channel's own log does, from the next read on, and
+    /// setting one starts no reader.
+    #[cfg(feature = "sandbox")]
+    #[test]
+    fn only_the_games_own_log_feeds_a_tap() {
+        #[derive(Debug)]
+        struct Tap(Arc<Mutex<Vec<usize>>>);
+        impl gamelog::LineTap for Tap {
+            fn line(&mut self, l: &gamelog::RawLine, _: Option<i64>, _: &[gamelog::LogEvent]) {
+                lock(&self.0).push(l.as_str().len());
+            }
+            fn end(&mut self, _: &[gamelog::LogEvent]) {}
+            fn reset(&mut self) {}
+        }
+        let host = TelemetryHost::default();
+        let channel = ChannelRef {
+            install: "a".into(),
+            channel: "PTU".into(),
+        };
+        let (made, lines) = (Arc::new(AtomicBool::new(false)), Arc::<Mutex<_>>::default());
+        let (m, l) = (made.clone(), lines.clone());
+        host.set_log_tap(Some(Arc::new(move || {
+            m.store(true, Ordering::SeqCst);
+            Box::new(Tap(l.clone()))
+        })));
+        assert!(host.gamelog_view().is_none(), "no reader was started");
+        host.start_mock(channel, Arc::new(|_| {}));
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, false);
+        std::thread::sleep(Duration::from_millis(1200));
+        assert!(!made.load(Ordering::SeqCst));
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Game.log");
+        std::fs::write(&file, "a made-up line\n").unwrap();
+        host.set_gamelog(
+            Some(GameLogSource::Channel(dir.path().into())),
+            false,
+            false,
+            false,
+        );
+        let t = Instant::now();
+        while lock(&lines).is_empty() {
+            assert!(t.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(*lock(&lines), [14]);
+        // Taken away again: the reader goes on without it.
+        host.set_log_tap(None);
+        std::fs::write(&file, "a made-up line\nand one more\n").unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(lock(&lines).len(), 1);
+        host.stop();
+    }
+
     /// The reader thread fills `game.log.*`; a watch set while it runs counts from the next line;
     /// nothing of it is in what the bridge, the LAN view or a window's Game.log view gets.
     #[test]
@@ -4195,6 +4653,65 @@ mod tests {
         host.delete_recording(&name).unwrap();
     }
 
+    /// `game.debug` comes in a few frames only: the shard it named holds over the frames between,
+    /// not over a gap in them nor for longer than the server card's values; and a recording's server
+    /// is not the player's.
+    #[test]
+    fn a_frames_shard_holds_only_while_frames_keep_coming() {
+        let host = TelemetryHost::default();
+        let s = host.test_live_game(target("LIVE"), &quiet());
+        host.forward(s, LiveEvent::Status(LinkStatus::Connected));
+        let named = Seen::Name("USE1B · 020".into());
+        let frame = |raw: serde_json::Value| Frame {
+            seq: 1,
+            received_ms: 1,
+            snapshot: Snapshot::from_json(&raw),
+            raw,
+            qt_floor: None,
+            qt_no_data: false,
+            guns: Vec::new(),
+        };
+        let with = frame(serde_json::json!({"game": {"debug": {"shard_id": "mock_use1b_1_020"}}}));
+        let without = frame(serde_json::json!({}));
+        let empty = frame(serde_json::json!({"game": {"debug": {"fps": 60.0}}}));
+        let shard = || host.server_now().shard;
+        host.keep_latest(&with, None);
+        host.keep_latest(&without, None);
+        assert_eq!(shard(), named);
+        host.keep_latest(&empty, None);
+        assert_eq!(shard(), Seen::NeedsLog, "the block came, and names none");
+        // A gap in the frames, as a loading screen to another server.
+        host.keep_for_tests(&with, Duration::from_secs(10), None);
+        host.keep_latest(&without, None);
+        assert_eq!(shard(), Seen::NeedsLog);
+        // Named too long ago.
+        host.keep_latest(&with, None);
+        if let Some((at, _)) = &mut lock(&host.latest).as_mut().unwrap().shard {
+            *at = at.checked_sub(Duration::from_secs(31)).unwrap();
+        }
+        host.keep_latest(&without, None);
+        assert_eq!(shard(), Seen::NeedsLog);
+        // From a recording's frame to a live one and back: neither takes the other's.
+        host.keep_latest(&with, Some(7));
+        host.keep_latest(&without, None);
+        assert_eq!(shard(), Seen::NeedsLog);
+        host.keep_latest(&with, None);
+        assert_eq!(shard(), named);
+        lock(&host.state).replay = Some(Arc::new(Mutex::new(ReplayCtl {
+            name: "x".into(),
+            start_ms: 0,
+            duration_ms: 0,
+            position_ms: 0,
+            playing: true,
+            speed: 1.0,
+            ended: false,
+            seek: None,
+        })));
+        let v = host.server_now();
+        assert_eq!((v.shard, v.region), (Seen::Recording, Seen::Recording));
+        host.stop();
+    }
+
     #[test]
     fn the_tracked_contract_comes_from_a_fresh_live_frame_only() {
         let host = TelemetryHost::default();
@@ -4208,6 +4725,8 @@ mod tests {
                 raw: serde_json::json!({"actor": {"state": {"tracked_contract": tc,
                     "player_name": "TestPilot_1"}}}),
                 replay,
+                seen: Whereabouts::default(),
+                shard: None,
             });
         };
         keep(None, 0);
@@ -4220,6 +4739,8 @@ mod tests {
             at: Instant::now(),
             raw: serde_json::json!({"actor": {"state": {}}}),
             replay: None,
+            seen: Whereabouts::default(),
+            shard: None,
         });
         assert_eq!(host.tracked_contract(), None, "none in the frame");
     }
@@ -4419,6 +4940,8 @@ mod tests {
             at: Instant::now(),
             raw: serde_json::json!({"actor": {"state": {}}}),
             replay: None,
+            seen: Whereabouts::default(),
+            shard: None,
         });
         let v = host.missions_view().unwrap();
         assert!(!v.active.is_empty());
@@ -4858,6 +5381,116 @@ mod tests {
         drop(got);
         host.no_schema(target("PTU"), "test".into(), &quiet());
         assert!(lock(&host.state).alerts.engine.rules().len() > 10);
+    }
+
+    /// A made-up ship of the mock's class at `ms`; `hit`: one of its four faces was hit.
+    fn shielded(ms: u64, hit: bool) -> Frame {
+        let raw = serde_json::json!({"vehicle": {"state": {
+            "name": "Test", "class_name": "MOCK_Gladius",
+            "shields": {"level": if hit { 0.875 } else { 1.0 }, "faces": [if hit { 0.5 } else { 1.0 }, 1.0, 1.0, 1.0]},
+            "power": {"shield_generators": true, "shield_emitters": true},
+            "annunciators": {
+                "hit": if hit { "ANNUNCIATOR_STATE_MAJOR_FLASHING" } else { "ANNUNCIATOR_STATE_NOMINAL" }}}}});
+        Frame {
+            seq: 1,
+            received_ms: ms,
+            snapshot: Snapshot::from_json(&raw),
+            raw,
+            qt_floor: None,
+            qt_no_data: false,
+            guns: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_stream_says_when_a_shield_face_recharges() {
+        use starorg_signals::{SignalId, Source as From, Sources, Value};
+        let host = TelemetryHost::default();
+        let session = host.session();
+        host.set_shields(Some(Shields::Ready(Arc::new(
+            crate::contract::mock_telemetry::mock_shields(),
+        ))));
+        host.signals.begin(session, From::Game, Some("LIVE"), 0);
+        let left = || {
+            host.signal_bus()
+                .latest(
+                    SignalId::of("ship.face1.recharge_in").unwrap(),
+                    Sources::ALL,
+                )
+                .value
+        };
+        let run = |from: u64, hit: bool| {
+            for i in 0..20 {
+                let f = shielded(from + i * 100, hit);
+                assert!(host.forward(session, LiveEvent::Frame(Box::new(f))));
+            }
+        };
+        run(10_000, false);
+        assert_eq!(left(), Value::NotAvailable);
+        run(12_000, true);
+        // 8 s for the mock's shield, 1.9 s of them gone.
+        assert_eq!(left(), Value::Number(7.0));
+        // Another stream starts without the old one's countdowns.
+        host.signals.begin(session, From::Game, Some("LIVE"), 0);
+        host.forward(session, LiveEvent::Frame(Box::new(shielded(14_000, true))));
+        assert_eq!(left(), Value::NotAvailable);
+    }
+
+    #[test]
+    fn a_builds_shields_are_read_once_and_only_for_a_ship_with_faces() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::mpsc;
+        let host = TelemetryHost::default();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let later = |build: &str, gate: Option<mpsc::Receiver<()>>| {
+            let reads = reads.clone();
+            Some(Shields::Later {
+                build: build.into(),
+                read: Box::new(move || {
+                    if let Some(g) = gate {
+                        let _ = g.recv_timeout(Duration::from_secs(10));
+                    }
+                    reads.fetch_add(1, Ordering::SeqCst);
+                    Some(crate::contract::mock_telemetry::mock_shields())
+                }),
+            })
+        };
+        let wait = |ok: &dyn Fn() -> bool| {
+            for _ in 0..1_000 {
+                if ok() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("not within 10 s");
+        };
+        let ship = shielded(10_000, false);
+        let mut on_foot = shielded(10_000, false);
+        on_foot.snapshot.ship = None;
+
+        host.set_shields(later("a", None));
+        assert!(host.shields_for(&on_foot).is_none());
+        assert!(lock(&host.shields).read.is_some(), "not asked for yet");
+        // The frame does not wait for it.
+        let (go, gate) = mpsc::channel();
+        host.set_shields(later("a", Some(gate)));
+        assert!(host.shields_for(&ship).is_none());
+        assert!(host.shields_for(&ship).is_none());
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+        go.send(()).unwrap();
+        wait(&|| host.shields_for(&ship).is_some());
+        // The next stream of the build uses it.
+        host.set_shields(later("a", None));
+        assert!(host.shields_for(&ship).is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // One that is done after another channel was chosen is not used.
+        let (go, gate) = mpsc::channel();
+        host.set_shields(later("b", Some(gate)));
+        assert!(host.shields_for(&ship).is_none());
+        host.set_shields(None);
+        go.send(()).unwrap();
+        wait(&|| reads.load(Ordering::SeqCst) == 2 && Arc::strong_count(&host.shields) == 1);
+        assert!(host.shields_for(&ship).is_none());
     }
 
     #[test]

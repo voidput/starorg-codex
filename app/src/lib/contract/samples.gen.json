@@ -135,6 +135,321 @@
     "state": "applies",
     "title": "Sample label fix"
   },
+  "app_switch_ask_event": {
+    "id": "relay",
+    "on": true
+  },
+  "app_switch_set": {
+    "outcome": "done",
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "phase": null,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": true,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "phase": null,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
+        "reason": null
+      }
+    ]
+  },
+  "app_switch_set_asked": {
+    "outcome": "asked",
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "phase": null,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": true,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "phase": null,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
+        "reason": null
+      }
+    ]
+  },
+  "app_switches_get": {
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "phase": null,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "phase": null,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
+        "reason": null
+      }
+    ]
+  },
   "apply": {
     "backup": "20261114-213001-pre-existing",
     "backup_dir": "~/.local/share/starorg-codex/channels/inst-7f3a/LIVE/backups",
@@ -945,6 +1260,13 @@
         "source": "embedded"
       }
     ]
+  },
+  "autostart_status": {
+    "available": true,
+    "command": null,
+    "reason": null,
+    "state": "off",
+    "this": "/home/pilot/Apps/StarOrg-Codex.AppImage"
   },
   "backup_now": {
     "build": {
@@ -10503,7 +10825,206 @@
     "title": "Short component labels (copy)"
   },
   "design_draft_answer": false,
+  "design_draft_comment_put": {
+    "changed": 1767000030,
+    "id": "c-0a1b2c3d",
+    "made": 1767000000,
+    "on": {
+      "page": {
+        "at": 0,
+        "name": "Flight"
+      },
+      "panel": {
+        "box": [
+          0,
+          0,
+          400,
+          1000
+        ],
+        "name": "Speed",
+        "ref": "u0"
+      },
+      "part": {
+        "at": [
+          0,
+          0,
+          12,
+          10
+        ],
+        "kind": "gauge",
+        "name": "Gauge: Speed",
+        "reads": "ship.speed"
+      },
+      "shape": "strip",
+      "what": "part"
+    },
+    "round": 1,
+    "state": "open",
+    "text": "Bigger, please"
+  },
+  "design_draft_comment_reopen": true,
+  "design_draft_comments": {
+    "comments": [
+      {
+        "changed": 1767000030,
+        "id": "c-0a1b2c3d",
+        "made": 1767000000,
+        "on": {
+          "page": {
+            "at": 0,
+            "name": "Flight"
+          },
+          "panel": {
+            "box": [
+              0,
+              0,
+              400,
+              1000
+            ],
+            "name": "Speed",
+            "ref": "u0"
+          },
+          "part": {
+            "at": [
+              0,
+              0,
+              12,
+              10
+            ],
+            "kind": "gauge",
+            "name": "Gauge: Speed",
+            "reads": "ship.speed"
+          },
+          "shape": "strip",
+          "what": "part"
+        },
+        "round": 1,
+        "state": "open",
+        "text": "Bigger, please"
+      },
+      {
+        "changed": 1767000030,
+        "id": "c-1a1b2c3d",
+        "made": 1767000000,
+        "on": {
+          "area": [
+            100,
+            200,
+            300,
+            400
+          ],
+          "page": {
+            "at": 0,
+            "name": "Flight"
+          },
+          "what": "area"
+        },
+        "round": 1,
+        "state": "seen",
+        "text": "Bigger, please"
+      },
+      {
+        "answer": {
+          "at": 1767000060,
+          "round": 2,
+          "text": "Amber now"
+        },
+        "changed": 1767000030,
+        "id": "c-2a1b2c3d",
+        "made": 1767000000,
+        "on": {
+          "what": "all"
+        },
+        "round": 1,
+        "state": "answered",
+        "text": "Bigger, please"
+      }
+    ],
+    "state": "ok",
+    "waiting": true
+  },
+  "design_draft_comments_delete": true,
+  "design_draft_comments_event": {
+    "id": "draft-00112233445566aa"
+  },
+  "design_draft_display_event": {
+    "showing": true,
+    "slot": 1
+  },
+  "design_draft_go_back": null,
+  "design_draft_hide": true,
+  "design_draft_on_display": {
+    "draft": {
+      "answered": false,
+      "comments": {
+        "answered": 0,
+        "open": 0,
+        "seen": 0
+      },
+      "created": 1767000000,
+      "document": {
+        "format": "starorg-codex-layout",
+        "kind": "look",
+        "looks": [
+          {}
+        ],
+        "name": "Night",
+        "version": 1
+      },
+      "id": "draft-00112233445566aa",
+      "kind": "look",
+      "name": "Night",
+      "own": {},
+      "replaces": null,
+      "restored": null,
+      "round": 1,
+      "rounds": [],
+      "updated": 1767000000,
+      "waiting": false
+    },
+    "id": "draft-00112233445566aa",
+    "live": false,
+    "opened": true,
+    "round": 1,
+    "slot": 1
+  },
+  "design_draft_round": {
+    "answered": true,
+    "comments": {
+      "answered": 0,
+      "open": 0,
+      "seen": 0
+    },
+    "created": 1767000000,
+    "document": {
+      "format": "starorg-codex-layout",
+      "kind": "look",
+      "looks": [
+        {}
+      ],
+      "name": "Night",
+      "version": 1
+    },
+    "id": "draft-00112233445566aa",
+    "kind": "look",
+    "name": "Night",
+    "own": {},
+    "replaces": null,
+    "restored": null,
+    "round": 1,
+    "rounds": [],
+    "updated": 1767000000,
+    "waiting": false
+  },
   "design_draft_save": null,
+  "design_draft_show": {
+    "draft": null,
+    "id": "draft-00112233445566aa",
+    "live": false,
+    "opened": true,
+    "round": 1,
+    "slot": 1
+  },
   "design_drafts_event": "design-drafts",
   "design_drafts_get": {
     "drafts": [],
@@ -10515,6 +11036,11 @@
     "drafts": [
       {
         "answered": true,
+        "comments": {
+          "answered": 1,
+          "open": 1,
+          "seen": 1
+        },
         "created": 1767000000,
         "document": {
           "format": "starorg-codex-layout",
@@ -10535,8 +11061,17 @@
           "id": "look-1",
           "rev": 3
         },
+        "restored": null,
         "round": 2,
-        "updated": 1767000060
+        "rounds": [
+          {
+            "name": "Night",
+            "round": 1,
+            "updated": 1767000000
+          }
+        ],
+        "updated": 1767000060,
+        "waiting": true
       }
     ],
     "on": true,
@@ -21058,7 +21593,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.settingsbackup: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\ntools.starorg.dumpers: off, switch off\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.settingsbackup: off, switch off\ntools.starorg.tradelog: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\ntools.starorg.dumpers: off, switch off\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -21521,6 +22056,7 @@
       }
     ]
   },
+  "fleet_link_event": "fleet-link",
   "fleet_match": {
     "catalog": [
       {
@@ -22182,6 +22718,9 @@
     "warnings": []
   },
   "game_overlay_event": "game-overlay-status",
+  "game_overlay_fov": {
+    "vertical": 72.49
+  },
   "game_overlay_page_event": "game-overlay-page",
   "game_overlay_scenes": {
     "arrange": {
@@ -22975,6 +23514,285 @@
     ],
     "supported": true
   },
+  "hotkey_actions": [
+    "overlay-toggle",
+    "overlay-build",
+    "overlay-editor"
+  ],
+  "hotkey_event": "hotkey",
+  "hotkeys_event": "hotkeys-status",
+  "hotkeys_scenes": {
+    "failed": {
+      "can_configure": false,
+      "enabled": true,
+      "error": "The desktop let go of the keys. Try again.",
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "failed"
+    },
+    "none": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": null,
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "off": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "on": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "on"
+    },
+    "portal": {
+      "can_configure": true,
+      "enabled": true,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": "Ctrl+Alt+O"
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": "Meta+B"
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "on"
+    },
+    "portal-asking": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "starting"
+    },
+    "portal-off": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "taken": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": "Another program has this key. Pick a different one.",
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": null,
+          "shown": null
+        }
+      ],
+      "state": "on"
+    }
+  },
+  "hotkeys_status": {
+    "can_configure": false,
+    "enabled": false,
+    "error": null,
+    "route": null,
+    "rows": [
+      {
+        "action": "overlay-toggle",
+        "default": "Ctrl+Alt+O",
+        "error": null,
+        "key": "Ctrl+Alt+O",
+        "shown": null
+      },
+      {
+        "action": "overlay-build",
+        "default": "Ctrl+Alt+B",
+        "error": null,
+        "key": "Ctrl+Alt+B",
+        "shown": null
+      },
+      {
+        "action": "overlay-editor",
+        "default": "Ctrl+Alt+E",
+        "error": null,
+        "key": "Ctrl+Alt+E",
+        "shown": null
+      }
+    ],
+    "state": "off"
+  },
   "import_smart_citizen": {
     "ambiguous": [
       {
@@ -23029,6 +23847,85 @@
       "pp_resortdevices joystick 1 2"
     ],
     "controls_at": "2026-11-14T20:20:00Z",
+    "flight": [
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "y",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "pitch"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "x",
+            "inverted": false,
+            "saturation": 85,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "yaw"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "x",
+            "inverted": false,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "roll"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "hat1_left",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "low"
+          },
+          {
+            "game_default": true,
+            "input": "hat1_right",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "high"
+          }
+        ],
+        "move": "strafe_lateral"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "rotz",
+            "inverted": true,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "strafe_vertical"
+      },
+      {
+        "inputs": [],
+        "move": "throttle"
+      }
+    ],
     "game_running": true,
     "gap": null,
     "missing": [],
@@ -23106,6 +24003,85 @@
     },
     "commands": [],
     "controls_at": "2026-11-14T20:20:00Z",
+    "flight": [
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "y",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "pitch"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "x",
+            "inverted": false,
+            "saturation": 85,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "yaw"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "x",
+            "inverted": false,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "roll"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "hat1_left",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "low"
+          },
+          {
+            "game_default": true,
+            "input": "hat1_right",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "high"
+          }
+        ],
+        "move": "strafe_lateral"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "rotz",
+            "inverted": true,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "strafe_vertical"
+      },
+      {
+        "inputs": [],
+        "move": "throttle"
+      }
+    ],
     "game_running": true,
     "gap": null,
     "missing": [],
@@ -23184,6 +24160,7 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [],
       "game_running": true,
       "gap": "controls_unreadable",
       "missing": [],
@@ -23261,6 +24238,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23340,6 +24396,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": null,
       "missing": [],
@@ -23417,6 +24552,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23529,6 +24743,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23606,6 +24899,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23686,6 +25058,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-13T20:10:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23763,6 +25214,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [
@@ -23847,6 +25377,85 @@
         "pp_resortdevices joystick 1 2"
       ],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23924,6 +25533,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24012,6 +25700,7 @@
       },
       "commands": [],
       "controls_at": null,
+      "flight": [],
       "game_running": true,
       "gap": "no_controls_file",
       "missing": [],
@@ -24089,6 +25778,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": "no_session",
       "missing": [],
@@ -24166,6 +25934,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24231,6 +26078,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": "no_sticks",
       "missing": [],
@@ -24308,6 +26234,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-15T20:10:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": "log_older",
       "missing": [],
@@ -24385,6 +26390,7 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [],
       "game_running": true,
       "gap": "controls_profiles",
       "missing": [],
@@ -24465,6 +26471,85 @@
         "pp_resortdevices joystick 1 4"
       ],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24542,6 +26627,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24619,6 +26783,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24706,6 +26949,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24771,6 +27093,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24848,6 +27249,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [
@@ -30187,6 +32667,13 @@
   "open_lab": null,
   "open_link": null,
   "open_link_event": "open-link",
+  "open_pending_fleet_link": {
+    "ships": [
+      "Kestrel Kite",
+      "2x Orbit Works Lantern"
+    ]
+  },
+  "open_pending_fleet_link_none": null,
   "open_pending_link": {
     "q": "P8-AR Rifle",
     "screen": "blueprints"
@@ -32848,6 +35335,7 @@
       "name": "Dim red",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-look\",\n  \"version\": 1,\n  \"name\": \"Dim red\",\n  \"colour\": {\n    \"bg\": \"#100000\",\n    \"surface\": \"#1a0504\",\n    \"edge\": \"#7a2a22\",\n    \"heading\": \"#ff8a7c\",\n    \"muted\": \"#8a3a32\",\n    \"text\": \"#ffb0a6\",\n    \"accent\": \"#ff6a5c\",\n    \"on_accent\": \"#1a0302\",\n    \"track\": \"#ff6a5c29\",\n    \"ok\": \"#56d6a8\",\n    \"warn\": \"#ff9b3d\",\n    \"danger\": \"#ff5470\"\n  },\n  \"shape\": {\n    \"corner\": \"square\",\n    \"radius\": 0,\n    \"edge_width\": 1,\n    \"pad\": 10,\n    \"gap\": 10\n  },\n  \"type\": {\n    \"face\": \"inter\",\n    \"label_size\": 11,\n    \"value_size\": 20,\n    \"caps\": true\n  },\n  \"effects\": {\n    \"glow\": 0,\n    \"glow_on\": \"edges\",\n    \"scan\": 0,\n    \"backdrop\": \"dots\",\n    \"motion\": \"fade\"\n  },\n  \"frame\": {\n    \"frame\": \"box\",\n    \"title_at\": \"inside\",\n    \"rail\": \"off\",\n    \"rail_colors\": [],\n    \"rail_marks\": \"off\",\n    \"frame_marks\": \"off\",\n    \"edge_double\": \"off\"\n  },\n  \"variants\": {\n    \"bar\": \"segments\",\n    \"gauge\": \"arc\",\n    \"readout\": \"boxed\",\n    \"lamp\": \"tile\",\n    \"button\": \"flat\",\n    \"tape\": \"ticks\"\n  },\n  \"floor\": \"on\"\n}\n"
     },
     {
@@ -32858,6 +35346,7 @@
       "name": "Dim red",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-look\",\n  \"version\": 1,\n  \"name\": \"Dim red\",\n  \"colour\": {\n    \"bg\": \"#100000\",\n    \"surface\": \"#1a0504\",\n    \"edge\": \"#7a2a22\",\n    \"heading\": \"#ff8a7c\",\n    \"muted\": \"#8a3a32\",\n    \"text\": \"#ffb0a6\",\n    \"accent\": \"#ff6a5c\",\n    \"on_accent\": \"#1a0302\",\n    \"track\": \"#ff6a5c29\",\n    \"ok\": \"#56d6a8\",\n    \"warn\": \"#ff9b3d\",\n    \"danger\": \"#ff5470\"\n  },\n  \"shape\": {\n    \"corner\": \"square\",\n    \"radius\": 0,\n    \"edge_width\": 1,\n    \"pad\": 10,\n    \"gap\": 10\n  },\n  \"type\": {\n    \"face\": \"inter\",\n    \"label_size\": 11,\n    \"value_size\": 20,\n    \"caps\": true\n  },\n  \"effects\": {\n    \"glow\": 0,\n    \"glow_on\": \"edges\",\n    \"scan\": 0,\n    \"backdrop\": \"dots\",\n    \"motion\": \"fade\"\n  },\n  \"frame\": {\n    \"frame\": \"box\",\n    \"title_at\": \"inside\",\n    \"rail\": \"off\",\n    \"rail_colors\": [],\n    \"rail_marks\": \"off\",\n    \"frame_marks\": \"off\",\n    \"edge_double\": \"off\"\n  },\n  \"variants\": {\n    \"bar\": \"segments\",\n    \"gauge\": \"arc\",\n    \"readout\": \"boxed\",\n    \"lamp\": \"tile\",\n    \"button\": \"flat\",\n    \"tape\": \"ticks\"\n  },\n  \"floor\": \"on\"\n}\n"
     }
   ],
@@ -32870,6 +35359,7 @@
       "name": "Speed and lights",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     },
     {
@@ -32880,6 +35370,7 @@
       "name": "Speed and lights",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     }
   ],
@@ -32892,6 +35383,7 @@
       "name": "Night desk",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
     },
     {
@@ -32902,6 +35394,7 @@
       "name": "Night desk",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
     }
   ],
@@ -34097,6 +36590,120 @@
     "install": "inst-7f3a",
     "warnings": []
   },
+  "plugin_link_answer": {
+    "page": "tools.starorg.private1"
+  },
+  "plugin_link_event": "plugin-link",
+  "plugin_link_pending": {
+    "id": "tools.starorg.private1",
+    "label": "Add a note",
+    "link": "add_note",
+    "opens_page": false,
+    "own_id": "org.example.notes",
+    "plugin": "Private plugin 1",
+    "t": "ask",
+    "ticket": 3,
+    "values": [
+      {
+        "name": "note",
+        "text": "Meet at the test station"
+      },
+      {
+        "name": "count",
+        "text": "2"
+      }
+    ]
+  },
+  "plugin_link_pending_ignored": {
+    "t": "ignored"
+  },
+  "plugin_link_pending_none": null,
+  "plugin_link_pending_off": {
+    "id": "tools.starorg.private1",
+    "own_id": "org.example.notes",
+    "plugin": "Private plugin 1",
+    "t": "off",
+    "ticket": 4
+  },
+  "plugin_link_pending_page": {
+    "id": "tools.starorg.private1",
+    "t": "page"
+  },
+  "plugin_links": {
+    "file": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+    "links": [
+      {
+        "always": false,
+        "label": "Add a note",
+        "name": "add_note",
+        "opens_page": false,
+        "params": [
+          {
+            "kind": {
+              "max_length": 80,
+              "t": "text"
+            },
+            "name": "note",
+            "required": true
+          },
+          {
+            "kind": {
+              "max": 99.0,
+              "min": 0.0,
+              "t": "number"
+            },
+            "name": "count",
+            "required": false
+          },
+          {
+            "kind": {
+              "choices": [
+                "short",
+                "long"
+              ],
+              "t": "choice"
+            },
+            "name": "kind",
+            "required": false
+          },
+          {
+            "kind": {
+              "t": "bool"
+            },
+            "name": "loud",
+            "required": false
+          }
+        ]
+      },
+      {
+        "always": false,
+        "label": "Show the notes",
+        "name": "show",
+        "opens_page": true,
+        "params": []
+      }
+    ],
+    "opens": [
+      {
+        "address": "docs.example.org/notes",
+        "label": "Read the manual",
+        "name": "manual",
+        "screen": null
+      },
+      {
+        "address": null,
+        "label": "Where to mine",
+        "name": "mining",
+        "screen": "mining"
+      }
+    ]
+  },
+  "plugin_open": {
+    "screen": "mining"
+  },
+  "plugin_open_web": {
+    "screen": null
+  },
   "plugin_retry": {
     "api": "1",
     "error": null,
@@ -34516,6 +37123,32 @@
       },
       {
         "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
         "enabled": false,
         "experimental": true,
@@ -34731,6 +37364,184 @@
         "version": "1.0.0"
       }
     ]
+  },
+  "plugin_review": {
+    "content": [
+      {
+        "change": "new",
+        "document": "{\"format\":1,\"name\":\"Status\"}",
+        "kind": "panels",
+        "name": "status"
+      }
+    ],
+    "dropped": [],
+    "id": "com.example.empty",
+    "key_id": "0123456789ABCDEF",
+    "levels": [
+      {
+        "louder": null,
+        "pick": "off",
+        "text": null
+      },
+      {
+        "louder": "This plugin can send what happens in your game to api.example.org.",
+        "pick": "events",
+        "text": "Reads what happens in your game, without the text of the log"
+      }
+    ],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": false,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": null,
+    "name": "Example not installed",
+    "origin": "file",
+    "previous": null,
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "published",
+    "standing_text": "Published version",
+    "ticket": 1,
+    "version": "1.0.0"
+  },
+  "plugin_review_new_maker": {
+    "content": [],
+    "dropped": [],
+    "id": "tools.starorg.private1",
+    "key_id": "00112233445566FF",
+    "levels": [
+      {
+        "louder": null,
+        "pick": "off",
+        "text": null
+      },
+      {
+        "louder": "This plugin can send what happens in your game to api.example.org.",
+        "pick": "events",
+        "text": "Reads what happens in your game, without the text of the log"
+      }
+    ],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": false,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": null,
+    "name": "Private plugin 1",
+    "origin": "private",
+    "previous": null,
+    "private": {
+      "label": "org.example.bridge",
+      "new_maker": "0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567 89ab cdef",
+      "options": [],
+      "own_id": "org.example.bridge",
+      "same_version": false
+    },
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "private",
+    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is the first one from this maker on this PC (key 00112233445566FF). Only install it if you trust whoever gave it to you.",
+    "ticket": 1,
+    "version": "1.0.0"
+  },
+  "plugin_review_private": {
+    "content": [],
+    "dropped": [],
+    "id": "tools.starorg.private1",
+    "key_id": "00112233445566FF",
+    "levels": [
+      {
+        "louder": null,
+        "pick": "off",
+        "text": null
+      },
+      {
+        "louder": "This plugin can send what happens in your game to api.example.org.",
+        "pick": "events",
+        "text": "Reads what happens in your game, without the text of the log"
+      }
+    ],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": false,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": null,
+    "name": "Private plugin 1",
+    "origin": "private",
+    "previous": null,
+    "private": {
+      "label": "my key",
+      "options": [],
+      "own_id": "org.example.bridge",
+      "same_version": false
+    },
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "private",
+    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is signed with the key \"my key\" (00112233445566FF), which you trust.",
+    "ticket": 1,
+    "version": "1.0.0"
+  },
+  "plugin_review_update": {
+    "content": [
+      {
+        "change": "changed",
+        "document": "{\"format\":1,\"name\":\"Status\"}",
+        "kind": "panels",
+        "name": "status"
+      }
+    ],
+    "dropped": [
+      "memory"
+    ],
+    "id": "com.example.feed",
+    "key_id": "0123456789ABCDEF",
+    "levels": [],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": true,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": "This plugin can send what happens in your game to api.example.org.",
+    "name": "Example feed",
+    "origin": "file",
+    "previous": "1.1.0",
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "published",
+    "standing_text": "Published version",
+    "ticket": 1,
+    "version": "1.2.0"
   },
   "plugin_set_enabled": {
     "list": {
@@ -35139,6 +37950,32 @@
               "on": false
             }
           ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
           "party": "first",
           "requires": [],
           "session_only": false,
@@ -35761,6 +38598,32 @@
               "on": false
             }
           ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
           "party": "first",
           "requires": [],
           "session_only": false,
@@ -36401,6 +39264,32 @@
         },
         {
           "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
           "enabled": false,
           "experimental": true,
@@ -37010,6 +39899,32 @@
               "on": false
             }
           ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
           "party": "first",
           "requires": [],
           "session_only": false,
@@ -37663,6 +40578,32 @@
       },
       {
         "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
         "enabled": false,
         "experimental": true,
@@ -37879,6 +40820,61 @@
       }
     ]
   },
+  "plugin_values": [
+    {
+      "id": "com.example.feed",
+      "installed": true,
+      "name": "Feed",
+      "slug": "feed",
+      "values": [
+        {
+          "kind": {
+            "t": "count"
+          },
+          "name": "done"
+        },
+        {
+          "kind": {
+            "keys": [
+              "IDLE",
+              "BUSY"
+            ],
+            "t": "state"
+          },
+          "name": "mode"
+        },
+        {
+          "kind": {
+            "max_chars": 32,
+            "t": "text"
+          },
+          "name": "note"
+        },
+        {
+          "kind": {
+            "max": 3600.0,
+            "min": 0.0,
+            "t": "number",
+            "unit": "s"
+          },
+          "name": "queue"
+        },
+        {
+          "kind": {
+            "t": "bool"
+          },
+          "name": "ready"
+        }
+      ]
+    },
+    {
+      "id": "com.example.other",
+      "installed": false,
+      "name": "Other",
+      "slug": "other",
+      "values": []
+    }
+  ],
   "plugins_audit": {
     "entries": [
       {
@@ -38479,6 +41475,32 @@
       },
       {
         "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
         "enabled": false,
         "experimental": true,
@@ -38692,6 +41714,14 @@
         "tier": "Built-in",
         "used_by": [],
         "version": "1.0.0"
+      }
+    ]
+  },
+  "plugins_kept_data": {
+    "items": [
+      {
+        "bytes": 3145728,
+        "id": "com.example.oldfeed"
       }
     ]
   },
@@ -39095,6 +42125,32 @@
       },
       {
         "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
         "enabled": false,
         "experimental": true,
@@ -39311,6 +42367,245 @@
       }
     ]
   },
+  "plugins_list_packages": {
+    "api": "1",
+    "error": null,
+    "packages": {
+      "from_file": true,
+      "list_unreadable": false,
+      "stop_list_damaged": false
+    },
+    "plugins": [
+      {
+        "activity": "Connected",
+        "description": "A made-up sandboxed plugin.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.feed",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example feed",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": {
+            "content": {
+              "looks": 1,
+              "mfds": 0,
+              "overlays": 1,
+              "panels": 2
+            },
+            "data": {
+              "asked": 209715200,
+              "limit": 52428800,
+              "state": "ok",
+              "used": 12582912
+            },
+            "grants": [
+              "content:looks+panels+overlays",
+              "data:209715200",
+              "log:events",
+              "net:api.example.org"
+            ],
+            "installed_at": "2026-12-29T12:00:00Z",
+            "key_id": "0123456789ABCDEF",
+            "listed": true,
+            "log": {
+              "asked": "redacted",
+              "now": "events"
+            },
+            "memory": 33554432,
+            "not_offered": false,
+            "origin": "index",
+            "saved_bytes": 12583212,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "update": "1.2.0",
+            "version": "1.1.0",
+            "yanked": false
+          },
+          "sent_per_day": 4194304,
+          "sent_today": 48200,
+          "sign_in_phase": "none",
+          "signed_in": false,
+          "state": "ready",
+          "text": ""
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      },
+      {
+        "activity": null,
+        "description": "A made-up sandboxed plugin.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.stopped",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example stopped",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": {
+            "content": {
+              "looks": 0,
+              "mfds": 0,
+              "overlays": 0,
+              "panels": 0
+            },
+            "data": null,
+            "grants": [
+              "net:api.example.org"
+            ],
+            "installed_at": "2026-12-29T12:00:00Z",
+            "key_id": "0123456789ABCDEF",
+            "listed": true,
+            "log": null,
+            "memory": null,
+            "not_offered": false,
+            "origin": "index",
+            "saved_bytes": 0,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "update": null,
+            "version": "1.1.0",
+            "yanked": false
+          },
+          "sent_per_day": 4194304,
+          "sent_today": 0,
+          "sign_in_phase": "none",
+          "signed_in": false,
+          "state": "blocked_by_starorg",
+          "text": "Stopped by StarOrg: security problem"
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "blocked_by_starorg",
+              "fix": null,
+              "text": "Stopped by StarOrg: security problem"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      },
+      {
+        "activity": "Connected",
+        "description": "A made-up sandboxed plugin.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.fromfile",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example from a file",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": {
+            "content": {
+              "looks": 0,
+              "mfds": 0,
+              "overlays": 0,
+              "panels": 0
+            },
+            "data": null,
+            "grants": [
+              "net:api.example.org"
+            ],
+            "installed_at": "2026-12-29T12:00:00Z",
+            "key_id": "0123456789ABCDEF",
+            "listed": false,
+            "log": null,
+            "memory": null,
+            "not_offered": false,
+            "origin": "file",
+            "saved_bytes": 0,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "update": null,
+            "version": "1.1.0",
+            "yanked": true
+          },
+          "sent_per_day": 4194304,
+          "sent_today": 0,
+          "sign_in_phase": "none",
+          "signed_in": false,
+          "state": "ready",
+          "text": ""
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      },
+      {
+        "activity": null,
+        "description": "A made-up sandboxed plugin.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.empty",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example not installed",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": null,
+          "sent_per_day": 4194304,
+          "sent_today": 0,
+          "sign_in_phase": "none",
+          "signed_in": false,
+          "state": "not_installed",
+          "text": "not installed"
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      }
+    ]
+  },
   "preview_patch_repo": {
     "commit": "4444444444444444444444444444444444444444",
     "date": "2026-11-14T08:00:00Z",
@@ -39435,6 +42730,27 @@
       "value": 100
     }
   ],
+  "private_keys": {
+    "keys": [
+      {
+        "added_at": "2026-12-29T12:00:00Z",
+        "key_id": "00112233445566FF",
+        "label": "my key"
+      }
+    ],
+    "max_keys": 4,
+    "nobodys_data": false,
+    "plugins": [
+      {
+        "installed": true,
+        "key_id": "00112233445566FF",
+        "own_id": "org.example.bridge",
+        "slot": "tools.starorg.private1"
+      }
+    ],
+    "state": "ok",
+    "text": ""
+  },
   "profile_schema": {
     "categories": [
       {
@@ -41870,6 +45186,156 @@
     "telemetry_on": false,
     "was_on": false
   },
+  "relay_check_address": {
+    "loopback": true,
+    "origin": "http://localhost:8787",
+    "private": false
+  },
+  "relay_confirm_address": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "signed_out"
+    ],
+    "door": "invite",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "leave_after_min": 10,
+      "member_name": null,
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
   "relay_dismiss_link": null,
   "relay_event": "relay",
   "relay_event_connected": {
@@ -41888,6 +45354,13 @@
       "retry_in_s": 8,
       "state": "unreachable"
     }
+  },
+  "relay_forget_saved": {
+    "import": null,
+    "left_in_keyring": true,
+    "note": false,
+    "saved_sign_in": true,
+    "slot": true
   },
   "relay_link_event": "relay-link",
   "relay_need_help": {
@@ -42215,6 +45688,8 @@
       {
         "depth": 0,
         "id": "alpha",
+        "lead": "Juno",
+        "members": 2,
         "name": "Alpha",
         "parent": null,
         "type": "command"
@@ -42222,6 +45697,8 @@
       {
         "depth": 1,
         "id": "bravo",
+        "lead": "Mara",
+        "members": 2,
         "name": "Bravo",
         "parent": "alpha",
         "type": "flight"
@@ -42855,6 +46332,37 @@
     },
     "telemetry_on": false,
     "was_on": false
+  },
+  "relay_slot": {
+    "import": null,
+    "left_in_keyring": false,
+    "note": false,
+    "saved_sign_in": false,
+    "slot": false
+  },
+  "relay_slot_answer": {
+    "import": null,
+    "left_in_keyring": false,
+    "note": false,
+    "saved_sign_in": true,
+    "slot": true
+  },
+  "relay_slot_import": {
+    "import": {
+      "relay": "relay.example.org",
+      "room": "alpha"
+    },
+    "left_in_keyring": false,
+    "note": false,
+    "saved_sign_in": true,
+    "slot": true
+  },
+  "relay_slot_note": {
+    "import": null,
+    "left_in_keyring": false,
+    "note": true,
+    "saved_sign_in": true,
+    "slot": true
   },
   "relay_status": {
     "address_error": null,
@@ -43913,6 +47421,8 @@
       {
         "depth": 0,
         "id": "alpha",
+        "lead": "Juno",
+        "members": 2,
         "name": "Alpha",
         "parent": null,
         "type": "command"
@@ -43920,6 +47430,8 @@
       {
         "depth": 1,
         "id": "bravo",
+        "lead": "Mara",
+        "members": 2,
         "name": "Bravo",
         "parent": "alpha",
         "type": "flight"
@@ -44483,6 +47995,13 @@
     },
     "warnings": []
   },
+  "set_autostart": {
+    "available": true,
+    "command": "/home/pilot/Apps/StarOrg-Codex.AppImage",
+    "reason": null,
+    "state": "on",
+    "this": "/home/pilot/Apps/StarOrg-Codex.AppImage"
+  },
   "set_blueprint_owned": {
     "changed": true,
     "channel": "LIVE",
@@ -44916,6 +48435,7 @@
     "close_to_tray": true,
     "minimize_to_tray": false,
     "start_minimized": true,
+    "start_to_taskbar": false,
     "tray_available": true
   },
   "settings_backup_compare": {
@@ -56026,9 +59546,207 @@
         "states": [],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.destination_kind",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "marker",
+          "world",
+          "station",
+          "surface",
+          "rocks"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face1.recharge",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "none",
+          "counting",
+          "at_least",
+          "estimate",
+          "waiting"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face1.recharge_in",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face2.recharge",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "none",
+          "counting",
+          "at_least",
+          "estimate",
+          "waiting"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face2.recharge_in",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face3.recharge",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "none",
+          "counting",
+          "at_least",
+          "estimate",
+          "waiting"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face3.recharge_in",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face4.recharge",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "none",
+          "counting",
+          "at_least",
+          "estimate",
+          "waiting"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face4.recharge_in",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face5.recharge",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "none",
+          "counting",
+          "at_least",
+          "estimate",
+          "waiting"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face5.recharge_in",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face6.recharge",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "none",
+          "counting",
+          "at_least",
+          "estimate",
+          "waiting"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.face6.recharge_in",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
       }
     ],
-    "version": 7
+    "version": 9
   },
   "starorg_pull": {
     "added": [
@@ -56283,6 +60001,14 @@
           "path": "/synthetic/data/telemetry/sounds"
         },
         {
+          "bytes": 3222,
+          "files": 1,
+          "id": "trade-log",
+          "in_cache": false,
+          "label": "Trade log",
+          "path": "/synthetic/data/telemetry/trades"
+        },
+        {
           "bytes": 37800000,
           "files": 30,
           "id": "backups",
@@ -56300,7 +60026,7 @@
       "cache_overridden": false,
       "cache_path": "/synthetic/cache",
       "cap_bytes": 1073741824,
-      "total_bytes": 131101815
+      "total_bytes": 131105037
     },
     "unconfirmed": 0
   },
@@ -56387,6 +60113,14 @@
         "path": "/synthetic/data/telemetry/sounds"
       },
       {
+        "bytes": 3222,
+        "files": 1,
+        "id": "trade-log",
+        "in_cache": false,
+        "label": "Trade log",
+        "path": "/synthetic/data/telemetry/trades"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -56404,7 +60138,7 @@
     "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 131101815
+    "total_bytes": 131105037
   },
   "storage_old_caches": {
     "bytes": 81000000,
@@ -56513,6 +60247,14 @@
         "path": "/synthetic/data/telemetry/sounds"
       },
       {
+        "bytes": 3222,
+        "files": 1,
+        "id": "trade-log",
+        "in_cache": false,
+        "label": "Trade log",
+        "path": "/synthetic/data/telemetry/trades"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -56530,7 +60272,7 @@
     "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 179101815
+    "total_bytes": 179105037
   },
   "string_detail": {
     "also_used_by": [],
@@ -65088,6 +68830,13 @@
         "objectives_done": 0,
         "objectives_total": 1,
         "shared": false,
+        "steps": [
+          {
+            "kind": null,
+            "state": "now",
+            "text": "Reach the wreck near Mock Harbor"
+          }
+        ],
         "title": "Mock Salvage Job",
         "tracked": false
       },
@@ -65520,6 +69269,13 @@
           "unsure": 0
         },
         "shared": false,
+        "steps": [
+          {
+            "kind": null,
+            "state": "now",
+            "text": "Reach the wreck near Mock Harbor"
+          }
+        ],
         "title": "Mock Salvage Job",
         "tracked": true
       },
@@ -67699,6 +71455,18 @@
       "ship.countermeasures.decoy": 12,
       "ship.countermeasures.noise": null,
       "ship.cruise": null,
+      "ship.face1.recharge": null,
+      "ship.face1.recharge_in": null,
+      "ship.face2.recharge": null,
+      "ship.face2.recharge_in": null,
+      "ship.face3.recharge": null,
+      "ship.face3.recharge_in": null,
+      "ship.face4.recharge": null,
+      "ship.face4.recharge_in": null,
+      "ship.face5.recharge": null,
+      "ship.face5.recharge_in": null,
+      "ship.face6.recharge": null,
+      "ship.face6.recharge_in": null,
       "ship.fuel.hydrogen": null,
       "ship.fuel.quantum": null,
       "ship.g": null,
@@ -67740,6 +71508,7 @@
       "ship.power.sensors": null,
       "ship.power.shield_emitters": null,
       "ship.quantum.calibration": null,
+      "ship.quantum.destination_kind": null,
       "ship.quantum.distance": null,
       "ship.quantum.eta": null,
       "ship.quantum.floor": null,
@@ -67778,7 +71547,35 @@
       "timers.vault": null,
       "timers.vault.at": null
     },
-    "version": 7
+    "version": 9
+  },
+  "telemetry_signals_own": {
+    "at_ms": 1795000000200,
+    "pc_values": {
+      "pc.destination": "Mock Moon",
+      "pc.place": "Mock Planet · Mock Station",
+      "pc.place.full": "Mock System · Mock Planet · Mock Station",
+      "pc.qt.air": 3200.0,
+      "pc.qt.body": "Mock Planet",
+      "pc.qt.floor": 3200.0,
+      "pc.qt.min": null,
+      "pc.qt.read": true
+    },
+    "plugin_values": {},
+    "seq": 3,
+    "server_values": {
+      "pc.channel": "MOCK",
+      "pc.queue.eta": 90.0,
+      "pc.region": "Mock Region",
+      "pc.region.code": "MOCK1A",
+      "pc.server": "Mock Region · shard 001",
+      "pc.server.time": 4980.0,
+      "pc.shard": "MOCK1A · 001",
+      "pc.shard.id": "mock_mock1a_00000000_001",
+      "pc.shard.number": "001"
+    },
+    "values": {},
+    "version": 9
   },
   "telemetry_sound_data": {
     "data": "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",
@@ -68719,6 +72516,919 @@
       "opened_ms": null
     }
   },
+  "trade_log_clear": {
+    "channel": "LIVE",
+    "error": null,
+    "old_logs": {
+      "channel": "LIVE",
+      "files": 3,
+      "files_failed": 1,
+      "files_read": 2,
+      "state": "done"
+    },
+    "reader": "following"
+  },
+  "trade_log_read_old": {
+    "channel": "LIVE",
+    "error": null,
+    "old_logs": {
+      "channel": "LIVE",
+      "files": 3,
+      "files_failed": 1,
+      "files_read": 2,
+      "state": "done"
+    },
+    "reader": "following"
+  },
+  "trade_log_view": {
+    "ledger": {
+      "channel": "LIVE",
+      "channels": [
+        "LIVE",
+        "PTU"
+      ],
+      "held": [
+        {
+          "commodity": "a1000002-0000-4000-8000-000000000002",
+          "cost": 48000,
+          "name": "Example food",
+          "quantity": 3200,
+          "stale_cost": 0,
+          "stale_quantity": 0
+        },
+        {
+          "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+          "cost": 88000,
+          "name": "Unknown commodity (1a2b3c4d)",
+          "quantity": 1600,
+          "stale_cost": 0,
+          "stale_quantity": 0
+        }
+      ],
+      "held_cost": 136000,
+      "rows": [
+        {
+          "auto_load": true,
+          "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+          "mode": null,
+          "name": "Unknown commodity (1a2b3c4d)",
+          "place": "Example_Station",
+          "quantity": 1600,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794685560000,
+          "total": 88000,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000003-0000-4000-8000-000000000003",
+          "mode": "Entities",
+          "name": "Example gem",
+          "place": "Example_Station",
+          "quantity": 7,
+          "refused": null,
+          "result": {
+            "cost": 0,
+            "matched_quantity": 0,
+            "other_sales": 26600,
+            "result": null
+          },
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794684420000,
+          "total": 26600,
+          "unit": "item"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000004-0000-4000-8000-000000000004",
+          "mode": "ResourceContainer",
+          "name": "Example scrap",
+          "place": null,
+          "quantity": 1800,
+          "refused": null,
+          "result": {
+            "cost": 0,
+            "matched_quantity": 0,
+            "other_sales": 122400,
+            "result": null
+          },
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794683940000,
+          "total": 122400,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": "ResourceContainer",
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 4800,
+          "refused": null,
+          "result": {
+            "cost": 195200,
+            "matched_quantity": 3200,
+            "other_sales": 113600,
+            "result": 32000
+          },
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794683580000,
+          "total": 340800,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": null,
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 9600,
+          "refused": "InvalidQuantityError",
+          "result": null,
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794681900000,
+          "total": 585600,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": null,
+          "name": "Example ore",
+          "place": null,
+          "quantity": 3200,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794681840000,
+          "total": 195200,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000002-0000-4000-8000-000000000002",
+          "mode": null,
+          "name": "Example food",
+          "place": "Example_Station",
+          "quantity": 3200,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794510000000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794513300000,
+          "total": 48000,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": "ResourceContainer",
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 6400,
+          "refused": null,
+          "result": {
+            "cost": 384000,
+            "matched_quantity": 6400,
+            "other_sales": 0,
+            "result": 67200
+          },
+          "run_ms": 1794510000000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794512460000,
+          "total": 451200,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": null,
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 6400,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794510000000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794510720000,
+          "total": 384000,
+          "unit": "centi_scu"
+        }
+      ],
+      "sessions": [
+        {
+          "run_ms": 1794681300000,
+          "sums": {
+            "bought": 283200,
+            "other_sales": 262600,
+            "refused": 1,
+            "result": 32000,
+            "sold": 489800,
+            "trades": 6
+          }
+        },
+        {
+          "run_ms": 1794510000000,
+          "sums": {
+            "bought": 432000,
+            "other_sales": 0,
+            "refused": 0,
+            "result": 67200,
+            "sold": 451200,
+            "trades": 3
+          }
+        }
+      ],
+      "stale_cost": 0,
+      "sums": {
+        "bought": 715200,
+        "other_sales": 262600,
+        "refused": 1,
+        "result": 99200,
+        "sold": 941000,
+        "trades": 9
+      }
+    },
+    "stamp": "1/LIVE/LIVE,PTU/4/498524",
+    "status": {
+      "channel": "LIVE",
+      "error": null,
+      "old_logs": {
+        "channel": null,
+        "files": 0,
+        "files_failed": 0,
+        "files_read": 0,
+        "state": "idle"
+      },
+      "reader": "following"
+    }
+  },
+  "trade_log_views": {
+    "LIVE": {
+      "ledger": {
+        "channel": "LIVE",
+        "channels": [
+          "LIVE",
+          "PTU"
+        ],
+        "held": [
+          {
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "cost": 48000,
+            "name": "Example food",
+            "quantity": 3200,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          },
+          {
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "cost": 88000,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "quantity": 1600,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          }
+        ],
+        "held_cost": 136000,
+        "rows": [
+          {
+            "auto_load": true,
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "mode": null,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "place": "Example_Station",
+            "quantity": 1600,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794685560000,
+            "total": 88000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000003-0000-4000-8000-000000000003",
+            "mode": "Entities",
+            "name": "Example gem",
+            "place": "Example_Station",
+            "quantity": 7,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 26600,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794684420000,
+            "total": 26600,
+            "unit": "item"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": "ResourceContainer",
+            "name": "Example scrap",
+            "place": null,
+            "quantity": 1800,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 122400,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683940000,
+            "total": 122400,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 4800,
+            "refused": null,
+            "result": {
+              "cost": 195200,
+              "matched_quantity": 3200,
+              "other_sales": 113600,
+              "result": 32000
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683580000,
+            "total": 340800,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 9600,
+            "refused": "InvalidQuantityError",
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681900000,
+            "total": 585600,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": null,
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681840000,
+            "total": 195200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": null,
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794513300000,
+            "total": 48000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": {
+              "cost": 384000,
+              "matched_quantity": 6400,
+              "other_sales": 0,
+              "result": 67200
+            },
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794512460000,
+            "total": 451200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794510720000,
+            "total": 384000,
+            "unit": "centi_scu"
+          }
+        ],
+        "sessions": [
+          {
+            "run_ms": 1794681300000,
+            "sums": {
+              "bought": 283200,
+              "other_sales": 262600,
+              "refused": 1,
+              "result": 32000,
+              "sold": 489800,
+              "trades": 6
+            }
+          },
+          {
+            "run_ms": 1794510000000,
+            "sums": {
+              "bought": 432000,
+              "other_sales": 0,
+              "refused": 0,
+              "result": 67200,
+              "sold": 451200,
+              "trades": 3
+            }
+          }
+        ],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 715200,
+          "other_sales": 262600,
+          "refused": 1,
+          "result": 99200,
+          "sold": 941000,
+          "trades": 9
+        }
+      },
+      "stamp": "1/LIVE/LIVE,PTU/4/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": null,
+          "files": 0,
+          "files_failed": 0,
+          "files_read": 0,
+          "state": "idle"
+        },
+        "reader": "following"
+      }
+    },
+    "PTU": {
+      "ledger": {
+        "channel": "PTU",
+        "channels": [
+          "LIVE",
+          "PTU"
+        ],
+        "held": [],
+        "held_cost": 0,
+        "rows": [
+          {
+            "auto_load": false,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": "ResourceContainer",
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 800,
+            "refused": null,
+            "result": {
+              "cost": 11200,
+              "matched_quantity": 800,
+              "other_sales": 0,
+              "result": -800
+            },
+            "run_ms": 1794168600000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794170700000,
+            "total": 10400,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": null,
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 800,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794168600000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794169800000,
+            "total": 11200,
+            "unit": "centi_scu"
+          }
+        ],
+        "sessions": [
+          {
+            "run_ms": 1794168600000,
+            "sums": {
+              "bought": 11200,
+              "other_sales": 0,
+              "refused": 0,
+              "result": -800,
+              "sold": 10400,
+              "trades": 2
+            }
+          }
+        ],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 11200,
+          "other_sales": 0,
+          "refused": 0,
+          "result": -800,
+          "sold": 10400,
+          "trades": 2
+        }
+      },
+      "stamp": "1/PTU/LIVE,PTU/1/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": null,
+          "files": 0,
+          "files_failed": 0,
+          "files_read": 0,
+          "state": "idle"
+        },
+        "reader": "following"
+      }
+    },
+    "empty": {
+      "ledger": {
+        "channel": "LIVE",
+        "channels": [
+          "LIVE"
+        ],
+        "held": [],
+        "held_cost": 0,
+        "rows": [],
+        "sessions": [],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 0,
+          "other_sales": 0,
+          "refused": 0,
+          "result": 0,
+          "sold": 0,
+          "trades": 0
+        }
+      },
+      "stamp": "3/LIVE/LIVE/0/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": "LIVE",
+          "files": 3,
+          "files_failed": 1,
+          "files_read": 2,
+          "state": "done"
+        },
+        "reader": "following"
+      }
+    },
+    "older": {
+      "ledger": {
+        "channel": "LIVE",
+        "channels": [
+          "LIVE",
+          "PTU"
+        ],
+        "held": [
+          {
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "cost": 48000,
+            "name": "Example food",
+            "quantity": 3200,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          },
+          {
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "cost": 88000,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "quantity": 1600,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          }
+        ],
+        "held_cost": 136000,
+        "rows": [
+          {
+            "auto_load": true,
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "mode": null,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "place": "Example_Station",
+            "quantity": 1600,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794685560000,
+            "total": 88000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000003-0000-4000-8000-000000000003",
+            "mode": "Entities",
+            "name": "Example gem",
+            "place": "Example_Station",
+            "quantity": 7,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 26600,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794684420000,
+            "total": 26600,
+            "unit": "item"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": "ResourceContainer",
+            "name": "Example scrap",
+            "place": null,
+            "quantity": 1800,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 122400,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683940000,
+            "total": 122400,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 4800,
+            "refused": null,
+            "result": {
+              "cost": 195200,
+              "matched_quantity": 3200,
+              "other_sales": 113600,
+              "result": 32000
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683580000,
+            "total": 340800,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 9600,
+            "refused": "InvalidQuantityError",
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681900000,
+            "total": 585600,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": null,
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681840000,
+            "total": 195200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": null,
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794513300000,
+            "total": 48000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": {
+              "cost": 384000,
+              "matched_quantity": 6400,
+              "other_sales": 0,
+              "result": 67200
+            },
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794512460000,
+            "total": 451200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794510720000,
+            "total": 384000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": "ResourceContainer",
+            "name": "Example scrap",
+            "place": "Example_Station",
+            "quantity": 2400,
+            "refused": null,
+            "result": {
+              "cost": 144000,
+              "matched_quantity": 2400,
+              "other_sales": 0,
+              "result": 19200
+            },
+            "run_ms": 1793909400000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1793912280000,
+            "total": 163200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": null,
+            "name": "Example scrap",
+            "place": "Example_Station",
+            "quantity": 2400,
+            "refused": null,
+            "result": null,
+            "run_ms": 1793909400000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1793910300000,
+            "total": 144000,
+            "unit": "centi_scu"
+          }
+        ],
+        "sessions": [
+          {
+            "run_ms": 1794681300000,
+            "sums": {
+              "bought": 283200,
+              "other_sales": 262600,
+              "refused": 1,
+              "result": 32000,
+              "sold": 489800,
+              "trades": 6
+            }
+          },
+          {
+            "run_ms": 1794510000000,
+            "sums": {
+              "bought": 432000,
+              "other_sales": 0,
+              "refused": 0,
+              "result": 67200,
+              "sold": 451200,
+              "trades": 3
+            }
+          },
+          {
+            "run_ms": 1793909400000,
+            "sums": {
+              "bought": 144000,
+              "other_sales": 0,
+              "refused": 0,
+              "result": 19200,
+              "sold": 163200,
+              "trades": 2
+            }
+          }
+        ],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 859200,
+          "other_sales": 262600,
+          "refused": 1,
+          "result": 118400,
+          "sold": 1104200,
+          "trades": 11
+        }
+      },
+      "stamp": "2/LIVE/LIVE,PTU/4/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": "LIVE",
+          "files": 3,
+          "files_failed": 1,
+          "files_read": 2,
+          "state": "done"
+        },
+        "reader": "following"
+      }
+    }
+  },
   "uex_token_status": {
     "set": false,
     "store": null
@@ -69012,6 +73722,7 @@
     "close_to_tray": false,
     "minimize_to_tray": false,
     "start_minimized": false,
+    "start_to_taskbar": false,
     "tray_available": true
   }
 }

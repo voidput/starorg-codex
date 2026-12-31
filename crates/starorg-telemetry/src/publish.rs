@@ -20,6 +20,7 @@ use crate::gamelog::missions::MissionsView;
 use crate::gamelog::missions::cooldowns::{MissionCooldowns, ReadyStage, ready_stage};
 use crate::gamelog::missions::health::{HealthLevel, ServerNet};
 use crate::guns::GunState;
+use crate::shields::{FACE_SLOTS, Recharge};
 
 /// Map group id to signal id, in map order. A pin test holds the two tables together.
 pub const CONTROL_SIGNALS: [(&str, &str); 35] = [
@@ -162,7 +163,7 @@ fn controls(batch: &mut Batch, index: &Index, raw: Option<&Json>) {
 
 // ---- ship ---------------------------------------------------------------------------------
 
-const SHIP_SIGNALS: [&str; 62] = [
+const SHIP_SIGNALS: [&str; 75] = [
     "ship.speed",
     "ship.vertical_speed",
     "ship.heading",
@@ -225,6 +226,19 @@ const SHIP_SIGNALS: [&str; 62] = [
     "ship.gun7.state",
     "ship.gun8.name",
     "ship.gun8.state",
+    "ship.quantum.destination_kind",
+    "ship.face1.recharge",
+    "ship.face1.recharge_in",
+    "ship.face2.recharge",
+    "ship.face2.recharge_in",
+    "ship.face3.recharge",
+    "ship.face3.recharge_in",
+    "ship.face4.recharge",
+    "ship.face4.recharge_in",
+    "ship.face5.recharge",
+    "ship.face5.recharge_in",
+    "ship.face6.recharge",
+    "ship.face6.recharge_in",
 ];
 
 /// Guns with signals of their own.
@@ -290,7 +304,7 @@ fn quantum_floor(frame: &Frame) -> Option<&'static str> {
 
 /// The ship values the snapshot does not hold, read from the frame itself (the snapshot goes to
 /// the screens and the bridge as it is, so it did not grow for these).
-fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>) {
+fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>, recharge: &[Recharge]) {
     let mut set = |id: &str, v: Value| {
         batch.set(sig(id), v);
     };
@@ -349,6 +363,18 @@ fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>) {
         };
         set(id("state").as_str(), state);
     }
+    for i in 0..FACE_SLOTS {
+        let face = recharge.get(i).copied();
+        let id = sig(&format!("ship.face{}.recharge", i + 1));
+        set(
+            id.as_str(),
+            face.map_or(Value::NotAvailable, |r| {
+                state_value(id, r.key(), None, false, false)
+            }),
+        );
+        let left = face.and_then(Recharge::seconds).map(f64::from);
+        set(&format!("ship.face{}.recharge_in", i + 1), number(left));
+    }
     for key in POWER_SIGNALS {
         let id = sig(&format!("ship.power.{key}"));
         let value = match vs["power"][key].as_bool() {
@@ -365,13 +391,28 @@ fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>) {
         };
         set(id.as_str(), value);
     }
-    let distance = frame
+    let quantum = frame
         .snapshot
         .ship
         .as_ref()
-        .and_then(|s| s.quantum.as_ref())
-        .and_then(|q| q.distance_m);
-    set("ship.quantum.distance", number(distance));
+        .and_then(|s| s.quantum.as_ref());
+    set(
+        "ship.quantum.distance",
+        number(quantum.and_then(|q| q.distance_m)),
+    );
+    set(
+        "ship.quantum.destination_kind",
+        match quantum.and_then(|q| q.destination.as_deref()) {
+            Some(name) => state_value(
+                sig("ship.quantum.destination_kind"),
+                crate::destination::kind_of(name),
+                None,
+                false,
+                false,
+            ),
+            None => Value::NotAvailable,
+        },
+    );
     set("ship.quantum.progress", number(jump));
     set(
         "ship.quantum.floor",
@@ -690,6 +731,9 @@ pub struct FrameInput<'a> {
     pub log_armistice: Option<bool>,
     /// [`JumpProgress::step`] of this frame.
     pub jump: Option<f64>,
+    /// When each shield face starts to recharge ([`crate::shields::RechargeTracker`]); empty when
+    /// nothing follows them.
+    pub recharge: &'a [Recharge],
 }
 
 /// Every `control.*`, `ship.*` and `actor.*` signal, every `alert.*` level, and the frame part of
@@ -700,7 +744,7 @@ pub fn frame_batch(index: &Index, input: FrameInput<'_>) -> Batch {
     controls(&mut batch, index, raw);
     ship(&mut batch, input.frame.snapshot.ship.as_ref());
     if input.frame.snapshot.ship.is_some() {
-        ship_more(&mut batch, input.frame, input.jump);
+        ship_more(&mut batch, input.frame, input.jump, input.recharge);
     }
     actor(&mut batch, input.frame);
     alerts(&mut batch, input.alerts);

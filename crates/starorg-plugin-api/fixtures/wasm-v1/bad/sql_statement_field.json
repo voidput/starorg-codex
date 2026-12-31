@@ -1,0 +1,18 @@
+{
+  "expect": "unknown field",
+  "answer": [
+    {
+      "t": "sql_batch",
+      "id": 1,
+      "statements": [
+        {
+          "sql": "DELETE FROM run",
+          "file": "other.db"
+        },
+        {
+          "sql": "DELETE FROM run"
+        }
+      ]
+    }
+  ]
+}

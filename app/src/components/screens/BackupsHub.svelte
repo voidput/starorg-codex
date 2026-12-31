@@ -29,7 +29,7 @@
   {:else if app.channel && !app.channel.set_up}
     <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
       Set up {app.channel.channel} to see its backups. Setup asks before anything is written to the game.
-      {#snippet actions()}<Button onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}
+      {#snippet actions()}<Button onclick={() => app.setUpText()}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}
     </FullEmpty>
   {:else}
     <BackupsScreen />

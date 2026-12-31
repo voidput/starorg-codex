@@ -152,13 +152,17 @@ export interface PackDocumentsRequest {
 
 /** For the designer: `text` is the pack's file as it came; parse it with the designer's parser. */
 export interface PackDocument {
+  /** The pack's id; a plugin's where `plugin` is set. */
   pack: string;
+  /** A plugin's is the app's own name for it. */
   pack_name: string;
   id: string;
   kind: PackKind;
   name: string;
   text: string;
   local: boolean;
+  /** From an installed plugin's package, not a content pack. */
+  plugin: boolean;
   /** The pack's licence as it says; null: none given. */
   license: string | null;
 }

@@ -9,7 +9,7 @@ import { PALETTE_GROUPS, newElement } from '../src/lib/designer/editor.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LARGE_PX, contrastRatio, lookToCssVars } from '../src/lib/designer/look.ts';
 import { TEAM_KINDS, isBare, parsePanel, signalsOf, toStored } from '../src/lib/designer/panel.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
-import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamHidden, teamRow, toneOf, type TeamFeed } from '../src/lib/designer/team.ts';
+import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, seeTeam, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamHidden, teamRow, toneOf, type TeamFeed } from '../src/lib/designer/team.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')) as { relay_team: RelayTeam; relay_team_off: RelayTeam };
 const real = samples.relay_team;
@@ -102,13 +102,26 @@ test('calls for help run out, and the key says what it sends', () => {
 test('nothing to show says why', () => {
   const at = (link: RelayTeam['link']) => ({ state: 'ok' as const, team: { ...samples.relay_team_off, link }, at: 0 });
   assert.equal(emptyText('party', NO_TEAM, 0), 'Not connected to your team');
+  // The switch that is off is named; a window that cannot read it (a display) asks.
+  for (const part of ['party', 'fleet', 'target', 'squad'] as const) {
+    assert.equal(emptyText(part, { ...at('off'), see: 'off' }, 0), 'See my team is off. Turn it on in Relay settings');
+    assert.equal(emptyText(part, { ...at('off'), see: 'plugin_off' }, 0), 'The Telemetry relay is off. Turn it on in Settings');
+    assert.equal(emptyText(part, { ...at('off'), see: 'on' }, 0), 'Not connected to your team');
+    assert.equal(emptyText(part, at('off'), 0), 'Not connected to your team. Is See my team on?');
+  }
+  const st = (plugin: boolean, on: boolean, available = true) => seeTeam({ available, plugin, team: { on, mode: 'off', link: 'off' } });
+  assert.deepEqual([st(true, true), st(true, false), st(false, false), st(true, true, false), seeTeam(null)], ['on', 'off', 'plugin_off', undefined, undefined]);
   assert.equal(emptyText('party', at('live'), 0), 'No teammates yet');
   assert.equal(emptyText('target', at('live'), 0), 'No target called');
   assert.match(emptyText('fleet', at('unsupported'), 0)!, /does not send/);
   assert.equal(emptyText('party', at('live'), 2), null);
   // Even if something came along.
+  // The relay is a plugin and is not installed: every part says so, the key too.
+  const none = { ...NO_TEAM, team: { ...at('live').team!, link: 'off' as const, members: [], help: { ready: false, left_s: null, place: null, system: null, why_off: 'no_plugin' as const } } };
+  for (const part of ['party', 'fleet', 'target', 'help', 'squad'] as const) assert.equal(emptyText(part, none, 0), 'Needs the Telemetry relay plugin');
+  assert.equal(helpKey(none.team).sub, 'Needs the Telemetry relay plugin');
   assert.equal(emptyText('party', { ...at('live'), state: 'device' }, 2), 'Not shown on this device');
-  assert.equal(emptyText('party', { ...at('live'), state: 'absent' }, 2), 'Not in this version');
+  assert.equal(emptyText('party', { ...at('live'), state: 'absent' }, 2), 'Needs the relay plugin, which is not installed');
   assert.deepEqual([linkView(at('live'))!.word, linkView(at('lost'))!.word, linkView(NO_TEAM)!.word, linkView({ ...NO_TEAM, state: 'device' })], ['LIVE', 'LINK LOST', 'OFF', null]);
 });
 
@@ -288,6 +301,27 @@ test('squads: the relay\'s order, a type word and a look colour each, who you re
   assert.match(mara.say, /^Mara, Bravo flight lead, called for help:/);
 });
 
+test('a room bigger than the rows handed on, counted by the relay client: every number and the lead', () => {
+  const filler = Array.from({ length: 3 }, (_, i) => ({ ...SAMPLE_TEAM.members[5]!, name: `Extra ${i}` }));
+  const size: Record<string, [members: number, lead: string | null]> = { alpha: [9, 'Juno'], bravo: [6, 'Mara'], charlie: [2, 'Wren'] };
+  const squads = SAMPLE_TEAM.squads!.map((q) => ({ ...q, members: size[q.id]![0], lead: size[q.id]![1] }));
+  const big: RelayTeam = { ...SAMPLE_TEAM, count: 20, squads, members: [...SAMPLE_TEAM.members, ...filler] };
+  const all = partyRows(big);
+  const g = partyGroups(all, big, {})!;
+  assert.deepEqual(g.map((x) => [x.key, x.count, x.down, x.dead]), [['alpha', 9, 0, 0], ['bravo', 6, 2, 1], ['charlie', 2, 0, 0], ['-', 3, 0, 0]]);
+  assert.equal(groupLine(g[1]!), 'Bravo · flight 6: 2 down, 1 dead');
+  assert.equal(squadCount(countText(big, all.length), big, all), '12 of 20 · ALPHA 9');
+  const mine = mySquadView(big)!;
+  assert.deepEqual([mine.lead, mine.up, mine.down, mine.members], ['Juno', 9, 0, 9]);
+  // A lead with no row is named all the same.
+  const charlie = { ...big, my_squad: 'charlie', members: big.members.filter((m) => m.name !== 'Sable') };
+  assert.equal(mySquadView(charlie)!.lead, 'Wren');
+  // Every row is down: more may be down without a row, so UP and DOWN are not said.
+  const bad = { ...big, members: big.members.map((m) => ({ ...m, life: 'down' as const, life_age_s: 5 })) };
+  assert.deepEqual([mySquadView(bad)!.up, mySquadView(bad)!.down], [null, null]);
+  assert.deepEqual(partyGroups(partyRows(bad), bad, {})!.map((x) => [x.count, x.down]), [[9, null], [6, null], [2, null], [3, null]]);
+});
+
 test('the party by squad: yours first, "No squad" last, counts with you in them', () => {
   const all = partyRows(SAMPLE_TEAM);
   const g = partyGroups(all, SAMPLE_TEAM, {})!;
@@ -404,6 +438,7 @@ test('the fleet goes by squad; My squad says what it is, or why not', () => {
   assert.deepEqual([bravo.squad.parent, bravo.lead, bravo.up, bravo.down], ['Alpha', 'Mara', 0, 3]);
   assert.equal(emptyText('squad', feed(SAMPLE_TEAM), 1), null);
   assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, my_squad: null }), 0), 'You are in no squad');
+  assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, my_squad: null, me: null }), 0), 'Start sharing to see your squad', 'only receiving: the room does not know who this is');
   assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, squads: [] }), 0), 'This room has no squads');
   assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, squads: undefined }), 0), 'Not shown on a stream');
   assert.equal(emptyText('squad', NO_TEAM, 0), 'Not connected to your team');

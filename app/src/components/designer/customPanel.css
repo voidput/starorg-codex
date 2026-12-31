@@ -30,6 +30,8 @@
   --cp-well: var(--look-well, color-mix(in srgb, var(--look-bg) 45%, transparent));
   --cp-raised: color-mix(in srgb, var(--look-surface) 88%, var(--look-text) 12%);
   --cp-hot-core: color-mix(in srgb, var(--look-text) 92%, var(--look-accent) 8%);
+  /* What is well: seen, not calling. */
+  --cp-calm: color-mix(in srgb, var(--look-text) 62%, var(--look-surface));
 }
 /*
  * Motion (docs/plans/specs/ui-ux-redesign.md 3.4): the one place its timings are set, so a look
@@ -315,6 +317,34 @@
   padding: 0 6px;
 }
 /*
+ * "from Feed": the app says whose live values a panel shows. Its ink and plate are set on it
+ * (look.ts `sureColours`) with its plain face, its size and place here, and nothing of a look is read: no look hides it.
+ */
+.cp-head > .cp-from {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-head[data-wrap] {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.cp-head[data-wrap] > .cp-title {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+/*
  * A title with no room beside the tag keeps its words whole: the tag goes on a line under it. The
  * title takes its own width (never more than the line), so the tag wraps only where it would cut it.
  */
@@ -340,7 +370,7 @@
   border-style: dashed;
   background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
 }
-.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash) {
+.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash, .cp-form, .cp-form-tip, .cp-needle, .cp-lamp, .cp-key, .cp-steps) {
   --look-accent: var(--st-accent);
   --look-ok: var(--st-ok);
   --look-warn: var(--st-warn);
@@ -581,11 +611,15 @@
   padding: 2px 6px;
 }
 .cp[data-readout='row'] .cp-readout {
+  border-left: 3px solid var(--look-accent);
+  /* Room after the value too: it never touches the next row's name. */
+  padding: 0 9px 0 6px;
+}
+.cp[data-readout='row'] .cp-readout[data-row] {
   grid-auto-flow: column;
   justify-content: space-between;
   align-items: center;
-  border-left: 3px solid var(--look-accent);
-  padding-left: 6px;
+  column-gap: 8px;
 }
 /* A row too short for the label above the value: beside it (ReadoutElement.svelte). */
 .cp-readout[data-beside] {
@@ -807,14 +841,14 @@
   background: linear-gradient(0deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
 /* Segments cut the track, not the fill: they stay in place while the level slides along them. */
-.cp[data-bar='segments'] .cp-track,
-.cp[data-bar='segments'] .cp-progress-track:not([data-parts]),
+.cp[data-bar='segments']:is([data-instrument='classic'], [data-instrument='needle']) .cp-track,
+.cp[data-bar='segments']:is([data-instrument='classic'], [data-instrument='needle']) .cp-progress-track:not([data-parts]),
 /* A team bar keeps its start mark on the track: the fill, as wide as the track and clipped at the level (team.css), is cut instead. */
 .cp[data-bar='segments'] .cp-tm-fill {
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
 }
-.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-track {
+.cp[data-bar='segments']:is([data-instrument='classic'], [data-instrument='needle']) .cp-bar[data-dir='up'] .cp-track {
   -webkit-mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
 }
@@ -863,6 +897,13 @@
 }
 .cp-gauge-fill[data-tone='ok'] {
   stroke: var(--look-ok);
+}
+/* Quiet cruise, loud crisis: a healthy shield face is a calm grey of the look's text; colour starts at caution. */
+.cp-shield .cp-gauge-fill[data-tone='ok'] {
+  stroke: var(--cp-calm);
+}
+.cp-shield .cp-form[data-tone='ok'] {
+  --form: var(--cp-calm);
 }
 .cp-gauge-cal {
   fill: none;
@@ -932,6 +973,17 @@
 }
 .cp-shield:has(.cp-shield-total) {
   grid-template-rows: minmax(0, 1fr) auto;
+}
+/* The seconds until a face recharges: over its own side of the ring, the ship smaller between them.
+   A plain face whatever the look's: a wide one would run onto the ring. */
+.cp-face-wait {
+  fill: var(--look-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cp-ship-shape[data-small] {
+  transform-origin: 50px 45px;
+  transform: scale(0.34);
 }
 /* The total sits under the ring, never on its stroke or on the ship. */
 .cp-shield-total {
@@ -1034,6 +1086,7 @@
   padding-right: 4px;
 }
 .cp-compass-value {
+  font-size: min(var(--look-value-size), 15cqh, 13cqw);
   background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
   border: 1px solid color-mix(in srgb, var(--look-accent) 65%, transparent);
   padding: 1px 6px;
@@ -1067,6 +1120,19 @@
   margin-left: -5px;
   background: var(--look-accent);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+/* A wall at the left of the view: mirrored, its marks on the outer edge. */
+.cp-tape[data-flip] {
+  border-right: 0;
+  border-left: 1px solid var(--look-edge);
+}
+.cp-tape[data-flip] .cp-tape-label {
+  right: auto;
+  left: 32%;
+  padding: 0 0 0 4px;
+}
+.cp-tape[data-flip] .cp-tape-value {
+  place-self: center end;
 }
 .cp-tape[data-ladder] .cp-tape-value::after {
   top: 50%;
@@ -1177,6 +1243,34 @@
 .cp-lamp[data-tone='danger'] .cp-lamp-word {
   color: var(--look-danger);
 }
+/* Fine: its word steps back; a row of lamps speaks only where one is lit. */
+.cp-lamp:not([data-lit], [data-tone='warn'], [data-tone='danger'], [data-unverified]) .cp-lamp-word {
+  color: var(--look-muted);
+  font-weight: 500;
+}
+/* Wrong: the whole cell is lit in every look, its name first. Danger is solid, caution an outline over a tint. */
+.cp-lamp[data-tone='danger'] {
+  background: var(--look-danger);
+  border-radius: calc(var(--look-radius) / 2);
+}
+.cp-lamp[data-tone='danger'] :is(.cp-label, .cp-lamp-word) {
+  color: var(--look-on-danger, #000);
+}
+.cp-lamp[data-tone='danger'] .cp-lamp-dot {
+  background: var(--look-on-danger, #000);
+  border-color: var(--look-on-danger, #000);
+}
+.cp-lamp[data-tone='warn'] {
+  background: color-mix(in srgb, var(--look-warn) 14%, transparent);
+  border-radius: calc(var(--look-radius) / 2);
+  box-shadow: inset 0 0 0 1.5px var(--look-warn);
+}
+.cp-lamp[data-tone='warn'] > .cp-label {
+  color: var(--look-text);
+}
+.cp-lamp:is([data-tone='warn'], [data-tone='danger']) > .cp-label {
+  font-weight: 800;
+}
 .cp-lamp[data-unverified] .cp-lamp-word {
   color: var(--look-muted);
 }
@@ -1227,11 +1321,11 @@
 }
 .cp[data-lamp='tile'] .cp-lamp[data-tone='warn'] {
   border-color: var(--look-warn);
-  background: color-mix(in srgb, var(--look-warn) 26%, transparent);
+  background: color-mix(in srgb, var(--look-warn) 14%, transparent);
 }
 .cp[data-lamp='tile'] .cp-lamp[data-tone='danger'] {
   border-color: var(--look-danger);
-  background: color-mix(in srgb, var(--look-danger) 34%, transparent);
+  background: var(--look-danger);
 }
 .cp[data-lamp='tile'] .cp-lamp[data-unverified] {
   border-style: dashed;
@@ -1382,6 +1476,10 @@
   padding: 0;
   display: grid;
   column-gap: 1.4em;
+}
+.cp-guns ul[data-spread] {
+  height: 100%;
+  align-content: space-evenly;
 }
 .cp-guns ul[data-columns='2'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1594,6 +1692,62 @@
   background: none;
   box-shadow: none;
 }
+/* A look whose page is see-through has no ground of its own: loose words get the plate, or dark ink stands on a dark screen. Never over the game or a stream, where it is the player's choice. */
+.cp.cp[data-bare][data-ground] {
+  background: var(--look-surface);
+}
+/*
+ * An overlay part without its box (overlayDesigns.ts `bare`): over the game or a stream, so words and
+ * scales carry an outline in the look's own ground (`--cp-halo`, opaque), and the empty part of a scale
+ * is a mix of ink and ground that shows on a dark and on a bright picture. No `filter`: it costs frames.
+ */
+.cp.cp[data-nobox] {
+  /* The look sets its colours on the element itself. */
+  --look-track: color-mix(in srgb, color-mix(in srgb, var(--look-text) 30%, var(--cp-halo)) 82%, transparent) !important;
+  --look-muted: var(--look-text) !important;
+  --look-edge: color-mix(in srgb, var(--look-accent) 70%, var(--cp-halo)) !important;
+  overflow: visible;
+  font-weight: 600;
+}
+.cp[data-nobox] :is(.cp-body, .cp-value, .cp-label, .cp-unit) {
+  text-shadow:
+    0 0 1px var(--cp-halo),
+    0 0 2px var(--cp-halo),
+    0 0 3px var(--cp-halo),
+    0 1px 4px var(--cp-halo),
+    0 0 10px var(--cp-halo);
+}
+.cp[data-nobox] .cp-label {
+  font-weight: 700;
+}
+/* The lit step is a plate of its own: dark words on it need no outline. */
+.cp[data-nobox] .cp-steps li[data-now] .cp-step-word {
+  text-shadow: none;
+}
+/* Ticks are too thin for an outline: they stand on a strip that fades out sideways. */
+.cp[data-nobox] :is(.cp-tape, .cp-nav-strip) {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cp-halo) 52%, transparent) 35% 80%, transparent);
+}
+.cp[data-nobox] svg text {
+  paint-order: stroke;
+  stroke: var(--cp-halo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.cp[data-nobox] .cp-track {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cp-halo) 75%, transparent);
+}
+/* A bare panel with a plugin's value keeps the one line that says so. */
+.cp.cp[data-bare][data-from] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.cp.cp.cp[data-bare][data-from] > .cp-head {
+  justify-content: flex-start;
+  margin: 0;
+  /* Clear of the corner a frame cuts or rounds off. */
+  padding: 0 24px;
+  background: none;
+}
 .cp[data-bare]::before,
 .cp[data-bare]::after,
 .cp[data-bare] > .cp-rail {
@@ -1673,4 +1827,26 @@
 .cp[data-frame='underline'] .cp-head:not(.cp-sr) {
   border-bottom: 1px solid var(--look-edge);
   padding-bottom: 3px;
+}
+
+/* The caret of a mirrored wall points outwards, to the left. */
+/* A wall's line runs from its box to the marks: that points, so no caret. */
+.cp-tape[data-wall] .cp-tape-value::after {
+  display: none;
+}
+.cp-tape[data-flip] .cp-tape-value::after {
+  left: auto;
+  right: 100%;
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+/* Old figures step back too: nothing on a stale panel looks live. */
+.cp[data-stale] :is(.cp-value, .cp-key:not([data-look='on']) .cp-kf-word, .cp-lamp:not([data-tone='danger']) .cp-lamp-word) {
+  color: var(--look-muted);
+}
+/* The dashboard's shield ring is as calm as the shields' own widget. */
+.cp-ship .cp-ring-fill[data-tone='ok'] {
+  stroke: var(--cp-calm);
+}
+.cp-ship .cp-form[data-tone='ok'] {
+  --form: var(--cp-calm);
 }

@@ -10,11 +10,13 @@
   import CustomPanel from './CustomPanel.svelte';
   import LookDrawing from './LookPreview.svelte';
   import './designer.css';
+  import '@/lib/designer/wheelMenu';
   import { signalWords } from '@/lib/designer/catalog';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { failureWords } from '@/lib/designer/lookEdit';
-  import { signalsOf } from '@/lib/designer/panel';
+  import { isPressPath, signalsOf } from '@/lib/designer/panel';
   import { isPositionSignal } from '@/lib/designer/values';
+  import { switchLine } from '@/lib/designer/appSwitch';
   import type { LookPreview, PanelPreview } from '@/lib/designer/share';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
@@ -37,11 +39,14 @@
             <span class="font-semibold">{b.actionName}</span>
             <span class="mono text-muted-foreground text-[11px]">{b.action}</span>
             {#if b.relabelled}<span class="text-warning rounded border border-current px-1 text-[10.5px] font-semibold">RELABELLED</span>{/if}
-            {#if b.dangerous}<span class="text-destructive rounded border border-current px-1 text-[10.5px] font-semibold">DANGEROUS: ASKS EVERY TIME</span>{/if}
+            {#if b.dangerous}<span class="text-destructive rounded border border-current px-1 text-[10.5px] font-semibold">DANGEROUS: {isPressPath(b.path) ? 'HELD FOR 1 SECOND FIRST' : 'ASKS EVERY TIME'}</span>{/if}
             {#if p.unlisted.includes(b.action)}<span class="text-muted-foreground text-[11px]">(the game does not list it now: shown disabled)</span>{/if}
           </li>
         {/each}
       </ul>
+    {/if}
+    {#if p.switches.length}
+      <p class="text-[12.5px]">{switchLine(p.switches)}</p>
     {/if}
     {#if p.removed.length}
       <p class="text-destructive flex items-start gap-1.5 text-[12.5px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Removed dangerous buttons: {p.removed.map((b) => `"${b.label}" → ${b.actionName}`).join('; ')}</p>
@@ -56,7 +61,7 @@
       <p class="text-warning text-[12.5px]">Needs a newer version: {p.newer.map((n) => (n.what === 'more' ? `${n.count} more` : n.name)).join(', ')}.</p>
     {/if}
     {#if adjusted(p)}<p class="text-muted-foreground text-[12px]">{adjusted(p) === 1 ? '1 part was not valid and was' : `${adjusted(p)} parts were not valid and were`} left out or adjusted.</p>{/if}
-    {#if !p.buttons.length && !p.removed.length && !p.identity.length && !p.newer.length && !p.issues.length}<p class="text-success text-[12.5px]">{p.panel.elements.length} elements. No buttons, nothing about who you are, nothing that needs a newer version.</p>{/if}
+    {#if !p.buttons.length && !p.switches.length && !p.removed.length && !p.identity.length && !p.newer.length && !p.issues.length}<p class="text-success text-[12.5px]">{p.panel.elements.length} elements. No buttons, nothing about who you are, nothing that needs a newer version.</p>{/if}
   </div>
 {/each}
 {#each looks as l (l.index)}

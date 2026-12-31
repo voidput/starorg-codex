@@ -283,6 +283,26 @@ fn version_7_adds_the_light_at_the_destination_and_the_timers() {
 }
 
 #[test]
+fn version_8_adds_the_kind_of_destination_as_a_plain_word() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 8).collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].id, "ship.quantum.destination_kind");
+    assert_eq!(added[0].class, Class::Plain);
+    assert!(matches!(added[0].kind, Kind::State { .. }));
+}
+
+#[test]
+fn version_9_adds_the_recharge_of_six_shield_faces() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 9).collect();
+    assert_eq!(added.len(), 12);
+    for d in added {
+        assert!(d.id.starts_with("ship.face") && d.needs_ship, "{}", d.id);
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!matches!(d.kind, Kind::Text { .. }), "{}", d.id);
+    }
+}
+
+#[test]
 fn version_4_adds_two_plain_alerts() {
     let added: Vec<_> = signals()
         .iter()
@@ -360,4 +380,12 @@ fn text_signals_are_identity_unless_listed() {
             assert_eq!(def.class, Class::Identity, "{}", def.id);
         }
     }
+}
+
+/// `plugin.<slug>.<name>` are a sandboxed plugin's own live values, which are not signals
+/// (docs/plans/specs/plugin-sandbox.md 22.11): no family may ever take that name.
+#[test]
+fn no_family_is_called_plugin() {
+    assert!(Family::ALL.iter().all(|f| f.prefix() != "plugin"));
+    assert!(signals().iter().all(|s| !s.id.starts_with("plugin.")));
 }

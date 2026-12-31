@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createJoysticksMock } from '../src/lib/contract/mock-joysticks.ts';
 import type { JoystickSlots } from '../src/lib/contract/joysticks.ts';
-import { TEXT, bindsText, blockLines, headline, rowState, saveAction, sources, stickName } from '../src/lib/joysticks.ts';
+import { TEXT, bindsText, blockLines, controlName, flightRows, headline, rowState, saveAction, sources, stickName } from '../src/lib/joysticks.ts';
 import { findNav, isCockpitScreen, isScreen, navGroups, navItems, parentOf, parseOpenBranches } from '../src/lib/nav.ts';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -54,6 +54,36 @@ test('two sticks with one name show the start of their product id', () => {
   assert.equal(stickName(rows[0]!.now!, rows), 'Example Grip Left');
   rows[1]!.now!.name = rows[0]!.now!.name;
   assert.equal(stickName(rows[0]!.now!, rows), 'Example Grip Left (00011D50)');
+});
+
+test('flight controls: six moves in words, or no table without the controls file', () => {
+  const rows = flightRows(scenes.same!);
+  assert.deepEqual(rows.map((r) => r.label), ['Pitch', 'Yaw', 'Roll', 'Strafe left and right', 'Strafe up and down', 'Throttle, forward and back']);
+  assert.deepEqual(rows[1]!.lines, [{ slot: 'js1', control: 'X axis', inverted: 'No', full: '85%', from: 'Game default' }]);
+  assert.deepEqual(rows[2]!.lines, [{ slot: 'js2', control: 'X axis', inverted: 'No', full: '', from: 'Set by you' }]);
+  // Two ways on one slot are one line; a hat has no Inverted.
+  assert.deepEqual(rows[3]!.lines, [{ slot: 'js1', control: 'Hat 1 left (left), Hat 1 right (right)', inverted: '', full: '', from: 'Game default' }]);
+  assert.equal(rows[4]!.lines[0]!.inverted, 'Yes');
+  assert.deepEqual(rows[5]!.lines, [], 'nothing on a stick');
+  for (const n of ['nofile', 'badfile', 'profiles']) assert.deepEqual(flightRows(scenes[n]!), [], n);
+  // An answer without the field, as from an older build.
+  assert.deepEqual(flightRows({ ...scenes.same!, flight: undefined } as unknown as JoystickSlots), []);
+});
+
+test('several sticks for one move: a line each, the ways of a move apart by slot', () => {
+  const on = (slot: number, input: string, way: 'low' | 'high' | null, game_default = false) => ({ slot, input, way, inverted: false, saturation: null, game_default });
+  const v: JoystickSlots = { ...scenes.same!, flight: [{ move: 'strafe_vertical', inputs: [on(3, 'button3+slider1', null), on(2, 'button4', 'low'), on(4, 'button5', 'high'), on(1, 'button9', 'high', true)] }] };
+  assert.deepEqual(
+    flightRows(v)[0]!.lines.map((l) => `${l.slot} ${l.control}, ${l.from}`),
+    ['js3 Button 3 + Slider 1, Set by you', 'js2 Button 4 (down), Set by you', 'js4 Button 5 (up), Set by you', 'js1 Button 9 (up), Game default'],
+  );
+});
+
+test('a control the app does not know stays as the game writes it', () => {
+  assert.equal(controlName('rotz'), 'Z rotation');
+  assert.equal(controlName('hat2_up'), 'Hat 2 up');
+  assert.equal(controlName('rctrl+button12'), 'rctrl + Button 12');
+  for (const odd of ['constructor', 'button', 'axis9', '<b>']) assert.equal(controlName(odd), odd);
 });
 
 test('in the sidebar while on: in the Devices group, with or without Lights and Live telemetry', () => {

@@ -187,6 +187,10 @@ pub struct PackDocument {
     pub local: bool,
     /// The pack's licence as it says (cleaned); `None`: none given.
     pub license: Option<String>,
+    /// From an installed plugin's package: `pack` is the plugin's id and `pack_name` the app's own
+    /// name for it.
+    #[serde(default)]
+    pub plugin: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -738,6 +742,11 @@ pub trait PacksBackend {
     /// After an install, remove or kind switch: the alert sounds learn what is installed now
     /// (`TelemetryHost::set_installed_packs`).
     fn packs_changed(&self);
+    /// The looks, panels or screens of the installed plugins that are on. None in a build
+    /// without sandboxed plugins.
+    fn packs_plugin_documents(&self, _kind: PackKind) -> Vec<PackDocument> {
+        Vec::new()
+    }
 
     fn packs_list(&self) -> CmdResult<PacksStatus> {
         Ok(status_of(&self.packs_store()))
@@ -931,7 +940,8 @@ pub trait PacksBackend {
         })
     }
 
-    /// Every look or panel of the packs with that kind switched on, and of the dev folders.
+    /// Every look or panel of the packs with that kind switched on, of the dev folders, and of the
+    /// installed plugins that are on.
     /// A file that changed on disk since install is left out.
     /// With `preview`: those of the previewed pack only.
     fn packs_documents(&self, req: PackDocumentsRequest) -> CmdResult<Vec<PackDocument>> {
@@ -961,6 +971,7 @@ pub trait PacksBackend {
                     text: text.clone(),
                     local: false,
                     license: c.info.license.clone(),
+                    plugin: false,
                 })
                 .collect());
         }
@@ -983,6 +994,7 @@ pub trait PacksBackend {
                     text,
                     local: false,
                     license: p.info.license.clone(),
+                    plugin: false,
                 });
             }
         }
@@ -1001,7 +1013,14 @@ pub trait PacksBackend {
                     text: text.clone(),
                     local: true,
                     license: c.info.license.clone(),
+                    plugin: false,
                 });
+            }
+        }
+        // Last, and never over an id that is there.
+        for d in self.packs_plugin_documents(req.kind) {
+            if out.iter().all(|o| o.id != d.id) {
+                out.push(d);
             }
         }
         Ok(out)

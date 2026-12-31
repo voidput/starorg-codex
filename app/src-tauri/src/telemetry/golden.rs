@@ -203,8 +203,13 @@ pub(super) fn begin_mock(host: &TelemetryHost, sink: &Sink) -> u64 {
         stop: Arc::new(AtomicBool::new(false)),
         shared: Arc::new(Mutex::new(GameLogShared {
             log: GameLog::new(false),
+            #[cfg(feature = "sandbox")]
+            tap: Arc::default(),
+            #[cfg(feature = "sandbox")]
+            tap_seen: 0,
             source: "mock",
             found: false,
+            behind: false,
             rotations: 0,
             backfill_pending: 0,
             missions_backfill_pending: 0,
@@ -630,9 +635,12 @@ fn bridge_goldens(run: &Run) {
         text.push_str(h);
         text.push('\n');
     }
+    // A slow machine gets the snapshot again with another age, which is not compared.
+    let mut blocks: Vec<String> = blocks.iter().map(|b| sse_block(b)).collect();
+    blocks.dedup();
     for b in &blocks {
         text.push('\n');
-        text.push_str(&sse_block(b));
+        text.push_str(b);
         text.push('\n');
     }
     check("bridge-v1/events.sse", &text);

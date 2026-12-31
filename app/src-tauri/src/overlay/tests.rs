@@ -471,6 +471,7 @@ fn mission_in_reads_the_tracked_row_and_never_the_giver() {
         objective: Some("Do it".into()),
         objectives_done: Some(1),
         objectives_total: Some(3),
+        steps: Vec::new(),
         expires_ms: Some(5),
         expires_basis: MissionLimitBasis::default(),
         tracked: Some(true),

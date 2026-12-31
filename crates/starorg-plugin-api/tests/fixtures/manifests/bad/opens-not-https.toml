@@ -1,0 +1,15 @@
+# expect: opens.docs.url Opens
+[plugin]
+id = "com.example.bad"
+name = "Bad"
+description = "Broken on purpose."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[capabilities]
+opens = true
+
+[opens.docs]
+label = "Read it"
+url = "http://docs.example.org/a"

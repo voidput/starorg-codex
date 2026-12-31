@@ -18,7 +18,8 @@
 //!   to one keeps its place and reads "Not shown here" on the page. One exception, the player's
 //!   own screen over the game only ([`PanelPrivacy::position`]): the two Navigation parts are
 //!   kept and may get `nav.*`, where the player is, when the answer holds it (it does only with
-//!   Navigation's "Show my position over the game" on). A stream never sets it.
+//!   Navigation's "Show my position over the game" on). A stream never sets it. The same goes for
+//!   the server the player is on ([`SERVER_IDS`], [`PanelPrivacy::server`]): over the game only.
 //! - [`served_ids`]: the signals a source's stream may carry, the panel's own bindings and rule
 //!   reads, minus identity-class ones, minus what the source's privacy switches keep back (CrimeStat
 //!   off by default), plus `game.link` (stale state). With CrimeStat off the alert summaries leave
@@ -137,9 +138,24 @@ fn overlaps(a: [i64; 4], b: [i64; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
+/// The server the player is on (`crate::contract::server_values`): no signals, and served only to
+/// the overlay over the game ([`PanelPrivacy::server`]).
+pub const SERVER_IDS: [&str; 9] = [
+    "pc.shard",
+    "pc.region",
+    "pc.server",
+    "pc.region.code",
+    "pc.shard.number",
+    "pc.shard.id",
+    "pc.channel",
+    "pc.server.time",
+    "pc.queue.eta",
+];
+
 /// What an element is bound to.
 enum Bound {
-    /// A catalogue id; `identity`: its element keeps its place, its value is never served.
+    /// A catalogue id or one of [`SERVER_IDS`]; `identity`: its element keeps its place, its value
+    /// is never served (but see [`Ctx::reads_bound`]).
     Known { id: &'static str, identity: bool },
     /// Shaped like an id, but not one of this build's.
     Unknown,
@@ -149,6 +165,9 @@ fn binding(v: Option<&Json>) -> Option<Bound> {
     let s = v?.as_str()?;
     if !valid_signal_id(s) {
         return None;
+    }
+    if let Some(id) = SERVER_IDS.into_iter().find(|id| *id == s) {
+        return Some(Bound::Known { id, identity: true });
     }
     Some(match SignalId::of(s) {
         Some(i) => Bound::Known {
@@ -222,6 +241,8 @@ struct Ctx {
     team: bool,
     /// The Navigation parts are kept ([`PanelPrivacy::position`]).
     position: bool,
+    /// [`PanelPrivacy::server`].
+    server: bool,
 }
 
 impl Ctx {
@@ -248,10 +269,13 @@ impl Ctx {
     }
 
     /// A bound signal: read unless it is identity class, but `nav.*` where the source shows the
-    /// player's position ([`PanelPrivacy::position`]). An estimated figure brings `nav.quality`,
+    /// player's position ([`PanelPrivacy::position`]) and [`SERVER_IDS`] where it shows the server
+    /// ([`PanelPrivacy::server`]). An estimated figure brings `nav.quality`,
     /// which says whether it is marked "≈" (`values.ts` `readSignal`).
     fn reads_bound(&mut self, id: &'static str, identity: bool) {
-        if !identity || (self.position && id.starts_with("nav.")) {
+        let own =
+            (self.position && id.starts_with("nav.")) || (self.server && SERVER_IDS.contains(&id));
+        if !identity || own {
             self.reads(id);
             if estimated(id) {
                 self.reads("nav.quality");
@@ -280,6 +304,18 @@ fn text_field(o: &Map<String, Json>, k: &str, max: usize, out: &mut Map<String, 
 fn flag(o: &Map<String, Json>, k: &str, out: &mut Map<String, Json>) {
     if let Some(Json::Bool(b)) = o.get(k) {
         out.insert(k.into(), json!(b));
+    }
+}
+
+/// "Flash on a hit" (hitPart.ts), with the signals that tell one ship and seat from another.
+fn hit(o: &Map<String, Json>, cx: &mut Ctx, out: &mut Map<String, Json>) {
+    flag(o, "hit", out);
+    if o.get("hit") == Some(&Json::Bool(true)) {
+        for id in HIT_SIGNALS {
+            if let Some(id) = SignalId::of(id) {
+                cx.reads(id.as_str());
+            }
+        }
     }
 }
 
@@ -370,7 +406,7 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 26] = [
+const SIZED: [&str; 27] = [
     "readout",
     "text",
     "bar",
@@ -397,21 +433,39 @@ const SIZED: [&str; 26] = [
     "daylight",
     "body",
     "jump_view",
+    "qt_floor",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
 /// Guns with signals of their own (guns.ts `GUN_SLOTS`).
 const GUN_SLOTS: usize = 8;
+/// Shield faces with signals of their own (shieldRecharge.ts `FACE_SLOTS`).
+const FACE_SLOTS: usize = starorg_telemetry::shields::FACE_SLOTS;
 /// What the body figure reads (body.ts `BODY_SIGNALS`): the injuries Game.log reported.
 const BODY_SIGNALS: [&str; 2] = ["game.log.injuries", "game.log.injuries.count"];
+/// What a hit's flash reads beside its level (hitPart.ts `HIT_SIGNALS`).
+const HIT_SIGNALS: [&str; 3] = ["ship.class", "game.mode", "game.link"];
 /// What the jump view reads (jumpView.ts `JUMP_SIGNALS`): the drive's state and figures.
-const JUMP_SIGNALS: [&str; 6] = [
+const JUMP_SIGNALS: [&str; 7] = [
     "ship.quantum.state",
     "ship.quantum.spool",
     "ship.quantum.calibration",
     "ship.quantum.eta",
     "ship.quantum.distance",
     "ship.quantum.progress",
+    "ship.quantum.destination_kind",
+];
+/// What the climb height reads of the bus (qtFloorPart.ts `QT_FLOOR_SIGNALS`). The floor itself is
+/// this PC's own (`pc.qt.*`) and never served: elsewhere the part reads "Not shown here".
+const QT_FLOOR_SIGNALS: [&str; 8] = [
+    "ship.altitude",
+    "ship.vehicle_type",
+    "control.master_mode",
+    "control.operator_mode",
+    "ship.quantum.state",
+    "ship.quantum.spool",
+    "ship.fuel.hydrogen",
+    "ship.fuel.quantum",
 ];
 /// The jump view's portal shapes (jumpView.ts `JUMP_STYLES`): the look's, a plain ring, a maker's.
 const JUMP_STYLES: [&str; 19] = [
@@ -532,6 +586,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "page",
         "guns",
         "sounds",
+        "app_switch",
         "map",
         "wheel",
         "nav_strip",
@@ -540,6 +595,11 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "daylight",
         "body",
         "jump_view",
+        "qt_floor",
+        "emotes",
+        "logbook",
+        "pages",
+        "wheel_menu",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -676,10 +736,19 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
+        // Its slices press or turn pages, in rings nobody can open there.
+        "wheel_menu" => return None,
         // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
         // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
         // where the player is, or a part made to show it.
-        "page" | "sounds" | "map" | "nav_strip" | "nav_radar" | "daylight" => return None,
+        // So are the keys of the emotes: nothing presses there and none has a state to show.
+        "page" | "pages" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
+            return None;
+        }
+        // What the app does is the player's own business, and nothing presses there.
+        "app_switch" => return None,
+        // Contracts and history stay in the windows of the PC.
+        "logbook" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -702,6 +771,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             if let Some(v) = pick(o, "style", &["nested", "row", "columns"]) {
                 out.insert("style".into(), v);
             }
+            hit(o, cx, &mut out);
         }
         "steps" => {
             let steps = ruled(o, "steps", MAX_STEPS, cx, |s, when| {
@@ -844,6 +914,15 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
+        // The climb height to quantum travel: a fixed source (qtFloorPart.ts), nothing of its own.
+        "qt_floor" => {
+            out.insert("kind".into(), json!("qt_floor"));
+            for id in QT_FLOOR_SIGNALS {
+                if let Some(id) = SignalId::of(id) {
+                    cx.reads(id.as_str());
+                }
+            }
+        }
         "text" => {
             out.insert("kind".into(), json!("text"));
             let t = o.get("text").and_then(|v| clean_text(v, 120))?;
@@ -959,6 +1038,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 "bar" | "gauge" => {
                     text_field(o, "label", 24, &mut out);
                     flag(o, "bipolar", &mut out);
+                    hit(o, cx, &mut out);
                     if let Some(t) = tones(o, cx) {
                         out.insert("tones".into(), t);
                     }
@@ -1055,6 +1135,22 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                     if let Some(Json::Bool(b)) = o.get("total") {
                         out.insert("total".into(), json!(b));
                     }
+                    // When the faces recharge: shown unless the file says no (shieldRecharge.ts).
+                    let recharge = o.get("recharge").and_then(Json::as_bool);
+                    if let Some(b) = recharge {
+                        out.insert("recharge".into(), json!(b));
+                    }
+                    if recharge != Some(false)
+                        && out.get("signal").and_then(Json::as_str) == Some("ship.shield.faces")
+                    {
+                        for n in 1..=FACE_SLOTS {
+                            for part in ["recharge", "recharge_in"] {
+                                if let Some(id) = SignalId::of(&format!("ship.face{n}.{part}")) {
+                                    cx.reads(id.as_str());
+                                }
+                            }
+                        }
+                    }
                 }
                 "spark" => {
                     if let Some(v) = num_in(o, "window_s", 10.0, 3600.0, true) {
@@ -1147,6 +1243,7 @@ pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
         teammates,
         team: false,
         position: privacy.position,
+        server: privacy.server,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -1322,6 +1419,9 @@ pub struct PanelPrivacy {
     /// game overlay, the player's own screen, sets it; that answer holds `nav.*` only with
     /// Navigation's "Show my position over the game" on. No stream, LAN screen or relay has it.
     pub position: bool,
+    /// The server the player is on ([`SERVER_IDS`]) passes where the answer holds it. As
+    /// `position`: only the game overlay sets it, and only its answer holds it.
+    pub server: bool,
 }
 
 /// The figures of `nav.*` that move on by themselves between two readings of the position, shown
@@ -1402,6 +1502,9 @@ pub fn nav_radar_signals() -> Vec<&'static str> {
 /// A signal a source with these switches may carry: never identity class, but `nav.*` with
 /// `position`; CrimeStat only with its switch.
 pub fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
+    if SERVER_IDS.contains(&id) {
+        return privacy.server;
+    }
     SignalId::of(id).is_some_and(|i| {
         i.def().class != Class::Identity || (privacy.position && i.as_str().starts_with("nav."))
     }) && (privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id))
@@ -1642,8 +1745,9 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
                 teammates: o.get("teammates") == Some(&Json::Bool(true)),
-                // A stream: never where the player is.
+                // A stream: never where the player is, nor on which server.
                 position: false,
+                server: false,
             },
         });
     }
@@ -1715,6 +1819,26 @@ mod tests {
         assert_eq!(p.panel["elements"][0]["kind"], "lamp");
         assert_eq!(p.panel["elements"][0]["signal"], "control.lights");
         assert_eq!(p.panel["elements"][1]["kind"], "text");
+    }
+
+    #[test]
+    fn an_indicators_press_is_never_served() {
+        let press = json!({"tap": "v_lights", "hold": "v_starmap", "enabled": {"when": {"signal": "game.running", "is": true}, "reason": "Not now"}});
+        let p = project_panel(&panel(json!([
+            {"kind": "lamp", "at": [0, 0, 12, 12], "signal": "control.lights", "label": "Lights", "press": press},
+            {"kind": "gauge", "at": [12, 0, 12, 12], "signal": "ship.hull", "press": press},
+            {"kind": "lamps", "at": [0, 12, 24, 12], "items": [{"signal": "control.gear", "label": "Gear", "press": press}]},
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        for word in ["press", "v_lights", "v_starmap", "Not now"] {
+            assert!(!text.contains(word), "{word}: {text}");
+        }
+        // The indicators are drawn as ever.
+        let kinds: Vec<_> = (0..3)
+            .map(|i| p.panel["elements"][i]["kind"].clone())
+            .collect();
+        assert_eq!(kinds, ["lamp", "gauge", "lamps"]);
     }
 
     #[test]
@@ -1831,6 +1955,10 @@ mod tests {
             json!({"kind": "text", "at": [16, 0, 4, 4], "text": "<script>x</script>"}),
             json!({"kind": "readout", "at": [0.5, 0, 4, 4], "signal": "ship.speed"}),
             json!({"kind": "readout", "at": [20, 20, 8, 8], "signal": "ship.speed"}),
+            // This PC's own values (contract/pc_values.rs): the part stays, its value never comes.
+            json!({"kind": "text", "at": [0, 4, 4, 4], "text": "x", "show": {"signal": "pc.place", "is": "CANARY"}}),
+            json!({"kind": "lamp", "at": [4, 4, 4, 4], "signal": "pc.qt.read"}),
+            json!({"kind": "qt_floor", "at": [8, 4, 4, 4], "evil": "CANARY"}),
         ];
         els.extend(many);
         let p = project_panel(&panel(Json::Array(els))).unwrap();
@@ -1852,6 +1980,16 @@ mod tests {
         assert!(e.iter().any(|x| x["text"] == "<script>x</script>"));
         let text = p.panel.to_string();
         assert!(!text.contains("<img") && !text.contains("alert(1)"));
+        assert!(!text.contains("CANARY"), "no rule on this PC's own values");
+        let ids = served_ids(&p, PanelPrivacy::default());
+        assert!(!ids.iter().any(|i| i.starts_with("pc.")), "{ids:?}");
+        let vals = BTreeMap::from([
+            ("pc.place".to_owned(), json!("CANARY")),
+            ("pc.qt.read".to_owned(), json!(true)),
+            ("ship.speed".to_owned(), json!(42)),
+        ]);
+        let served = served_values(&vals, &ids, PanelPrivacy::default());
+        assert_eq!(served.keys().collect::<Vec<_>>(), vec!["ship.speed"]);
         // Not a panel.
         assert!(project_panel(&json!({"format": "starorg-codex-panel", "version": 2})).is_none());
         assert!(project_panel(&json!([1, 2])).is_none());
@@ -1899,7 +2037,13 @@ mod tests {
             ]},
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
-            {"kind": "sounds", "at": [12, 6, 12, 6], "label": "Alert sounds"},
+            {"kind": "pages", "at": [12, 12, 6, 6], "go": "overview"},
+            {"kind": "wheel_menu", "at": [0, 18, 6, 6], "items": [{"label": "Main", "page": "Main"}, {"label": "Ship", "items": [
+                {"label": "Lights", "action": "v_lights", "when": {"signal": "control.lights", "is": "ON"}}]}]},
+            {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
+            {"kind": "emotes", "at": [18, 6, 6, 6]},
+            {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "relay", "label": "Relay"},
+            {"kind": "logbook", "at": [12, 12, 6, 6], "of": "sessions"},
             {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},
             {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"},
             {"kind": "wheel", "at": [18, 12, 6, 6], "label": "Ship", "items": [
@@ -2004,6 +2148,7 @@ mod tests {
                     crime_stat,
                     teammates,
                     position: false,
+                    server: false,
                 },
             );
             assert!(!ids.is_empty() && ids.iter().all(|id| !id.starts_with("nav.")));
@@ -2061,6 +2206,7 @@ mod tests {
             crime_stat: true,
             teammates: true,
             position: false,
+            server: false,
         };
         let s = project_panel_for(
             &panel(json!([{"kind": "nav_strip", "at": [0, 0, 12, 6]}])),
@@ -2227,6 +2373,31 @@ mod tests {
     }
 
     #[test]
+    fn a_hit_s_flash_is_drawn_and_reads_the_ship_the_seat_and_the_link() {
+        let with = |hit: Json| {
+            project_panel(&panel(json!([
+                {"kind": "bar", "at": [0, 0, 6, 6], "signal": "ship.hull", "hit": hit},
+                {"kind": "gauge", "at": [6, 0, 6, 6], "signal": "ship.shield", "hit": hit},
+                {"kind": "levels", "at": [12, 0, 6, 6], "items": [{"signal": "ship.hull"}], "hit": hit},
+            ])))
+            .unwrap()
+        };
+        let p = with(json!(true));
+        for i in 0..3 {
+            assert_eq!(p.panel["elements"][i]["hit"], true);
+        }
+        let want =
+            |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|s| s.to_string()).collect() };
+        let levels = ["ship.hull", "ship.shield"];
+        assert_eq!(p.signals, want(&[&levels[..], &HIT_SIGNALS[..]].concat()));
+        // Off, or no yes or no: nothing more is read.
+        assert_eq!(with(json!(false)).signals, want(&levels));
+        let bad = with(json!("yes"));
+        assert!(bad.panel["elements"][0].get("hit").is_none());
+        assert_eq!(bad.signals, want(&levels));
+    }
+
+    #[test]
     fn the_guns_by_name_are_served_with_their_signals() {
         let p = project_panel(&panel(json!([
             {"kind": "guns", "at": [0, 0, 12, 24], "rows": 4, "size": "l", "evil": 1},
@@ -2243,6 +2414,34 @@ mod tests {
             .collect();
         want.extend(["ship.guns.total".into(), "game.link".into()]);
         assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
+    }
+
+    #[test]
+    fn the_shield_faces_are_served_with_their_recharge_unless_hidden() {
+        let served = |el: Json| {
+            let p = project_panel(&panel(json!([el]))).unwrap();
+            (
+                p.panel["elements"][0].clone(),
+                served_ids(&p, PanelPrivacy::default()),
+            )
+        };
+        let el = json!({"kind": "shield", "at": [0, 0, 12, 24], "signal": "ship.shield.faces"});
+        let base: BTreeSet<String> = ["ship.shield.faces".into(), "game.link".into()].into();
+        let mut want = base.clone();
+        want.extend((1..=6).flat_map(|n| {
+            [
+                format!("ship.face{n}.recharge"),
+                format!("ship.face{n}.recharge_in"),
+            ]
+        }));
+        assert_eq!(served(el.clone()), (el.clone(), want.clone()));
+        let mut hidden = el.clone();
+        hidden["recharge"] = json!(false);
+        assert_eq!(served(hidden.clone()), (hidden, base));
+        // On is what it is without the option.
+        let mut on = el;
+        on["recharge"] = json!(true);
+        assert_eq!(served(on.clone()), (on, want));
     }
 
     #[test]

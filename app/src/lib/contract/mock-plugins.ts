@@ -7,6 +7,9 @@
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
  * `&plugins=off|mix|on|nodevices`: the app's own plugins over the other mocks' switches: all
  * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
+ * `&plugins=packages`: sandboxed plugins too (mock-plugin-packages.ts); `&plugins=private`: the
+ * user's own ones, over a running Live telemetry (mock-private-plugins.ts). `&relayplugin=<state>`:
+ * the relay as a plugin to install (mock-relay-slot.ts).
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
  * dependents asks first, Live telemetry needs its setup, a plugin not in this build is
@@ -14,10 +17,13 @@
  */
 import type * as T from './types';
 import type { RelayBlock, RelayStatus } from './relay';
+import { type PackagesSamples, createPackagesMock } from './mock-plugin-packages.ts';
+import { type RelayPluginDemo, relayPluginPackages } from './mock-relay-slot.ts';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
   if (param !== null && OWN_SETS.has(param)) return { ...base, plugins: [...base.plugins.filter((p) => p.id.startsWith('tools.starorg.')).map((p) => ({ ...p, enabled: false, state: { state: 'off' as const }, activity: null })), virpilRow(param === 'nodevices')] };
+  if (param === 'private') return { ...base, plugins: base.plugins.filter((p) => p.id.startsWith('tools.starorg.')).map((p) => (NEEDS_SETUP.has(p.id) ? { ...p, enabled: true, state: { state: 'running' as const }, activity: 'Streaming' } : p)) };
   if (param === 'none') return { ...base, plugins: [] };
   if (param === 'error') return { ...base, plugins: [], error: 'com.example.panel: requires com.example.missing, which is not registered' };
   return base;
@@ -57,6 +63,7 @@ const RELAY = 'tools.starorg.relay';
 const JOYSTICKS = 'tools.starorg.joysticks';
 const NAV = 'tools.starorg.nav';
 const SETTINGSBACKUP = 'tools.starorg.settingsbackup';
+const TRADELOG = 'tools.starorg.tradelog';
 const DEVTOOLS = 'tools.starorg.devtools';
 const DUMPERS = 'tools.starorg.dumpers';
 
@@ -107,6 +114,8 @@ export interface PluginsMockCtx {
   nav?: { get(): boolean; set(on: boolean): void };
   /** Settings backup's, the same way (mock-settingsbackup.ts). */
   settingsbackup?: { get(): boolean; set(on: boolean): void };
+  /** The Trade log's, the same way (mock-tradelog.ts). */
+  tradelog?: { get(): boolean; set(on: boolean): void };
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
   /** An option changed (Developer tools' exports: the other mocks follow it). */
@@ -115,16 +124,25 @@ export interface PluginsMockCtx {
   devtools?: { get(): boolean; set(on: boolean): void };
   /** Dumper's Repo's switch: the settings mock's `network.dumpers`, the same way. */
   dumpers?: { get(): boolean; set(on: boolean): void };
+  /** `?relayplugin=<state>`: the relay is a plugin to install (mock-relay-slot.ts). */
+  relaySlot?: { demo: RelayPluginDemo; samples: PackagesSamples };
+  /** `?plugins=packages`: sandboxed plugins, from the Rust samples. */
+  packages?: PackagesSamples;
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
   const list: T.PluginList = structuredClone(start);
+  if (ctx?.packages) {
+    const more = structuredClone(ctx.packages.list);
+    list.plugins.push(...more.plugins);
+    list.packages = more.packages;
+  }
   const listeners = new Set<(l: T.PluginList) => void>();
   const failed = new Set(list.plugins.filter((p) => p.state.state === 'failed').map((p) => p.id));
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
   /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
   function followSwitches() {
-    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav], [SETTINGSBACKUP, ctx?.settingsbackup]] as const) {
+    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav], [SETTINGSBACKUP, ctx?.settingsbackup], [TRADELOG, ctx?.tradelog]] as const) {
       const p = byId(id);
       if (!p || !own || p.enabled === own.get()) continue;
       p.enabled = own.get();
@@ -155,10 +173,9 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
     const p = byId(RELAY);
     if (!p || !ctx) return;
     const s = ctx.relay();
+    // A build without the relay registers no such plugin (app/src-tauri/src/plugins/mod.rs).
     if (!s.available) {
-      p.state = { state: 'unavailable', why: 'not_in_this_build', provider: null };
-      p.enabled = false;
-      p.setup = null;
+      list.plugins = list.plugins.filter((x) => x.id !== RELAY);
       return;
     }
     const t = byId('tools.starorg.telemetry');
@@ -166,6 +183,8 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       t.enabled = true;
       t.state = { state: 'running' };
     }
+    // Not there or stopped: the switch as it was, whatever the relay says.
+    if (p.package && p.package.state !== 'ready') return settle();
     p.enabled = s.plugin;
     settle();
     if (p.enabled && s.settings.enabled && !(p.state.state === 'waiting' && p.state.cause.kind === 'provider')) p.state = relayRowState(s);
@@ -187,6 +206,11 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   function settle() {
     for (const p of list.plugins) {
       if (p.state.state === 'unavailable') continue;
+      if (p.enabled && p.package && p.package.state !== 'ready') {
+        p.state = { state: 'waiting', cause: { kind: 'own', reason: { code: p.package.state, text: p.package.text, fix: null } } };
+        p.activity = null;
+        continue;
+      }
       if (!p.enabled) {
         p.state = { state: 'off' };
         p.activity = null;
@@ -240,6 +264,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       if (p.id === JOYSTICKS) ctx?.joysticks?.set(req.enabled);
       if (p.id === NAV) ctx?.nav?.set(req.enabled);
       if (p.id === SETTINGSBACKUP) ctx?.settingsbackup?.set(req.enabled);
+      if (p.id === TRADELOG) ctx?.tradelog?.set(req.enabled);
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();
@@ -264,8 +289,15 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
   };
+  const samples = ctx?.relaySlot?.samples ?? ctx?.packages;
+  const plain = createPackagesMock(() => list.plugins, now, samples, (name) => {
+    if (list.packages) list.packages[name] = false;
+  });
+  const packages = ctx?.relaySlot ? relayPluginPackages(ctx.relaySlot.demo, plain, list, now, (on) => ctx.setRelayPlugin(on)) : plain;
   return {
-    handlers,
+    /** The relay's package state now; empty while it is built in. */
+    relayPackage: (): string => byId(RELAY)?.package?.state ?? '',
+    handlers: { ...handlers, ...packages },
     onChange(cb: (l: T.PluginList) => void): () => void {
       listeners.add(cb);
       return () => listeners.delete(cb);

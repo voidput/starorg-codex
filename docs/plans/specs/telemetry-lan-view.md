@@ -2,7 +2,7 @@
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -35,6 +35,10 @@ app crate's dev-dependency turns on.
   front; it has no window controls, no Start and no settings. Alerts show there as banners,
   silent unless the device's user turns on "Sound on this device" (its own volumes, Mute and
   Critical only: [alert-sounds.md](alert-sounds.md#paired-devices-built)).
+
+**The phone keeps its pages (2026-12-29).** The PC's display window shows cockpits only; the paired page keeps its
+own tabs (Cockpit, Missions, Session, Actions, Screens, This device), drawn by the same components as before. Its
+Cockpit tab still shows the place and the destination; a cockpit opened under Screens reads "Not shown here" for them.
 
 ## When it listens
 
@@ -103,7 +107,7 @@ request included, answers `404`.
 | `POST /api/session` | a paired device | opens a session; `401` only for a wrong key or unknown device, `409 {"error":"challenge_stale"}` for a used, expired or foreign challenge |
 | `GET /api/events` | signed | the window's telemetry events through `remote_event`, at most 5 frames a second, a comment line every second |
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
-| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 4 a second |
+| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks, header}` of that one, the header row's panel among them; `{"header": true}`: `{header, panel}`, for a ready-made one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 4 a second |
 | `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (400 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 20 a second |
 | `POST /api/c/alert_sound` | signed | `{"id"}`: the bytes of one of the user's own alert sounds, only one a sound choice names now; `404 no_sound`, `400 bad_body`, `429 rate_limited` over 4 a second |
 | `POST /api/me` | signed | `{name, actions, now_ms}` (the PC's clock), and `screens: true` only while they are on, then with `screen: {id, rev}` when the PC set one: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
@@ -358,7 +362,7 @@ A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.t
   and without CrimeStat, a jurisdiction change, watch hits and another place, and the answers must
   be equal, so a summary or count made of held-back values cannot slip in. The bus's sequence
   number is not sent: it moves with those values too; the page numbers its answers itself. This is
-  stricter than the classic pages, whose event stream carries the raw frame and Game.log's places
+  stricter than the phone's own pages, whose event stream carries the raw frame and Game.log's places
   (above); the switch does not change what those get.
 - **A design is rebuilt** from a list of field names (a test compares it with `panel.ts`), only
   with the user's panels and looks it names; `pack_items`, unknown fields, overlay sources and

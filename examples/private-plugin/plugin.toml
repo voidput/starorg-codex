@@ -1,0 +1,46 @@
+# The manifest of the sample private plugin: docs/private-plugins.md.
+[plugin]
+id = "com.example.logcounter"
+name = "Log counter"
+description = "Counts what happens in the game and shows the number in a widget on this PC."
+version = "1.1.0"
+api = "1"
+kind = ["sink"]
+
+[depends]
+requires = ["tools.starorg.telemetry"]
+
+[capabilities]
+log = "events"     # what happens in the game, without the text of the log and without names
+storage = "4KiB"   # the count
+values = 1         # as many as there are [values.<name>] below
+content = ["looks", "panels", "mfds", "overlays"]   # the folders below content/
+links = true       # the links below; you are asked before it gets one
+opens = true       # the button below
+
+# Its own live value. Its widgets read it as "plugin.self.events".
+[values.events]
+kind = "count"
+
+# Its own option on its page: on/off, and off until the player turns it on.
+[settings.from_zero]
+type = "bool"
+label = "Start at zero"
+help = "Off: it goes on from the number it had."
+default = false
+
+[links.show]
+label = "Show the counter"
+opens_page = true
+
+[links.add]
+label = "Add to the count"
+[links.add.params.count]
+type = "number"
+min = 1
+max = 99
+required = true
+
+[opens.mining]
+label = "Where to mine"
+screen = "mining"

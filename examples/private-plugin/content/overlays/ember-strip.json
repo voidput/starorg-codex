@@ -1,0 +1,90 @@
+{
+  "format": "starorg-codex-layout",
+  "version": 1,
+  "kind": "overlay",
+  "name": "Ember strip",
+  "app": "2.3.0",
+  "panels": [
+    {
+      "format": "starorg-codex-panel",
+      "version": 1,
+      "name": "Flight strip",
+      "size": {"default": [12, 4], "min": [4, 2], "max": [24, 8]},
+      "elements": [
+        {
+          "kind": "readout",
+          "at": [0, 0, 12, 24],
+          "signal": "ship.speed",
+          "label": "Speed",
+          "format": "int",
+          "unit": "m/s"
+        },
+        {"kind": "bar", "at": [12, 0, 12, 24], "signal": "ship.fuel.hydrogen", "label": "Fuel"}
+      ]
+    }
+  ],
+  "looks": [
+    {
+      "format": "starorg-codex-look",
+      "version": 1,
+      "name": "Ember desk",
+      "colour": {
+        "bg": "#120b04",
+        "surface": "#1d1207",
+        "edge": "#8a5a24",
+        "heading": "#ffc98a",
+        "muted": "#b98a58",
+        "text": "#ffe0bd",
+        "accent": "#ffab4a",
+        "on_accent": "#1f1003",
+        "track": "#ffab4a29",
+        "ok": "#56d6a8",
+        "warn": "#ff9b3d",
+        "danger": "#ff5470"
+      },
+      "shape": {"corner": "square", "radius": 0, "edge_width": 1, "pad": 10, "gap": 10},
+      "type": {"face": "inter", "label_size": 11, "value_size": 20, "caps": true},
+      "effects": {"glow": 0, "glow_on": "edges", "scan": 0, "backdrop": "dots", "motion": "fade"},
+      "frame": {
+        "frame": "box",
+        "title_at": "inside",
+        "rail": "off",
+        "rail_colors": [],
+        "rail_marks": "off",
+        "frame_marks": "off",
+        "edge_double": "off"
+      },
+      "variants": {
+        "bar": "segments",
+        "gauge": "arc",
+        "readout": "boxed",
+        "lamp": "tile",
+        "button": "flat",
+        "tape": "ticks"
+      },
+      "floor": "on"
+    }
+  ],
+  "overlays": [
+    {
+      "kind": "overlay",
+      "id": "d0",
+      "name": "Ember strip",
+      "w": 1920,
+      "h": 1080,
+      "look": "l0",
+      "crime_stat": false,
+      "sound": false,
+      "pages": [
+        {
+          "id": "fly",
+          "name": "Flight",
+          "parts": [
+            {"id": "strip", "panel": "u0", "x": 0.03, "y": 0.84, "w": 0.3, "h": 0.12, "effect": "fade"},
+            {"id": "cards", "alerts": true, "x": 0.7, "y": 0.03, "w": 0.27, "h": 0.3, "effect": "slide"}
+          ]
+        }
+      ]
+    }
+  ]
+}

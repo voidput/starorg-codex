@@ -111,6 +111,7 @@ not a project dependency):
 ```sh
 node scripts/render-screens.cjs   # every screen, dark + light, 1280x800 + 1024x700 -> ../.tmp/renders/m3-screens
 node scripts/render-wizard.cjs    # wizard steps -> ../.tmp/renders/m3-wizard
+node scripts/render-panel-list.cjs --out <folder>  # the Designer's lists of panels: search, groups, filters, keys (starts its own Vite)
 node scripts/keyboard-check.cjs   # grid, sheet, tag builder, dialogs by keyboard
 node scripts/keyboard-wizard.cjs  # the wizard end to end by keyboard
 node scripts/keyboard-palette.cjs # Ctrl+K finds and opens each kind; Referenced by

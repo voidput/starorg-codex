@@ -371,9 +371,11 @@ impl RealBackend {
             }
         }
         if file.get(&build).is_none() {
-            // Not read, or not kept (the file could not be written): say nothing rather than
-            // "no earlier".
-            return Ok(PatchNews::not_read());
+            // Never "no earlier": the build is not read, or its summary could not be written.
+            return Ok(match d {
+                Some(_) => PatchNews::not_kept(&build),
+                None => PatchNews::not_read(),
+            });
         }
         let owned = self.patch_news_owned(&f, &ch);
         let report = file.report(&build, &owned);

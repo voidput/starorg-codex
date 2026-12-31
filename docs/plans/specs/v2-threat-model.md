@@ -2,7 +2,7 @@
 title: "2.x plugin framework threat model"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # 2.x plugin framework threat model
@@ -159,7 +159,9 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 - Rule: R1 capability-only host functions, no ambient file or socket access;
   R2 built-in-only capabilities refused in the manifest; R3 `identity.*` by name with its own
   prompt, louder with `net`, default no; R4 per-call time and memory budgets, a trap marks the
-  plugin failed; R5 storage is per plugin, capped, removed on uninstall.
+  plugin failed; R5 storage is per plugin, capped, removed on uninstall (**amended
+  2026-12-29**, [plugin sandbox](plugin-sandbox.md) 22.9.5: kept or deleted as the user answers
+  at uninstall; kept data is listed and can be deleted there).
 - Check: manifest refusal table test (one case per refused combination); a test plugin that
   calls every host function without a grant and gets a refusal each time; budget overrun test.
 - Residual: a plugin granted `net` and a public signal can still report play habits (when the
@@ -284,6 +286,11 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 - Check: a serde test that an action binding with a signal source fails to parse; a profile
   migration test that schema 4 holds only the two kinds; the manifest schema test has no
   field that names both a signal and an action.
+- App switches (`app_switch_set`, [cockpit-controls.md](cockpit-controls.md)) are under R29 and R30 too: no
+  alert rule, page rule, `show` rule or signal flips one, no plugin, `/v2` route or MCP tool reaches it, and one
+  press is one request. The list is a closed enum; a display may call it, a paired device, a stream, the game
+  overlay and a draft may not (`REMOTE_NEVER`, `draft_blocks`). Starting the relay, the stream overlay,
+  the bridge or Dumper's Repo only asks in the main window, whatever was on before.
 - Residual: a 1.x-style API client can poll and press on its own. That is true today and it
   is the client author's code; the action scope and its prompt say so.
 
@@ -468,6 +475,13 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   examples that the app's parser reads too), `contract/design_drafts.rs` (rounds, the watch ending with the
   switch), `app/tests/designerdrafts.test.ts` (Replace, bring back, a wrong `own`),
   `app/scripts/render-design-drafts.cjs` (the page, and pictures under the app's CSP).
+- Since 2.3 the player can comment on a draft, go back a round and put a draft on one display
+  ([threats and rules](mcp-cockpit-designs.md#live-drafts-comments-and-a-draft-on-a-display-23-2026-12-30)).
+  R36 stays: a tool reads and answers comments and can neither write nor delete one, and none shows a draft or
+  hears where it is shown. A draft on a display presses nothing: `display::guard` refuses that display's
+  acting commands in Rust until it has heard of the stop. It is in memory only, and no overlay, paired device, bridge or
+  plugin has a route to it. Check: `crates/starorg-mcp/tests/live_drafts.rs`,
+  `contract/tests_design_draft_live.rs`.
 - Residual: text in an imported design is given to the assistant as data and the tools say so, but
   what a model does with it is not ours to enforce; it can at worst hand in a draft here, and use whatever
   other tools the player gave it.
@@ -503,6 +517,9 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   session, and KDE behaviour is not checked yet; X11 lets any program read the screen, so the
   focus rule is the app's own. How the "game in front" check works on each desktop
   ([game overlay](game-overlay.md) already reads it on KDE through KWin).
+- Proposed (2026-12-30, not agreed): the owner wants plugins to extend text reading. The
+  [screen reader](screen-reader.md) keeps this rule: the app reads the picture, a plugin names the
+  fields and gets checked numbers and listed words, never a picture or free text.
 - Residual: any program with the user's rights can already take pictures of the screen on X11
   and Windows; this rule only keeps the app and its plugins from adding one more way.
 
@@ -714,7 +731,9 @@ Each is designed under the stated assumption. None is decided here.
    patch-repo model, so T2 follows that trust flow. Recommendation: that model, no curated
    list until signing is settled.
 7. **Store policy for WebAssembly plugins, and HID from the package** (umbrella **Verify**).
-   Assumed: tier 3 is `unavailable` in the Store build until checked. Recommendation: check
+   Assumed: tier 3 is `unavailable` in the Store build until checked. **2026-12-25 (owner):** for
+   2.3 the sandbox is on in the Store build, with a constant to turn it off
+   ([plugin sandbox](plugin-sandbox.md), section 15 and Open 2); no certification answer exists yet. Recommendation: check
    before P5 design freezes; test HID in research task R1.
 8. **Profile schema 4 read by a 1.x build** (new, T14). Read from the code in
    [v2-devices-and-bindings.md](v2-devices-and-bindings.md) section 8; not run. Recommendation:

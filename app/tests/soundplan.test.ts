@@ -113,10 +113,10 @@ test('exactly one window plays: every case of the display setting and window', (
 });
 
 test('several displays: whatever is open and whichever audio runs, exactly one window plays', () => {
-  for (let bits = 0; bits < 8; bits++) {
+  for (let bits = 0; bits < 2 ** DISPLAY_SLOTS.length; bits++) {
     const open = DISPLAY_SLOTS.filter((s) => bits & (1 << (s - 1)));
     for (const setting of [true, false, null]) {
-      for (let a = 0; a < 27; a++) {
+      for (let a = 0; a < 3 ** DISPLAY_SLOTS.length; a++) {
         const audio = (s: number) => [true, false, null][Math.floor(a / 3 ** (s - 1)) % 3]!;
         const low = lowestSlot(open);
         const main = playsHere(setting, false, open.length > 0, audio(low ?? 1));

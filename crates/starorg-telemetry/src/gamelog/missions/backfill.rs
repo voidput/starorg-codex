@@ -17,11 +17,11 @@
 use super::store::RunStore;
 use super::{MissionRun, MissionsState};
 use crate::gamelog::session::SessionState;
-use crate::gamelog::stints::{BACKFILL_FILE_MAX, BACKFILL_FILES, READ_CHUNK, Scanned};
+use crate::gamelog::stints::{
+    BACKFILL_FILE_MAX, BACKFILL_FILES, READ_CHUNK, Scanned, backups, read_chunk,
+};
 use crate::gamelog::{LINE_MAX, LogEvent, parse_ts, split_ts};
 use std::collections::VecDeque;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 /// The missions of one backup: the session lines (as events) and the mission lines, in the
@@ -157,37 +157,10 @@ impl MissionBackfill {
     /// The newest [`BACKFILL_FILES`] `*.log` in `dir` that `store` has not read; the folds
     /// honour `store`'s Clear watermark as of now.
     pub fn plan(dir: Option<&Path>, store: &mut RunStore) -> Self {
-        let mut files: Vec<(std::time::SystemTime, PathBuf, Scanned)> = Vec::new();
-        if let Some(dir) = dir
-            && let Ok(rd) = std::fs::read_dir(dir)
-        {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let is_log = Path::new(&name)
-                    .extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case("log"));
-                // Plain files only: never open a directory.
-                let Ok(m) = e.metadata() else { continue };
-                if !is_log || !m.is_file() {
-                    continue;
-                }
-                let mtime = m.modified().unwrap_or(std::time::UNIX_EPOCH);
-                files.push((
-                    mtime,
-                    e.path(),
-                    Scanned {
-                        name,
-                        bytes: m.len(),
-                    },
-                ));
-            }
-        }
-        files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.2.name.cmp(&a.2.name)));
-        let queue = files
+        let queue = backups(dir)
             .into_iter()
             .take(BACKFILL_FILES)
-            .filter(|(_, _, s)| store.wants(s))
-            .map(|(_, p, s)| (p, s))
+            .filter(|(_, s)| store.wants(s))
             .collect();
         Self {
             queue,
@@ -250,18 +223,6 @@ impl MissionBackfill {
         };
         Some(Step::Read(rows, r.scanned))
     }
-}
-
-/// Up to `max` bytes of `path` from `pos`; the file is closed again before this returns.
-fn read_chunk(path: &Path, pos: u64, max: u64) -> std::io::Result<Vec<u8>> {
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(std::io::Error::other("not a file"));
-    }
-    let mut f = File::open(path)?;
-    f.seek(SeekFrom::Start(pos))?;
-    let mut b = Vec::new();
-    f.take(max).read_to_end(&mut b)?;
-    Ok(b)
 }
 
 #[cfg(test)]

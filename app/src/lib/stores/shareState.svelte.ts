@@ -7,7 +7,7 @@
 import type { ShareScreenId } from '@/lib/nav';
 import { lanStatusLine } from '@/lib/lanView';
 import { overlayBadge } from '@/lib/overlayCard';
-import { BRIDGE_PLUGIN, RELAY_PLUGIN, pluginMark, stateLine } from '@/lib/plugins';
+import { BRIDGE_PLUGIN, RELAY_PLUGIN, pluginAbsent, pluginMark, stateLine } from '@/lib/plugins';
 import { shareLine, type ShareState } from '@/lib/share';
 import { lan } from './lan.svelte';
 import { overlay } from './overlay.svelte';
@@ -19,7 +19,7 @@ const WRONG: ReadonlySet<string> = new Set(['warning', 'destructive']);
 function plugin(id: string): ShareState {
   const phase = plugins.phase(id);
   if (phase === 'loading') return { mark: 'loading', line: null };
-  if (phase === 'unavailable') return { mark: 'gone', line: null };
+  if (pluginAbsent(plugins.list, id)) return { mark: 'gone', line: null };
   const p = plugins.rows.find((x) => x.id === id);
   if (!p || !plugins.list) return { mark: 'on', line: null };
   const m = pluginMark(p, plugins.rows);

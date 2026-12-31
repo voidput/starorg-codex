@@ -18,7 +18,8 @@
    * Pointer and touch events both feed the hold machine through one press gate (hold.ts
    * `gateStep`): one finger is one press, however the engine reports it. A held control
    * (`cb-hold`: arm, hold-off, holdable) takes `touch-action: none`, so a drifting finger never
-   * becomes a scroll or a page swipe; a plain tap (`cb-tap`) keeps `manipulation`.
+   * becomes a scroll or a page swipe; a plain tap (`cb-tap`) keeps `manipulation`. On a page that
+   * swipes (lib/cockpit/swipePage.ts) a touch that travels before its hold is ready sends nothing.
    *
    * - A real <button>: `aria-pressed` only for verified two-state switches (not the Gear cell,
    *   whose state is its word), `aria-disabled` (focus stays) with the reason by
@@ -44,6 +45,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { holdLine, type HoldMode } from '@/lib/cockpit/hold';
   import { HoldPress } from '@/lib/cockpit/holdPress.svelte';
+  import { onSwipedPage } from '@/lib/cockpit/swipePage';
   import HoldRing from './HoldRing.svelte';
   import { cockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { COCKPIT_CONTROLS, type CockpitControl } from '@/lib/cockpit/cockpitControls';
@@ -91,7 +93,8 @@
 
   /** What the press pressed (its choice at pointer or key down): the release sends only that. */
   let pin: { tap: string | null; off: string | null } | null = null;
-  const hp = new HoldPress(() => ({ mode, inert, target: `${v.choice.tap}|${v.choice.off}|${controls.shipClass}` }), {
+  const swiped = onSwipedPage();
+  const hp = new HoldPress(() => ({ swiped, mode, inert, target: `${v.choice.tap}|${v.choice.off}|${controls.shipClass}` }), {
     begin: () => (pin = { tap: v.choice.tap, off: v.choice.off }),
     result: (r) => {
       if (r.note) cp.note(r.note, control);

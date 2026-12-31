@@ -20,6 +20,7 @@
     filter = () => true,
     current = null,
     values = null,
+    plugins = true,
     onpick,
   }: {
     open: boolean;
@@ -27,12 +28,14 @@
     filter?: (d: SignalDef) => boolean;
     current?: string | null;
     values?: TelemetrySignals | null;
+    /** The installed plugins' live values too; never for a rule. */
+    plugins?: boolean;
     onpick: (id: string) => void;
   } = $props();
 
   const uid = $props.id();
   let query = $state('');
-  const groups = $derived(open ? pickableSignals(filter, query) : []);
+  const groups = $derived(open ? pickableSignals(filter, query, plugins) : []);
   const count = $derived(groups.reduce((n, g) => n + g.signals.length, 0));
 
   function pick(id: string) {

@@ -7,6 +7,7 @@
 //!
 //! - [`actionmaps`] reads the game's saved controls (`actionmaps.xml`): the stick per slot and
 //!   the binds per slot, as the game last wrote them.
+//! - [`flight`] says what moves the ship in that file: slot and axis per move.
 //! - [`gamelog`] reads the sticks the game named at its last start (`Game.log`).
 //! - [`order`] compares both with the saved order and works out the swaps.
 //!
@@ -14,6 +15,7 @@
 //! or presses a key. Stick names stay out of errors and logs: every error is a fixed code.
 
 pub mod actionmaps;
+pub mod flight;
 pub mod gamelog;
 pub mod order;
 #[cfg(test)]

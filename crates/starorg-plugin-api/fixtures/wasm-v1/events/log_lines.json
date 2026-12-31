@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "t": "log_lines",
+  "now_ms": 1767225600000,
+  "mono_ms": 42000,
+  "level": "redacted",
+  "seq": 2,
+  "lines": 2,
+  "dropped": 0,
+  "cut": 0,
+  "held_back": 1
+}

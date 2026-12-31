@@ -160,15 +160,21 @@ pub struct MockBackend {
     assets: Mutex<super::mock_assets::AssetMock>,
     mcp: crate::mcp::McpHost,
     mcp_design_drafts: std::sync::atomic::AtomicBool,
+    /// Tests: an assistant's drafts folder in these app folders, while the switch is on.
+    drafts_in: Option<starorg_core::appdirs::AppDirs>,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
     /// Settings -> Look and window, in memory.
     window: Mutex<starorg_core::config::WindowPrefs>,
     /// The tray icon when the mock runs the window (feature `mock-backend`).
     tray: crate::tray::TraySlot,
+    /// "Start with the PC", in memory only.
+    autostart: std::sync::atomic::AtomicBool,
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
+    /// The global keys' settings (mock_hotkeys.rs).
+    pub(crate) hotkeys: super::mock_hotkeys::HotkeyMock,
     /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
     pub(crate) relay: crate::relay::RelayHost,
     /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
@@ -179,6 +185,8 @@ pub struct MockBackend {
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
     /// Settings backup's made-up copies (mock_settings_backup.rs).
     pub(crate) settings_backup: super::mock_settings_backup::MockSettingsBackup,
+    /// The Trade log's made-up trades (mock_trade_log.rs).
+    pub(crate) trade_log: super::mock_trade_log::MockTradeLog,
     /// Navigation's switch (contract/nav.rs).
     pub(crate) nav_on: std::sync::atomic::AtomicBool,
     pub(crate) nav: std::sync::Arc<crate::navlive::NavHost>,
@@ -190,6 +198,8 @@ pub struct MockBackend {
     refinery: Mutex<Option<Vec<u8>>>,
     /// The timers, in memory (contract/timers.rs).
     timers: Mutex<Option<Vec<u8>>>,
+    /// The live values of sandboxed plugins; the mock has none until a test sets some.
+    pub(crate) plugin_values: Mutex<(u64, std::collections::BTreeMap<String, serde_json::Value>)>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -564,22 +574,27 @@ impl MockBackend {
             assets: Mutex::new(Default::default()),
             mcp: crate::mcp::McpHost::default(),
             mcp_design_drafts: Default::default(),
+            drafts_in: None,
             memory_gb: Mutex::new(None),
             window: Mutex::new(Default::default()),
             tray: crate::tray::TraySlot::default(),
+            autostart: Default::default(),
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
+            hotkeys: Default::default(),
             relay,
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
             joysticks: Default::default(),
             settings_backup: Default::default(),
+            trade_log: Default::default(),
             nav_on: Default::default(),
             nav: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             refinery: Mutex::new(None),
             timers: Mutex::new(None),
+            plugin_values: Default::default(),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -589,6 +604,14 @@ impl MockBackend {
             "Found 2 installs: LUG Helper config, Lutris game entry",
         );
         me
+    }
+
+    /// An assistant's drafts folder in `dirs`, with the player's switch on.
+    #[cfg(test)]
+    pub fn with_drafts_in(mut self, dirs: starorg_core::appdirs::AppDirs) -> Self {
+        self.drafts_in = Some(dirs);
+        self.mcp_design_drafts = true.into();
+        self
     }
 
     /// A new relay host (stand-ins) with sharing available or not, whatever the build
@@ -3877,7 +3900,7 @@ impl Backend for MockBackend {
                 "{} {} {}\n",
                 e.time,
                 serde_plain(&e.level),
-                e.message
+                crate::pluginlink::for_report(&e.message)
             ));
         }
         text.push_str(&format!(
@@ -4183,6 +4206,28 @@ impl Backend for MockBackend {
         *self.window.lock().unwrap_or_else(|p| p.into_inner()) = p;
         Ok(WindowSettings::of(p, self.tray.apply(p)))
     }
+
+    fn autostart_status(&self) -> CmdResult<AutostartStatus> {
+        let on = self.autostart.load(std::sync::atomic::Ordering::SeqCst);
+        let this = "/home/pilot/Apps/StarOrg-Codex.AppImage".to_string();
+        Ok(AutostartStatus {
+            available: true,
+            reason: None,
+            state: if on {
+                AutostartState::On
+            } else {
+                AutostartState::Off
+            },
+            command: on.then(|| this.clone()),
+            this: Some(this),
+        })
+    }
+
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus> {
+        self.autostart
+            .store(req.on, std::sync::atomic::Ordering::SeqCst);
+        self.autostart_status()
+    }
 }
 
 impl MockBackend {
@@ -4270,6 +4315,15 @@ impl MockBackend {
                 usage: Usage { bytes, files },
             },
         );
+        let (bytes, files) = self.trade_log.usage();
+        areas.insert(
+            areas.len() - 1,
+            AreaUsage {
+                area: Area::TradeLog,
+                path: super::mock_trade_log::DIR.into(),
+                usage: Usage { bytes, files },
+            },
+        );
         areas.insert(
             3,
             AreaUsage {
@@ -4293,6 +4347,7 @@ impl MockBackend {
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
                         | Area::TelemetrySounds
+                        | Area::TradeLog
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.bytes)
@@ -4307,6 +4362,7 @@ impl MockBackend {
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
                         | Area::TelemetrySounds
+                        | Area::TradeLog
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.files)
@@ -5030,10 +5086,14 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
     out
 }
 
-/// No folder: the mock has no assistant.
+/// No folder: the mock has no assistant, unless a test gives it one.
 impl super::design_drafts::DesignDraftsBackend for MockBackend {
     fn design_drafts_folder(&self) -> Option<starorg_mcp::designs::drafts::Drafts> {
-        None
+        let on = self
+            .mcp_design_drafts
+            .load(std::sync::atomic::Ordering::SeqCst);
+        let dirs = self.drafts_in.as_ref().filter(|_| on)?;
+        Some(starorg_mcp::designs::drafts::Drafts::new(dirs))
     }
 }
 

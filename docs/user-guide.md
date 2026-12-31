@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # User guide
@@ -18,32 +18,78 @@ to `USER.cfg`, and [Settings backup](#settings-backup) writes your own files bac
 
 ## First run
 
-1. Start the app. The setup wizard opens on the first start.
-2. **Install:** it finds the game through the RSI Launcher's logs and the usual folders (on Linux
-   inside your Wine prefix). Otherwise **Browse...** to the folder that contains `LIVE`.
-3. **Channels:** tick the channels to set up (LIVE, PTU, EPTU, HOTFIX, ...). Setting up a channel
-   is your consent to write into it; channels you leave out are never touched.
-4. **Enhancements:** pick a starting point, **Recommended**, **Minimal** or **Everything**, and
-   whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
-   and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
-   (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
-   placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
-   still shows the preset you picked, and picking a preset there keeps where the tags go.
-5. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
-   them on).
-6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge and relay,
-   the local MCP server, joystick slots, Navigation, Settings backup, and also the **Stream overlay (OBS)** and
-   **LAN view**. Ticking one also ticks what it needs (most need Live telemetry). Nothing
-   changes until Apply. A plugin that needs more than its switch (telemetry's connection, the
-   relay's address, the MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
-   listed under **Finish setting up** when setup is done, with a button to its settings.
-7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes
-   a while; later applies use the cache.
-8. Restart the game if it was running: it reads the text file only at start.
+Setup opens on the first start. With **Set up later** it stays closed from then on; Home and
+**Settings > Game > Open setup** open it again. It asks what you want to use, and only the steps for that follow.
+Nothing is changed before the last step, **Review**.
 
-**Run setup again** (Settings, or Ctrl+K) to add a channel; channels already set up keep their
-settings, so the Enhancements choices (preset, text fixes, tag placement) apply only to the new
-ones. The Enhancements step and Review say which ticked channels keep theirs.
+1. **What do you want to use?** Tick what you want:
+   - **Better game text:** item stats in names, blueprint details and text fixes.
+   - **Live telemetry (cockpit):** your ship, health and shields while you play. Under it, each of
+     which needs it and ticks it too: **Extra screens and MFDs**, **Overlay over the game**
+     (experimental), **Overlay for streaming (OBS)** and **Phone or tablet**.
+   - More plugins that need setting up, such as the assistant server.
+
+   **Use the recommended setup** takes better game text with the Recommended preset and goes to
+   Review.
+2. **Find your game:** it finds the game through the RSI Launcher's logs and the usual folders (on
+   Linux inside your Wine prefix). Otherwise **Browse...** to the folder that contains `LIVE`.
+3. For **better game text**:
+   - **Choose channels:** tick the channels to set up (LIVE, PTU, EPTU, HOTFIX, ...). Setting up a
+     channel is your consent to write its game text; channels you leave out are never touched by it.
+   - **Pick enhancements:** a starting point, **Recommended**, **Minimal** or **Everything**, and
+     whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
+     and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
+     (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
+     placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
+     still shows the preset you picked, and picking a preset there keeps where the tags go.
+4. For **Live telemetry**:
+   - **Live telemetry:** which channel (game version 5.0 or newer), the one line it adds to that
+     channel's `USER.cfg`, and whether it only reads or may also press game actions.
+   - **Your cockpit:** say what you do most and pick the cockpit of the Live telemetry page.
+   - **Screens and MFDs:** a map of your screens with a cockpit suggested for each one's shape. The
+     main screen is left for the game. It is saved as a [display set](#several-displays-and-display-sets).
+   - **Overlays and phone:** which overlay shows over the game and on which screen, and what is left
+     to do for OBS or for pairing a device.
+5. **Preferences** (first run only): appearance, the update check and StarOrg Tools (both off unless
+   you switch them on).
+6. **Starting up:** start StarOrg Codex when the PC starts (off), start it minimized, in the tray or
+   on the taskbar, and what [opens with the game](#cockpit-display-second-screen): which displays,
+   when, and whether they close with it.
+7. **Review** lists everything setup will do, with a button beside each part to change it. Then **Set up and
+   apply** (**Set up** without game text). The first apply reads the game data from `Data.p4k`,
+   which takes a while; later applies use the cache.
+8. **Result** says for each part whether it worked and has a button for what is left, such as
+   adding the overlay to OBS or pairing a phone. **Try again** repeats only what failed.
+9. Restart the game if it was running: it reads the text file and `USER.cfg` only at start.
+
+Leave at any point: what you chose is kept, and setup goes on where you left it. Setup opened for
+one part closes without asking while you have chosen nothing.
+
+### Setup, any time
+
+Open it again with **Setup** on Home, **Open setup** in Settings > Game, or Ctrl+K. It shows what is
+on now and changes only what you change. **Change** beside a part goes over that part's steps again.
+
+For one part only, use the link on its own page (**Set up my screens** on Cockpits, **Set up with the
+guide** on Game overlay, Stream overlay, Phone or tablet and in Live telemetry's settings, **Set up
+starting with your PC** in Settings > Look and window), or type *set up* in Ctrl+K. **Set up LIVE**
+on Home opens the game text steps.
+
+**Unticking a part switches it off and deletes nothing:**
+
+| Unticked | What happens | What stays |
+|---|---|---|
+| Better game text | Nothing | The applied text. To take it out, use **Remove changes** on Home |
+| Live telemetry | It goes off, with what needs it, and its line leaves `USER.cfg` | Cockpits, display sets, overlays |
+| Extra screens and MFDs | Displays no longer open with the game | Saved display sets |
+| Overlay over the game, overlay for streaming | It goes off | Your overlays |
+| Phone or tablet | LAN view goes off | Paired devices |
+
+Channels already set up keep their settings when you add another one, so the Enhancements choices
+(preset, text fixes, tag placement) apply only to the new ones. The Enhancements step and Review say
+which ticked channels keep theirs.
+
+If you had the app before version 2.3, Home offers setup once. **Not now** puts it away for good.
 
 ## Applying and channel status
 
@@ -771,6 +817,36 @@ replaces the kit you had open there; kits you saved in the Lab stay. The button 
 channel's game data and shows only for items the Lab lists, so ship weapons, rockets and grenades
 have none.
 
+### A ship list from a link
+
+RSI+, or any other site, can hand the app a list of ships with a link. It opens the Ships screen with
+the import dialog on **Paste a list** and the list in the box. **Nothing is checked, imported or saved
+until you press Check list and then Import**; the dialog says that the list came from a link.
+
+```text
+starorg-codex://fleet/import?ships=<ship>[,<ship>...]
+```
+
+- Example: `starorg-codex://fleet/import?ships=Arrow,2x%20Cutlass%20Black`
+- An entry is a ship name without its maker, or `2x Name` for two (1 to 999), percent-encoded: `%20` is a
+  space, `%2C` a comma in a name (the box shows a space for it, which matches the same), `+` a plus.
+- Strict: only `ships`, once; at most 200 entries of at most 100 characters each, and at most
+  2048 characters for the whole link. An entry starts with a letter or digit. Control, line break
+  and invisible characters, a bad encoding, an empty list, a `#` part, a port, a user name or any path
+  but `/import` refuse the whole link.
+- Your own work stays. If the dialog holds text you typed, a report or a running import, it keeps that and
+  offers **Use the link's list** or **Keep mine**. Unsaved changes on another screen ask first, as for
+  every link. With another dialog open the list waits until you close it.
+- While the page cannot show ships yet (the channel is not set up, or its game data is not read), a line
+  there says that a list waits, with **Discard list**. A newer link replaces a waiting list. After
+  10 minutes, or when you go to another page or choose to stay with your unsaved changes, a waiting
+  list is dropped and a message says so.
+- The list is kept in memory only. Closing the dialog drops it, unless you edited it: then the text stays
+  in the box, as text you typed does. Restarting the app drops a list that waits. Click the link again to
+  get it back.
+- Activity gets one line per link: the number of entries, or for a refused link its length and the
+  reason. No ship name is logged. It works in every build.
+
 ## Shops
 
 **Shops** (Game data group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
@@ -1191,14 +1267,13 @@ lists every channel and why one is not offered (an older version, or no build ma
 Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
 any other address, records nothing unless you turn on **Record sessions**, and sends nothing
 anywhere ([privacy](privacy.md)) until you turn on a way of sharing (LAN view, the stream
-overlay for OBS on this PC, or the relay in a build with it; the groups Live and Overlays & screens). The screen and its Settings section say it in one line:
+overlay for OBS on this PC; the groups Live and Overlays & screens). The screen and its Settings section say it in one line:
 "Live data comes from your own game on this PC, through the game's local telemetry API new in
 5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
 from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
 lines say instead that paired devices on your network can view the data (Events, Missions and
 the shard history included), and nothing else leaves this PC; People are never sent to a
-device, so their line stays "Nothing leaves this PC". While relay sharing is on, the screen's
-line names the relay.
+device, so their line stays "Nothing leaves this PC".
 
 Live telemetry is also a row in **Settings > Add-ons > [Plugins](#plugins)**, with the same
 switch; turning it off there pauses the bridge and removes the `USER.cfg` line, as here.
@@ -1307,7 +1382,7 @@ Then the top bar shows two more tabs ([below](#the-sidebar)): **Live**, with **L
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
 top of both shows the connection (Connecting, Connected, Game not running: it retries by
 itself every few seconds), the channel, the frame number and **Start** / **Stop**, with the
-privacy note under it (nothing leaves this PC, or where the data goes while the relay or LAN
+privacy note under it (nothing leaves this PC, or where the data goes while LAN
 view shares it). Under it the page's tabs, pinned while the page
 scrolls (arrow keys move between them; each page remembers its last one). Live telemetry:
 
@@ -1402,6 +1477,16 @@ Each tab lists its own **Not active** rows. What the panels show:
     going under 25 % blinks its bar 3 times and keeps it red until it is back at 30 % (a hull
     hovering near 25 % blinks once, not again and again). Nothing flashes on the first frame, on another ship or seat,
     after a stale link or on a replay seek; with reduced motion only the colour changes;
+  - on a cockpit screen, the shield ring (the panels **Shields** and **Shields large**, and the Designer's shield
+    part) also says when a face that was hit starts to recharge: **8s** counts down, **19+** is at least that
+    long (a face shot down to nothing: a hit on it cannot be seen, and starts the wait over), **~19** is an
+    estimate because another shield than the ship's own seems to be fitted, and **...** waits for it to start.
+    Every face has its own. The time comes from this build's game data for the shield the ship is
+    sold with, and after your first recharge from what was measured, until you close the app; without either
+    there is no number. After you fit another shield, the first recharge that does not match takes the number
+    away and the second brings the new time. Shields switched off, power moved between the faces, another ship or seat and a
+    gap in the stream clear it, and in doubt nothing shows. A ring too small for the numbers leaves
+    them out; **Show when each face recharges** in the Designer switches them off;
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
@@ -1430,7 +1515,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   whether or not the cockpit buttons are on.
 
   **Cockpit buttons** (on by default; the switch is under Cockpits > Display settings and covers
-  this page and the cockpit display): the cockpit's lamps, the Shields gauge and the pills
+  this page; the keys of a cockpit on a display are its own): the cockpit's lamps, the Shields gauge and the pills
   press their game action directly, as the Actions tab does, with "Allow game actions" on:
   - the **SHLD** and **WPN** lamps switch shields and weapons power; **THR** and **PWR**
     switch thrusters and power; **QDRV** engages the quantum drive; **RADR** pings; **PROX**
@@ -1538,18 +1623,17 @@ only*, *Not available now*; the Actions tab says game actions are off once, at i
 global shortcuts press actions: arrow keys move along the quick bar, and Enter or Space presses
 the focused button, once (holding the key does not repeat it).
 
-**Quick bar**: a row of buttons under the Live telemetry tabs, along the bottom of the
-telemetry display, and on a paired phone or tablet (one row; two on a tall upright screen; it
+**Quick bar**: a row of buttons under the Live telemetry tabs and on a paired phone or tablet (one row; two on a tall upright screen; it
 scrolls sideways). It shows the set for what you are doing (**Default**, or the set for on
 foot, flight, combat, ground, mining or salvage: it changes once the bar has been left alone
 for 10 s, counted again from every touch, so it never changes under your finger). The bar is
-hidden on the display's and a phone's Actions page, which has every button already. **Edit bar** opens a sheet: pick a set, then Move up, Move down, Remove,
+hidden on a phone's Actions page, which has every button already. **Edit bar** opens a sheet: pick a set, then Move up, Move down, Remove,
 **Add action** (search, grouped Flight / Combat / Ship / All; up to 16), **Copy from default**
 and **Reset to built-in** (both with **Undo** while the sheet is open). With the keyboard, focus
-stays on the row you move, and after a Remove goes to the next row. Bars are saved on each screen separately (this PC's main window, the
-display, each phone) and never leave that device. No built-in set holds a dangerous action;
+stays on the row you move, and after a Remove goes to the next row. Bars are saved on each screen separately (this PC's main window,
+each phone) and never leave that device. No built-in set holds a dangerous action;
 one you add still asks first on the PC and stays greyed on a phone. While game actions are off
-the bar says so instead of showing buttons (on the display and a phone in two words, *Game
+the bar says so instead of showing buttons (on a phone in two words, *Game
 actions off*; the Actions page says how to turn them on).
 
 **Record sessions and replay**: a switch of its own under Settings > Add-ons > Live telemetry > Data and
@@ -1923,10 +2007,10 @@ The bar across the top holds one tab per section, by what you are there to do, a
 (**Search or jump to…**, Ctrl+K). **Home** is the first tab.
 
 - **Game text**: Enhancements, Strings, Patches, Backups
-- **My stuff**: Ships, Blueprints
+- **My stuff**: Ships, Blueprints, and [Trade log](#trade-log-experimental) while its plugin is on
 - **Game data**: Shops, Commodities, Mining, Loot, Wikelo, Timers, and Navigation while its plugin
   is on
-- **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC, Team relay
+- **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC
   and Phone or tablet under it
 - **Overlays & screens**: Designer, Game overlay, Stream overlay, Cockpits
 - **Devices**: **Lights**, only while the **Virpil LEDs** plugin is on ([Devices](#devices-experimental)),
@@ -1953,8 +2037,8 @@ With the keyboard: Up and Down move over the pages in the sidebar (from the last
 first), Home and End go to the first and last, Right opens Sharing or steps into it, Left closes it
 or steps back up. Collapsed to icons, every page of the section shows; Sharing opens the pages
 under it as a menu when you click it, and an overlay that is off has a line through its icon.
-Ctrl+K finds each page with its place in the name where that helps, as **Go to Sharing: Team
-relay** or **Go to Devices: Lights**.
+Ctrl+K finds each page with its place in the name where that helps, as **Go to Sharing: Phone
+or tablet** or **Go to Devices: Lights**.
 
 Drag the sidebar's right edge to make it wider or narrower (or focus the edge with Tab and use Left
 and Right, Home and End); double-click the edge for the default width, and the width is kept for the
@@ -1974,11 +2058,10 @@ What the pages of Live and Overlays & screens hold:
   on top. The same panels as before, now on their own page.
 - **Sharing**: the ways the live data leaves this window, one short row each: whether it is on,
   off or needs attention, what it does, and **Open** for its own page. **Programs on this PC** is
-  the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
-  build with the relay only, [below](#share-with-a-relay)), and **Phone or tablet** LAN view, with
+  the telemetry bridge ([below](#telemetry-bridge)), and **Phone or tablet** LAN view, with
   pairing and its QR code ([below](#lan-view-phone-or-tablet)). **Stream overlay**, for OBS on this
   PC ([below](#stream-overlay-obs)), has a page of its own, under Overlays & screens. Each is off until you turn it on. While it is
-  off its page is short: the bridge and the relay are plugins, so one line links to the switch in
+  off its page is short: the bridge is a plugin, so one line links to the switch in
   Settings; LAN view and the overlay have their switch there.
   **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
   side drawer with the QR code, the code to type, the time left and the device's 4-digit check
@@ -2065,12 +2148,13 @@ What the pages of Live and Overlays & screens hold:
     displays can differ; Cockpit view has one too, and a display set keeps each display's.
   - The cockpits: yours, the ready-made ones (Full dashboard first), and those from packs.
     **Open** puts one in a window of its own. If it is open already, the
-    card says on which display and the button brings it to the front. With all three displays in
-    use it asks which one to replace. **Open on…** picks the display, **This window** (full view;
-    Escape leaves it, **Back to Cockpits** goes back) or a paired phone or tablet that has
+    card says on which display and the button brings it to the front. With all six displays in
+    use it asks which one to replace. **Open on…** lists your
+    [monitors](#which-monitor-a-cockpit-opens-on), **This window** (full view;
+    Escape leaves it, **Back to Cockpits** goes back) and the paired phones and tablets that have
     **Screens on this device** on, and has **Edit in the Designer** and **Duplicate to change it**.
-  - **Display settings**, closed until you open it: the sets to edit, and for **Display 1**, **2** or
-    **3** the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
+  - **Display settings**, closed until you open it: the sets to edit, and for each display
+    (**Display 1**, **2**, **3**, and more once you have or use more) the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
     forgets the place) with **Fullscreen when it opens**, the **Window mode** (Windowed, Borderless,
     and Fullscreen while it is open), the **Cockpit** it shows, whether it is a touch screen (**This
     display is**). The monitor is
@@ -2088,10 +2172,27 @@ system, a look without motion, or the overlay's performance mode, nothing moves:
 still shown, at once.
 
 **One setting, one place to save it.** The pages under Sharing show the same sections as Settings
-(the bridge and the relay on their plugins' pages, LAN view under **LAN view**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
+(the bridge on its plugin's page, LAN view under **LAN view**): a change on one shows on the other. The window mode is the same row in Settings and on
 Cockpits > Display settings; the monitor and the first page are set there only (Settings links
-there). Settings search and links into Settings land where they did; a relay join link still
-opens Relay settings on the Live telemetry page.
+there). Settings search and links into Settings land where they did.
+
+### Finding a panel in the Designer
+
+With many panels of your own, **Overlays & screens > Designer > Panels** and the **Panels** column
+of the screen editor help you find one:
+
+- **Search panels** by name or group.
+- **Group by** *What it shows* puts yours and your packs' panels in with the built-in ones: Flight, On
+  foot, Combat and so on, **Mixed** for a panel about several things and **Other** when nothing says
+  what it is about. *Where from* keeps yours apart. The screen editor starts with the first, the
+  Panels page with the second.
+- **Sort by** name or size.
+- Show only **Yours**, **Built-in**, **Packs** or, in the screen editor, what is **Not on this page**
+  (behind the filter button). A line says how many are left; **Show all** brings the rest back.
+- **2×** beside a panel: it is on this page twice.
+
+The app remembers your choices on this PC, for each place by itself. More in
+[Designer](telemetry-designer.md#finding-a-panel).
 
 ### Game log watches
 
@@ -2162,7 +2263,7 @@ looks and stream overlays. Turn on **Let an assistant draft cockpit designs** (S
 Local MCP server; off by default), then reconnect the assistant once.
 
 The names and texts you typed into your designs go to that assistant. It only hands in drafts: it
-cannot save, replace or delete one, open a display or press a button.
+cannot save, replace or delete one, open a display or press a button. Your comments on a draft go to it too.
 
 A draft waits on the **Cockpits** page, under **Draft from your assistant**; a dot beside Cockpits in
 the sidebar says that one is there. You see:
@@ -2178,7 +2279,8 @@ For a stream overlay, CrimeStat and alert sounds stay as you set them: a draft c
 
 **Save as new** adds it beside yours. **Replace** writes it over the one it is a change of; it asks
 first when your designs were saved after the assistant read them. **Discard** throws it away. While
-you look, a newer version of the draft does not come in by itself: **Show the newer version** does that.
+you look at the card, a newer version of the draft does not come in by itself: **Show the newer version** does
+that. The live view follows by itself.
 
 After a Replace the page keeps the version before it: **Bring it back** swaps the two, also after a
 restart of the app, and again if you change your mind. One such version is kept. When
@@ -2189,6 +2291,42 @@ have now. **Forget it** removes the kept version, and Undo keeps it again.
 
 The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
 sample values, never from your screen, and only while its window is open.
+
+#### Steer it while it works: the live view
+
+**Open live view** on the draft's card shows the draft large and follows your assistant: each new version
+takes the place of the one before, the parts that changed are outlined for four seconds, and the
+changes are listed under the drawing. It never changes under your pointer, while you write or while a question is
+open: then it says that a newer version is here, with **Show it now**. **Follow changes** off keeps
+each version until you ask for the next. **Live values** draws it with your own telemetry while that
+runs: an open display or overlay keeps it running while you are on this page.
+
+**Say what should be different.** Click a panel or a part of it, or drag over an area, and write.
+**Bigger**, **Smaller**, **Move it**, **Other colour**, **Remove it** and **Another version** start the
+sentence for you. On a touch screen press **Draw an area** before you drag. With the keyboard, **Parts of
+this page** lists every part (arrow keys, then Enter), and **Draw an area** gives a box that the arrow keys move
+and Shift with the arrow keys sizes; Ctrl+Enter sends the comment. Each comment has a number in the
+drawing and in the list, where you see whether your assistant has read it and what it answered.
+**Open again** asks once more; you can edit and delete each one. A comment stays with its part from
+version to version, and says so when that part is gone, or when it is not sure that it is the same one. A draft has room for 40.
+
+**Your assistant reads comments only while it runs and asks.** The live view says when it is waiting for
+them. When it is not, say "check my comments" in its chat; **Copy** beside that line copies the
+words. If it cannot find your comments, restart its program, so that it uses this version of the app.
+
+**Earlier versions.** The five before the newest are under **Versions**. Picking one only shows it;
+**Go back to version 3** makes it the newest again, and your assistant is told. When a newer version came
+meanwhile, look at that one first (**Show it now**). **Compare** puts another
+version, or for a change the one you have now, beside it (on a narrower window, in the same place).
+
+**On one of your displays.** **Show on…** puts the draft on Display 1, 2 or 3 to try it at its real size, and it
+follows the new versions there. A line over it says that it is a draft, and none of its buttons does
+anything. **Stop**, there or in the live view, brings back what the display showed before; a display that
+was closed closes again. It also ends when you save or discard the draft, open another cockpit on
+that display or restart the app. A draft never goes to your stream, the overlay over the game or a phone.
+
+Saving is as on the card: **Save as new** and **Replace** save the version you see, never one that
+arrived a moment ago.
 
 #### Overlays over the game from your assistant
 
@@ -2221,8 +2359,50 @@ mouse and keyboard. To use the display's own keys (Tab, F11, Esc), pick it in th
 
 The first time, **Open cockpit** opens **Full dashboard**. After that it opens what you opened last.
 If you used the display in 1.x, or picked **Classic pages** for it before 2.2, it opens Full
-dashboard instead of the pages it had, and the app says so once. Classic pages (the display's own
-pages from before cockpits) are no longer offered from 2.2. What you pick stays.
+dashboard instead of the pages it had, and the app says so once. What you pick stays.
+
+The display always shows a cockpit. Its own pages from before cockpits (Cockpit, Missions, Session
+and Actions, with the quick bar under them) are gone from it. What was on them is on the **Live telemetry** page (missions,
+session, every action, the quick bar), on **Missions & stats**, and on a paired phone, whose own tabs
+did not change. If the app cannot store settings, the display shows Full dashboard each time it
+opens and the app says why. A cockpit you deleted, or whose pack is gone, reads **missing** and its
+name, with a button for Full dashboard.
+
+**Place and destination.** A cockpit can show where you are (a place and its places around it), your
+quantum destination and *how far to climb for quantum travel* near a planet or moon. The ready-made cockpits
+have them where they help, and the Designer has the panels **Place** and **Climb height** for yours. They show only in the
+app's own windows on this PC: the displays, Cockpit view and the cockpit on Live telemetry. On a stream, a
+phone or tablet, through the relay and in other programs the same place reads **Not shown here**.
+They are on by default. To hide them on one display, turn off **Place and destination** in Cockpits >
+Display settings (**What it shows**); each display has its own switch, and Cockpit view has one above the
+open cockpit.
+
+**Which server you are on.** Add the ready-made panel **Server info** (the region, the shard and how long you have
+been there, large; the game channel and the disconnects small; *Not on a server* in the main menu, with your place in the
+login queue), or search the values for *server*, *shard*, *region*, *channel* or *queue* to build your own:
+**Server region** (*US East*), **Server shard number** (*020*, as the game writes it), **Server region and shard** in one line
+(*US East · shard 020*), **Server shard** (*USE1B · 020*), **Server region code** (*USE1B*), **Full shard id**, **Game
+channel**, **Time on this server** and **Login queue estimate**. No ready-made cockpit has them. They show on your own
+screens on this PC only: Cockpit view, the cockpit on Live telemetry, the displays, and the
+[overlay over the game](#game-overlay-experimental). On a stream or a phone or tablet the part stays and reads **Not
+shown here**, and a file you share holds the part, not your server. Turn on **Read Game.log events** for them:
+without it the region, the time and the queue say so, and the shard shows only if the game sends it with its
+telemetry. They go away when you leave the server or close the game, and need the game's live telemetry connected.
+
+**All emotes.** The **All emotes** panel has every emote the game lists, as large keys in pages:
+the arrows go to the next and the last page. **On foot** and **Controls pad** use it. The smaller **Emotes**
+panel keeps its eight.
+
+**A hit and a jump.** When your hull or shields lose strength, the bar or ring on a cockpit shows for a moment how
+much was lost, and flashes; the first reading, another ship and a reading after a pause are never shown as a hit. During a jump the jump view
+shows how fast you travel beside the time left (*212K km/s est.*: worked out from the distance, the game does not send it).
+With reduced motion on in your system, or a look without motion, nothing flashes or moves: the lost part
+stands there in its colour for about a second and goes, and the jump view stands still.
+
+**What a key really presses.** You can give a key any label in the Designer. When a label says something
+else than the action, a small line under it says it: *Press:* and the action's name. A key too small for
+that line shows the action's name in place of your label, and so does any key while it says *Sending...*
+A key with a warning turns its line to the warning's colour.
 
 A key on a cockpit that cannot be pressed now is drawn dimmed with a dashed edge. Its panel says
 why once, beside its title (*Not available now*, *On the PC only*...), and the key's tooltip says
@@ -2231,17 +2411,35 @@ quieter colours; its words and numbers stay as readable as before.
 
 #### Several displays and display sets
 
-Up to three displays can be open, each with its own cockpit, size, place and mode. The
+Up to six displays can be open, each with its own cockpit, size, place and mode. Each open one is a
+window of its own that costs memory and processor time; one that is closed costs nothing. The
 arrow beside **Open cockpit** lists **Close all**, your display sets, your own cockpits, the
 ready-made ones, those from packs, and **All cockpits…** for the page. The button
 itself opens what you opened last (**Open** and the set's name for a set), or closes it.
+
+##### Which monitor a cockpit opens on
+
+**Open on…** lists the monitors of this PC, the main one first: the model (such as *XENEON EDGE*) and its
+size, where it sits, and what happens there.
+
+- *Opens here as Display 2*: the monitor is free. It takes the display that was there last, else one that
+  never had a place, so your other displays keep theirs. It opens at its last size, centred the first time.
+- *Replaces Combat on Display 1*: a display is open there, and its cockpit changes. No other
+  display moves or changes.
+- **Another window** opens one more display beside those that are open, up to six in all.
+- "Display 2" is the app's own number for a window. It is not the number Windows gives a monitor.
+- A monitor that gives no name reads *Monitor 4*, with its size and where it sits.
+- On Wayland the app cannot place windows, so a new display opens **fullscreen** on the monitor you
+  pick. **Another window** opens where the desktop puts it; drag it from there.
 
 A **display set** is a named list of displays: which cockpit, on which monitor, windowed,
 borderless or fullscreen. One click opens the whole set, moves displays that are open already, and
 closes those that are not in it. It can also set the screen of paired phones and tablets. Open what you want
 and press **Save as a set** at the top of Cockpits, or make one in Display settings with **New set**.
 
-- You can keep up to 12 sets. They stay on this PC and are not in the file you export from the
+- You can keep up to 12 sets, each with up to six displays. An app older than this version opens the
+  first three of a longer set, and drops the rest if you change any set there.
+- They stay on this PC and are not in the file you export from the
   Designer, because the monitors are this PC's.
 - A monitor that is not connected: that display opens windowed and the app says so. A screen that
   is gone: the display says **missing** and its name.
@@ -2272,10 +2470,8 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   5.0 channel Start is greyed out and says why next to it (on a wide bar; the reason is its
   name for screen readers on a narrow one). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
-  the display. While it waits for data, a small **PC app — Game** drawing under the standby's
-  sentence shows the link: a filled dot for an end that is there, the line solid (up), dashed
-  (being made) or broken with a small × (not there, for example with the USER.cfg line
-  missing). Alerts toast in the main window only; their sounds play here instead with
+  the display.
+  Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   should play the sounds and its sound has not started (the main window plays them meanwhile).
@@ -2289,45 +2485,29 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   or 3 seconds (critical, warning, info). Tap its X to close it; a tap anywhere else goes to the key under it. A newer or more
   severe alert takes its place. It follows the same choices as the edge. A cockpit screen open on
   a phone and Cockpit view in full window show it too.
-- **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
-  tab, or swipe left and right.
-  On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
-  fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and
-  Session show the same panels as the Live page (the balance is never shown, only gains and
-  spends). Alerts, History, Events, People, Stats and Recordings stay in the main window.
+- **Pages.** A cockpit has pages of its own, such as **Flight** and **On foot**: tap a tab, or swipe
+  left and right; it also goes to the page that fits what you do by itself, by the page rules in
+  its design. Alerts, History, Events, People, Stats and Recordings stay in the main window.
 - **Helmet where there is no air.** When the last reading says the air is not breathable, the
   **Helmet on / off** button reads **No air here** (**Open space** while you float outside without
   a reading) and a tap asks first; **Press anyway** sends it. The game does not say whether your
   helmet is on, so it asks either way. It is a warning, not a promise: with good air, or no
   reading at all, the button works as always and nothing says the air is safe. The same goes for
   the quick bar, your own panels and a paired phone.
-- **Actions.** Buttons that press game actions (lights, landing gear, shields...), all one
-  size and on one grid, in groups that sit side by side across the whole width (up to ten
-  buttons across on the Edge) so most of them fit without scrolling. On foot the
-  **On foot** group comes first (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe,
-  Inventory, each with its icon); in a ship the same group follows the ship's groups; big groups such as **Emotes** start folded behind one button (tap it to open);
-  groups that cannot work where you are (the ship's lights, flight, mining... on foot) are
-  folded into one muted **Not available now** line at the end. Every button has a readable
-  name (an emote reads *At ease*); the game's own name is its tooltip. One tap is one press, and the button says
-  **Sent** or **Not sent** for a moment, with the reason below. They work while **Allow game
-  actions** is on (Settings > Add-ons > Live telemetry, "Metrics + actions") and the stream is connected
-  to the game (stricter than the Actions tab, which only needs the switch); otherwise the page
-  says which one is missing and shows no button. With the keyboard, focus stays on the button
-  you pressed. On a short window (1280x360) the page drops its heading to fit more buttons.
-  Each button shows its state (**Lights · ON**) and what happens after a tap (see **Quick bar**
-  under Game actions). Dangerous
-  actions (self destruct, eject, power off...) are red and ask first, every time, with the same
-  dialog as the Actions tab. Turn the page on or off with **Actions page** in Cockpits >
-  Display settings (**What it shows**), where it can also be the page it shows. It is on by
-  default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
-  actions are pressed on the PC only.
+- **Actions.** The keys on a cockpit press game actions while **Allow game actions** is on (Settings >
+  Add-ons > Live telemetry, "Metrics + actions") and the stream is connected to the game. One tap is
+  one press; dangerous actions (self destruct, eject, power off...) ask first, every time. Every
+  action the game lists is on the **Actions** tab of the Live telemetry page. A paired phone or
+  tablet (LAN view) has its own Actions tab: big buttons in groups on one grid, the **On foot** group first while you
+  are on foot, big groups such as **Emotes** folded behind one button, and groups that cannot work where you are
+  in one muted **Not available now** line at the end. There dangerous actions are pressed on the PC only.
 - **Signals on foot.** The ready-made screen **On foot** has a **Signals** panel in every shape,
   with large keys for the emotes that tell your squad something: **Point** across the top,
   **Come** and **Wait** under it, **Agree** and **Disagree** at the bottom (in a low, wide place
   one row with Wait in the middle; in a narrow, tall one a column). The game lists no forward,
   left, right or stop signal, so the panel has none. It shows on foot only, and you can add it to
   a screen of your own from the Designer's **On foot** group. The **Emotes** panel keeps its eight
-  emotes.
+  emotes; **All emotes** has every one, in pages.
 - **Panels for a seat.** On a screen (this PC, the display, a phone or tablet) some panels are
   for one seat: the flight keys only for the pilot, the gun and mining keys for a pilot or a
   gunner. In another seat, as a passenger, or walking about the ship, such a panel keeps its
@@ -2340,36 +2520,31 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   and hull, fuel, threats, the contract, you), as they send a gunner to the **Gunner** page; the
   screens made for the pilot alone (Flight, Landing, Navigation, Controls pad) show a gunner or a
   passenger an **Aboard** page. No ready-made page shows another seat more than one such line.
-- **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
-  Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
-  vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page
-  (see **Cockpit buttons** there: tap, hold, hold 1 second to arm a dangerous one). The lamps
-  are ten equal lenses, five by two, 44 px tall, and the cockpit still fits 2560x720 without
-  scrolling (the warning band then leaves out the lit lamps, which the lenses show). One line
-  over the lamps says why none can press (*Replay*, *Link stale*, *Away*, *Game actions off*).
-  Turn them on or off with **Cockpit buttons** in Cockpits > Display settings: one switch for
-  the display and the Live telemetry page, on by default. A paired phone or tablet shows them
+- **Cockpit buttons.** The lamps, gauges and pills of the cockpit on the **Live telemetry** page press
+  their game action (see **Cockpit buttons** there: tap, hold, hold 1 second to arm a dangerous
+  one). Turn them on or off with **Cockpit buttons** in Cockpits > Display settings, on by default. The
+  keys of a cockpit on a display are its own and do not follow this switch. A paired phone or tablet shows them
   while the PC lets it press (its **Allow actions**): there a tap is always a tap (no hold is
   sent from a device), the Shields gauge, the SHLD lamp and the G-SAFE cell still switch off
   with a 0.6 second hold (the switch-off itself is a plain press), and the dangerous lamps
   (PWR, THR, QDRV) read *On the PC only*. With the switch off, or on a device
   not allowed to press, the cockpit looks as before.
-- **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
-  Cockpits > Display settings or Settings > Add-ons > Live telemetry (one switch for both windows). When what you do in game changes (going on
+- **Follow what I'm doing.** Off by default. Turn it on in Cockpits > Display settings or
+  Settings > Add-ons > Live telemetry. It is for the main window's Live telemetry page. When what you do in game changes (going on
   foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage
-  mode), the display goes back to its **Cockpit** page, and the Live telemetry page to **Now**
-  with the cockpit on top; the cockpit itself shows what fits each one. It never moves a page
+  mode), the Live telemetry page goes back to **Now** with the cockpit on top. It never moves a page
   you are using: it waits until the window has been left alone for 10 seconds. A page you pick
-  yourself stays until the next change, and a window or page you open (Live telemetry after
-  Missions & stats too) stays on its page until then. Turned on, it follows at once in the
-  window you turned it on in; the other window still waits until it has been left alone.
-  The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
-  On the display's **Actions** page following waits until you leave that page: it never takes
-  the buttons away while you press them.
+  yourself stays until the next change, and a page you open (Live telemetry after
+  Missions & stats too) stays until then. The menu, loading screens and replays switch nothing, and
+  Missions & stats is never switched. A cockpit on a display turns its pages by its own page rules,
+  whether this is on or off.
 - **Open the display when the game starts.** Off by default; the switch is on Cockpits > Display
-  settings. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
-  starts while the game already runs), where and how it was, without taking the focus
-  from the game (on Windows a display set to open fullscreen still takes it). **Open it** picks
+  settings, and setup asks it under **Starting up**. With it and Live telemetry on, a display opens once per game (also when the app
+  starts while the game already runs), without taking the focus
+  from the game (on Windows a display set to open fullscreen still takes it). **Which** picks what opens:
+  **What I opened last** (the default: that display or display set, where and how it was) or one of
+  your display sets, each display on its own monitor. If that set is deleted, what you opened last
+  opens. **Open it** picks
   when: **When I am in the game on a server** (the default: once you have been in the world for
   2 seconds, not at the menu or a loading screen; with Game.log events on it waits up to 10
   seconds more for the log to name the server) or **As soon as the game starts**. For the first,
@@ -2387,13 +2562,16 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   you hold (arm, hold for off, a held key) never turns into a scroll, so a finger that drifts a
   little still completes the hold; a tap is counted once however the screen reports it.
 - **The bar.** One slim row: the link as a dot and a word, the channel, what you are doing and
-  where on one line that shortens to fit, the page tabs, **Follow**, **Stop** (or **Start**)
-  **telemetry**, away from the page tabs, and one **window mode** button naming the mode
-  (tap it for Windowed, Borderless and Fullscreen). On a narrower bar Follow, Start / Stop, the
+  where on one line that shortens to fit, **Stop** (or **Start**)
+  **telemetry**, and one **window mode** button naming the mode
+  (tap it for Windowed, Borderless and Fullscreen). On a narrower bar Start / Stop, the
   mode and Close keep their icon only; they keep their full names for the keyboard and screen
   readers.
+- **When it shows nothing.** If live telemetry is off, none of your channels runs game version 5.0 or newer,
+  or the game's passphrase is missing or wrong, one line at the bottom of the display says so and that
+  you change it in the main window.
 - **What it can do.** The display window can call only the app commands it needs (live
-  telemetry, the Actions page, Mute, its own mode); anything else, such as LAN devices or
+  telemetry, a cockpit's keys, Mute, its own mode); anything else, such as LAN devices or
   settings, is refused for it and stays in the main window.
 - **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, in Cockpits > Display settings,
   or in Settings > Add-ons > Live telemetry > Cockpit display. **Windowed** has the usual
@@ -2408,7 +2586,7 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
 - **Size.** Text scales with the window's short side (1.5 times at 720 px tall), so a 2560x720
   panel reads like a desktop window at arm's length. Settings > Interface size does not apply
   to it. It follows the app's theme, accent and reduced motion.
-- **Remembered.** Its size, place, mode and last page are kept for next time. Fullscreen
+- **Remembered.** Its size, place, mode and cockpit are kept for next time. Fullscreen
   comes back only on the same screen it was on, and only when the app can tell that screen
   apart (on Linux not when two screens are the same model); otherwise it
   opens in its frame, centred. The first time it opens at 1920x540 (smaller on a small screen).
@@ -2452,6 +2630,22 @@ Credit: the colours, border shapes and weights of each maker's HUD were pulled f
 **AdobeWan AVS**.
 
 ### Share with a relay
+
+**Not in this version.** The relay left the app in 2.3 and returns as a separate plugin, which is not out yet.
+Nothing in the app sends to a relay, signs in to one or reads its keyring entries, whatever was on
+before.
+
+- **After an update from 2.2 or older** sharing and See my team have stopped. The Telemetry relay is no longer in
+  the Plugins list, and Team relay and Relay settings are gone. The app does not say this by itself.
+- **Your settings are kept, unused**: the address, room, name, data groups and choices (`[relay]` in `config.toml`), and
+  the sign-in and room password in your system's keyring. If you go back to 2.2 it finds them, and
+  sharing follows its start setting there (it asks first unless you chose **Reconnect by myself**). To remove the sign-in, click **Sign out** in 2.2 before you
+  update, or delete the entries in your keyring's own app.
+- **A join link** does nothing here but add a line to Activity.
+- **Team parts** (Party, My squad, Fleet list, Called target, Need help) stay in your designs and can
+  still be placed. They say that they need the relay plugin.
+
+**The rest of this section is how the relay works in 2.0 to 2.2.**
 
 **Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
 of your live data you choose, so the team sees each other on the relay's page. It sends
@@ -2508,9 +2702,24 @@ game running? The time counts from your click.
 The three parts are closed, each with a line that says what is set; the first one that still needs
 something is open.
 
+**Once the relay plugin is out** ([not yet](#share-with-a-relay); up to 2.2 the relay is part of the app), all
+of the above stays the same, and:
+
+- **Install** it first, on the Team relay page or on its page under **Settings > Add-ons > Plugins**.
+  You see what it asks for before anything is installed. The app keeps your choices, the
+  connection and the sign-in; the plugin gets only the data you share, only while you share it.
+- An update, removing it, or a version that StarOrg stopped ends sharing and See my team.
+  Turning the plugin off ends sharing. The app does not ask to reconnect after that: click
+  **Start sharing** again. If the app cannot save that sharing ended, it does not install the update.
+- If the plugin is off or cannot run when the app starts, the app forgets the room it would have
+  reconnected to.
+- **Uninstall** always deletes the relay sign-in and the room password from this PC, also with
+  **Keep its data**. The address and room stay unless you tick **Also forget the relay address and
+  room**.
+
 #### Set up the relay
 
-You need a relay your team runs, a room on it and its password (or a join link), and a Discord
+In 2.0 to 2.2 only ([not in this version](#share-with-a-relay)). You need a relay your team runs, a room on it and its password (or a join link), and a Discord
 account that relay lets in. Then:
 
 1. **Settings > Add-ons > Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
@@ -2530,6 +2739,8 @@ If something stops it, the plugin's page, the Team relay page and the setup say 
 | The sign-in was not allowed | Try again and allow it in the browser; if the relay itself says no, ask who runs it |
 | The relay refused the connection | **Check room and password**, then **Try again** |
 | The relay cannot be reached | Check the address; the app keeps trying by itself |
+| The room has ended | The relay closed the room for good; the app does not reconnect. Join another one |
+| The relay needs a new permission for this room | Ask who runs the relay; the app does not reconnect |
 | Another connection took over | You share from another PC or app with the same account and name; **Try again** takes it back |
 | Waiting for someone in the room to let you in | They have to let you in; nothing to do here |
 | Waiting for the game | Start the game with Live telemetry on |
@@ -2553,9 +2764,12 @@ is missing. **Back** keeps what you typed. Closing the wizard part way keeps wha
 turns nothing on. After the last step it shows the live status (connecting, sharing, or what
 still stops it). Everything stays editable in the section itself.
 
+Where the relay is a plugin you install there is no step-by-step setup: the page opens at the first
+part that is missing.
+
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
-oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
+oxygen, heart rate, role, and while See my team is on whether you are down, incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
 **Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
 **Contract** (they send nothing yet). A preview shows the next message as it would leave the
 PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
@@ -2570,7 +2784,8 @@ A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog
 relay's host and room; **Use this relay** saves the address, room and invite and opens the setup
 at what is still missing. It never turns on
 Live telemetry, sharing or a group, and never signs you in: you still do each yourself. If the
-Telemetry relay plugin is off, the dialog says that accepting turns it on too. If
+Telemetry relay plugin is off, the dialog says that accepting turns it on too; it then connects
+to nothing until you start sharing or See my team. If
 sharing is on and the link names another relay or room, accepting it turns sharing off (the
 dialog says so first): turn it on again to share in the new room.
 ([privacy](privacy.md#telemetry-relay-off-by-default))
@@ -2594,7 +2809,7 @@ How a join link reaches the app:
 
 #### See my team
 
-**Off by default.** See my team shows the other members of your room inside the app, in a panel of your
+In 2.0 to 2.2 only ([not in this version](#share-with-a-relay)). **Off by default.** See my team shows the other members of your room inside the app, in a panel of your
 cockpit. Turn it on in **Relay settings**, under Your team. You need what sharing needs (the address,
 the room, a sign-in, the game streaming), but no data group: you can see your team and share nothing.
 Everyone in the room then sees that you are there, with your Discord user id and name. The line under the switch says
@@ -2651,7 +2866,7 @@ The team's data stays in this PC's memory and is gone when you stop. It never go
 tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
 with that source's own switch on. Three alerts (teammate down, dead, needs help) follow your
 [Notifications](telemetry-alerts.md#alerts-about-your-team) choice. In a version of the app without
-the relay the parts read "Not in this version".
+the relay (2.3) the parts read "Needs the relay plugin, which is not installed".
 ([privacy](privacy.md#see-my-team-its-own-switch-off-by-default))
 
 ### Telemetry bridge
@@ -2920,8 +3135,13 @@ game.
 **Overlays & screens > Designer > Overlays** makes a whole overlay of your own: one Browser Source, any panels you
 like, placed anywhere.
 
-1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
-   Mission tracker, Quiet; pick a theme above them first), or **New overlay**.
+1. Press **Use this** on a ready-made one (pick a theme above them first), or **New overlay**.
+   Flight strip, Combat corners, Quantum banner, Mining, Mission tracker, Navigation and Quiet are
+   panels along the edges. Five are made to play with: they have no boxes and leave the crosshair free.
+   **Visor** has speed and height as walls beside the crosshair, with a landing line while the gear is
+   out. **Dogfight** and **Turret** put shields, guns and threats around it. **On foot** shows health
+   and oxygen, and the body figure once you are hurt. **All round** turns its page itself: flying, a
+   jump, mining, driving, on foot. **Lower third** is for a stream: your session in one line.
 2. **Canvas**: one size for both uses, 1920 x 1080 to start with. Over the game, pick your monitor
    from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
    stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
@@ -2930,10 +3150,12 @@ like, placed anywhere.
    Your panels, then the built-in ones by kind (Dashboard rows, On foot, Flight, ...) and those of
    packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
    its name or its group, without accents and in any case; every word you type must match. Esc or
-   the cross clears it. Parts that cannot work right now are not in the list at all: the party parts
-   (Party, My squad, Fleet list, Called target, Need help) appear only while you are in a relay room,
-   and the Navigation parts only while Navigation is on. A line at the foot of the list says so, and
-   the list changes by itself when you join or leave a room or switch Navigation. Parts already on
+   the cross clears it. Under it you pick the groups (**Where from**, **What it shows** or **No
+   groups**) and the order (**As listed**, **Name** or **Size**). Parts that cannot work right now are not in the list at all: the party parts
+   (Party, My squad, Fleet list, Called target, Need help) need the
+   [relay plugin](#share-with-a-relay), which is not installed, and the Navigation parts
+   appear only while Navigation is on. A line at the foot of the list says so, and
+   the list changes by itself when you switch Navigation. Parts already on
    your overlay stay where they are, and you can still move, duplicate or remove them. The ready-made
    overlays follow the same rule: **Navigation** is listed only while Navigation is on. Drag a part to move it. A **corner** scales
    it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
@@ -2941,10 +3163,14 @@ like, placed anywhere.
    **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
    size a panel can still be read at). Or type the pixels; arrow keys move it too. Parts snap to the
    edges, the centre, a margin and each other. **Alerts in words** is a part as well, one a page.
+   **No box** takes a panel's box and title away and outlines its text, so it reads over the bare
+   game picture, bright or dark. It is for small parts near the middle; the group **Slim parts for
+   overlays** has some made for it.
 4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
    come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
 5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never
-   saved and never on stream.
+   saved and never on stream. **Cockpit guides** marks where a ship's own instruments are (HUD strips,
+   screens, radar, crosshair), so you can keep your parts clear of them ([below](#cockpit-guides)).
 6. **Save**, then **Add to OBS**. Changes you save show in OBS within about two seconds.
 
 Buttons on a panel are lamps on a stream: nothing can be pressed. **CrimeStat** and **Play alert sounds**
@@ -2957,6 +3183,23 @@ working as they are; **Make a design from this** starts one from a panel overlay
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
 everyone watching, and with alert sounds on, audible. The URL holds no password and no private
 settings, so showing it on stream is safe.
+
+#### Cockpit guides
+
+Over the game, an overlay can hide what the cockpit itself shows. Pick a ship under **Cockpit guides**
+above the canvas (**None** to start with) and faint yellow boxes mark its instruments, for 20 ships. A line under
+the canvas names the parts that lie over one; nothing stops you from placing them there. The boxes are
+a help while you edit: they are not saved with the overlay and never show in the game or on stream.
+**Build on screen** draws them too, for the ship you picked in the editor; pick **None** to leave them
+out. The choice is kept until you close the app.
+
+A cockpit looks larger or smaller with your **Field of View**, so the boxes follow it. The app reads that one
+number from the settings the game saved for the channel you chose. When there is none, or they cannot be read,
+type the number from the game's options. It is the number for the monitor your game overlay is set to (the main one
+unless you chose another). The canvas should have that monitor's shape: on a wider one the cockpit is in the middle,
+on a taller one (16:10, 4:3) its sides are cut off.
+The boxes were measured on pictures and are approximate: a patch or a moved seat can shift a cockpit. They
+are from Stay On Target by AdobeWan AVS (MIT).
 
 ### Game overlay (experimental)
 
@@ -2995,8 +3238,8 @@ On the page you also choose:
   the focus). Where the desktop cannot tell (a native Wayland game off KDE, gamescope), the page
   says so and the overlay stays visible while the game runs.
 
-Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
-Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
+Party, called target, fleet and need help parts draw nothing here: they need the
+[relay plugin](#share-with-a-relay), which is not installed. Buttons on a panel are lamps, and an
 overlay makes no sound here.
 
 The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and
@@ -3062,7 +3305,7 @@ overlay on screen** start it.
   editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
 - **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
   stays folded, here and in the editor), with **Search parts** on top when the keys reach the
-  overlay. As in the editor, the party parts appear only while you are in a relay room and the
+  overlay. As in the editor, the party parts are not offered in this version and the
   Navigation parts only while Navigation is on; a line at the foot of the drawer says so. Click a part to add it: it lands in a free place away from the middle of the screen. Or
   drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
   folded to its title row; it stays where you put it until you close the app.
@@ -3095,8 +3338,23 @@ overlay on screen** start it.
 - If the overlay was changed in the app meanwhile, nothing is written over it until you press
   **Save over it**. In the overlay editor, unsaved changes are saved before building starts.
 
-**A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
-overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
+**Global keys.** Off until you turn on **Use global keys** at the bottom of the page. They work while the
+game is in front, as long as the app runs, and act on this app only: they never press anything in the game.
+
+| Key | Does |
+|---|---|
+| Ctrl+Alt+O | shows or hides the overlay |
+| Ctrl+Alt+B | **Build on screen** on the chosen overlay; press it again to stop, your changes are kept |
+| Ctrl+Alt+E | brings the app to the front with the overlay editor open |
+
+- **Windows, and Linux with X11**: click a key on the page and press the new one. It needs Ctrl, Alt or
+  Super, except F13 to F24, Pause and Scroll Lock. The page says when another program has the key.
+- **Linux with Wayland**: your desktop holds the keys. It asks you to confirm them the first time; **Change
+  the keys** or the desktop's shortcut settings change them later. If you say no, the switch goes off.
+  Where a desktop has no such window, the page says so: use the command below.
+
+**A command for it.** For a desktop shortcut or a Stream Deck the page also has a command that shows and
+hides the overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
 Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
 runs and the switch is on. If the app is not running, the key starts it in the tray (minimized where
 there is no tray), so nothing opens over the game.
@@ -3196,7 +3454,8 @@ gives it back.
 The game keeps your binds per joystick slot (js1, js2, and so on), not per stick. After a replug, a
 driver change or another start order, a stick can land in another slot. Its binds are then on the
 wrong stick. **Devices > Joysticks** shows which stick is in which slot, how many binds each slot
-has, and whether that is the order you saved as good.
+has, and whether that is the order you saved as good. Below that, **Flight controls** shows what
+moves your ship.
 
 - **Turn it on:** Settings > Add-ons > Plugins > **Joystick slots** (off by default; saved as
   `[experimental] joystick_slots` in `config.toml`). It does not need Live telemetry.
@@ -3248,6 +3507,24 @@ is older than the last start of the game. It names the likely cause too, because
 mix the slots up again. The whole `actionmaps.xml` goes back, so binds you changed since that copy
 are lost; you see that and confirm it first. When there is no such copy, the page says so.
 
+**Flight controls.** A table of what moves your ship: pitch, yaw, roll, strafe left and right, strafe
+up and down, and throttle (forward and back). For each it shows:
+
+- the slot and the axis, button or hat; a move can have more than one;
+- **Inverted**, for an axis: whether the game turns it around;
+- **Full input at**, only when your controls file sets it (the game calls it saturation): at 85% the axis gives
+  everything it has from 85% of its travel on;
+- **From**: **Set by you**, or **Game default** for what you never changed. The defaults are those of
+  Alpha 5.0.0; a later patch can change them.
+
+The same control can be in the table twice. A default you never cleared still works when you put another move on its
+control, so that control then does both.
+
+**Not on a stick** means no joystick does that move; a key, the mouse or a gamepad may, and the table
+does not list those. The table shows what the game last saved, not how far a stick is pushed now, and it only
+covers flying a ship. You change the controls in the game. It is not there when the controls file is missing or
+cannot be read. The way of reading them is from Stay On Target by AdobeWan AVS (MIT).
+
 ## Navigation (experimental)
 
 A plugin, off by default (**Settings > Add-ons > Plugins > Navigation**). Its page is in the **Game** group and
@@ -3289,6 +3566,7 @@ opens on Nyx I.
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
 a minute). That corrects this planet or moon on this PC until you remove the correction.
+The button stays after the app says you arrived, until you pick another place or end the guidance.
 
 On Linux the pickup needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11, and GNOME). The page says so
 when none is there. The turn and the accuracy have **not been checked in the game yet**.
@@ -3359,6 +3637,38 @@ starorg-codex://nav/go?v=1&body=<id>&loc=<x>,<y>,<z>[&n=<name>][&ch=live|ptu][&s
 - Strict: no other parts, each at most once, at most 2048 characters. The link only opens the page on
   that place. While the plugin is off the page says so. A website cannot tell whether the link worked.
 
+## Trade log (experimental)
+
+A plugin, off by default (**Settings > Add-ons > Plugins > Trade log**; saved as `[experimental] trade_log`
+in `config.toml`). Its page is in the **My stuff** group. It lists what you bought and sold at commodity
+terminals, read from `Game.log`, and works with Live telemetry off.
+
+**What the numbers are:** they come from the requests in your game log. The game does not log that a trade
+went through, only that one was refused. So a result is an **estimated trading result**. Auto-loading fees,
+fuel, repairs and fines are in no number.
+
+- **At the top:** the estimated trading result of the last session with a trade and of all sessions, what your
+  held stock cost, and the sales with no known purchase. A session is one run of the game.
+- **Trades:** newest first, with time, commodity, amount, aUEC, price per SCU, and the place or, when the log
+  names none, the shop. Both are the log's own names. A refused trade says why and is in no sum. Filter by
+  session, commodity, bought or sold. With a session picked, the first number at the top is of that session.
+- **How a sale is matched:** first to what you bought of that commodity in the same session, at its average
+  cost, then to older stock. Older stock counts until 30 days after its newest purchase. Whatever a sale
+  has beyond that is a **sale with no known purchase** (mined, salvaged, looted, bought before the list
+  began, or bought more than 30 days before the sale) and is not in the result. Loose items are never matched.
+- **Held stock:** what you bought and were not seen selling. Lost cargo stays in it.
+- **Read older game logs** reads the logs the game keeps in `logbackups` of the channel being read, only when
+  you press it. Each is read once; one that could not be read is tried again at the next press. At most the
+  first 128 MB of a log is read.
+- **Clear** deletes the trades of every channel for good. Older logs do not bring back a trade made before it.
+  If the file was damaged, the copy kept as `trades.json.bad` is deleted too.
+- **Unknown commodity (1a2b3c4d):** the app has no name for it yet. Names come from the game data the app has
+  already read for that channel.
+
+With several channels the app reads the one whose game is running, else your default channel; it notices a
+change within about 10 seconds. The list shows one channel at a time. It keeps the newest 5000 trades (2 MB
+at most). What is stored: [privacy](privacy.md#trade-log-experimental-off-by-default).
+
 ## Links that open a screen
 
 A `starorg-codex://open/...` link opens the app on a screen with its search filled in. The
@@ -3393,8 +3703,8 @@ starorg-codex://open/<screen>[?q=<search, URL-encoded>]
   be in any case. No `q` opens the screen and leaves its search as it was.
 - Activity gets one line per link: the screen it opened (never the search text), or for a
   refused link its length and the reason.
-- It works in every build, also the Microsoft Store version and builds without the relay.
-  Registration is the same as for the relay's join link ([Linux](linux.md#the-app-link-starorg-codex),
+- It works in every build, also the Microsoft Store version.
+  Registration is the same as for the app's other links ([Linux](linux.md#the-app-link-starorg-codex),
   [Windows](windows.md)): the installers and the Store package register it; an AppImage, a
   portable or a self-built copy registers itself when it starts, unless an installed copy
   handles the link already.
@@ -3475,6 +3785,7 @@ Settings > Storage and help shows how much the app keeps and where:
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
 | Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear shard history** |
 | Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
+| Trade log (experimental, its plugin) | `~/.local/share/starorg-codex/telemetry/trades/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\trades\`) | one file, 5000 trades and 2 MB; not in the cache folder or its cap; **Clear** on the Trade log page |
 | Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/`, and `~/.local/share/starorg-codex/backups/settings/` for [Settings backup](#settings-backup) | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):
@@ -3617,18 +3928,22 @@ says how many it hides). Changes save as you make them.
   folder the app reads. Display only. A settings file from before 2.1 starts with it as Developer
   mode was, since Developer mode showed them then (`show_internal_names` under `appearance` in
   `app.json`).
-- **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
+- **Window and tray:** four switches, all off by default. *Start StarOrg Codex when the PC starts*
+  shows what your system has now, also when its entry starts another copy of the app or was switched
+  off in the system; where the entry is: [Linux](linux.md#start-with-the-pc),
+  [Windows](windows.md#start-with-the-pc). *Close to tray* (closing hides the
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
-  showing its window). While one is on, the app has an icon in the system tray: click it to
+  showing its window: *In the tray*, or *On the taskbar*). While one of the last three needs it, the app has an icon in the system tray: click it to
   show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
   Codex*, *Game overlay* or *Quit*. While the game overlay is on, the app also has the icon, even
-  with all three switches off; closing the window still quits then. *Game overlay* shows and
+  with these switches off; closing the window still quits then. *Game overlay* shows and
   hides the overlay over the game, like the command on its page; it is ticked while the overlay
   is not hidden by you, greyed as *Game overlay (waiting for the game)* while the game is not
   running, and as *Game overlay (off in the app)* when its switch is off: the tray never turns
-  it on. Starting the app with `--minimized` (for example from an autostart entry)
+  it on. It is greyed with the reason too while a click could show nothing: no overlay chosen, Live
+  telemetry off, a missing library, a desktop that cannot show it, or an overlay that failed. Starting the app with `--minimized` (for example from a shortcut of your own)
   starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
-  (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
+  (`close_to_tray`, `minimize_to_tray`, `start_minimized`, `start_to_taskbar`). Linux needs
   `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on
   GNOME that is the AppIndicator extension. Without them Settings says "No system tray found
   on this desktop", close quits, minimize uses the taskbar and *Start minimized* starts
@@ -3685,9 +4000,10 @@ the place. **Close** puts it away for good. A new install never shows it.
 **Settings > Add-ons > Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
+support), **Joystick slots**
 ([Joysticks](#joysticks-experimental)), **Navigation**, **Settings backup**
-([Settings backup](#settings-backup)), **Developer tools**
+([Settings backup](#settings-backup)), **Trade log**
+([below](#trade-log-experimental)), **Developer tools**
 ([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded.
 The list has two groups: **StarOrg**, the app's own (they use the game's files, this PC or
 StarOrg's own services), and **Other services and makers**, the ones that work with a service or
@@ -3700,6 +4016,11 @@ server or Developer tools first notes the memory their workers use.
 **Options.** A plugin can have a few switches of its own under its main one, shown as
 **Options** on its page while it is on, such as Developer tools' **Model exports**. They are
 kept in `config.toml` under `[plugins."<plugin id>"]` and never start or stop the plugin.
+
+**Cockpit content.** In a build that can install plugins, one may bring themes, widgets, screens and
+overlay templates. While it is on they are in the designer's lists under **Plugin: <name>**. An
+overlay is used as a copy of your own; a screen can also be opened as it is. Off or uninstalled, a design that uses its widget keeps the
+place and says what is missing ([private plugins](private-plugins.md)).
 
 A plugin that is **off** is its switch and one line. Everything else of it is gone from the app, or
 is one line such as "Telemetry bridge is off." with a link to that switch. Turn it **on** and its
@@ -3721,7 +4042,8 @@ A row is in one of five states:
   by itself.
 - **Not in this version**: the plugin is not part of this build; its switch cannot be used.
 
-**Telemetry relay.** Its switch puts the relay into the app and never starts sharing. Off (the
+**Telemetry relay.** Not in this list since 2.3, and nothing of it runs
+([what happens to your settings](#share-with-a-relay)). In 2.0 to 2.2 its switch puts the relay into the app and never starts sharing. Off (the
 default, also after an update from 1.x), nothing of the relay runs, shows or reads your keyring. On,
 its page shows the relay panel ([above](#share-with-a-relay)): the relay and room, the sign-in,
 what is sent, and **Start sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.
@@ -3736,6 +4058,42 @@ when the plugin they need is back on. Turning Live telemetry off removes its lin
 `USER.cfg`, as its own switch always did. Turning Live telemetry on from the list opens its
 setup, because it needs a game channel. Turning on a plugin whose provider is off saves its
 switch and offers that setup.
+
+**Plugins from a file** (not in the Microsoft Store version). A plugin that you or somebody else made
+and signed. StarOrg has not checked it and cannot stop it: only install one from somebody you trust.
+[Plugins from a file](private-plugins.md) shows how to install one, and how to make your own.
+
+- **Install from a file** opens your system's file dialog for a `.starorg` or `.zip` file, then a
+  review: who signed it, each thing it asks for, and what it may read of the game's log, which you
+  pick. Your system asks before anything is installed. Two such plugins fit. A new one is off until
+  you switch it on.
+- The first plugin of a maker is marked **New maker**, with the fingerprint of their key to compare
+  with the one the maker gives you. Your yes puts them on **Makers you trust**; a no stores nothing.
+- **Makers you trust** has room for four. **Add a maker by hand** takes the text of a `.pub` file, for a
+  plugin file that does not bring it.
+- They are called Private plugin 1 and 2, with the maker's name from your list. No text of the plugin's own is
+  shown but its id and, in quotes, the names of its links and buttons.
+- Each has a page, also while it is off: its state and what to do about it, **Connect** and
+  **Disconnect** when it signs in somewhere, its options, what it may read of the log, what it has
+  saved and the most its database may take, what it was allowed, **Update from a file** and
+  **Uninstall**. Uninstall asks whether to keep or delete what it saved; what was kept is listed
+  under **Data of removed plugins**.
+- **Sharing**, an option that is off at first, tells the plugin whether you want it to send
+  anything. What holds a plugin back is its own switch and what you allowed.
+- **Links**: a website or another program can open a link for a plugin
+  (`starorg-codex://plugin/<plugin id>/<link>`). The app comes forward and asks you, with the plugin,
+  what it calls the link, and every value in it. The buttons stand below the last value: scroll down
+  to them when there are many. The plugin gets nothing before you say yes. **Always
+  allow this link** is offered only for a link that shows the plugin's page and nothing else; **Ask
+  me again** under **Links** on that page takes it back. For a plugin that is off, or that you do not
+  have, nothing is done.
+- **Links** on the plugin's page also has the plugin's buttons, each with the address or the screen
+  it opens. Only your press opens one.
+- **Remove** at a maker also uninstalls their plugins.
+- They need your system's password store (GNOME Keyring, KWallet, Windows Credential Manager). While
+  it is locked they wait, and nothing else does. Closed its question? **Try again** asks it once more.
+- **The list of installed plugins does not read** stops every such plugin; **Remove all sandboxed
+  plugins** beside it is the way out.
 
 **Show activity** lists what plugins did in this run of the app (started, stopped, a refused
 request, a key press), by plugin id with counts. It is kept in memory only, and the diagnostics

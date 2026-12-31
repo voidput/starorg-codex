@@ -28,6 +28,8 @@ pub enum AuditKind {
     Failed,
     /// One per press (H15).
     Press,
+    /// What a sandboxed plugin was given, as numbers.
+    Counts,
 }
 
 impl AuditKind {
@@ -40,6 +42,7 @@ impl AuditKind {
             AuditKind::Stopped => "stopped",
             AuditKind::Failed => "failed",
             AuditKind::Press => "press",
+            AuditKind::Counts => "counts",
         }
     }
 }

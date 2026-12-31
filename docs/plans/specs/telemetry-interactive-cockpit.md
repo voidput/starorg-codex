@@ -2,7 +2,7 @@
 title: "Interactive cockpit: stateful controls, panels, layouts, windows and sharing"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-29
 ---
 
 # Interactive cockpit: stateful controls, panels, layouts, windows and sharing
@@ -18,6 +18,10 @@ and look are this app's own.
 
 Surfaces: Cockpit > Live telemetry (main window), the telemetry display window(s), pop-out panel
 windows, and the LAN paired page (phone or tablet).
+
+> **2026-12-29:** the display window has no pages of its own any more: it shows a cockpit (a screen design,
+> [v2-panel-designer](v2-panel-designer.md)). Where this note gives the display a quick bar, an Actions page,
+> cockpit buttons on its Cockpit page or "Classic", that now holds for the Live telemetry page and a paired phone only.
 
 ## 0. Rules this keeps
 
@@ -408,7 +412,7 @@ a slot. For N:
 - **Labels.** `telemetry-display` stays slot 1 (old keys and saved state keep working);
   `telemetry-display-2` and `-3`; pop-outs `telemetry-pop-1` to `-4`. A strict parser
   (`display::slot_of(label) -> Option<(Kind, u8)>`, TS twin) replaces comparisons with the constant.
-- **Limits.** 3 display windows and 4 pop-outs. Each is a webview (its own process on Linux, on
+- **Limits.** 6 display windows (3 until 2.2) and 4 pop-outs. Each is a webview (its own process on Linux, on
   the order of 100 MB or more each) and each receives every telemetry event.
 - **Rust (`display.rs`).** `open`, `close`, `status`, `set_mode_on`, `released`, `reaction`,
   `apply_zoom` take the label; `Reopen` becomes a map per label; the main window's close closes

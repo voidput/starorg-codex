@@ -6,10 +6,16 @@
    * default; "Add to my current fleet" merges; "Remove all ships first" also drops the ships of
    * My ships the import lacks (the report lists them). Nothing is written before Import. The real backend
    * opens the file picker inside the dry run and keeps the file for the Import step.
+   *
+   * A list from a `starorg-codex://fleet/import` link (`incoming`, lib/fleetlink.ts) is untrusted: it
+   * fills the paste box and nothing else, never over the user's own work (then a line offers it),
+   * and goes when the dialog closes, unless the user edited it.
    */
+  import { untrack } from 'svelte';
   import FileJson from '@lucide/svelte/icons/file-json';
   import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Link from '@lucide/svelte/icons/link';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import * as Dialog from '@/components/ui/dialog';
   import * as Alert from '@/components/ui/alert';
@@ -20,6 +26,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { ChannelRef, FleetHull, FleetImportReport } from '@/lib/contract/types';
+  import { boxAfterClose, entriesOf, holdsList, listText, onArrival } from '@/lib/fleetlink';
   import { int } from '@/lib/format';
   import { toast } from '@/lib/stores/toast.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -29,8 +36,17 @@
     target,
     catalog,
     initialMode = 'file',
+    incoming = $bindable(null),
     ondone,
-  }: { open: boolean; target: ChannelRef; catalog: FleetHull[]; initialMode?: 'file' | 'paste' | 'starorg'; ondone: () => void } = $props();
+  }: {
+    open: boolean;
+    target: ChannelRef;
+    catalog: FleetHull[];
+    initialMode?: 'file' | 'paste' | 'starorg';
+    /** A list that came by link, taken (set to null) at once. */
+    incoming?: string[] | null;
+    ondone: () => void;
+  } = $props();
 
   const uid = $props.id();
   let mode = $state<'file' | 'paste' | 'starorg'>('file');
@@ -45,6 +61,12 @@
   let failed = $state<string | null>(null);
   /** Picks for ambiguous rows: row name -> hull. Applied right after the import. */
   let picks = $state<Record<string, string>>({});
+  /** The box holds a link's list (as it came, or edited since). */
+  let linked = $state(false);
+  /** A link's list the user's own work keeps out, until they choose. */
+  let offered = $state<string | null>(null);
+  /** Text in the box that a new list may replace (`ImportBox.settled`). */
+  let settled = '';
 
   $effect(() => {
     if (open) {
@@ -52,8 +74,37 @@
       report = null;
       failed = null;
       picks = {};
-    }
+    } else untrack(forgetLink);
   });
+  // After the effect above: a list that opened the dialog finds it reset.
+  $effect(() => {
+    const ships = incoming;
+    if (!ships) return;
+    untrack(() => {
+      incoming = null;
+      const list = listText(ships);
+      const what = onArrival({ mode, text, settled, report: !!report, busy }, list);
+      if (what === 'fill') useList(list);
+      else offered = what === 'ask' ? list : null;
+    });
+  });
+
+  /** Put a link's list into the box. Only that: the check and the import are the user's clicks. */
+  function useList(list: string) {
+    mode = 'paste';
+    report = null;
+    failed = null;
+    picks = {};
+    text = settled = list;
+    linked = true;
+    offered = null;
+  }
+
+  /** The dialog closed: a link's list does not come back when it opens again, the user's edits do. */
+  function forgetLink() {
+    offered = null;
+    ({ text, settled, linked } = boxAfterClose({ text, settled, linked }));
+  }
 
   const hullName = (id: string) => catalog.find((h) => h.hull === id)?.name.trim() ?? id;
   const source = () => (mode === 'paste' ? { kind: 'text' as const, text } : mode === 'starorg' ? { kind: 'star-org' as const } : { kind: 'file' as const });
@@ -83,7 +134,10 @@
       const left = r.unmatched.length + r.ambiguous.length - Object.keys(picks).length;
       const gone = r.removed_from_order.length;
       toast('success', `Imported ${ships} ships (${r.hulls.length} models)`, `${gone ? `${gone} removed from My ships, ` : ''}${r.added_to_order} added to the end.${left > 0 ? ` ${left} still to match.` : ''} Nothing is written to the game until ship names are on and you apply.`);
-      open = false;
+      if (mode === 'paste') settled = text;
+      // A list that came meanwhile is not lost with the dialog: it is next.
+      if (offered !== null) useList(offered);
+      else open = false;
       ondone();
     } catch (e) {
       failed = toContractError(e).message;
@@ -103,6 +157,20 @@
         Reads your RSI+ fleet export and matches each one to a ship of {target.channel}. Your fleet replaces the one imported before; the order you set stays, new ships are added at the end.
       </Dialog.Description>
     </Dialog.Header>
+    {#if offered !== null}
+      {@const list = offered}
+      <div class="border-primary/40 bg-primary/10 flex shrink-0 flex-wrap items-center gap-2 rounded-md border p-2.5 text-[12.5px]" role="status" data-link-offer>
+        <Link class="text-primary size-4 shrink-0" aria-hidden="true" />
+        <span class="min-w-48 flex-1">A link sent a ship list with {entriesOf(list)}. What you have here was kept.</span>
+        <span class="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={busy} onclick={() => useList(list)}>Use the link's list</Button>
+          <Button size="sm" variant="ghost" onclick={() => (offered = null)}>Keep mine</Button>
+        </span>
+      </div>
+    {/if}
+    {#if linked && mode === 'paste'}
+      <p class="text-muted-foreground flex shrink-0 items-start gap-1.5 text-[12.5px]" role="status" data-link-note><Link class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> This list came from a link. Nothing changes until you press Import.</p>
+    {/if}
     {#if !report}
       <div class="grid min-h-0 gap-3 overflow-y-auto">
         <Segmented
@@ -136,6 +204,7 @@
             <textarea
               id="{uid}-paste"
               bind:value={text}
+              oninput={(e) => { if (linked && !holdsList(e.currentTarget.value, settled)) linked = false; }}
               rows="8"
               spellcheck="false"
               placeholder={'Aegis Gladius\n2x Drake Cutlass Black\nF7A Hornet Mk II'}

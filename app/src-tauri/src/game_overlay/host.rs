@@ -78,7 +78,7 @@ pub enum Ask {
     Retry,
     /// Write (or remove) our KWin rule.
     Rule(bool),
-    /// From the player's own button in the main window, and from nowhere else.
+    /// From the player's own button in the main window or their global key, and from nowhere else.
     Arrange(GameOverlayArrangeRequest),
     ArrangeStop,
     ArrangeSaved(GameOverlayArrangeSavedRequest),
@@ -165,7 +165,8 @@ pub trait Source {
     fn telemetry_on(&self) -> bool;
     /// `None`: it could not be read now, or its file is damaged or a newer version's.
     fn doc(&self) -> Option<CockpitDoc>;
-    /// The bus's served values, plus `nav.*` only while Navigation shows the position here.
+    /// The bus's served values, plus `nav.*` only while Navigation shows the position here, plus the
+    /// server the player is on (`super::server_values`, `pc.shard` and the rest).
     fn values(&self) -> BTreeMap<String, Json>;
     /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
     /// draws made-up `nav.*` too.
@@ -193,6 +194,8 @@ struct Shared {
     /// Dropped by the thread when it ends.
     done: Mutex<Option<Receiver<()>>>,
     wants: Arc<AtomicBool>,
+    /// The last status of a thread that stopped by a fault: what [`Ask::Status`] answers from then on.
+    stopped: Arc<Mutex<Option<GameOverlayStatus>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -220,13 +223,16 @@ impl Host {
         let (tx, rx) = channel();
         let (end, done) = channel::<()>();
         let (back, wants) = (tx.clone(), self.0.wants.clone());
+        let stopped = self.0.stopped.clone();
         let spawned = std::thread::Builder::new()
             .name("starorg-game-overlay".into())
             .spawn(move || {
                 let _end = end;
                 let base = Instant::now();
                 let now = move || base.elapsed().as_millis() as i64;
-                Engine::new(desk(back), source, wants).run_guarded(&rx, now);
+                let last = Engine::new(desk(back), source, wants).run_guarded(&rx, now);
+                // Before `rx` goes: whoever still waits for an answer finds it.
+                *lock(&stopped) = last;
             });
         if spawned.is_ok() {
             *slot = Some(tx);
@@ -250,9 +256,14 @@ impl Host {
         if !self.running() {
             return None;
         }
+        let status = ask == Ask::Status;
         let (tx, rx) = channel();
         self.tell(Msg::Ask(ask, Some(tx)));
-        Some(rx.recv().unwrap_or_else(|_| Err(gone())))
+        Some(rx.recv().unwrap_or_else(|_| {
+            // A window that opens after the fault heard no status event: it is told here.
+            let last = status.then(|| lock(&self.0.stopped).clone()).flatten();
+            last.ok_or_else(gone)
+        }))
     }
 
     /// `--overlay`: nothing waits for it.
@@ -403,10 +414,14 @@ impl<D: Desk, S: Source> Engine<D, S> {
     }
 
     /// [`Self::run`]; a fault in it never leaves the window over the game, where nothing could take
-    /// it away any more.
-    fn run_guarded(mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
+    /// it away any more. The last status after a fault, `None` after a plain end.
+    fn run_guarded(
+        mut self,
+        rx: &Receiver<Msg>,
+        now: impl Fn() -> i64,
+    ) -> Option<GameOverlayStatus> {
         if catch_unwind(AssertUnwindSafe(|| self.run(rx, &now))).is_ok() {
-            return;
+            return None;
         }
         // Not `close`: the fault may have come between the window and the note of it.
         let _ = catch_unwind(AssertUnwindSafe(|| self.desk.close()));
@@ -424,6 +439,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
             (self.arrange, self.preview) = (None, None);
             self.publish(Err(NotShown::Stopped), now());
         }));
+        self.last.filter(|s| s.reason == Some(NotShown::Stopped))
     }
 
     fn run(&mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
@@ -1238,6 +1254,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 // The Navigation parts are drawn; their values come only as `Source::values`
                 // holds them, so they read "Position is hidden" until the player shows it here.
                 position: true,
+                // The server the player is on, as the teammates: this is their own screen.
+                server: true,
             };
             d.sound = false;
             let doc = self.doc.as_ref()?;
@@ -1384,6 +1402,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 });
                 let t = (now - p.since) as f64 / 1000.0;
                 let mut v = sample_values(t, crate::overlay::now_ms());
+                v.extend(crate::contract::server_values::sample());
                 if self.src.position() {
                     v.extend(nav_sample_values(t));
                 }
@@ -1419,6 +1438,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
             let hello = json!({ "v": 1, "design": s.config });
             self.desk.send("hello", hello);
             w.told = None;
+            // It starts with no card: the one it showed before went with `gone`, or with the page.
+            w.card_until = 0;
             PageState::new(s.config.clone(), last)
         });
         let mut out = page.step(&s, link, &v, &read, &fresh);

@@ -1,5 +1,6 @@
 //! StarOrg Codex desktop app: a thin Tauri 2 shell over `starorg-core` (spec 3.1, 9).
 
+pub mod autostart;
 pub mod bridge;
 pub mod commands;
 pub mod contract;
@@ -7,17 +8,22 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod draft_display;
+pub mod fleetlink;
 pub mod game_overlay;
 pub mod gpu;
+pub mod hotkeys;
 pub mod joysticks;
 pub mod lan;
 pub mod main_monitor;
 pub mod mcp;
+pub mod monitor_models;
 pub mod navlink;
 pub mod navlive;
 pub mod openlink;
 pub mod overlay;
 pub mod packs;
+pub mod pluginlink;
 pub mod plugins;
 pub mod relay;
 pub mod served_assets;
@@ -29,6 +35,7 @@ pub mod telemetry_dial;
 pub mod telemetry_hub;
 pub mod timers;
 pub mod tokens;
+pub mod tradelog;
 pub mod tray;
 pub mod uiscale;
 pub mod update;
@@ -51,9 +58,15 @@ pub fn builder<R: tauri::Runtime>(
         // The windows holding the live telemetry stream (the Live screen, the display).
         .manage(contract::telemetry::ScreenHolds::default())
         // The `starorg-codex://open/...` link waiting for the UI (crate::openlink).
-        .manage(openlink::PendingOpen::default())
+        .manage(openlink::PendingOpen::<contract::open::OpenLink>::default())
+        // The ship list of a `starorg-codex://fleet/import` link, likewise (crate::fleetlink).
+        .manage(openlink::PendingOpen::<contract::open::FleetLink>::default())
+        // The question of a `starorg-codex://plugin/...` link (crate::pluginlink).
+        .manage(pluginlink::LinkDesk::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
+        // An assistant's draft on one of the player's displays, before it is saved.
+        .manage(draft_display::DraftDisplay::default())
         // A telemetry display and the game overlay's window may call only their own commands
         // (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
@@ -105,6 +118,8 @@ fn backend() -> (
             .unwrap_or_else(|e| panic!("StarOrg Codex cannot start: {e}"));
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
+        // "Start with the PC": only the app itself reaches this system's autostart.
+        b.autostart_slot().put(autostart::system());
         // Pre-0.3.0 `starorg-strings` folders: said once in Activity, never touched.
         b.say_old_folders(starorg_core::old_folders::find());
         // The plugin host (crate::plugins): its built-ins reach the backend from now on.
@@ -300,6 +315,8 @@ pub fn run() {
             }));
             // Before anything may start: a room left on when the app closed is switched off
             // and asked about (or, with "Reconnect by myself", switched on again).
+            // With the sandboxed plugin that is done when its gate opens (`relay::slot`).
+            #[cfg(not(feature = "relay-plugin"))]
             b.relay_host().settle_launch();
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
             // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
@@ -314,14 +331,20 @@ pub fn run() {
         // host pass that changed it.
         {
             use tauri::Emitter;
-            let b = app.state::<BackendState>().0.clone();
+            let shared = app.state::<BackendState>().0.clone();
+            // Weak: the host is the backend's own.
+            let b = std::sync::Arc::downgrade(&shared);
             let handle = app.handle().clone();
-            b.plugins_host().set_sink(std::sync::Arc::new(
+            shared.plugins_host().set_sink(std::sync::Arc::new(
                 move |l: &starorg_plugin_host::PluginList| {
-                    let _ = handle.emit(
-                        contract::plugins::PLUGINS_EVENT,
-                        contract::plugins::PluginList::from(l),
-                    );
+                    let Some(b) = b.upgrade() else {
+                        return;
+                    };
+                    let _ = handle.emit(contract::plugins::PLUGINS_EVENT, b.plugin_list(l));
+                    // A plugin's looks, panels and screens came or went: as for a pack.
+                    if b.plugins_packages().is_some_and(|p| p.documents_changed()) {
+                        let _ = handle.emit(contract::packs::PACKS_EVENT, ());
+                    }
                 },
             ));
         }
@@ -426,6 +449,8 @@ pub fn run() {
             b.telemetry_host()
                 .game_overlay()
                 .run(app.handle(), &b, crate::game_overlay::find_game);
+            // The global keys (crate::hotkeys): none is held while their switch is off.
+            b.hotkeys_host().run(app.handle(), &b);
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {

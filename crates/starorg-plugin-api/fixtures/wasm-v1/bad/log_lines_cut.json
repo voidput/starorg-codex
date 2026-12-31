@@ -1,0 +1,16 @@
+{
+  "expect": "invalid value: cut",
+  "head": {
+    "v": 1,
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "t": "log_lines",
+    "level": "raw",
+    "seq": 1,
+    "lines": 1,
+    "dropped": 0,
+    "cut": 2,
+    "held_back": 0
+  },
+  "body": "x"
+}

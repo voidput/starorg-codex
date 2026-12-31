@@ -482,6 +482,25 @@ fn nothing_to_show_hides_it_after_the_fade() {
     assert_eq!(r.done(), ["hide"]);
 }
 
+/// The page drops its cards with `gone`: back within a card's time there is nothing left to show.
+#[test]
+fn a_card_does_not_outlive_a_short_hide() {
+    let mut r = Rig::shown();
+    r.world().values.insert("ship.g".into(), json!(-1.0));
+    r.world().alerts.push(card(5));
+    r.go(1_000);
+    assert!(r.visible() && r.reason().is_none(), "the card shows");
+    r.ask(Ask::Switch(Switch::Hide)).unwrap();
+    r.go(500);
+    r.ask(Ask::Switch(Switch::Show)).unwrap();
+    r.go(500);
+    assert_eq!(r.reason(), Some(NotShown::NothingToShow));
+    assert!(!r.visible(), "no empty window");
+    r.world().alerts.push(card(6));
+    r.go(250);
+    assert!(r.visible(), "the next card shows");
+}
+
 #[test]
 fn a_part_that_goes_has_time_to_fade() {
     let mut r = Rig::shown();
@@ -1151,6 +1170,79 @@ fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
     assert!(r.visible());
 }
 
+/// The server the player is on is drawn over the game, as the teammates are: what the app gives
+/// reaches the page while a part reads it, goes when the app has none, and a stream of the same
+/// design gets nothing even from an answer that holds it.
+#[test]
+fn the_server_shows_over_the_game_and_on_no_stream() {
+    let mut r = Rig::on();
+    {
+        let mut w = r.world();
+        w.values
+            .insert("pc.shard".into(), json!("MARK9Z \u{b7} 777"));
+        w.values.insert("pc.region".into(), json!("Mock Region"));
+        w.values
+            .insert("pc.shard.id".into(), json!("mock_mark9z_1_777"));
+        w.values.insert("pc.server.time".into(), json!(61.0));
+        // What the app never gives this window: it goes no further either.
+        w.values.insert("pc.place".into(), json!("CANARY"));
+        w.values.insert("identity.shard".into(), json!("CANARY"));
+        w.values.insert("identity.shard_id".into(), json!("CANARY"));
+        w.game = vec![7];
+        let p = w.doc.as_mut().unwrap().panels.get_mut("p-1").unwrap();
+        p["elements"] = json!([
+            {"kind": "readout", "at": [0, 0, 12, 6], "signal": "pc.shard"},
+            {"kind": "readout", "at": [0, 6, 12, 6], "signal": "pc.region"},
+            {"kind": "readout", "at": [0, 12, 12, 6], "signal": "pc.place"},
+            {"kind": "readout", "at": [12, 0, 12, 6], "signal": "pc.shard.id"},
+            {"kind": "readout", "at": [12, 6, 12, 6], "signal": "pc.server.time"},
+            {"kind": "readout", "at": [0, 18, 6, 6], "signal": "identity.shard"},
+            {"kind": "readout", "at": [6, 18, 6, 6], "signal": "identity.shard_id"},
+        ]);
+    }
+    r.go(0);
+    r.e.page_ready();
+    r.go(1_000);
+    let last = |r: &Rig| {
+        let w = r.world();
+        let (_, v) = w
+            .sent
+            .iter()
+            .rfind(|(_, d)| d.get("values").is_some())
+            .unwrap();
+        v["values"].clone()
+    };
+    let v = last(&r);
+    assert_eq!(v["pc.shard"], json!("MARK9Z \u{b7} 777"), "{v}");
+    assert_eq!(v["pc.region"], json!("Mock Region"), "{v}");
+    assert_eq!(v["pc.shard.id"], json!("mock_mark9z_1_777"), "{v}");
+    assert_eq!(v["pc.server.time"], json!(61.0), "{v}");
+    assert!(!format!("{:?}", r.world().sent).contains("CANARY"));
+    // Left the server: the page is told that there is none.
+    r.world().values.insert("pc.shard".into(), Json::Null);
+    r.world().values.insert("pc.region".into(), Json::Null);
+    r.go(1_300);
+    let v = last(&r);
+    assert_eq!(
+        (&v["pc.shard"], &v["pc.region"]),
+        (&Json::Null, &Json::Null)
+    );
+
+    // The same design as a stream serves it.
+    let w = r.world();
+    let doc = w.doc.as_ref().unwrap();
+    let d = overlay_design::read("overlay-1", &doc.overlay_designs["overlay-1"]).unwrap();
+    assert!(!d.privacy.server, "a design as read is for a stream");
+    let s = serve(d, &doc.panels, &doc.looks);
+    assert!(s.config.to_string().contains("pc.shard"), "the part stays");
+    let mut all = w.values.clone();
+    all.insert("pc.shard".into(), json!("CANARY"));
+    let (_, v) = overlay_design::view(&s, Follow::default(), &all, true, 0);
+    let sent = view_values(&s, &v, &all);
+    assert!(sent.keys().all(|k| !k.starts_with("pc.")), "{sent:?}");
+    assert!(!json!(sent).to_string().contains("CANARY"));
+}
+
 /// Identity signals never reach the page, whatever the bus says.
 #[test]
 fn no_identity_value_reaches_the_page() {
@@ -1196,6 +1288,36 @@ fn the_thread_answers_ends_and_answers_no_more() {
     host.shutdown(Duration::from_secs(5));
     assert!(!host.wants_stream());
     assert!(host.ask(Ask::Status).unwrap().is_err());
+}
+
+/// A window that asks first after the fault heard no status event.
+#[test]
+fn a_window_that_asks_after_a_fault_is_told_it_stopped() {
+    let r = Rig::on();
+    r.world().game = vec![7];
+    let host = Host::default();
+    let w = r.w.clone();
+    let (ready, listens) = channel();
+    host.start(
+        move |back| {
+            ready.send(back).unwrap();
+            Fake(w)
+        },
+        Fake(r.w.clone()),
+    );
+    let back = listens.recv().unwrap();
+    assert!(host.ask(Ask::Status).unwrap().is_ok());
+    r.world().fault = true;
+    back.send(Msg::Ready).unwrap();
+    let done = lock(&host.0.done).take().unwrap();
+    let end = done.recv_timeout(Duration::from_secs(5));
+    assert_eq!(end, Err(RecvTimeoutError::Disconnected));
+    for _ in 0..2 {
+        let st = host.ask(Ask::Status).unwrap().unwrap();
+        assert_eq!(st.reason, Some(NotShown::Stopped));
+    }
+    // What would have to do something still says that nothing can.
+    assert!(host.ask(Ask::Preview).unwrap().is_err());
 }
 
 /// One message of each kind, read by `app/tests/gameoverlaypage.test.ts` through the page's own

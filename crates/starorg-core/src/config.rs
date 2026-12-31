@@ -62,8 +62,8 @@ impl Config {
         }
     }
 
-    /// Write `config.toml` with every table but `[patch_repos]`, `[relay]` and `[mcp]`, which are
-    /// kept as they are on disk: they change only through
+    /// Write `config.toml` with every table but `[patch_repos]`, `[relay]`, `[relay_plugin]`
+    /// ([`crate::relay_plugin`]) and `[mcp]`, which are kept as they are on disk: they change only through
     /// [`update_config`](crate::source::patch_repo::update_config), [`update_relay_prefs`] and
     /// [`update_mcp_design_drafts`], so a copy loaded before someone added or switched a repo,
     /// stopped sharing with the relay, or turned an assistant's drafts off, cannot undo that.
@@ -80,7 +80,7 @@ impl Config {
             }
             if let Ok(disk) = disk {
                 out.patch_repos = disk.patch_repos;
-                for key in [RELAY, MCP] {
+                for key in [RELAY, MCP, crate::relay_plugin::RELAY_PLUGIN] {
                     match disk.extra.get(key) {
                         Some(r) => {
                             out.extra.insert(key.into(), r.clone());
@@ -399,19 +399,26 @@ pub struct WindowPrefs {
     pub minimize_to_tray: bool,
     /// `start_minimized`: the app starts without showing its window.
     pub start_minimized: bool,
+    /// `start_to_taskbar`: with `start_minimized`, the window starts on the taskbar, not in the
+    /// tray. Off (the tray where there is one) is what it did before this key.
+    pub start_to_taskbar: bool,
 }
 
 impl WindowPrefs {
-    /// Any switch on: the app keeps a tray icon.
+    /// Any switch that uses the tray is on: the app keeps a tray icon. Starting on the taskbar
+    /// needs none.
     pub fn any(&self) -> bool {
-        self.close_to_tray || self.minimize_to_tray || self.start_minimized
+        self.close_to_tray
+            || self.minimize_to_tray
+            || (self.start_minimized && !self.start_to_taskbar)
     }
 
-    fn keys(&self) -> [(&'static str, bool); 3] {
+    fn keys(&self) -> [(&'static str, bool); 4] {
         [
             ("close_to_tray", self.close_to_tray),
             ("minimize_to_tray", self.minimize_to_tray),
             ("start_minimized", self.start_minimized),
+            ("start_to_taskbar", self.start_to_taskbar),
         ]
     }
 }
@@ -428,6 +435,7 @@ pub fn window_prefs(cfg: &Config) -> WindowPrefs {
         close_to_tray: on("close_to_tray"),
         minimize_to_tray: on("minimize_to_tray"),
         start_minimized: on("start_minimized"),
+        start_to_taskbar: on("start_to_taskbar"),
     }
 }
 
@@ -1349,6 +1357,53 @@ pub fn set_game_overlay_prefs(cfg: &mut Config, p: &GameOverlayPrefs) {
     }
 }
 
+/// `config.toml` `[hotkeys]`: the app's global keys (docs/plans/specs/hotkeys.md). Read by the
+/// desktop app only; an absent section is off. The app checks the names and the keys: this keeps
+/// text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HotkeyPrefs {
+    pub enabled: bool,
+    /// The player's own key by action; empty text: none. An action without an entry has its default.
+    pub keys: BTreeMap<String, String>,
+}
+
+/// The `[hotkeys]` settings (a value of the wrong kind is its default).
+pub fn hotkey_prefs(cfg: &Config) -> HotkeyPrefs {
+    let t = cfg.extra.get("hotkeys").and_then(|t| t.as_table());
+    HotkeyPrefs {
+        enabled: t
+            .and_then(|t| t.get("enabled")?.as_bool())
+            .unwrap_or_default(),
+        keys: t
+            .and_then(|t| t.get("keys")?.as_table())
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .collect(),
+    }
+}
+
+/// Set the `[hotkeys]` settings. Defaults are stored as no key; keys the app does not know stay; a
+/// section left empty is removed.
+pub fn set_hotkey_prefs(cfg: &mut Config, p: &HotkeyPrefs) {
+    let mut t = match cfg.extra.remove("hotkeys") {
+        Some(toml::Value::Table(t)) => t,
+        _ => toml::Table::new(),
+    };
+    t.remove("keys");
+    t.remove("enabled");
+    if p.enabled {
+        t.insert("enabled".into(), true.into());
+    }
+    if !p.keys.is_empty() {
+        let keys = p.keys.iter().map(|(k, v)| (k.clone(), v.clone().into()));
+        t.insert("keys".into(), toml::Value::Table(keys.collect()));
+    }
+    if !t.is_empty() {
+        cfg.extra.insert("hotkeys".into(), toml::Value::Table(t));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1386,6 +1441,34 @@ mod tests {
         let mut c = back;
         set_game_overlay_prefs(&mut c, &GameOverlayPrefs::default());
         assert!(!c.extra.contains_key("game_overlay"));
+    }
+
+    #[test]
+    fn hotkey_prefs_are_off_and_keep_what_they_do_not_know() {
+        let mut c = Config::default();
+        assert_eq!(hotkey_prefs(&c), HotkeyPrefs::default());
+        let p = HotkeyPrefs {
+            enabled: true,
+            keys: [("overlay-toggle", "Ctrl+Alt+P"), ("overlay-build", "")]
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .into(),
+        };
+        set_hotkey_prefs(&mut c, &p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(text.contains("[hotkeys.keys]"), "{text}");
+        assert_eq!(hotkey_prefs(&toml::from_str(&text).unwrap()), p);
+        set_hotkey_prefs(&mut c, &HotkeyPrefs::default());
+        assert!(!c.extra.contains_key("hotkeys"));
+        let mut odd: Config = toml::from_str(
+            "[hotkeys]\nenabled = 1\nlater = 2\n[hotkeys.keys]\na = 3\nb = \"F13\"\n",
+        )
+        .unwrap();
+        let p = hotkey_prefs(&odd);
+        assert!(!p.enabled);
+        assert_eq!(p.keys.keys().collect::<Vec<_>>(), ["b"]);
+        set_hotkey_prefs(&mut odd, &HotkeyPrefs::default());
+        let left = odd.extra["hotkeys"].as_table().unwrap();
+        assert_eq!(left.keys().collect::<Vec<_>>(), ["later"]);
     }
 
     /// One bad value never takes the good ones with it.
@@ -1990,6 +2073,7 @@ mod tests {
             close_to_tray: true,
             minimize_to_tray: false,
             start_minimized: true,
+            start_to_taskbar: false,
         };
         set_window_prefs(&mut c, on);
         assert_eq!(window_prefs(&c), on);
@@ -1998,7 +2082,8 @@ mod tests {
             text.contains("[window]")
                 && text.contains("close_to_tray = true")
                 && text.contains("start_minimized = true")
-                && !text.contains("minimize_to_tray"),
+                && !text.contains("minimize_to_tray")
+                && !text.contains("start_to_taskbar"),
             "{text}"
         );
         let back: Config = toml::from_str(&text).unwrap();
@@ -2011,6 +2096,32 @@ mod tests {
         assert!(!window_prefs(&hand).any());
         set_window_prefs(&mut hand, WindowPrefs::default());
         assert!(toml::to_string(&hand).unwrap().contains("future = 1"));
+    }
+
+    #[test]
+    fn starting_on_the_taskbar_is_its_own_key_and_needs_no_icon() {
+        // A config from before the key: the tray, as it was.
+        let old: Config = toml::from_str("[window]\nstart_minimized = true\n").unwrap();
+        assert!(!window_prefs(&old).start_to_taskbar);
+        assert!(window_prefs(&old).any());
+        let mut c = old;
+        let taskbar = WindowPrefs {
+            start_minimized: true,
+            start_to_taskbar: true,
+            ..Default::default()
+        };
+        assert!(!taskbar.any());
+        set_window_prefs(&mut c, taskbar);
+        let back: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(window_prefs(&back), taskbar);
+        // Another switch still wants the icon.
+        assert!(
+            WindowPrefs {
+                close_to_tray: true,
+                ..taskbar
+            }
+            .any()
+        );
     }
 
     #[test]

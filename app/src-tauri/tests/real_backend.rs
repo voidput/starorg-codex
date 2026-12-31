@@ -3501,6 +3501,10 @@ impl ReleaseFetch for FakeGitHub {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "store",
+    ignore = "the Store updates the app: a Store build never asks GitHub"
+)]
 fn update_check_asks_only_with_the_switch_on_and_keeps_its_state() {
     let Fake {
         _t, dirs, backend, ..
@@ -5059,8 +5063,10 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
     let relay =
         || starorg_core::config::relay_prefs(&starorg_core::config::Config::load(&f.dirs).unwrap());
     assert!(!relay().plugin && !relay().sharing());
-    // A build without the relay leaves the switch alone (and cannot share).
-    assert_eq!(relay().was_on, cfg!(feature = "relay"), "asked once");
+    // A build without the relay leaves the switch alone (and cannot share); the sandboxed one
+    // settles it too, for a way back to 2.2.
+    let settles = cfg!(any(feature = "relay", feature = "relay-plugin"));
+    assert_eq!(relay().was_on, settles, "asked once");
     // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
     // complaint: docs/release.md), and the copied log has another time than the one scanned.
     // The Game.log scan read the profile's logs with blueprint line parser 1: a newer parser
@@ -5474,19 +5480,18 @@ fn patch_news_at_start_reads_only_its_file_and_a_failed_note_is_not_retried() {
     assert_eq!(b.patch_news(f.live()).unwrap(), first);
     assert_eq!(used(), long_ago, "the cached game data was read");
 
-    // The summary cannot be written: said as not read, and not tried again this run.
+    // The summary cannot be written: said as that (reading again would not help), and not tried again this run.
     let kept = f.dirs.data.join("patch-news");
     std::fs::remove_dir_all(&kept).unwrap();
     std::fs::write(&kept, b"in the way").unwrap();
     let b = restarted(&f);
-    assert_eq!(
-        b.patch_news(f.live()).unwrap().state,
-        PatchNewsState::NotRead
-    );
+    let said = b.patch_news(f.live()).unwrap();
+    assert_eq!(said.state, PatchNewsState::NotKept);
+    assert_eq!(said.build, first.build);
     std::fs::remove_file(&kept).unwrap();
     assert_eq!(
         b.patch_news(f.live()).unwrap().state,
-        PatchNewsState::NotRead
+        PatchNewsState::NotKept
     );
     assert!(!kept.exists());
     // The next run tries again.

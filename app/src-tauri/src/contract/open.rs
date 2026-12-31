@@ -6,6 +6,10 @@
 //! the [`OpenLink`] and holds it in [`crate::openlink::PendingOpen`] for a cold start; the UI
 //! takes it with `open_pending_link` on mount and after each event. Nothing here writes,
 //! applies, launches or turns anything on, and none of it depends on the relay.
+//!
+//! A `starorg-codex://fleet/import?ships=...` link ([`crate::fleetlink`]) comes the same way with
+//! a [`FleetLink`] for the Ships screen's import box. [`FLEET_LINK_EVENT`] carries no list: every
+//! window hears an event, and only the main one may call `open_pending_fleet_link`.
 
 use super::types::*;
 use serde::{Deserialize, Serialize};
@@ -94,6 +98,26 @@ pub async fn open_pending_link(
     Ok(pending.take_at(std::time::Instant::now()))
 }
 
+/// Event name of "a ship list arrived by link" (no payload; `open_pending_fleet_link` has it).
+pub const FLEET_LINK_EVENT: &str = "fleet-link";
+
+/// A checked ship list from a link: the lines for the import dialog's paste box (`Arrow`,
+/// `2x Cutlass Black`), 1 to 200 of at most 100 characters each. Untrusted text; nothing is
+/// checked against the game or imported before the user does it in the dialog.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetLink {
+    pub ships: Vec<String>,
+}
+
+/// `open_pending_fleet_link`: the ship list that arrived by link, cleared; `null` when none is
+/// waiting or it is older than 10 minutes. Changes nothing else.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn open_pending_fleet_link(
+    pending: tauri::State<'_, crate::openlink::PendingOpen<FleetLink>>,
+) -> CmdResult<Option<FleetLink>> {
+    Ok(pending.take_at(std::time::Instant::now()))
+}
+
 /// Command names, in handler order (all in [`super::COMMAND_NAMES`] and the TS client's
 /// `COMMANDS`).
-pub const OPEN_COMMAND_NAMES: &[&str] = &["open_pending_link"];
+pub const OPEN_COMMAND_NAMES: &[&str] = &["open_pending_link", "open_pending_fleet_link"];

@@ -90,8 +90,8 @@ test('in another arrangement of its own, its keys must keep 44 px', () => {
  * smallest (second, where it differs from the usual).
  */
 const FAULTS = {
-  default: 'air assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink foot-more fuel g gear-lights heading hull jump-check jump-progress link log-events log-session modes nav-light objectives operator-selector page-keys power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session session-large shields ship-notes ship-status ship-wheel signals sounds speed switched-off trends vehicle vitals you',
-  smallest: 'alerts alerts-large assists body-figure boost clocks cooldowns countermeasures defence drive-large emotes fleet flight-keys flight-mode fuel gear-lights gun-list guns heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large quantum reserve-bars reserve-rings reserves-large scan-hail session-large shield-chart shields ship-status ship-wheel signals sounds speed switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone',
+  default: 'actions-wheel air altitude-wall assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink foot-more fuel g gear-lights header heading hull jump-check jump-progress link log-events log-session modes nav-light objectives operator-selector page-keys pages-wheel place power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session session-large shields ship-notes ship-status ship-wheel signals slim-arms slim-body slim-defence slim-flight slim-session slim-turret sounds speed speed-altitude-walls speed-wall switched-off trends vehicle vitals you',
+  smallest: 'alerts alerts-large altitude-wall assists body-figure boost clocks cooldowns countermeasures defence drive-large emotes emotes-all fleet flight-keys flight-mode foot-line fuel gear-lights gun-list guns header heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large qt-climb quantum reserve-bars reserve-rings reserves-large scan-hail server-info session-large shield-chart shields ship-status ship-wheel signals slim-arms slim-body slim-defence slim-flight slim-landing slim-session slim-turret sounds speed speed-altitude-walls speed-wall switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone',
 };
 const faulty = (k: keyof typeof FAULTS) => new Set(FAULTS[k].split(' ').map((id) => `builtin-${id}`));
 
@@ -108,10 +108,10 @@ test('every built-in panel upright: never "reads" where the browser found a faul
     // The whole width at half its usual height: the browser found none there, and neither does this.
     assert.equal(panelFit(p, [Math.min(24, p.size.max[0]), Math.min(p.size.max[1], Math.max(2, p.size.min[1], Math.ceil(p.size.default[1] / 2)))]).fits, true, `${id} full width`);
   }
-  // Of the 107 panels at their usual size, these two read by the rule; the browser draws 57 whole
-  // (the rule's false alarms are the other 55, and every smallest the browser draws whole).
-  assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-party-strip default']);
-  assert.equal(Object.keys(BUILTIN_PANELS).length, 107);
+  // Of the 138 panels at their usual size, these three read by the rule; the browser draws more whole
+  // (the rule's false alarms are the others, and every smallest the browser draws whole).
+  assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-foot-line default', 'builtin-party-strip default']);
+  assert.equal(Object.keys(BUILTIN_PANELS).length, 138);
 });
 
 test('every suggested size is inside the panel\'s range and the page, no narrower, and reads by the rule, in every built-in look', () => {
@@ -193,7 +193,7 @@ test('the measured table matches every built-in panel as it is now', () => {
   const stale = Object.entries(BUILTIN_PANELS).filter(([id, p]) => MEASURED.panels[id]?.hash !== panelHash(p)).map(([id]) => id);
   // Until then the app stays right: a panel without a matching entry is answered by the rule.
   const check = textHash(readFileSync(new URL('../scripts/render/inspect.ts', import.meta.url), 'utf8'));
-  assert.equal(MEASURED.check, check, 'the render check (scripts/render/inspect.ts) changed since builtins/phonefit.gen.ts was drawn, so every entry is stale. Run node scripts/gen-phone-fit.ts --stale (from app/; all 107 panels, about 85 minutes). Until then the app answers built-in panels from verdicts of the old check');
+  assert.equal(MEASURED.check, check, 'the render check (scripts/render/inspect.ts) changed since builtins/phonefit.gen.ts was drawn, so every entry is stale. Run node scripts/gen-phone-fit.ts --stale (from app/; all 114 panels, about 85 minutes). Until then the app answers built-in panels from verdicts of the old check');
   const fix = 'Run node scripts/gen-phone-fit.ts --stale (from app/; draws only those panels, about half a minute to a minute each). Until then the app answers them by the rule, so it stays correct';
   assert.deepEqual(stale, [], `changed since builtins/phonefit.gen.ts was made: ${stale.join(', ')}. ${fix}.`);
   assert.deepEqual(Object.keys(MEASURED.panels).sort(), Object.keys(BUILTIN_PANELS).sort(), `a panel added or removed. ${fix}.`);
@@ -291,7 +291,7 @@ test('measured: the built-in designs\' own upright pages, which the browser draw
       for (const m of f.misfits) flags.push(`${b.design.id} ${pg.id} ${m.id} ${m.at.join(',')} ${m.fit.by}`);
     }
   }
-  assert.equal(placed, 213);
+  assert.equal(placed, 314);
   // None: Navigation's Aboard page had Quantum at 10 by 4 under its page tabs, where a jump's last line is too small; it has five rows now.
   assert.deepEqual(flags, []);
 });

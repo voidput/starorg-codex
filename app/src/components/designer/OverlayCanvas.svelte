@@ -29,6 +29,7 @@
     selected,
     picture = null,
     backdrop = 'checker',
+    zones = [],
     maxHeight = 520,
     panels = undefined,
     looks = undefined,
@@ -48,6 +49,8 @@
     picture?: string | null;
     /** Synthetic canvas backdrop behind transparent parts when no picture is picked. */
     backdrop?: 'checker' | 'space' | 'split';
+    /** Where a cockpit's own instruments are (lib/designer/cockpitZones.ts): guides to keep clear of. */
+    zones?: readonly PartRect[];
     maxHeight?: number;
     /** The panels and looks the design may name; the designer's own when not given. */
     panels?: Readonly<Record<string, { panel: Panel }>>;
@@ -178,6 +181,7 @@
   >
     {#if picture}<img src={picture} alt="" class="oc-layer" draggable="false" />{/if}
     <div class="oc-layer"><OverlayFace design={shown} {page} {width} {sample} {hidden} {panels} {looks} {team} /></div>
+    {#each zones as z, i (i)}<div class="oc-zone" style:left="{z.x * 100}%" style:top="{z.y * 100}%" style:width="{z.w * 100}%" style:height="{z.h * 100}%" aria-hidden="true"></div>{/each}
     <div class="oc-safe" style:left="{mx}%" style:right="{mx}%" style:top="{my}%" style:bottom="{my}%" aria-hidden="true"></div>
     {#each shown.pages[page]?.parts ?? [] as p, i (p.id)}
       {@const src = parts[i] ?? p}
@@ -248,6 +252,14 @@
     border: 1px dashed rgb(255 255 255 / 0.18);
     pointer-events: none;
   }
+  /* A light line beside a dark one, so it shows on any picture; no more than that. */
+  .oc-zone {
+    position: absolute;
+    border: 1px solid rgb(255 209 102 / 0.5);
+    outline: 1px solid rgb(4 8 13 / 0.35);
+    background: rgb(255 209 102 / 0.07);
+    pointer-events: none;
+  }
   .oc-part {
     position: absolute;
     border: 1px solid transparent;
@@ -296,6 +308,17 @@
     border-radius: 3px;
     background: var(--primary);
     touch-action: none;
+  }
+  /* Held larger than drawn. */
+  .oc-handle::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  @media (pointer: coarse) {
+    .oc-handle::before {
+      inset: -14px;
+    }
   }
   /* Over the game (Arrange on screen): the arranging chrome's --arr-* values of ArrangeLayer.svelte,
      an accent line beside a dark one so a frame shows on any picture, square handles. */

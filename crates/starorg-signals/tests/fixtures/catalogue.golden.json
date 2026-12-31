@@ -3140,7 +3140,124 @@
       "retired": null,
       "since": 7,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.quantum.destination_kind",
+      "kind": "state:marker|world|station|surface|rocks",
+      "needs_ship": true,
+      "retired": null,
+      "since": 8,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "ship.face1.recharge",
+      "kind": "state:none|counting|at_least|estimate|waiting",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face1.recharge_in",
+      "kind": "number:s:0:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face2.recharge",
+      "kind": "state:none|counting|at_least|estimate|waiting",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face2.recharge_in",
+      "kind": "number:s:0:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face3.recharge",
+      "kind": "state:none|counting|at_least|estimate|waiting",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face3.recharge_in",
+      "kind": "number:s:0:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face4.recharge",
+      "kind": "state:none|counting|at_least|estimate|waiting",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face4.recharge_in",
+      "kind": "number:s:0:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face5.recharge",
+      "kind": "state:none|counting|at_least|estimate|waiting",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face5.recharge_in",
+      "kind": "number:s:0:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face6.recharge",
+      "kind": "state:none|counting|at_least|estimate|waiting",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.face6.recharge_in",
+      "kind": "number:s:0:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 9,
+      "verified": true
     }
   ],
-  "version": 7
+  "version": 9
 }

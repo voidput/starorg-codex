@@ -1,6 +1,6 @@
 //! System tray, close/minimize to tray and start minimized (Settings -> Look and window).
 //!
-//! The three switches are `[window]` in `config.toml` (`starorg_core::config::WindowPrefs`),
+//! The switches are `[window]` in `config.toml` (`starorg_core::config::WindowPrefs`),
 //! all off by default: then there is no tray icon and the window behaves as it always did.
 //! The icon exists only while at least one switch is on, the game overlay's switch is on (its
 //! menu has the overlay's Show/Hide), or the app was started with [`MINIMIZED_FLAG`]; it is added
@@ -10,14 +10,15 @@
 //! The window must never become unreachable. Hiding happens only while the icon is there, and
 //! when it cannot be made (Linux without an AppIndicator library or without a tray in the
 //! panel, or any build error) close quits, minimize minimizes and "Start minimized" starts
-//! minimized to the taskbar. A failed icon never panics the app: the Linux library is looked
+//! minimized to the taskbar. "Start minimized" can also be asked for on the taskbar
+//! (`start_to_taskbar`), with or without a tray. A failed icon never panics the app: the Linux library is looked
 //! for before it is loaded, and the build runs under `catch_unwind` on the main thread.
 //!
 //! Like the native dialogs, the backend exists before the Tauri app, so the app puts its
 //! [`TrayHost`] into a [`TraySlot`] the backend shares.
 
 use starorg_core::config::WindowPrefs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Command-line flag: start without showing the window, once, whatever the setting says.
@@ -80,14 +81,19 @@ pub struct OverlayItem {
 /// [`OverlayItem`] of a status of the game overlay.
 pub fn overlay_item(st: &crate::contract::game_overlay::GameOverlayStatus) -> OverlayItem {
     use crate::game_overlay::plan::NotShown;
-    let (text, enabled) = if !st.prefs.enabled {
-        ("Game overlay (off in the app)", false)
-    } else if st.reason == Some(NotShown::Stopped) {
-        ("Game overlay (stopped, restart the app)", false)
-    } else if st.reason == Some(NotShown::GameNotRunning) {
-        ("Game overlay (waiting for the game)", false)
-    } else {
-        ("Game overlay", true)
+    let (text, enabled) = match st.reason {
+        _ if !st.prefs.enabled => ("Game overlay (off in the app)", false),
+        Some(NotShown::Stopped) => ("Game overlay (stopped, restart the app)", false),
+        Some(NotShown::GameNotRunning) => ("Game overlay (waiting for the game)", false),
+        Some(NotShown::TelemetryOff) => ("Game overlay (Live telemetry is off)", false),
+        Some(NotShown::NoDesign) => ("Game overlay (no overlay chosen)", false),
+        Some(NotShown::LibraryMissing) => ("Game overlay (needs gtk-layer-shell)", false),
+        Some(NotShown::LibraryTooOld) => ("Game overlay (gtk-layer-shell is too old)", false),
+        Some(NotShown::DesktopCannot) => ("Game overlay (not on this desktop)", false),
+        Some(NotShown::PageFailed | NotShown::Error) => {
+            ("Game overlay (failed, try again in the app)", false)
+        }
+        _ => ("Game overlay", true),
     };
     OverlayItem {
         text,
@@ -112,6 +118,9 @@ pub struct TrayState {
     overlay_on: AtomicBool,
     /// The "Game overlay" item as it is drawn now.
     overlay: Mutex<Option<OverlayItem>>,
+    /// The start on the taskbar: 1 from its minimize until the window reports it, 2 until the
+    /// window comes back. "Minimize to tray" leaves the window on the taskbar meanwhile.
+    on_taskbar: AtomicU8,
 }
 
 /// What [`TrayState`] decides, kept apart from Tauri so it can be tested.
@@ -178,11 +187,31 @@ impl TrayState {
         self.prefs().minimize_to_tray && self.has_icon()
     }
 
+    /// The window was resized, minimized (or not) now: whether to hide it in the tray. The
+    /// app's own start on the taskbar is no minimize of the player's.
+    fn resized(&self, minimized: bool) -> bool {
+        match (self.on_taskbar.load(Ordering::SeqCst), minimized) {
+            (0, _) => minimized && self.minimize_hides(),
+            (at, true) => {
+                if at == 1 {
+                    self.on_taskbar.store(2, Ordering::SeqCst);
+                }
+                false
+            }
+            (at, false) => {
+                if at == 2 {
+                    self.on_taskbar.store(0, Ordering::SeqCst);
+                }
+                false
+            }
+        }
+    }
+
     /// How the window starts.
     pub fn start(&self) -> Start {
         if !(self.flag || self.prefs().start_minimized) {
             Start::Shown
-        } else if self.has_icon() {
+        } else if self.has_icon() && !self.prefs().start_to_taskbar {
             Start::Tray
         } else {
             Start::Taskbar
@@ -196,7 +225,7 @@ pub enum Start {
     Shown,
     /// Hidden; the tray icon brings it back.
     Tray,
-    /// No tray here: minimized to the taskbar.
+    /// No tray here, or asked for: minimized to the taskbar.
     Taskbar,
 }
 
@@ -575,6 +604,7 @@ pub fn init<R: tauri::Runtime>(
                 let _ = w.hide();
             }
             Start::Taskbar => {
+                state.on_taskbar.store(1, Ordering::SeqCst);
                 let _ = w.minimize();
             }
         }
@@ -598,9 +628,7 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
         }
         // There is no "minimized" event: minimizing resizes (Windows) or changes the window
         // state, which tao reports as a resize (Linux/X11).
-        tauri::WindowEvent::Resized(_)
-            if state.minimize_hides() && w.is_minimized().unwrap_or(false) =>
-        {
+        tauri::WindowEvent::Resized(_) if state.resized(w.is_minimized().unwrap_or(false)) => {
             let _ = w.hide();
         }
         _ => {}
@@ -616,7 +644,44 @@ mod tests {
             close_to_tray: close,
             minimize_to_tray: min,
             start_minimized: start,
+            start_to_taskbar: false,
         }
+    }
+
+    #[test]
+    fn start_on_the_taskbar_when_asked_for() {
+        let taskbar = WindowPrefs {
+            start_to_taskbar: true,
+            ..p(false, false, true)
+        };
+        let s = TrayState::new(taskbar, false);
+        assert!(!s.wants_icon(), "no icon only for that");
+        assert_eq!(s.start(), Start::Taskbar);
+        // An icon of another switch does not pull it into the tray.
+        s.icon.store(true, Ordering::SeqCst);
+        assert_eq!(s.start(), Start::Taskbar);
+        // Also with the flag; and without either the window shows.
+        let flag = WindowPrefs {
+            start_minimized: false,
+            ..taskbar
+        };
+        let s = TrayState::new(flag, true);
+        s.icon.store(true, Ordering::SeqCst);
+        assert_eq!(s.start(), Start::Taskbar);
+        assert_eq!(TrayState::new(flag, false).start(), Start::Shown);
+    }
+
+    #[test]
+    fn the_start_on_the_taskbar_is_not_hidden_by_minimize_to_tray() {
+        let s = TrayState::new(p(false, true, true), false);
+        s.icon.store(true, Ordering::SeqCst);
+        s.on_taskbar.store(1, Ordering::SeqCst);
+        // The window's first size may be reported before it is minimized.
+        assert!(!s.resized(false));
+        assert!(!s.resized(true) && !s.resized(true));
+        // Brought back; from now on minimizing hides it as always.
+        assert!(!s.resized(false));
+        assert!(s.resized(true));
     }
 
     #[test]
@@ -752,12 +817,22 @@ mod tests {
             it("Game overlay", true, false),
             "hidden by you"
         );
-        for r in [
-            N::GameNotInFront,
-            N::NothingToShow,
-            N::Opening,
-            N::TelemetryOff,
+        // Nothing a click could show or hide: grey, with the reason.
+        for (r, text) in [
+            (N::TelemetryOff, "Game overlay (Live telemetry is off)"),
+            (N::NoDesign, "Game overlay (no overlay chosen)"),
+            (N::LibraryMissing, "Game overlay (needs gtk-layer-shell)"),
+            (
+                N::LibraryTooOld,
+                "Game overlay (gtk-layer-shell is too old)",
+            ),
+            (N::DesktopCannot, "Game overlay (not on this desktop)"),
+            (N::PageFailed, "Game overlay (failed, try again in the app)"),
+            (N::Error, "Game overlay (failed, try again in the app)"),
         ] {
+            assert_eq!(item(true, Some(r)), it(text, false, false), "{r:?}");
+        }
+        for r in [N::GameNotInFront, N::NothingToShow, N::Opening] {
             assert_eq!(
                 item(true, Some(r)),
                 it("Game overlay", true, true),

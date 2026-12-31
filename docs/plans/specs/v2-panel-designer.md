@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -121,7 +121,7 @@ by id) and exportable alone. Field names are this app's own.
 | `compass` | heading on a ring | heading | |
 | `lamp` | one state light | enum, bool, lamp level | `label`, `icon`, `map` |
 | `lamps` | a row or grid of lamps | several | `items[]`, `columns` |
-| `shield` | the shield diagram | shield faces | `total` |
+| `shield` | the shield diagram, with the seconds until a face that was hit starts to recharge (`8s`, `19+` at least, `~19` an estimate, `...` waiting) where the ring is large enough for 11 px type | shield faces; `ship.face1` to `ship.face6` (`.recharge`, `.recharge_in`) with it | `total`, `recharge` (`false` hides the seconds) |
 | `spark` | a short history line | a series the history has | `window_s` |
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |
@@ -130,6 +130,7 @@ by id) and exportable alone. Field names are this app's own.
 | `nav_radar` | the destination and up to six places around the pilot | fixed: `nav.*` (`RADAR_SIGNALS`); the same | none |
 | `body` | a plain figure seen from behind (head, torso, arms, legs, L and R under it), each part Game.log last reported injured filled in its tone with its tier on it (T1 danger, T2 warn, T3 minor, no tier warn), and drawn too small for the tier the injured parts listed as words under it ("L arm T1", body.ts `partWords`); OTHER and parts the cut words left out as words under it; "Turn on Read Game.log events" while that is off | fixed: `game.log.injuries`, `game.log.injuries.count` (body.ts `BODY_SIGNALS`); parses the words injuries.rs `Summary` writes (`Part::short`, " T<tier>", " · " between, cut at 64), pinned by `designerbody.test.ts` | none; added after U7 as an additive kind, format still version 1 (older builds draw "needs a newer version" and keep it) |
 | `jump_view` | a quantum jump as a picture (jumpView.ts): spooling, a faint track fills; calibrating, a dot traces the portal's outline (hot behind the dot, cooling to the accent, all cool from 97 %); ready (`BEFORE_JUMP`, `SPOOLED`, `CALIBRATED`), the outline closed with one flare (`--panel-flash`); engage, two dots meet, a spark, the portal rushes past (1.3 s, only when seen going into travel from before a jump); in travel a tunnel of the portal's shapes with streaks, the time left as words under it, distance and progress where sent; the last 12 s (or the last 5 % without a time) a plain destination marker grows; cooldown, settled and dimmed; drive off says so, no data the missing dash | fixed: `ship.quantum.state`, `.spool`, `.calibration`, `.eta`, `.distance`, `.progress` (`JUMP_SIGNALS`); no destination kind: no signal says what a jump ends at (`nav.*` is the Navigation page's, position class), so always the marker | `style`: `auto` (absent: a `maker-*` look's maker, by its name or its accent, else `ring`), `ring` or one of the 17 maker ids; one SVG, moves only while calibrating or in travel, at most 30 fps, stopped off screen and in a hidden window, still where the look has no motion, reduced motion, performance mode, over the game and on a stream (PanelBody `stillParts`); added as an additive kind, format still version 1 |
+| `qt_floor` | "Climb height": in SCM the lowest altitude for quantum travel, in NAV the metres still to climb with a bar and why no jump starts, or "QT clear est." (qtFloorPart.ts over `lib/cockpit/qtFloor.ts`; no wording of its own) | fixed: `ship.altitude`, `ship.vehicle_type`, the master and operator mode, the drive's state and spool, both fuels, and `pc.qt.*`; **this PC's own windows only** ("The names of places, on this PC only") | none |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
@@ -725,7 +726,7 @@ Readings taken where this spec or the brief is open, and differences:
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
-  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 10 pages,
+  name, look?, parent?, shared?, panels: [{ id, panel, tabs? }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 24 pages,
   24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
   are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
   (made its own first) and into every other customised shape with room. Duplicate makes a
@@ -736,7 +737,8 @@ Readings taken where this spec or the brief is open, and differences:
   "Full window" is a fixed layer over the app window with Escape, not the OS fullscreen. The
   display window draws a design while `starorg.cockpit.display.design` names one (set from
   Cockpit view, followed through the `storage` event, no Rust command; cockpit 9 is not needed
-  for it); "Classic pages" clears it. When the arrangement has no room for some panels on this
+  for it); with none stored, or storage blocked, Full dashboard from memory (corrected 2026-12-29: the
+  display's own pages are gone). When the arrangement has no room for some panels on this
   screen, a line says so. Pop-outs and overlays show no designs (a paired device does, by its own route); Follow does not
   pick a design's page (section 8).
 - **Sharing.** The file envelope is the layout file's with `kind` `panel`, `look` or `mfd`; a bare
@@ -814,11 +816,10 @@ Each with a test that failed before it where one could be written (`designersave
 `designerrender.test.ts`; Rust `contract::cockpit` and `commands` tests).
 
 - **Display window in design mode** (`DisplayDesignShell.svelte`): joins the stream the main
-  window runs, or starts and holds the chosen channel when opened alone, exactly as the classic
-  pages do (`joinStep`, `displayStartStep`); its hold keeps the stream when the main window lets go
+  window runs, or starts and holds the chosen channel when opened alone (`joinStep`, `displayStartStep`); its hold keeps the stream when the main window lets go
   (Cockpit view or Live telemetry closed). The display's own bar stays (handle, Start / Stop,
   Follow, Mute, mode, Close) with no page tabs; the design's tabs are under it. The bar's Follow is
-  the classic pages' switch; a design follows its own page logic.
+  the Live telemetry page's switch (lib/follow.ts); a design follows its own page logic, whatever it says.
 - **Presses in Cockpit view**: the page wires the press book as Live telemetry does
   (`controls.configure`, `mainReady`, `sync`) and mounts its own `PressConfirm`; a question still
   open when Cockpit view or Live telemetry closes is dropped.
@@ -954,8 +955,9 @@ that is not set up.
 
 ### Built so far: step U8 (the ready-made set)
 
-85 panels in 13 groups, 14 designs, 24 looks (17 makers). The list, best first: **Full dashboard**, Flight,
-Combat, Controls pad, **Pocket**, Quantum travel, Landing, Ship systems, On foot, Mining controls,
+138 panels in 20 groups, 19 designs, 39 looks (17 makers), counted from the code on 2026-12-31. The
+list, best first: **Full dashboard**, Flight, Combat, Controls pad, **Pocket**, Pilot essentials, Team,
+Everywhere, Tactical MFD, Quantum travel, Navigation, Landing, Ship systems, On foot, Mining controls,
 Missions, Gunner, Ground vehicle, Session and server.
 
 - **The two dashboards** hold the same nine pages (ship, combat, gunner, quantum, mining controls,
@@ -987,7 +989,10 @@ keys fall under 44 px (Pocket is the one for a phone, either way up).
 
 ### Adding built-ins
 
-One file each, no shared file to edit, so several people can add at once:
+One file each, no shared file to edit, so several people can add at once. (12-29) A panel that reads one
+of this PC's own values (`pc.*`) also needs its name and ids in `PC_PANELS` of
+`tests/designerbuiltins.test.ts`, and may be placed only in the designs named in `PC_DESIGNS` there, never
+in their upright arrangement, which phones use:
 
 | To add | Write | Notes |
 |---|---|---|
@@ -1131,13 +1136,13 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Cold, heat, radiation, low and high gravity notes | yes | ground | `builtin-body-warnings`, in words (Low, High, Critical); gravity as a figure in `builtin-air` | have: Full dashboard and On foot |
 | Armistice, CrimeStat | yes | mfd | `builtin-zone`; `builtin-ship-notes` (CrimeStat takes the zone's place while there is one) | have: dashboard, foot and ship page |
 | Intoxication | yes |  | `actor.intoxication` in `builtin-foot-more`, only above 0 | have; read as 0 in every recording |
-| Place, the places around it, jurisdiction | yes | mfd, nav | classic cockpit only | Identity |
-| Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`, in `builtin-foot-more`; the classes stay on the classic page | v3, have: dashboard, foot page |
+| Place, the places around it, jurisdiction | yes | mfd, nav | `builtin-place` (`pc.place`, `pc.place.full`), this PC's windows only | have, 2026-12-29 |
+| Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`, in `builtin-foot-more`; the classes stay on the Live telemetry page | v3, have: dashboard, foot page |
 | Injuries by body part, with their tier (Game.log HUD notices, last reported) | yes | ground | `builtin-body` (the `body` figure, with health, oxygen and the worst body alert); `builtin-vitals` in words | v5, have: On foot, beside the vitals |
 | Stamina, suit, armour, weapon (drawn or holstered), ammunition | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor, helmet |  | ground | `builtin-foot-actions` | have |
 | Helmet, with its air check |  | ground | the Helmet key warns where the last reading says no air (or in open space without a reading) and asks before it presses, on a panel and a device too | have |
-| Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own; paging through all of them on the classic page | have; paging: classic page |
+| Emotes: favourites, pages of 34 |  | ground | `builtin-emotes-all`: every emote the game lists, in pages (the `emotes` element); `builtin-emotes` (8); any other in a panel of your own | have, 2026-12-29 |
 | **Flight** | | | | |
 | Speed, heading, heading tape | yes | flight | `builtin-flight-large` (dial and tape), `builtin-speed`, `-heading` | have, large too |
 | Altitude, radar altitude, climb rate | yes | dial | `builtin-altitude`, `builtin-landing` | v2, have (P1) |
@@ -1148,7 +1153,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Master mode and spooling | yes | yes | `control.master_mode` (the hatch is spooling) | have (P1, P6) |
 | Gear, landed, VTOL, shape change | yes |  | `control.gear`, `ship.landed`; VTOL and shape change are signals for a panel of your own (unverified), in no built-in | v2, part: gear and landed |
 | Seat name (gunner, crew) | yes |  | `identity.seat`; the role is `game.mode` | Identity |
-| Ship name | yes |  | classic cockpit; the model is `ship.class` | Identity |
+| Ship name | yes |  | the Live telemetry page's cockpit; the model is `ship.class` | Identity |
 | **Ship systems** | | | | |
 | Rings for hull, shields, hydrogen, quantum fuel, boost | yes | yes, mfd | `builtin-hull`, `-fuel`; all five together | have (P2) |
 | The stock figures of the ship's hull (hit points, armour) |  | yes | the Ships screen has them; the frame sends a share only | No data as a signal |
@@ -1160,17 +1165,17 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Shield faces with letters, off when the emitters are off | yes | yes, mfd | `builtin-shields`, `ship.power.shield_emitters` | v2, have, large too (P3) |
 | Decoys, noise | yes | yes | `builtin-countermeasures`, `builtin-ship-notes`, `builtin-defence` | have: dashboard, ship, combat and gunner pages |
 | Guns ready of fitted | yes | gunner | `ship.guns.*` | v2, have (P3) |
-| Each gun by name with its state | yes | gunner | `ship.gun1` to `ship.gun8` (`.name`, `.state`): the `guns` element on the Combat and Gunner screens, and the classic cockpit; the game sends no heat or ammunition per gun | v4, have |
+| Each gun by name with its state | yes | gunner | `ship.gun1` to `ship.gun8` (`.name`, `.state`): the `guns` element on the Combat and Gunner screens, and the Live telemetry page's cockpit; the game sends no heat or ammunition per gun | v4, have |
 | Gimbals, staggered fire, light amplification, pips | yes | yes | `builtin-guns` (weapons, gimbals, pip, stagger; its strip shape weapons and gimbals only), a Stagger key; light amplification as a signal for a panel of your own | have; the stagger state is not confirmed by the game yet and reads UNKNOWN or a dash |
 | Alerts: missile incoming, lock, collision, hit, shield down, hull, health, oxygen, fuel, pull up, heart rate, jump ready and arrived | yes |  | `alert.*`, a rule each (pull up unverified, heart rate off by default); a fired one is named on the display, a phone's screen and the full-window Cockpit view, as on the PC's toast; `builtin-alert-line` over every dashboard page, `builtin-threats`, `builtin-alerts-large`; Jump ready and Arrived in `builtin-jump-large`; the pulse turns red out of range | have |
 | Radar or target scope | no | no |  | No data |
 | **Quantum** | | | | |
 | Jump state, arrival time, distance left, jump done | yes | yes, mfd quantum | `builtin-quantum`, `ship.quantum.distance`, `.progress` | v2, have (P4) |
 | Spool, calibration, phase | yes | yes | `builtin-jump-large` (phases as steps), `builtin-quantum`; the dashboard's quantum page opens with the quantum mode, before the jump | have |
-| Destination | yes | mfd | classic cockpit only | Identity |
+| Destination | yes | mfd | `pc.destination`, in `builtin-place` while there is one, this PC's windows only | have, 2026-12-29 |
 | Quantum floor: clear, too low |  | yes | `ship.quantum.floor` (word only) | v2, have (P4) |
 | Quantum drive cooldown | yes |  | the phase "Cool" (`ship.quantum.state`); the original shows a word only too | have |
-| Quantum floor: how far to climb, the body |  | yes | the classic Cockpit page (its quantum strip); on a panel the height would name the body | classic page; Identity on a panel |
+| Quantum floor: how far to climb, the body |  | yes | `builtin-qt-climb` (the `qt_floor` element), this PC's windows only: the height names the body | have, 2026-12-29 |
 | Quantum log kept by itself (each jump, its time) |  | yes | the newest arrival only (`game.log.quantum_arrived`) | absent |
 | Estimated jump speed by drive |  | yes | not in the frame; needs the drive table | No data as a signal |
 | **Mining** | | | | |
@@ -1183,14 +1188,14 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Speed, heading, hull, fuel, boost, six lamps | yes |  | the ship signals, by `ship.vehicle_type` | have (P4) |
 | **Missions** | | | | |
 | Tracked contract: progress, time left |  | yes | `builtin-contract` on the dashboard's ship and foot pages, `builtin-tracker`, `-large` | have |
-| Contract titles, objectives, giver, active list, log |  | mission, log | classic cockpit and Missions & stats | Identity |
+| Contract titles, objectives, giver, active list, log |  | mission, log | the Live telemetry page and Missions & stats | Identity |
 | Cooldowns: how many, the next ready |  | timers | `builtin-contract` (dashboard), `builtin-cooldowns` | have |
 | Cooldowns by name with bars; back on the board |  | timers | the names are contract titles | Identity |
 | Farming: runs, earned, per hour |  | farm | Missions & stats | Identity (titles), money |
 | Session: played, done, accepted, failed, blueprints, disconnects, ships lost, deaths |  | session | `mission.session.*` | v2, have (P5) |
 | Money: balance, net, income, spent, per hour |  | session | never in a panel (the wallet rule; net and rate come from the balance) | left out on purpose |
 | Respawn countdowns of two named contracts, log, earnings per hour (sc-gilly) | | | cooldowns by name for every contract on Missions & stats; `mission.cooldown.*` for a panel | another screen; the names are Identity |
-| Shard id, region, visits |  | side, session | `identity.shard` | Identity |
+| Shard id, region, visits |  | side, session | `pc.shard`, `pc.shard.id`, `pc.region` and more, on the player's own screens; visits: Missions & stats | have, but the visits |
 | Server health and score, ping, loss, server frame rate | yes | side | `mission.server.*`, `game.net.*` | have (P7) |
 | Long-term statistics, regions, ships flown |  | stats | Missions & stats | not a panel (history, not live) |
 | Arena Commander: map, wave, score |  | yes | that you are in Arena Commander, `game.log.place` in `builtin-log-session`; no map, wave or score | part; the rest: No data as a signal |
@@ -1207,21 +1212,93 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Ping, run scan, held | yes |  | a button taps; it does not hold (section 1) | have (P6), tap only |
 | Ship power, thruster power | yes | mfd | dangerous: not in a built-in; in a panel of your own they ask first | left out on purpose |
 | Hold and confirm tiers, reason on a dimmed button | yes | mfd | held 0.6 s: Shields, Weapons and G-safe off, doors open, doors and ports unlocked ("Hold to switch off"); dangerous actions ask; a refused press says why | have |
-| Jump and damage effects | yes | yes | the classic Cockpit page | classic page only |
+| Jump and damage effects | yes | yes | the jump view with the travel speed beside the time left; `hit` ("Flash on a hit") on bars, gauges and levels, on in the hull and shield panels | have, 2026-12-29 |
 | **Layout** | | | | |
 | Arrangement by activity: on foot, ship, vehicle, quantum, gunner | yes |  | page logic in Full dashboard and Pocket: a gunner's seat first, then an attack, gear down (the flight panel turns to the landing), guns mode, quantum mode, what you do | have |
 | JSON pages, rules, reload on save |  | mfd | the Designer | have |
 | Styles by ship maker (17), automatic | yes | yes | `maker-<id>` looks, "Follow the ship's maker"; data for all 17 (`makers.ts`) | have, all 17 (P7) |
 
-**What identity costs, and a safe way (a proposal, nothing changed).** Parity loses the place, the
+**What identity costs, and a safe way (a proposal; decided and built for places on 2026-12-29, below).** Parity loses the place, the
 destination, the ship's own name, contract titles and objectives, cooldown names and the shard. They
-stay out because a panel, unlike the classic pages, can be shared, shown on a stream or served to
+stay out because a panel, unlike the Live telemetry page, can be shared, shown on a stream or served to
 another device, and nobody re-checks a panel each time. A safe way, if the owner wants it: a switch
 "Show names and places on this PC" per window, off by default, kept with the window and never in a
 design; the values go only through a second command that answers the main and display windows, never
 `telemetry_signals`, the overlay projection or a paired device; elements bound to one keep reading
 "Not shown here" everywhere else; the wallet balance is not among them. That needs its own step and
 a security review.
+
+**The names of places, on this PC only (as built, 2026-12-29).** The owner decided: place, destination and
+climb height come to the panels, for this PC's own windows, **on by default** with a switch per window.
+On by default because the Cockpit page it replaces always showed them on the same windows; what kept them
+out was a panel's way to other screens, and that way stays shut below, whatever the switch says. Contract
+titles, cooldown names, the ship's own name, people and the wallet are not part of it: they stay out.
+
+- **The block.** The answer of `telemetry_signals` to this PC's own windows has `pc_values` beside
+  `plugin_values`, not a second command: a map of the ids below, `null` for "no data". Absence means the
+  answer is not for such a window, and reads "Not shown here". Built by `contract/pc_values.rs` from
+  `TelemetryHost::latest_whereabouts()`; its revision counts into `seq`. A live frame older than the
+  control states' limit has no place; a running replay's has. Game.log's where line stands in only where a
+  live frame names no place.
+- **Ids** (`lib/designer/pcValues.ts`, not in the signal catalogue, never on the bus): `pc.place` (the inner
+  two names and the jurisdiction), `pc.place.full`, `pc.destination`, `pc.qt.floor` (metres) and `pc.qt.body`
+  are in the picker's group "This PC only"; `pc.qt.air`, `pc.qt.min` and `pc.qt.read` are for the climb height
+  alone. A name goes in a `readout`: the `text` element holds fixed words, no signal.
+- **Guards.** A marker test: made-up names fed in are in this one answer and not on the bus, in a paired
+  device's answer, the overlays' or the status. A word list over the source of all that serves, streams or
+  sends (LAN view, overlays, bridge, relay, MCP server: `nothing_that_sends_names_the_plugin_values`), and its twin over the frontend of the paired devices and
+  the overlay pages. The game overlay's window may not ask for the signals. Rules refuse `pc.` in both twins
+  (`fixtures/designer-rules.json`), so nothing served by a rule can depend on a place. The overlay projection
+  knows `qt_floor` and draws it without a floor.
+- **The switch**, "Place and destination": Cockpits > Display settings for each display, and above the open
+  cockpit for the main window (it covers the Live telemetry page's too). Kept as
+  `starorg.cockpit.<window>.places` (`display`, `display-2`, `display-3`, `main`), `0` for off, never in a
+  design, a set or a pack. An open display follows it at once. Off, the parts read "Hidden on this window"
+  and the display bar's and the Live page's own place line goes too. With storage blocked it shows.
+- **Panels.** `builtin-place` (a line, bare as the warning line is: `isBare` in panel.ts; the destination
+  joins while there is one) and `builtin-qt-climb`, in Full dashboard (Ship and Quantum) and Quantum travel.
+  The warning line gave up ten of its 24 columns for the place on the strip, wide and desk arrangements. Not
+  in the upright arrangements, which phones use, nor in Pocket. A phone or tablet on its side
+  leaves such a panel out and its neighbours take the room (`pageWithout` in designs.ts, `isPcOnly` in
+  panel.ts; a page of nothing else keeps them and reads "Not shown here"). The designer's live previews
+  follow the main window's switch.
+
+**The server you are on, on your own screens (as built, 2026-12-30).** Asked for by the owner: the shard and the
+region, so that players see which server they are on; then the pieces of it one by one, the full id included.
+
+- **Ids**, in the picker's group "This PC only": `pc.shard` (`USE1B · 020`), `pc.region` (`US East`), `pc.server` (both in one
+  line, `US East · shard 020`), `pc.region.code`, `pc.shard.number` (with its zeros, as the game writes it and the app
+  shows it), `pc.shard.id` (whole, as written), `pc.channel`, `pc.server.time` (seconds since the join, or since the game
+  changed the shard) and `pc.queue.eta`. The `pc.` family already is in no catalogue, on no bus and in no rule.
+  `identity.shard` and `identity.shard_id` are untouched and as blocked as before. The queue position and the count of
+  disconnects were signals already (`game.log.queue_position`, `game.log.disconnects`) and have no twin here.
+- **A block of its own**, `server_values`, not `pc_values`: the overlay over the game gets it too, and the switch
+  "Place and destination" leaves it alone. Built by `contract/server_values.rs` from `TelemetryHost::latest_server()`;
+  its revision counts into `seq`. `null` is no server, `{"special": "needs_log"}` is Read Game.log events off, and a
+  recording reads N/A.
+- **Source.** Game.log wins wherever it is read, also when it says "no server": it has the joins and the leaves,
+  while a frame only repeats the last id. With the log off, the shard, its code, number and id come from the frames'
+  `game.debug.shard_id`, held for 30 s at most and over no gap in the frames; the region, the time and the queue need the
+  log. The channel is the one the stream is from. All need the live link to be connected, so closing the game
+  clears them at once. An Arena match shows none.
+- **An id of another shape** gives no name, code or number, only `pc.shard.id`, and that only for letters, digits, `_` and
+  `-`, 64 at most: never an address. The game names no server but by its shard.
+- **Guards.** As the team parts: `PanelPrivacy.server` is false on every design as read and set by the game
+  overlay's host alone, so a stream's projection keeps the part and serves no value. Tests read what goes out: the
+  stream sources' bytes, the bridge's routes, a device's answer, the relay's feed, and the word list over the
+  sources (`tests_plugins.rs`).
+- **Elsewhere** the part keeps its place and reads "Not shown here", also on a phone, where a panel of places is left out.
+- **`builtin-server-info`**, "Server info", in no ready-made cockpit or overlay: region, shard number and time large, the channel (and
+  where there is room the disconnects) small. A panel's arrangement goes by its shape and not its size, so the full id, too
+  long for a small tile, is left to a panel of one's own. "Not on a server" and "In an arena match" come by
+  `game.log.place`, which a rule may read.
+
+**Every key says what it really presses (2026-12-29).** The line "Press: <real action>" shows on any key,
+switch, selector and wheel whose label says something else, also in an imported panel, whatever its state;
+it goes before "State unknown", "Asks first" and a caution, which keeps its colour on the line. A key too small
+for the whole line, and one whose answer ("Sending...") takes it, draws the real action as its name instead of
+the label (`keyWords` in keys.ts); a wheel's slice is sized for the longer of both and is never an icon alone
+(`sliceName`). So no size shows a misleading label alone. Steppers, page keys, the map and the sounds key stay as they were.
 
 **Hold to switch off** (`lib/cockpit/offHold.ts`). A key on a panel, built-in or your own, takes a
 0.6 s hold where the Cockpit page's buttons do, by the same code (`holdPress.svelte.ts`): a tap sends
@@ -1231,6 +1308,32 @@ would open, doors and ports that would unlock. Switching on, closing and locking
 thrusters ask first, as before; the gear is a tap, as on the Cockpit page. Space or Enter held works
 the same, a click from assistive technology presses at once. What is sent is one plain press, also
 from a paired device (its body stays `{"action"}`). The Actions page and the quick bar stay taps.
+
+**Emotes in pages, a jump's speed, a hit (2026-12-29).** What the display's own pages still had and a panel had not:
+
+- **`emotes`** (`emotesPart.ts`, `EmotesElement.svelte`): every action of the game's emotes category as large
+  keys, as many as fit, with a pager under or beside them; no list saved in the design. `builtin-emotes-all` on On
+  foot and Controls pad. Not drawn on overlays; a paired device draws it from its own action list.
+- **Travel speed**: `JumpSpeed` in `jumpView.ts` over `qtSpeed.ts`, beside the time left, marked *est.*
+- **`hit`** (`hitPart.ts`, `HitMark.svelte`, `HitArc.svelte`): the part just lost shows and the edge flashes, by
+  `damageFlash.ts`. The first reading, stale values, another ship, seat or link, and more than 3 s without a
+  reading are a new baseline, never a hit. A panel's signals do not say that a replay was moved: a jump of more
+  than that pause is a baseline, a shorter one onto a lower hull shows as a hit.
+- **Reduced motion**, or a look without motion: the lost part stands in its colour for 1.2 s (`HIT_SHOWN_MS`,
+  `hitShown.svelte.ts`), no flash; the jump view stands still. `scripts/render-motion.cjs` `hit-bars` checks it.
+
+**The display window has no pages of its own (2026-12-29).** `DisplayApp.svelte` draws a cockpit, always: the one
+picked, or Full dashboard. Gone from the window: the Missions, Session (with the Server card) and Actions pages, the
+quick bar, the standby with its setup steps, dialling notes and passphrase, the away card, the Arena chip, and the
+"Live telemetry is off" and "No 5.0 channel" screens. They stay on the Live telemetry page and, as before, on a
+paired phone (`RemoteApp.svelte` over `DisplayShell.svelte`). While no stream can start, one line over the
+cockpit says why and names the main window (`displayWhy` in display.ts).
+
+**Full dashboard on a low strip (2026-12-29).** On a 2560x720 display at 150 % a page row is 31 px, so a titled
+panel of two rows had 1 px words. The strip arrangements now give a titled panel three rows, bars and lamps
+four, and On foot has its keys in two upright blocks, without More. `scripts/render-display.cjs` `pages`
+measures every page at 2560x720, 1920x540 and 1280x360. Open: 1280x360 has 21 px rows, where some words of
+Ship, Combat, Quantum, Mining and On foot are still cut (printed as notes).
 
 ### Work packages
 

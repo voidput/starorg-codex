@@ -35,6 +35,31 @@ export interface JoystickSlotRow {
   state: JoystickRowState;
 }
 
+/** The six ways a ship moves. */
+export type JoystickMove = 'pitch' | 'yaw' | 'roll' | 'strafe_lateral' | 'strafe_vertical' | 'throttle';
+/** A button's or a hat's way: nose down, left, down or back; or nose up, right, up or forward. */
+export type JoystickWay = 'low' | 'high';
+
+/** One control of a stick that moves the ship. */
+export interface JoystickFlightInput {
+  slot: number;
+  /** The game's name of it: rotz, button9, hat1_left, rctrl+x. */
+  input: string;
+  /** null: both ways, as an axis does. */
+  way: JoystickWay | null;
+  inverted: boolean;
+  /** Full input from this part of the axis's travel on, in percent; null: not set, or all of it. */
+  saturation: number | null;
+  /** The game's own default; the player did not set it. */
+  game_default: boolean;
+}
+
+export interface JoystickFlightRow {
+  move: JoystickMove;
+  /** Empty: nothing on a stick. */
+  inputs: JoystickFlightInput[];
+}
+
 export interface JoystickSlots {
   channel: ChannelRef;
   state: JoystickState;
@@ -42,6 +67,8 @@ export interface JoystickSlots {
   game_running: boolean;
   rows: JoystickSlotRow[];
   missing: { slot: number; stick: JoystickStick }[];
+  /** What moves the ship: six rows, or none when the controls file does not say. */
+  flight: JoystickFlightRow[];
   /** Console lines, in the order to type them. Only with `moved` and no `blocks`. */
   commands: string[];
   blocks: JoystickBlock[];

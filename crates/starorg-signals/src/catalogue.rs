@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::table::TABLE;
 
 /// Goes up when signals are added or retired. Every signal carries the version that added it.
-pub const CATALOGUE_VERSION: u32 = 7;
+pub const CATALOGUE_VERSION: u32 = 9;
 
 /// The first segment of an id. Each family has one publisher at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -115,6 +115,24 @@ pub enum Unit {
 }
 
 impl Unit {
+    /// The closed list, as `gen-signals.ts` has it.
+    pub const ALL: [Unit; 14] = [
+        Unit::None,
+        Unit::MetersPerSecond,
+        Unit::Meters,
+        Unit::Degrees,
+        Unit::G,
+        Unit::Ratio,
+        Unit::Percent,
+        Unit::Seconds,
+        Unit::Milliseconds,
+        Unit::FramesPerSecond,
+        Unit::Credits,
+        Unit::BeatsPerMinute,
+        Unit::Celsius,
+        Unit::KilogramsPerCubicMeter,
+    ];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Unit::None => "",

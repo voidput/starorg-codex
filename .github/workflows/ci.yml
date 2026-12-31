@@ -60,17 +60,26 @@ jobs:
         run: |
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-      # LAN view, the stream overlay and the telemetry relay (src/lan.rs, src/overlay.rs,
-      # src/relay.rs) are in `default`, so in every shipped build and in the checks above. This
-      # keeps the build without them (`--no-default-features`: no control for them, no socket, no
-      # relay request or keyring read, "Not in this version" in the Plugins list) clean and its
-      # tests green.
-      - name: Without LAN view, the overlay and the relay
+      # LAN view, the stream overlay (src/lan.rs, src/overlay.rs) and plugins from a file (`sandbox`,
+      # src/plugins/sandbox/) are in `default`, so in every shipped build and in the checks above; on
+      # windows-latest those cover files in use, long paths, free space and the MSVC build of SQLite. The telemetry relay (src/relay.rs) is not, since 2.3:
+      # the checks above cover the app without it (no row in the Plugins list, no relay request or
+      # keyring read). This keeps the build without all four (`--no-default-features`: no control
+      # for them, no socket, no plugin engine) clean and its tests green.
+      - name: Without LAN view, the overlay, plugins from a file and the relay
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
         run: |
           cargo clippy --all-targets --locked --no-default-features -- -D warnings
           cargo test --locked --no-default-features --lib
+      # In no shipped build; its code stays tested until it moves to its own plugin
+      # (docs/plans/specs/relay-plugin.md).
+      - name: With the relay
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        working-directory: app/src-tauri
+        run: |
+          cargo clippy --all-targets --locked --features relay -- -D warnings
+          cargo test --locked --features relay --lib
       # Microsoft Store flavour (docs/windows.md): never asks GitHub, no updater; with "Check for
       # updates" on it asks the Microsoft Store through Windows. On windows-latest this compiles
       # and lints the cfg(all(windows, feature = "store")) Store query (src/update/store_probe.rs).
@@ -92,6 +101,14 @@ jobs:
           cargo clippy --locked --all-targets -p starorg-codex-app -p starorg-devices -p starorg-plugin-virpil --features starorg-codex-app/virpil,starorg-plugin-virpil/hid -- -D warnings
           cargo test --locked -p starorg-codex-app --lib --features virpil
           cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid
+      # The telemetry relay as a sandboxed plugin (spec relay-plugin.md) in place of the built-in
+      # one: the two exclude each other, so without the default features.
+      - name: Relay plugin feature
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: |
+          cargo clippy --locked --all-targets -p starorg-codex-app --no-default-features --features lan,overlay,relay-plugin -- -D warnings
+          cargo clippy --locked -p starorg-codex-app --no-default-features --features lan,overlay,relay-plugin,store -- -D warnings
+          cargo test --locked -p starorg-codex-app --no-default-features --features lan,overlay,relay-plugin
 
   deny:
     runs-on: ubuntu-latest
@@ -116,10 +133,10 @@ jobs:
       # library; with it (the default, release builds) the only client is ureq, the one
       # starorg-net uses for the app, and still no GUI library. The CLI and the MCP server (its
       # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code,
-      # nor the device lights crate, the Virpil driver or the HID library.
+      # nor the device lights crate, the Virpil driver, the HID library or SQLite.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-devices|starorg-plugin-virpil|starorg-nav|hidapi|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-share|starorg-plugin-net|starorg-plugin-wasm|wasmi|rusqlite|libsqlite3-sys|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-devices|starorg-plugin-virpil|starorg-nav|hidapi|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)

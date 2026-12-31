@@ -329,6 +329,12 @@ fn samples() -> Value {
         q: "P8-AR Rifle".into(),
     }));
     v["open_pending_link_none"] = json!(None::<super::open::OpenLink>);
+    // Its event has no payload; the list is made up.
+    v["fleet_link_event"] = json!(super::open::FLEET_LINK_EVENT);
+    v["open_pending_fleet_link"] = json!(Some(super::open::FleetLink {
+        ships: vec!["Kestrel Kite".into(), "2x Orbit Works Lantern".into()],
+    }));
+    v["open_pending_fleet_link_none"] = json!(None::<super::open::FleetLink>);
     for (k, x) in super::tests_telemetry::telemetry_samples() {
         v[k] = x;
     }
@@ -372,16 +378,20 @@ fn samples() -> Value {
         .chain(super::tests_lan::lan_samples())
         .chain(super::tests_overlay::overlay_samples())
         .chain(super::tests_game_overlay::game_overlay_samples())
+        .chain(super::tests_hotkeys::hotkey_samples())
         .chain(super::tests_plugins::plugin_samples())
         .chain(super::tests_devices::device_samples())
         .chain(super::tests_joysticks::joystick_samples())
         .chain(super::nav::tests::nav_samples())
+        .chain(super::tests_trade_log::trade_log_samples())
         .chain(super::tests_settings_backup::settings_backup_samples())
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
         .chain(super::design_drafts::tests::design_draft_samples())
+        .chain(super::design_draft_live::tests::live_samples())
         .chain(super::refinery::tests::refinery_samples())
         .chain(super::timers::tests::timers_samples())
+        .chain(super::app_switches::tests::app_switch_samples())
     {
         v[k] = x;
     }
@@ -408,9 +418,12 @@ fn samples() -> Value {
             close_to_tray: true,
             minimize_to_tray: false,
             start_minimized: true,
+            start_to_taskbar: false,
         })
         .unwrap()
     );
+    v["autostart_status"] = json!(w.autostart_status().unwrap());
+    v["set_autostart"] = json!(w.set_autostart(AutostartRequest { on: true }).unwrap());
     v
 }
 
@@ -697,6 +710,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::TelemetrySessions,
             StorageAreaId::TelemetryMissions,
             StorageAreaId::TelemetrySounds,
+            StorageAreaId::TradeLog,
             StorageAreaId::Backups,
         ]
     );
@@ -743,9 +757,15 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         !missions.in_cache && missions.files == 0,
         "nothing written yet"
     );
+    let trades = s
+        .areas
+        .iter()
+        .find(|a| a.id == StorageAreaId::TradeLog)
+        .unwrap();
+    assert!(!trades.in_cache && trades.files == 1 && trades.bytes > 0);
     assert_eq!(
         s.total_bytes,
-        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes
+        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes + trades.bytes
     );
 }
 
@@ -760,10 +780,28 @@ fn window_settings_are_off_by_default_and_round_trip_on_the_mock() {
         close_to_tray: false,
         minimize_to_tray: true,
         start_minimized: false,
+        start_to_taskbar: false,
     };
     let s = b.set_window_settings(req).unwrap();
     assert!(s.minimize_to_tray && !s.close_to_tray && !s.start_minimized);
     assert_eq!(b.window_settings().unwrap(), s);
+    // A request from before "On the taskbar" has no such key: the tray, as it was.
+    let old: WindowSettingsRequest = serde_json::from_value(
+        json!({"close_to_tray": false, "minimize_to_tray": false, "start_minimized": true}),
+    )
+    .unwrap();
+    assert!(!old.start_to_taskbar);
+}
+
+#[test]
+fn start_with_the_pc_round_trips_on_the_mock() {
+    let b = MockBackend::default();
+    let s = b.autostart_status().unwrap();
+    assert!(s.available && s.state == AutostartState::Off && s.command.is_none());
+    let s = b.set_autostart(AutostartRequest { on: true }).unwrap();
+    assert_eq!((s.state, s.command), (AutostartState::On, s.this));
+    assert_eq!(json!(AutostartState::OffInSystem), json!("off-in-system"));
+    assert_eq!(json!(AutostartState::OtherCopy), json!("other-copy"));
 }
 
 #[test]
@@ -1632,6 +1670,7 @@ fn ts_unions_list_every_variant() {
             "PatchNewsState",
             names(&[
                 PatchNewsState::NotRead,
+                PatchNewsState::NotKept,
                 PatchNewsState::NoEarlier,
                 PatchNewsState::Ready,
             ]),
@@ -1952,6 +1991,7 @@ fn fleet_import_prune_drops_ships_the_new_fleet_lacks() {
 #[test]
 fn open_pending_link_over_ipc_is_null_until_a_link_arrives() {
     assert_eq!(ipc("open_pending_link", json!({})), Ok(Value::Null));
+    assert_eq!(ipc("open_pending_fleet_link", json!({})), Ok(Value::Null));
 }
 
 #[test]
@@ -1983,16 +2023,21 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::lan::{name},"))
                 || src.contains(&format!("$crate::contract::overlay::{name},"))
                 || src.contains(&format!("$crate::contract::game_overlay::{name},"))
+                || src.contains(&format!("$crate::contract::hotkeys::{name},"))
                 || src.contains(&format!("$crate::contract::plugins::{name},"))
+                || src.contains(&format!("$crate::contract::plugin_links::{name},"))
                 || src.contains(&format!("$crate::contract::devices::{name},"))
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
                 || src.contains(&format!("$crate::contract::nav::{name},"))
                 || src.contains(&format!("$crate::contract::settings_backup::{name},"))
+                || src.contains(&format!("$crate::contract::trade_log::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
                 || src.contains(&format!("$crate::contract::cockpit::{name},"))
                 || src.contains(&format!("$crate::contract::design_drafts::{name},"))
+                || src.contains(&format!("$crate::contract::design_draft_live::{name},"))
                 || src.contains(&format!("$crate::contract::refinery::{name},"))
-                || src.contains(&format!("$crate::contract::timers::{name},")),
+                || src.contains(&format!("$crate::contract::timers::{name},"))
+                || src.contains(&format!("$crate::contract::app_switches::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -4008,6 +4053,8 @@ fn open_link_takes_only_allowlisted_links() {
         ExternalLink::Patreon,
         ExternalLink::Uex,
         ExternalLink::StoreUpdates,
+        ExternalLink::PluginBlocks,
+        ExternalLink::RelayReleases,
     ] {
         assert!(
             l.url().starts_with("https://") || l == ExternalLink::StoreUpdates,

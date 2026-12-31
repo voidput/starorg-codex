@@ -17,10 +17,15 @@
  * (it turns sharing off when the link names another relay or room).
  */
 import { api, getTransport, toContractError } from '@/lib/contract/client';
-import { relayApi, type RelayAnswer, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
+import { relaySlotApi, relayApi, type RelayAddressNeed, type RelayAnswer, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
 import { JoinQueue, StatusGate, askToastKey, askView, cleanLink, relayAvailable, relayOn, setupBlock, signOutFailure, watchJoinLinks } from '@/lib/relay';
 import { RELAY_PLUGIN } from '@/lib/plugins';
+import type { RelayPart } from '@/lib/relayplugin';
+import { LINK_KEPT_MS, linkNeeds, needsAddressConfirm, partOfStep, relaySlotBuild } from '@/lib/relayslot';
 import type { WizardStep } from '@/lib/relaywizard';
+import { app } from './app.svelte';
+import { plugins } from './plugins.svelte';
+import { telemetry } from './telemetry.svelte';
 import { dismiss, toast } from './toast.svelte';
 
 /** How often the open Settings card reads the status (and so the preview) again. */
@@ -114,6 +119,81 @@ class RelayState {
     };
   }
 
+  // ---- The relay as a plugin the user installs (lib/relayslot.ts) ----------------------------------
+
+  /** The relay is a plugin the user installs in this build: the backend's fact, read from its row. */
+  get slotBuild(): boolean {
+    return relaySlotBuild(plugins.list);
+  }
+
+  /** The relay is on the user's own network or this PC and they have not allowed it yet (RelayAddressDialog.svelte). */
+  addressAsk = $state.raw<RelayAddressNeed | null>(null);
+  private addressDone: ((ok: boolean) => void) | null = null;
+
+  /**
+   * Before anything that connects: a relay on the user's own network or on this PC needs one extra
+   * yes. The name is looked up only now, by the user's own press. Throws with the reason; false: no.
+   */
+  private async addressAllowed(): Promise<boolean> {
+    if (!this.slotBuild) return true;
+    const need = await relaySlotApi.checkAddress();
+    if (!needsAddressConfirm(need)) return true;
+    this.addressDone?.(false);
+    return new Promise((done) => {
+      this.addressDone = done;
+      this.addressAsk = need;
+    });
+  }
+
+  /** The answer to that question. Throws with the reason: the dialog stays and shows it. */
+  async answerAddress(yes: boolean): Promise<void> {
+    const need = this.addressAsk;
+    if (yes && need) await this.change(() => relaySlotApi.confirmAddress(need));
+    this.addressAsk = null;
+    const done = this.addressDone;
+    this.addressDone = null;
+    done?.(yes);
+  }
+
+  /** The part of the page to open and focus; `n` goes up with every request (RelayPanel.svelte). */
+  reveal = $state.raw<{ part: RelayPart | null; n: number }>({ part: null, n: 0 });
+  /** The last request that was shown: a page opened later does not open that part again. */
+  revealed = 0;
+  /** Relay panels on screen now. */
+  panels = 0;
+
+  /** Show the relay's page at a part (null: the first that is missing), where one is open or on Live telemetry. */
+  openPage(part: RelayPart | null): void {
+    this.reveal = { part, n: this.reveal.n + 1 };
+    if (this.panels > 0) return;
+    if (telemetry.enabled && this.on) {
+      this.panelOpen = true;
+      app.go('telemetry');
+    } else app.go('share-relay');
+  }
+
+  /** A join link that waits for the plugin to be installed. */
+  private kept: { link: string; at: number } | null = null;
+
+  keepLink(link: string): void {
+    this.kept = { link, at: Date.now() };
+  }
+
+  /** After an install: the link that waited for it opens its dialog again. */
+  async linkAgain(): Promise<void> {
+    const k = this.kept;
+    if (!k || Date.now() - k.at > LINK_KEPT_MS) {
+      this.kept = null;
+      return;
+    }
+    const check = await relayApi.parseLink(k.link).catch(() => null);
+    if (!check || linkNeeds(check.refused?.reason)) return;
+    this.kept = null;
+    // The backend's own copy is this link: it must not open a second dialog.
+    void relayApi.dismissLink().catch(() => undefined);
+    this.joins.offer({ link: k.link, check });
+  }
+
   /** Saves run one after another, each on top of the one before (a field left by Tab saves while the next one is typed). */
   private saving: Promise<unknown> = Promise.resolve();
 
@@ -141,6 +221,13 @@ class RelayState {
   /** The relay's Discord sign-in in the system browser. Resolves false when cancelled or failed. */
   async signIn(): Promise<boolean> {
     if (this.signingIn) return false;
+    try {
+      if (!(await this.addressAllowed())) return false;
+    } catch (e) {
+      toast('error', 'Not signed in', toContractError(e).message);
+      return false;
+    }
+    if (this.signingIn) return false;
     this.signingIn = true;
     // The backend reports `in_progress` too; read it so the Cancel shows at once.
     setTimeout(() => void this.load(true), 300);
@@ -167,10 +254,12 @@ class RelayState {
   }
 
   /** The fallback: a client token copied from the relay's page. Throws with the reason. */
-  async pasteToken(token: string): Promise<void> {
+  async pasteToken(token: string): Promise<boolean> {
+    if (!(await this.addressAllowed())) return false;
     this.busy = true;
     try {
       await this.change(() => relayApi.pasteToken(token));
+      return true;
     } finally {
       this.busy = false;
     }
@@ -193,6 +282,7 @@ class RelayState {
 
   async retry(): Promise<void> {
     try {
+      if (!(await this.addressAllowed())) return;
       this.take(await relayApi.retry());
     } catch (e) {
       toast('error', 'Could not retry', toContractError(e).message);
@@ -243,6 +333,8 @@ class RelayState {
   }
 
   closeJoin(): void {
+    // One that only waited for the plugin, and was not kept: the backend's copy goes too.
+    if (linkNeeds(this.join?.check.refused?.reason) && !this.kept) void relayApi.dismissLink().catch(() => undefined);
     this.joins.done();
   }
 
@@ -256,6 +348,8 @@ class RelayState {
 
   openWizard(at: WizardStep | 'missing' = 'relay'): void {
     if (this.status && !this.on) return;
+    // The plugin has no wizard: its page opens at the part instead.
+    if (this.slotBuild) return this.openPage(partOfStep(at));
     if (!this.status) void this.load(true);
     this.wizardAt = at;
     this.wizardOpen = true;
@@ -282,12 +376,19 @@ class RelayState {
   /** Start (after the question) and Stop. */
   async setSharing(on: boolean): Promise<void> {
     try {
+      if (on && !(await this.addressAllowed())) return;
       const s = await this.save({ enabled: on });
       if (s.settings.enabled) toast('success', 'Relay sharing on', 'Data is sent only while the game streams, with the kinds you chose.');
       else toast('success', 'Relay sharing off', 'Nothing is sent. You stay signed in to the relay.');
     } catch (e) {
       toast('error', on ? 'Could not start sharing' : 'Could not stop sharing', toContractError(e).message);
     }
+  }
+
+  /** The See my team switch. Throws with the reason. */
+  async setTeam(on: boolean): Promise<void> {
+    if (on && !(await this.addressAllowed())) return;
+    await this.save({ team: on });
   }
 
   /** The reconnect question and the game-closed clock are being followed (App.svelte, once). */
@@ -327,6 +428,7 @@ class RelayState {
   /** Reconnect, Not now, Dismiss, Try again, or Stay connected. */
   async answer(answer: RelayAnswer): Promise<void> {
     try {
+      if ((answer === 'reconnect' || answer === 'try_again') && !(await this.addressAllowed())) return;
       const s = await this.change(() => relayApi.answer(answer));
       if (answer === 'reconnect') toast('success', 'Reconnecting', s.settings.enabled ? 'Data is sent only while the game streams, with the kinds you chose.' : 'See my team connects while the game streams.');
     } catch (e) {

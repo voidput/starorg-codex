@@ -1,0 +1,62 @@
+{
+  "expect": "invalid value: statements",
+  "answer": [
+    {
+      "t": "sql_batch",
+      "id": 1,
+      "statements": [
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        },
+        {
+          "sql": "DELETE FROM run"
+        }
+      ]
+    }
+  ]
+}

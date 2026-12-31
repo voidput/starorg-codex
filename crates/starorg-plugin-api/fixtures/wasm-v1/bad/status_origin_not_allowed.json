@@ -1,0 +1,10 @@
+{
+  "expect": "set by the host only: reason",
+  "answer": [
+    {
+      "t": "status",
+      "state": "refused",
+      "reason": "origin_not_allowed"
+    }
+  ]
+}

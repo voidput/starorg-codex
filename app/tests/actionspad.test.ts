@@ -1,16 +1,15 @@
-// The Actions page shared by the PC's telemetry display window and the LAN view's paired page
+// The Actions page of the LAN view's paired page, and the presses of the PC's display window
 // (src/lib/actionsPad.ts, ActionsPad.svelte): both transports, the gate, the dangerous-action
-// confirmation, the display's Actions page choice, following paused on it, and the bar's quick
-// buttons. Synthetic values only. Run: npm test.
+// confirmation, following paused while a page is not active, and the bar's quick buttons. Synthetic values only. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gameActionsOn, localPad, localReady, mainReady, padFeedback, padNeedsConfirm, padReadyText, remotePad } from '../src/lib/actionsPad.ts';
 import { demoActionsApi } from '../src/lib/remote/actions.ts';
 import { dangerConfirm, needsConfirm, pagePhase, pinStep, statusHero } from '../src/lib/telemetry.ts';
-import { followActive, followLook, DISPLAY_FOLLOW, type FollowMarks } from '../src/lib/follow.ts';
+import { followLook, LIVE_FOLLOW, type FollowMarks } from '../src/lib/follow.ts';
 import type { FollowPage } from '../src/lib/followPage.ts';
-import { ALL_DISPLAY_PAGES, DISPLAY_ACTIONS_KEY, DISPLAY_PAGES, actionsPageOn, openFrame, pageAt, pagesFor, parseActionsPage, parsePage, stepPage, telemetryToggle, toggleReason, pageWithActions, writePage } from '../src/lib/display.ts';
+import { DISPLAY_PAGES, parsePage, telemetryToggle, toggleReason } from '../src/lib/display.ts';
 import type { TelemetryActions, TelemetryTriggerRequest, TelemetryTriggerResult } from '../src/lib/contract/telemetry.ts';
 
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -163,79 +162,27 @@ test('the paired page never reaches the app\'s own commands', () => {
   assert.doesNotMatch(src('../src/DisplayApp.svelte'), /remotePad/);
 });
 
-test('the Actions page: on by default for everyone, the choice kept', () => {
-  const store = (init: Record<string, string> = {}) => {
-    const m = new Map(Object.entries(init));
-    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-  };
-  const fresh = store();
-  assert.equal(actionsPageOn(fresh), true);
-  assert.equal(fresh.m.has(DISPLAY_ACTIONS_KEY), false, 'reading never writes the choice');
-  // A display used before (a page, a size or a frame saved) gets the Actions page too.
-  for (const k of ['starorg.telemetry.display.page', 'starorg.telemetry.display.window', 'starorg.telemetry.display.frame']) {
-    assert.equal(actionsPageOn(store({ [k]: 'x' })), true, k);
-  }
-  // Turned on or off: kept.
-  assert.equal(actionsPageOn(store({ [DISPLAY_ACTIONS_KEY]: '1', 'starorg.telemetry.display.page': 'missions' })), true);
-  assert.equal(actionsPageOn(store({ [DISPLAY_ACTIONS_KEY]: '0' })), false);
-  // The key is pinned (renders and saved choices use it), and the earlier key's '0', written
-  // by itself before the default changed, is not a choice.
-  assert.equal(DISPLAY_ACTIONS_KEY, 'starorg.telemetry.display.actionsPage');
-  assert.equal(actionsPageOn(store({ 'starorg.telemetry.display.actions': '0' })), true);
-  // Opening and saving a page never write the choice.
-  const used = store({ 'starorg.telemetry.display.frame': 'windowed' });
-  openFrame(used);
-  writePage({ ...used, removeItem: (k: string) => void used.m.delete(k) }, 'missions');
-  assert.equal(used.m.has(DISPLAY_ACTIONS_KEY), false);
-  // The switch in Cockpits > Display settings writes '1' or '0' under that key, and both windows
-  // read a blocked storage as the default (on).
-  assert.match(src('../src/components/telemetry/displays/DisplaySettings.svelte'), /localStorage\.setItem\(DISPLAY_ACTIONS_KEY, on \? '1' : '0'\)/);
-  for (const f of ['../src/components/telemetry/displays/DisplaySettings.svelte', '../src/DisplayApp.svelte']) {
-    assert.match(src(f), /actionsPageOn\(localStorage\);\n\s*\} catch \{\n\s*\/\/[^\n]*\n\s*return true;/, f);
-  }
-  assert.match(src('../scripts/render-display.cjs'), /'starorg\.telemetry\.display\.actionsPage', '0'/);
-  assert.equal(parseActionsPage('1'), true);
-  assert.equal(parseActionsPage('0'), false);
-  assert.equal(parseActionsPage(null), null);
+test("the display window has no pages of its own: a cockpit, and the stored choices of before stay untouched", () => {
+  assert.deepEqual([...DISPLAY_PAGES], ['cockpit', 'missions', 'session'], "the paired page's");
+  assert.equal(parsePage('actions'), 'cockpit', 'a page saved before 2.3 that is gone');
+  const app = src('../src/DisplayApp.svelte');
+  assert.doesNotMatch(app, /DisplayShell bar|ActionsPad|<QuickBar|useFollow|starorg\.telemetry\.display\.(actionsPage|page)/);
+  // The keys it had ("Actions page", the page shown) are read by nothing and removed by nothing.
+  for (const f of ['../src/DisplayApp.svelte', '../src/lib/display.ts', '../src/lib/displayWindow.ts', '../src/components/telemetry/displays/DisplaySettings.svelte']) assert.doesNotMatch(src(f), /display\.actionsPage|removeItem\((DISPLAY|displayKeys)/, f);
 });
 
-test('pages: Actions last while shown; the tabs, the swipe and a saved page follow', () => {
-  assert.deepEqual([...pagesFor(false)], [...DISPLAY_PAGES]);
-  assert.deepEqual([...pagesFor(true)], ['cockpit', 'missions', 'session', 'actions']);
-  assert.deepEqual([...ALL_DISPLAY_PAGES], ['cockpit', 'missions', 'session', 'actions']);
-  assert.equal(parsePage('actions', pagesFor(true)), 'actions');
-  assert.equal(parsePage('actions', pagesFor(false)), 'cockpit', 'a hidden Actions page opens the cockpit');
-  assert.equal(parsePage('actions', DISPLAY_PAGES), 'cockpit', 'the paired page has no such page');
-  assert.equal(stepPage('session', 1, pagesFor(true)), 'actions');
-  assert.equal(stepPage('session', 1, pagesFor(false)), 'session');
-  assert.equal(stepPage('actions', 99, pagesFor(true)), 'actions');
-  assert.equal(pageAt(1707 * 3, 1707, pagesFor(true)), 'actions');
-  assert.equal(pageAt(1707 * 3, 1707, pagesFor(false)), 'session');
-  // Cockpits > Display settings offers it in "Page it shows" and has the switch.
-  const screen = src('../src/components/telemetry/displays/DisplaySettings.svelte');
-  assert.match(screen, /pagesFor\(actionsOn\)\.map/);
-  assert.match(screen, /label="Actions page"/);
-});
-
-test('following pauses on the Actions page until it is left', () => {
-  assert.equal(followActive('actions'), false);
-  for (const p of DISPLAY_PAGES) assert.equal(followActive(p), true, p);
-  for (const to of Object.values(DISPLAY_FOLLOW)) assert.notEqual(to, 'actions', 'following never goes to Actions');
-  assert.match(src('../src/DisplayApp.svelte'), /useFollow\(\{ active: \(\) => followActive\(page\)/);
-});
-
-test('following, walked: no switch away from Actions however long it is left, none at once after it', () => {
+test('following, walked: no switch while the page is not active however long it is left, none at once after it', () => {
   // useFollow's own look (lib/follow.ts followLook), step by step, the switch on.
   const t0 = 1_000_000;
-  let page: 'cockpit' | 'actions' = 'cockpit';
+  let page: 'now' | 'actions' = 'now';
   let marks: FollowMarks = { handled: undefined, touchedAt: null };
   let wasActive = false;
   const look = (context: FollowPage | null, now: number) => {
-    const active = followActive(page);
+    const active = page !== 'actions';
     const r = followLook(marks, { active, wasActive, switchOn: true, context, now });
     wasActive = active;
     marks = r.marks;
-    if (r.step.kind === 'go') page = DISPLAY_FOLLOW[r.step.to] as 'cockpit';
+    if (r.step.kind === 'go') page = LIVE_FOLLOW[r.step.to] as 'now';
     return r.step;
   };
   assert.equal(look('foot', t0).kind, 'adopt', 'opened: taken as it is');
@@ -247,23 +194,14 @@ test('following, walked: no switch away from Actions however long it is left, no
     assert.equal(look(ctx, t0 + at).kind, 'none', `${ctx} at ${at}`);
     assert.equal(page, 'actions');
   }
-  // Left by hand (Cockpit picked): the context then is taken as it is, no jump.
-  page = 'cockpit';
+  // Left by hand (Now picked): the context then is taken as it is, no jump.
+  page = 'now';
   assert.deepEqual(look('ship', t0 + 601_000), { kind: 'adopt', context: 'ship' });
   assert.equal(look('ship', t0 + 700_000).kind, 'none');
   // The next change is followed as usual, after the idle wait.
   marks = { ...marks, touchedAt: t0 + 700_000 };
   assert.equal(look('foot', t0 + 705_000).kind, 'wait');
   assert.deepEqual(look('foot', t0 + 711_000), { kind: 'go', to: 'foot' });
-});
-
-test('"Actions page" turned off while shown: the Cockpit; on again, a saved Actions page opens', () => {
-  assert.equal(pageWithActions('actions', false), 'cockpit');
-  assert.equal(pageWithActions('missions', false), 'missions');
-  assert.equal(pageWithActions('actions', true), 'actions');
-  // The saved page is left as it was: back on, the next open shows Actions again.
-  assert.equal(parsePage('actions', pagesFor(true)), 'actions');
-  assert.match(src('../src/DisplayApp.svelte'), /const p = pageWithActions\(page, actionsOn\);\s*if \(p !== page\) page = p;/);
 });
 
 test('the bar: Start / Stop telemetry and Mute, the display window only, compact when narrow', () => {
@@ -289,7 +227,7 @@ test('the bar: Start / Stop telemetry and Mute, the display window only, compact
     const phase = pagePhase({ link: { state, reason: 'x', tried: [] } as never, running: true, starting: false, replay: false, hasFrame: false, inShip: false });
     assert.notEqual(statusHero(phase, 'set')?.action, 'start', state);
   }
-  const shell = src('../src/components/telemetry/display/DisplayShell.svelte');
+  const shell = src('../src/components/telemetry/display/DisplayDesignShell.svelte');
   assert.match(shell, /offersStart: v\.hero\?\.action === 'start'/);
   const bar = src('../src/components/telemetry/display/DisplayBar.svelte');
   assert.match(bar, /aria-label=\{toggle\.label\}/);
@@ -297,13 +235,13 @@ test('the bar: Start / Stop telemetry and Mute, the display window only, compact
   assert.match(bar, /<span id="td-toggle-why"/);
   assert.match(bar, /<CircleStop /, 'Stop never reads as an empty checkbox');
   assert.match(bar, /\{shortToggle\}/, 'a short word on a narrow bar');
-  // Away from the tabs: after Follow and Mute.
+  // After Follow and Mute.
   assert.ok(bar.indexOf('<SoundMuteButton touch compact />') < bar.indexOf('{#if toggle}'));
-  assert.ok(bar.indexOf('role="tablist"') < bar.indexOf('aria-label="Follow what I\'m doing"'));
+  assert.ok(bar.indexOf('aria-label="Follow what I\'m doing"') < bar.indexOf('<SoundMuteButton touch compact />'));
   assert.match(bar, /<SoundMuteButton touch compact \/>/);
   assert.match(src('../src/components/telemetry/SoundMuteButton.svelte'), /@max-\[560px\]\/bar:sr-only/);
-  // Only where the cockpit may start (the display window): never on the paired page.
-  assert.match(shell, /const toggle = \$derived\(canStart \?/);
+  // Only the display window has it: never the paired page.
+  assert.match(src('../src/components/telemetry/display/DisplayShell.svelte'), /toggle: null/);
   const remote = src('../src/components/remote/RemoteBar.svelte') + src('../src/RemoteApp.svelte');
   assert.doesNotMatch(remote, /SoundMuteButton|telemetry\.stop|ontoggle|telemetryToggle/);
 });
@@ -345,7 +283,7 @@ test('capabilities: the display window may call only the commands it needs', () 
   // The window permissions stay the window basics; the app's commands are refused by Rust for
   // the display's label unless listed (display.rs `display_may_call`, display-commands.json).
   const cap = JSON.parse(src('../src-tauri/capabilities/telemetry-display.json')) as { windows: string[]; permissions: string[] };
-  assert.deepEqual(cap.windows, ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3']);
+  assert.deepEqual(cap.windows, ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3', 'telemetry-display-4', 'telemetry-display-5', 'telemetry-display-6']);
   assert.deepEqual(cap.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
   const allowed = JSON.parse(src('../src-tauri/display-commands.json')) as { commands: string[] };
   for (const c of ['telemetry_actions', 'telemetry_trigger', 'telemetry_control_states', 'telemetry_start', 'telemetry_stop', 'telemetry_alerts_mute']) assert.ok(allowed.commands.includes(c), c);

@@ -1,0 +1,17 @@
+{
+  "format": "starorg-codex-panel",
+  "version": 1,
+  "name": "Event counter",
+  "title": "Events",
+  "size": {"default": [8, 6], "min": [4, 4], "max": [16, 12]},
+  "elements": [
+    {
+      "kind": "readout",
+      "at": [0, 0, 24, 16],
+      "signal": "plugin.self.events",
+      "label": "Counted by the plugin", "size": "xl",
+      "format": "int"
+    },
+    {"kind": "text", "at": [0, 16, 24, 8], "text": "What happened in the game since you installed it."}
+  ]
+}

@@ -1,66 +1,52 @@
 <script lang="ts">
   /**
    * The telemetry display window's root (`?window=display`, and
-   * `&slot=2` or `3` for the second and third one; docs/plans/specs/telemetry-display-window.md):
+   * `&slot=2` and so on for the others; docs/plans/specs/telemetry-display-window.md):
    * a second window for a touch panel such as the Corsair Xeneon Edge. No sidebar, header,
-   * palette or relay: its bar (drag handle, pages, Start / Stop telemetry, Follow, Mute,
-   * Windowed / Borderless / Fullscreen, Close) and three pages (Cockpit, Missions, Session) of
-   * the Live telemetry page's own panels, plus Actions while "Actions page" is on.
+   * palette or relay: its bar (drag handle, Start / Stop telemetry, Mute, Windowed /
+   * Borderless / Fullscreen, Close) and a cockpit (a screen design, DesignViewer.svelte) under it.
+   * - What it shows: the cockpit picked in the main window (`VIEW_DESIGN_KEY`, followed at once
+   *   through the `storage` event); with none stored, or storage blocked, Full dashboard
+   *   (`FIRST_SCREEN`), held in memory: nothing is written for it. A cockpit that is gone says so,
+   *   with a button for Full dashboard.
    * - Modes: Windowed has the OS title bar and edges (the bar hides its handle and Close),
    *   Borderless is the touch panel's look with invisible resize edges (ResizeEdges.svelte,
    *   never by touch), Fullscreen covers the screen. Picked in the bar or in Settings (Live
    *   telemetry); Rust switches the frame (`telemetry_display_mode`) and tells both windows.
-   *
    * - Live data: the same events as the main window (no second reader). It takes the stream's
    *   events from the start (`telemetry.follow`), so a replay the main window plays shows too.
-   *   It does not need the main window on Live telemetry: opened with no stream (the main window
-   *   on another page, or hidden to the tray) it starts the chosen channel itself and holds it
-   *   (DisplayShell's `join`, `displayStartStep`), once per channel, never during a replay or
-   *   with telemetry off; a stream already running is joined, and the channel the main window
-   *   switches to is followed (`joinStep`). No channel picker: the bar's Start telemetry (the
-   *   cockpit's Start) starts the channel the main window would, its Stop telemetry stops the
-   *   stream for both windows and it stays stopped. Its close lets go (Rust does it when the
-   *   window is closed without JS running).
-   * - Quick bar (QuickBar.svelte) pinned under the pages: the actions for what you do now, with
-   *   their states; the same gate and dialog as the Actions page (lib/stores/controls.svelte.ts).
-   * - Actions (ActionsPad.svelte, `localPad`: the app's own commands and Rust gate, the same as
-   *   the Live telemetry screen's Actions tab; the page also waits for a stream connected to the
-   *   game, which that tab does not: "Allow game actions", then a live stream).
-   *   Dangerous actions ask every time, as on the Actions tab. Shown while "Actions page" is on
-   *   (Cockpits > Display settings; on by default, `actionsPageOn`).
-   * - Cockpit buttons (stage 1.5, CockpitButton.svelte): the Cockpit page's lamps, gauges and
-   *   pills press their actions while "Cockpit buttons" is on (Cockpits > Display settings, one
-   *   switch with the Live telemetry page; on by default, `cockpitButtonsOn`, followed live).
+   *   It does not need the main window on Live telemetry: opened with no stream it starts the
+   *   chosen channel itself and holds it, once per channel, never during a replay or with
+   *   telemetry off; a stream already running is joined (DisplayDesignShell.svelte). The bar's
+   *   Stop telemetry stops the stream for both windows and it stays stopped. Its close lets go
+   *   (Rust does it when the window is closed without JS running).
+   * - Keys on a cockpit: `localPad`, the app's own commands and Rust gate, the same as the Live
+   *   telemetry screen's Actions tab (lib/stores/controls.svelte.ts); they also wait for a stream
+   *   connected to the game. Dangerous actions ask every time (PressConfirm).
    * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit, and
    *   each alert that fires blinks the window's edge in its colour for a few seconds
    *   (AlertFrame.svelte, from the alert store's `fire`; the mock's `&fire=critical|warn|info`
    *   shows one at open).
    *   Their sounds play here instead of the main window while "Play sounds in the display
    *   window" is on (docs/plans/specs/alert-sounds.md); a tap starts audio, the bar has Mute.
-   * - Touch: every control 44x44 CSS px at least, 8 px apart; no selection, callout or context
-   *   menu on long press; nothing needs hover. Type reads at 16 px and more on the Edge through
+   * - Touch: every control 44x44 CSS px at least, 8 px apart; no context menu on long press;
+   *   nothing needs hover. Type reads at 16 px and more on the Edge through
    *   the webview zoom Rust sets from the window's size (display.rs `zoom_for`).
-   * - Keyboard: Esc leaves fullscreen, F11 toggles it (back to the frame it had); the tabs take
-   *   Left, Right, Home, End, the modes Left and Right.
-   * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts);
-   *   Cockpits > Display settings in the main window can pick the monitor and the page shown (the
-   *   page follows at once through the `storage` event).
-   * - "Follow what I'm doing" (lib/follow.ts, off by default; the bar's Follow switch and Cockpits >
-   *   Display settings): the Cockpit page comes back by itself when what you do in game changes,
-   *   once the window has been left alone for 10 s. A page you pick waits for the next change.
-   *   The Actions page pauses following until it is left (`followActive`): it never switches
-   *   away from buttons you are pressing.
-   *
-   * The pages and the state around them are DisplayShell.svelte (shared with LAN view's paired
-   * page); this root adds the bar's window controls, the theme and the stream it joins.
+   * - Keyboard: Esc leaves fullscreen, F11 toggles it (back to the frame it had); the cockpit's page
+   *   tabs take Left, Right, Home, End, the modes Left and Right.
+   * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts).
+   * - An assistant's draft that the player shows here (DraftOnDisplay.svelte) stands over the
+   *   cockpit with dead keys. It changes nothing this display remembers: the cockpit stays as it
+   *   was under it, or, in a display opened for the draft, is not started at all.
+   * - Which page a cockpit shows follows the cockpit's own page rules (pageLogic.ts); nothing
+   *   in the bar changes that. "Follow what I'm doing" is the Live telemetry page's own (lib/follow.ts).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import DisplayBar from '@/components/telemetry/display/DisplayBar.svelte';
-  import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
+  import type { ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import ResizeEdges from '@/components/telemetry/display/ResizeEdges.svelte';
-  import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
-  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, actionsPageOn, barFor, cockpitButtonsOn, displayKeys, parseCockpitButtons, pageWithActions, frameOf, modeOf, pagesFor, parseActionsPage, parseFrame, parsePage, type DisplayFrame, type DisplayMode, type DisplayPage } from '@/lib/display';
-  import { closeWindow, currentFrame, isFullscreen, publishShown, saveGeometry, savedFrame, mySlot, setMode, startDragging, startResizing, watchGeometry } from '@/lib/displayWindow';
+  import { barFor, displayKeys, frameOf, modeOf, parseFrame, type DisplayFrame, type DisplayMode } from '@/lib/display';
+  import { closeWindow, currentFrame, isFullscreen, publishUsed, saveGeometry, savedFrame, mySlot, setMode, startDragging, startResizing, watchGeometry } from '@/lib/displayWindow';
   import { api, inTauri } from '@/lib/contract/client';
   import { applyAppearance } from '@/lib/theme';
   import type { Appearance } from '@/lib/contract/types';
@@ -68,8 +54,8 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import '@/lib/stores/contractMap.svelte';
-  import { followSetting, useFollow } from '@/lib/stores/follow.svelte';
-  import { DISPLAY_FOLLOW, followActive } from '@/lib/follow';
+  import '@/lib/stores/appSwitches.svelte';
+  import '@/lib/stores/logbook.svelte';
   import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';
   import { localPad, localReady } from '@/lib/actionsPad';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
@@ -77,13 +63,14 @@
   import AlertFrame from '@/components/telemetry/AlertFrame.svelte';
   import AlertNow from '@/components/telemetry/AlertNow.svelte';
   import type { NowFire } from '@/lib/alertFrame';
-  import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import { missingScreen, writeScreen } from '@/lib/designer/screenChoice';
   import { FIRST_SCREEN } from '@/lib/displaySets';
   import { readTheme } from '@/lib/designer/themes';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
+  import DraftOnDisplay from '@/components/designer/DraftOnDisplay.svelte';
+  import { draftHere } from '@/lib/stores/draftHere.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, VIEW_THEME_KEY, parseTheme, screenInput, viewWin } from '@/lib/designer/viewer';
@@ -93,7 +80,7 @@
   // The ship maker theme, as the main window's setting says (it comes with the appearance).
   useMakerTheme();
 
-  /** Which display this is: up to three run this page, each with its own saved page, frame and screen. */
+  /** Which display this is: up to six run this page, each with its own saved frame and cockpit. */
   const slot = mySlot();
   const keys = displayKeys(slot);
   const win = viewWin(slot);
@@ -110,71 +97,39 @@
     return q.get('backend') === 'mock' && (f === 'critical' || f === 'warn' || f === 'info') ? { seq: 1_000_000, rule: 'demo', severity: f, text: f === 'critical' ? 'Missile incoming' : f === 'warn' ? 'Shield face down: front' : 'Quantum drive ready', at: Date.now() } : null;
   })();
 
-  // ---- Pages: the telemetry pages, and Actions while "Actions page" is on -------------------
-  function readActions(): boolean {
-    try {
-      return actionsPageOn(localStorage);
-    } catch {
-      // Storage blocked: the default (on).
-      return true;
-    }
-  }
-  let actionsOn = $state(readActions());
-  // "Cockpit buttons" (Cockpits > Display settings, on by default): the cockpit page's elements press.
-  function readButtons(): boolean {
-    try {
-      return cockpitButtonsOn(localStorage);
-    } catch {
-      return true;
-    }
-  }
-  let buttonsOn = $state(readButtons());
-  const pages = $derived(pagesFor(actionsOn));
-  function readPage(): DisplayPage {
-    try {
-      return parsePage(localStorage.getItem(keys.page), pagesFor(actionsOn));
-    } catch {
-      return 'cockpit';
-    }
-  }
-  let page = $state<DisplayPage>(readPage());
-  // Following shows the context's page without saving it: the remembered page stays yours. It
-  // pauses on the Actions page until that is left.
-  const follow = useFollow({ active: () => followActive(page), go: (to) => (page = DISPLAY_FOLLOW[to]) });
-  // The Actions page turned off (Cockpits > Display settings) while shown: back to the cockpit.
-  $effect(() => {
-    const p = pageWithActions(page, actionsOn);
-    if (p !== page) page = p;
-  });
-
   // ---- Actions: the app's own commands, the Live Actions tab's gate -----------------------------
   const pad = localPad(telemetryApi);
   const ready = $derived(
     localReady({ settings: telemetry.status?.settings, streaming: !!telemetry.status?.streaming, link: telemetry.link, replay: !!(telemetry.replay ?? telemetry.status?.replay) }),
   );
-  // One list, poller and press book for the Actions page and the quick bar
-  // (lib/stores/controls.svelte.ts); the list is read only while presses can go through.
+  // One list, poller and press book for every key (lib/stores/controls.svelte.ts); the list is read only while presses can go through.
   controls.configure({ transport: pad, listWhen: 'ready' });
   $effect(() => {
     const r = ready;
     const up = telemetry.link.state === 'connected';
     untrack(() => controls.sync(r, up));
   });
-  // What it shows now, following included, for Cockpits > Display settings's "Page it shows".
-  $effect(() => publishShown(page));
-  function selectPage(p: DisplayPage) {
-    follow.picked();
-    page = p;
-    try {
-      localStorage.setItem(keys.page, p);
-    } catch {
-      /* storage blocked: remembered while open only */
-    }
-  }
+  // An assistant's draft may be what this window was opened for: asked first.
+  onMount(() => draftHere.start());
+  const drafting = $derived(!!draftHere.on);
+  /** Its own cockpit was started: it stays under a draft that comes later, as it was. */
+  let started = $state(false);
+  /** Shown as well while nobody has said yet what goes here; then it starts and notes nothing. */
+  const own = $derived(started || (draftHere.late && draftHere.on === undefined));
+  $effect(() => {
+    if (draftHere.on !== null || started) return;
+    started = true;
+    // Used once (displaySets.ts `usedBefore`); a draft alone does not count.
+    publishUsed();
+  });
+  // A question that was open would press on the draft's behalf.
+  $effect(() => {
+    if (drafting) controls.confirmOpen = false;
+  });
 
   // ---- A screen design (Cockpits: Open) ----------------
-  // Chosen in the main window, shared through localStorage (no Rust command): while set and found,
-  // the design fills the window in place of the classic pages; "Classic pages" goes back.
+  // Chosen in the main window, shared through localStorage (no Rust command). None stored, or
+  // storage blocked: Full dashboard, in memory only.
   function readKey(k: string): string | null {
     try {
       return localStorage.getItem(k);
@@ -182,18 +137,16 @@
       return null;
     }
   }
-  let designId = $state(readKey(VIEW_DESIGN_KEY(win)));
+  let designId = $state<string>(readKey(VIEW_DESIGN_KEY(win)) || FIRST_SCREEN.id);
   let designTheme = $state(readTheme(win));
   let designInput = $state(readKey(VIEW_INPUT_KEY(win)));
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  $effect(() => {
-    if (designId) designer.ensure();
-  });
-  const shownDesign = $derived(designId ? (designer.shown.find((d) => d.id === designId) ?? builtinDesignOf(designId)) : null);
+  designer.ensure();
+  const shownDesign = $derived(designer.shown.find((d) => d.id === designId) ?? builtinDesignOf(designId));
   /** A screen that is gone (deleted, or its pack removed or switched off): said in its place. */
-  const goneScreen = $derived(missingScreen(win, designId));
+  const goneScreen = $derived(shownDesign || !designer.loaded ? null : (missingScreen(win, designId) ?? 'missing: a cockpit'));
   const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
-  /** The way out of a cockpit that is gone: the default one (Classic pages are no longer offered). */
+  /** The way out of a cockpit that is gone: the default one. */
   function defaultCockpit() {
     designId = FIRST_SCREEN.id;
     writeScreen(win, FIRST_SCREEN.id, FIRST_SCREEN.name);
@@ -240,7 +193,7 @@
   // ---- Appearance: follows the main window's theme -------------------------------------------
   function onStorage(e: StorageEvent) {
     if (e.key === VIEW_DESIGN_KEY(win)) {
-      designId = e.newValue;
+      designId = e.newValue || FIRST_SCREEN.id;
       return;
     }
     if (e.key === VIEW_THEME_KEY(win)) {
@@ -249,25 +202,6 @@
     }
     if (e.key === VIEW_INPUT_KEY(win)) {
       designInput = e.newValue;
-      return;
-    }
-    // The page picked on Cockpits > Display settings in the main window (the same key).
-    if (e.key === keys.page) {
-      if (e.newValue) {
-        follow.picked();
-        page = parsePage(e.newValue, pages);
-      }
-      return;
-    }
-    // "Actions page" turned on or off on Cockpits > Display settings.
-    if (e.key === DISPLAY_ACTIONS_KEY) {
-      const on = parseActionsPage(e.newValue);
-      if (on !== null) actionsOn = on;
-      return;
-    }
-    if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) {
-      const on = parseCockpitButtons(e.newValue);
-      if (on !== null) buttonsOn = on;
       return;
     }
     // The preview has no Rust to switch the frame: Settings' choice shows through storage.
@@ -302,8 +236,6 @@
     void app.loadSettings();
     telemetry.follow();
     void telemetry.load();
-    void telemetry.loadSessions();
-    void telemetry.loadUsage();
     syncFullscreen();
     void watchGeometry(syncFullscreen).then((stop) => {
       if (gone) stop();
@@ -329,73 +261,56 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#snippet bar(b: ShellBar)}
-  <DisplayBar
-    {page}
-    link={b.link}
-    channel={b.channel}
-    now={b.now}
-    place={b.place}
-    {mode}
-    {pages}
-    toggle={b.toggle}
-    ontoggle={b.ontoggle}
-    follow={followSetting.on}
-    onfollow={(on) => followSetting.set(on)}
-    onpage={selectPage}
-    onmode={(m) => void pickMode(m)}
-    onclose={() => void closeWindow()}
-    ondrag={() => void startDragging()}
-  />
-{/snippet}
-
-{#snippet actionsPage()}
-  <ActionsPad />
-{/snippet}
-
-{#snippet quickBar()}
-  <QuickBar surface="display" touch />
-{/snippet}
-
 {#snippet designBar(b: ShellBar)}
-  <!-- The same bar in design mode (handle, Start / Stop, Follow, Mute, mode, Close); the design's own page tabs are under it. -->
+  <!-- Handle, Mute, Start / Stop, mode, Close; the cockpit's own page tabs are under it. -->
   <DisplayBar
-    page="cockpit"
     link={b.link}
     channel={b.channel}
     now={b.now}
     place={b.place}
     {mode}
-    pages={[]}
     toggle={b.toggle}
     ontoggle={b.ontoggle}
-    follow={followSetting.on}
-    onfollow={(on) => followSetting.set(on)}
-    onpage={() => {}}
     onmode={(m) => void pickMode(m)}
     onclose={() => void closeWindow()}
     ondrag={() => void startDragging()}
   />
 {/snippet}
 
+{#snippet draftBar()}
+  <DisplayBar link={null} channel={null} now={null} place={null} {mode} onmode={(m) => void pickMode(m)} onclose={() => void closeWindow()} ondrag={() => void startDragging()} />
+{/snippet}
+
+{#if draftHere.on}
+  <div class="fixed inset-0 z-10"><DraftOnDisplay draft={draftHere.draft} reading={draftHere.reading} bad={draftHere.bad} live={draftHere.on.live} onstop={() => void draftHere.stop()} bar={draftBar} /></div>
+{/if}
+{#if own}
+<div class={drafting ? 'invisible' : 'contents'} inert={drafting} aria-hidden={drafting || undefined}>
 {#if shownDesign}
   <div class="fixed inset-0 flex flex-col bg-black">
-    <DisplayDesignShell bar={designBar}>
+    <DisplayDesignShell bar={designBar} canStart={started}>
       {#key shownDesign.id}
         <DesignViewer design={shownDesign} {win} theme={designTheme} input={screenInput(designInput, coarse)} context={designContext} />
       {/key}
     </DisplayDesignShell>
   </div>
-{:else if goneScreen}
+{:else if goneScreen && !designer.error}
   <div class="fixed inset-0 grid place-content-center gap-3 bg-black p-6 text-center text-white" role="status" data-screen-missing>
     <p class="text-[18px] font-semibold">{goneScreen}</p>
     <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another cockpit in the main window, or open {FIRST_SCREEN.name}.</p>
     <div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={defaultCockpit}>{FIRST_SCREEN.name}</button></div>
   </div>
 {:else}
-  <DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
+  <div class="fixed inset-0 grid place-content-center gap-3 bg-black p-6 text-center text-white" role="status">
+    <p class="text-white/75">{designer.error ? 'Your cockpits could not be read.' : 'Reading your cockpits…'}</p>
+    {#if designer.error}<div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={defaultCockpit}>{FIRST_SCREEN.name}</button></div>{/if}
+  </div>
 {/if}
-<PressConfirm />
+</div>
+{:else if !drafting}
+  <div class="fixed inset-0 bg-black"></div>
+{/if}
+{#if !drafting}<PressConfirm />{/if}
 <AlertFrame fire={telemetryAlerts.fire ?? demoFire} />
 <AlertNow fire={telemetryAlerts.fire ?? demoFire} />
 {#if shows.edges}<ResizeEdges onresize={(d) => void startResizing(d)} />{/if}

@@ -1,20 +1,20 @@
 /**
  * The ship makers a screen design can take its look from: the ten the app's own theme styles
  * (lib/makerTheme.ts, their colours and lines from there) and seven more that only the designer
- * dresses. The seven colours are our own picks, chosen to be told apart from each other and from the
- * caution and warning tones; they follow no reference. The app's Appearance setting, LAN view and
+ * dresses. The seven colours are the accents AdobeWan AVS measured from the makers' own cockpit
+ * screens (Stay On Target, MIT, "Manufacturer themes"; credited in lib/legal.ts). The app's Appearance setting, LAN view and
  * the stream overlay's frames keep their ten. Pure; checked by tests/designerbuiltins.test.ts.
  */
-import { MAKER_IDS, MAKER_STYLES, makerOfClass, type MakerId } from '../makerTheme.ts';
+import { MAKER_IDS, MAKER_STYLES, makerOfClass, type MakerId } from '../makerStyles.ts';
 
 const MORE = {
-  aopoa: { name: 'Aopoa', color: '#2FC7C0', codes: ['XNAA', 'XIAN'] },
-  argo: { name: 'Argo', color: '#FF9466', codes: ['ARGO'] },
-  banu: { name: 'Banu', color: '#D48AF0', codes: ['BANU'] },
-  consolidated: { name: 'Consolidated Outland', color: '#F29BC1', codes: ['CNOU'] },
-  crusader: { name: 'Crusader', color: '#5AA9FF', codes: ['CRUS'] },
-  greycat: { name: 'Greycat', color: '#B7CF57', codes: ['GRIN'] },
-  greys: { name: "Grey's Market", color: '#C2CAD6', codes: ['GLSN', 'GREY'] },
+  aopoa: { name: 'Aopoa', color: '#B4D95F', codes: ['XNAA', 'XIAN'] },
+  argo: { name: 'Argo', color: '#D1AA36', codes: ['ARGO'] },
+  banu: { name: 'Banu', color: '#F2FF69', codes: ['BANU'] },
+  consolidated: { name: 'Consolidated Outland', color: '#5EEBE8', codes: ['CNOU'] },
+  crusader: { name: 'Crusader', color: '#6999DB', codes: ['CRUS'] },
+  greycat: { name: 'Greycat', color: '#CC9A37', codes: ['GRIN'] },
+  greys: { name: "Grey's Market", color: '#A1E681', codes: ['GLSN', 'GREY'] },
 } as const;
 export type LookMakerId = MakerId | keyof typeof MORE;
 
@@ -30,6 +30,16 @@ export interface LookMaker {
 export const LOOK_MAKERS: Readonly<Record<LookMakerId, LookMaker>> = {
   ...(Object.fromEntries(MAKER_IDS.map((id) => [id, { name: MAKER_STYLES[id].name, color: MAKER_STYLES[id].color, glass: MAKER_STYLES[id].glass, glassAlpha: MAKER_STYLES[id].glassAlpha }])) as Record<MakerId, LookMaker>),
   ...(Object.fromEntries(Object.entries(MORE).map(([id, m]) => [id, { name: m.name, color: m.color, glass: null, glassAlpha: 0 }])) as Record<keyof typeof MORE, LookMaker>),
+};
+/** Colours a maker's look had before (up to 2.2): a saved, edited copy of the look is still that maker's. */
+export const FORMER_COLOURS: Readonly<Record<string, LookMakerId>> = {
+  '#2fc7c0': 'aopoa',
+  '#ff9466': 'argo',
+  '#d48af0': 'banu',
+  '#f29bc1': 'consolidated',
+  '#5aa9ff': 'crusader',
+  '#b7cf57': 'greycat',
+  '#c2cad6': 'greys',
 };
 export const LOOK_MAKER_IDS = Object.keys(LOOK_MAKERS) as LookMakerId[];
 

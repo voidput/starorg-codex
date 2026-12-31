@@ -3,12 +3,13 @@
   import type { CompassEl } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
-  import { polar } from '@/lib/overlay/graphic';
+  import { polar } from '@/lib/overlay/arcs';
   import { Turn } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
+  import { scalePart, type Instrument } from '@/lib/designer/instrumentStyle';
   import MissingFace from './MissingFace.svelte';
 
-  let { r, def, wrong = false }: { el: CompassEl; r: Reading; def: SignalDef | undefined; wrong?: boolean } = $props();
+  let { r, def, wrong = false, instrument = 'classic' }: { el: CompassEl; r: Reading; def: SignalDef | undefined; wrong?: boolean; instrument?: Instrument } = $props();
   const utc = inUtc();
   const v = $derived(r.t === 'number' && !wrong ? r.v : null);
   /** The ring's angle the short way round from the last one: through north it turns on, not back. */
@@ -22,7 +23,9 @@
   ];
   /** Static: the ring turns as a whole (customPanel.css `.cp-compass-ring`); its letters turn back, so they stay upright. */
   const TICKS = Array.from({ length: 36 }, (_, i) => i * 10).map((d) => ({ d, a: polar(50, 50, 40, d), b: polar(50, 50, d % 90 === 0 ? 32 : 36, d) }));
-  const CARDS = CARD.map((c) => ({ ...c, p: polar(50, 50, 25, c.deg) }));
+  /** The card in the look's own form: the four quarters between the letters. */
+  const quarters = $derived(instrument === 'classic' ? [] : [0, 1, 2, 3].map((q) => scalePart(instrument, { cx: 50, cy: 50, r: 43, t: 8, start: q * 90 + 14, sweep: 62 }, 0, 1)));
+  const CARDS = $derived(CARD.map((c) => ({ ...c, p: polar(50, 50, quarters.length ? 38 : 25, c.deg) })));
 </script>
 
 <div class="cp-compass">
@@ -32,11 +35,12 @@
   {:else}
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <circle class="cp-gauge-face" cx="50" cy="50" r="44" />
-      <circle class="cp-gauge-track" cx="50" cy="50" r="40" />
+      {#if !quarters.length}<circle class="cp-gauge-track" cx="50" cy="50" r="40" />{/if}
       <!-- The lubber line: the fixed mark at the top runs down toward the heading pill, under the turning card. -->
       <line class="cp-compass-lubber" x1="50" y1="12" x2="50" y2="36" />
       <g class="cp-compass-ring" data-glide={turn.glide} style:transform="rotate({(-turn.deg).toFixed(1)}deg)">
-        {#each TICKS as t (t.d)}
+        {#each quarters as q, i (i)}<path class="cp-form" data-card data-line={q.w ? '' : undefined} data-round={q.round || undefined} d={q.d} stroke-width={q.w || undefined} />{/each}
+        {#each quarters.length ? [] : TICKS as t (t.d)}
           <line class="cp-tick" x1={t.a[0]} y1={t.a[1]} x2={t.b[0]} y2={t.b[1]} />
         {/each}
         {#each CARDS as c (c.label)}

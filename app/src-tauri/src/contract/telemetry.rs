@@ -1512,7 +1512,33 @@ pub trait TelemetryBackend {
     /// [`Self::telemetry_signals_served`]. Identity-class signals are never in it, except
     /// `nav.*` while Navigation is shown on the cockpit. Reading only.
     fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
-        self.telemetry_signals_own(crate::navlive::Show::Screens)
+        let mut s = self.telemetry_signals_own(crate::navlive::Show::Screens)?;
+        // The only answer with plugins' own values and this PC's own. The numbers only grow.
+        let (revision, values) = self.telemetry_plugin_values();
+        s.seq += revision;
+        s.plugin_values = Some(values);
+        let (revision, seen) = self.telemetry_host().latest_whereabouts();
+        s.seq += revision;
+        s.pc_values = Some(super::pc_values::block(&seen));
+        let (revision, server) = self.telemetry_host().latest_server();
+        s.seq += revision;
+        s.server_values = Some(super::server_values::block(&server));
+        Ok(s)
+    }
+    /// The server the player is on (`pc.shard`, `pc.region` and the rest of them), for the overlay over the game: the
+    /// player's own screen, as its team parts are. Its one caller is the game overlay's
+    /// `AppSource::values`; a stream, a device, the bridge and the relay have no way to it (tested).
+    /// Not a command.
+    fn telemetry_server_over_game(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
+        super::server_values::block(&self.telemetry_host().latest_server().1)
+    }
+    /// The live values of the sandboxed plugins that run, and a number that grows with every
+    /// change. For [`Self::telemetry_signals`] alone: never a device, an overlay, the bridge, the
+    /// MCP server or the relay. Not a command.
+    fn telemetry_plugin_values(
+        &self,
+    ) -> (u64, std::collections::BTreeMap<String, serde_json::Value>) {
+        Default::default()
     }
     /// [`Self::telemetry_signals`] for one of the user's paired devices: `nav.*` has its own
     /// switch there. Not a command.
@@ -1999,7 +2025,8 @@ struct BackgroundChoice {
 
 /// One rule for the background stream's channel, for the sync and for a screen's release
 /// (`TelemetryBackend::telemetry_background_refresh`): only while Live telemetry is on and a
-/// consumer (the bridge, a held LAN view device, the stream overlay) wants it, the channel
+/// consumer (the bridge, a held LAN view device, the stream overlay, a sandboxed plugin that
+/// reads the log) wants it, the channel
 /// `TelemetryBackend::telemetry_background_pick` names.
 fn background_choice<B: TelemetryBackend + ?Sized>(
     b: &B,
@@ -2023,7 +2050,9 @@ fn background_choice<B: TelemetryBackend + ?Sized>(
         st.settings.enabled,
         bridge_ok,
         lan_want,
-        b.telemetry_overlay_wants() || b.telemetry_devices_wants(),
+        b.telemetry_overlay_wants()
+            || b.telemetry_devices_wants()
+            || (st.settings.gamelog && host.log_is_wanted()),
     )
     .then(|| b.telemetry_background_pick(st))
     .flatten();

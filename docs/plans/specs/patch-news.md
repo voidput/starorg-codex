@@ -68,7 +68,7 @@ A ship or blueprint that left the game files, or is new in them, is said as such
 
 ## Command
 
-`patch_news(req: ChannelRef) -> PatchNews`: `state` (`not-read`, `no-earlier`, `ready`), the two
+`patch_news(req: ChannelRef) -> PatchNews`: `state` (`not-read`, `not-kept`, `no-earlier`, `ready`), the two
 builds, and per ship or blueprint its changes as text. Nothing is sent anywhere.
 
 ## As built (2026-12-26)
@@ -78,8 +78,8 @@ builds, and per ship or blueprint its changes as text. Nothing is sent anywhere.
   or apply that reads the current build) and the Blueprints catalogue read from the cache. Once
   per install, channel and cache key per run; the same build read again keeps its recipes.
 - **Command:** `patch_news(req: ChannelRef) -> PatchNews` (`state`, `build`, `from`, `rows`,
-  `ships`, `blueprints`, `not_compared`). `not-read` also covers a channel that is not set up,
-  and a summary that could not be written. It never extracts: a build without cached game
+  `ships`, `blueprints`, `not_compared`). `not-read` also covers a channel that is not set up;
+  `not-kept` is a build that is read but whose summary could not be written. It never extracts: a build without cached game
   data is `not-read`.
 - **Owned:** the fleet file's hulls, and every character's blueprint set plus the unattributed
   one of the channel's store (HOTFIX reads LIVE's), as stored: no log scan is started.

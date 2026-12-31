@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use starorg_core::fsutil;
 use starorg_plugin_api::{StorageBackend, StorageError};
 
 use crate::host::{Shared, lock};
@@ -123,46 +124,51 @@ fn read(path: &Path) -> Result<(BTreeMap<String, String>, u64), StorageError> {
 
 fn write(dir: &Path, path: &Path, map: &BTreeMap<String, String>) -> Result<(), StorageError> {
     if map.is_empty() {
-        return match std::fs::remove_file(path) {
+        return match fsutil::remove_retry(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
             _ => Ok(()),
         };
     }
     std::fs::create_dir_all(dir).map_err(io)?;
     let tmp = path.with_extension("kv.tmp");
-    write_via(&tmp, path, encode(map).as_bytes()).map_err(io)
+    fsutil::write_via(&tmp, path, encode(map).as_bytes()).map_err(io)
 }
 
-/// Write `bytes` to `tmp`, sync it, rename it over `target`, sync the folder (as
-/// `starorg_core::fsutil::write_via`, which this crate does not depend on). A leftover at
-/// `tmp`, a link included (never what it points to), is removed first and `tmp` is created
-/// new, so a planted link is never written through. On error `tmp` is removed.
-fn write_via(tmp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    match std::fs::remove_file(tmp) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+/// The file of a plugin id's space, for a service that keeps the entries itself
+/// (`crate::sandbox`). The same file, format and limits as [`Space`]; the caller takes care
+/// that only one of the two writes it, and holds the size to the grant with [`size`].
+#[derive(Clone)]
+pub struct SpaceFile {
+    dir: PathBuf,
+    path: PathBuf,
+}
+
+/// What the entries take in the file, in bytes.
+pub fn size(map: &BTreeMap<String, String>) -> u64 {
+    if map.is_empty() {
+        return 0;
     }
-    let result = (|| {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(tmp, target)?;
-        #[cfg(unix)]
-        if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::File::open(dir)?.sync_all()?;
+    let lines: usize = map.iter().map(|(k, v)| k.len() + v.len() + 2).sum();
+    (HEADER.len() + 1 + lines) as u64
+}
+
+impl SpaceFile {
+    pub fn new(dir: &Path, id: &starorg_plugin_api::PluginId) -> SpaceFile {
+        SpaceFile {
+            dir: dir.to_path_buf(),
+            path: file(dir, id.as_str()),
         }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(tmp);
     }
-    result
+
+    /// Every entry; none without a file. A file of another form is an error, and stays as it is.
+    pub fn read(&self) -> Result<BTreeMap<String, String>, StorageError> {
+        Ok(read(&self.path)?.0)
+    }
+
+    /// Writes the whole file and syncs it.
+    pub fn write(&self, map: &BTreeMap<String, String>) -> Result<(), StorageError> {
+        write(&self.dir, &self.path, map)
+    }
 }
 
 /// One plugin start's handle on its space. Refuses once that start is over.
@@ -267,6 +273,23 @@ pub(crate) type Locks = Vec<Mutex<()>>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_space_file_is_the_same_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = starorg_plugin_api::PluginId::parse("com.example.a").unwrap();
+        let f = SpaceFile::new(dir.path(), &id);
+        let mut map = f.read().unwrap();
+        assert_eq!((map.len(), size(&map)), (0, 0));
+        map.insert("a".into(), "é=1".into());
+        map.insert("b.c".into(), String::new());
+        assert_eq!(size(&map), encode(&map).len() as u64);
+        f.write(&map).unwrap();
+        assert_eq!(f.read().unwrap(), map);
+        assert_eq!(read(&file(dir.path(), "com.example.a")).unwrap().0, map);
+        std::fs::write(file(dir.path(), "com.example.a"), "other\n").unwrap();
+        assert!(matches!(f.read(), Err(StorageError::Io(_))));
+    }
 
     #[test]
     fn encode_and_decode_round_trip_and_odd_files_are_unreadable() {

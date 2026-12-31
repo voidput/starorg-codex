@@ -200,6 +200,7 @@ impl Rig {
                 alerts,
                 log_armistice: None,
                 jump: None,
+                recharge: &[],
             },
         ));
     }
@@ -421,6 +422,7 @@ fn armistice_prefers_the_frame() {
                 alerts: None,
                 log_armistice: log,
                 jump: None,
+                recharge: &[],
             },
         ));
         rig.get("game.armistice")
@@ -614,6 +616,53 @@ fn the_ship_values_read_from_the_frame() {
     assert_eq!(rig.get("ship.guns.ready"), Value::NotAvailable);
 }
 
+#[test]
+fn a_shield_face_says_when_it_recharges() {
+    let rig = Rig::new();
+    let frame = frame_of(serde_json::json!({
+        "vehicle": {"state": {"name": "Test", "class_name": "TEST_Ship",
+            "shields": {"level": 0.5, "faces": [0.5, 0.0, 0.0, 0.2, 1.0]}}}
+    }));
+    let put = |recharge: &[Recharge]| {
+        rig.put(frame_batch(
+            embedded(),
+            FrameInput {
+                frame: &frame,
+                context: &context(Mode::Pilot),
+                alerts: None,
+                log_armistice: None,
+                jump: None,
+                recharge,
+            },
+        ));
+    };
+    put(&[
+        Recharge::Counting(8),
+        Recharge::AtLeast(19),
+        Recharge::Estimate(12),
+        Recharge::Waiting,
+        Recharge::None,
+    ]);
+    let seconds = |n: u8| rig.get(&format!("ship.face{n}.recharge_in"));
+    for (n, key, left) in [
+        (1, "counting", Value::Number(8.0)),
+        (2, "at_least", Value::Number(19.0)),
+        (3, "estimate", Value::Number(12.0)),
+        (4, "waiting", Value::NotAvailable),
+        (5, "none", Value::NotAvailable),
+    ] {
+        assert_eq!(rig.key(&format!("ship.face{n}.recharge")), key);
+        assert_eq!(seconds(n), left, "{key}");
+    }
+    assert_eq!(rig.get("ship.face6.recharge"), Value::NotAvailable);
+    put(&[]);
+    assert_eq!(rig.get("ship.face1.recharge"), Value::NotAvailable);
+    // Out of a ship.
+    rig.frame(&frame_of(serde_json::json!({})), Mode::Onfoot, None);
+    assert_eq!(rig.get("ship.face1.recharge"), Value::NoShip);
+    assert_eq!(seconds(6), Value::NoShip);
+}
+
 fn jumping(state: &str, left: Option<f64>) -> Frame {
     let mut q = serde_json::json!({"state": format!("QUANTUM_TRAVEL_STATE_{state}")});
     if let Some(d) = left {
@@ -636,6 +685,26 @@ fn a_jump_counts_from_the_longest_distance_seen() {
     // The next jump starts anew.
     assert_eq!(step(jumping("TRAVELING", Some(400.0))), Some(0.0));
     assert_eq!(p.step(None), None);
+}
+
+#[test]
+fn the_destination_is_a_kind_never_a_name() {
+    let rig = Rig::new();
+    rig.frame(&jumping("TRAVELING", None), Mode::Pilot, None);
+    assert_eq!(
+        rig.get("ship.quantum.destination_kind"),
+        Value::NotAvailable
+    );
+    let q = serde_json::json!({"state": "QUANTUM_TRAVEL_STATE_TRAVELING",
+        "destination": {"id": "SomeRecord", "display_name": "Port Tressler"}});
+    let f = frame_of(serde_json::json!({"vehicle": {"state": {"quantum_travel": q}}}));
+    rig.frame(&f, Mode::Pilot, None);
+    assert_eq!(rig.key("ship.quantum.destination_kind"), "station");
+    let keys = match sig("ship.quantum.destination_kind").def().kind {
+        starorg_signals::Kind::State { keys } => keys,
+        _ => unreachable!(),
+    };
+    assert_eq!(keys, crate::destination::KINDS);
 }
 
 #[test]

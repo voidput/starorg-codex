@@ -1,0 +1,24 @@
+# The slot of the Telemetry relay as a sandboxed plugin (docs/plans/specs/relay-plugin.md): the
+# most its package may ask for. The code is the package's, from its own repository; the app keeps
+# the consent, the group filter, the sign-in, the secrets and every socket.
+[plugin]
+id = "tools.starorg.relay"
+name = "Telemetry relay"
+description = "Sends the live data you choose off this PC, to the relay address you enter. Nothing is sent until you start it."
+version = "0.0.0"
+api = "1"
+kind = ["sink"]
+party = "first"
+experimental = true
+
+[depends]
+requires = ["tools.starorg.telemetry"]
+
+[capabilities]
+signal_sources = ["game"]                             # never a replay, never the mock
+shared = ["frame", "signals", "session", "help"]      # only the groups the user chose
+user_origin = ["ws", "auth"]                          # the one address the user enters
+sign_in = true                                        # the browser, by a click
+secrets = ["token", "door"]                           # for that address only
+team = true
+memory = "32MiB"

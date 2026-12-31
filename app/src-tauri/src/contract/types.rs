@@ -3077,6 +3077,10 @@ pub enum ExternalLink {
     StoreUpdates,
     /// The community repository of designs. Not offered while [`DESIGNS_REPO_URL`] is empty.
     Designs,
+    /// What StarOrg stopped and why (`docs/plugin-blocks.md`): the one link of a stopped plugin.
+    PluginBlocks,
+    /// The published versions of the Telemetry relay plugin, with their notes.
+    RelayReleases,
 }
 
 /// The community repository of designs (packs with screens, looks, panels and sounds). Empty until
@@ -3092,6 +3096,10 @@ impl ExternalLink {
             Self::Uex => "https://uexcorp.space",
             Self::StoreUpdates => STORE_UPDATES_URL,
             Self::Designs => DESIGNS_REPO_URL,
+            Self::PluginBlocks => {
+                "https://github.com/voidput/starorg-codex/blob/main/docs/plugin-blocks.md"
+            }
+            Self::RelayReleases => "https://github.com/voidput/starorg-codex-relay/releases",
         }
     }
 
@@ -3103,6 +3111,8 @@ impl ExternalLink {
             Self::Uex => "UEX Corp",
             Self::StoreUpdates => "Microsoft Store",
             Self::Designs => "Community designs",
+            Self::PluginBlocks => "Stopped plugins",
+            Self::RelayReleases => "Telemetry relay versions",
         }
     }
 
@@ -3236,6 +3246,9 @@ pub use starorg_core::patch_news::{
 pub enum PatchNewsState {
     /// The channel's current build has not been read ("Read game data"), or it is not set up.
     NotRead,
+    /// It is read, but what it holds could not be kept (the app's folder cannot be written, or the
+    /// file would be too large): reading it again changes nothing.
+    NotKept,
     /// This is the first build of the channel the app has read: nothing to compare with.
     NoEarlier,
     Ready,
@@ -3269,6 +3282,15 @@ impl PatchNews {
             ships: 0,
             blueprints: 0,
             not_compared: Vec::new(),
+        }
+    }
+
+    /// `build` is read and its summary could not be kept.
+    pub fn not_kept(build: &str) -> Self {
+        Self {
+            state: PatchNewsState::NotKept,
+            build: Some(build.to_string()),
+            ..Self::not_read()
         }
     }
 
@@ -3596,6 +3618,9 @@ pub struct WindowSettingsRequest {
     pub minimize_to_tray: bool,
     /// The app starts without showing its window (in the tray, else minimized).
     pub start_minimized: bool,
+    /// With `start_minimized`: on the taskbar, not in the tray.
+    #[serde(default)]
+    pub start_to_taskbar: bool,
 }
 
 /// Settings > Look and window: the saved switches and whether this desktop has a tray.
@@ -3604,6 +3629,8 @@ pub struct WindowSettings {
     pub close_to_tray: bool,
     pub minimize_to_tray: bool,
     pub start_minimized: bool,
+    #[serde(default)]
+    pub start_to_taskbar: bool,
     /// False when no tray icon can be shown here (Linux without an AppIndicator library or
     /// without a tray in the panel). Then close quits, minimize minimizes to the taskbar and
     /// "Start minimized" starts minimized to the taskbar.
@@ -3616,6 +3643,7 @@ impl WindowSettingsRequest {
             close_to_tray: self.close_to_tray,
             minimize_to_tray: self.minimize_to_tray,
             start_minimized: self.start_minimized,
+            start_to_taskbar: self.start_to_taskbar,
         }
     }
 }
@@ -3626,6 +3654,7 @@ impl WindowSettings {
             close_to_tray: p.close_to_tray,
             minimize_to_tray: p.minimize_to_tray,
             start_minimized: p.start_minimized,
+            start_to_taskbar: p.start_to_taskbar,
             tray_available,
         }
     }
@@ -3635,8 +3664,40 @@ impl WindowSettings {
             close_to_tray: self.close_to_tray,
             minimize_to_tray: self.minimize_to_tray,
             start_minimized: self.start_minimized,
+            start_to_taskbar: self.start_to_taskbar,
         }
     }
+}
+
+/// "Start StarOrg Codex when the PC starts": what the system has now ([`crate::autostart`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AutostartState {
+    /// No entry of this app.
+    Off,
+    /// The entry starts this copy.
+    On,
+    /// The entry starts another copy, or this one before it was moved.
+    OtherCopy,
+    /// The entry is there, and the desktop (or Windows) has it switched off.
+    OffInSystem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutostartStatus {
+    /// False: it cannot be changed here; `reason` says why.
+    pub available: bool,
+    pub reason: Option<String>,
+    pub state: AutostartState,
+    /// The program the entry starts; null with no entry.
+    pub command: Option<String>,
+    /// The program this copy would write; null when it cannot.
+    pub this: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutostartRequest {
+    pub on: bool,
 }
 
 /// One area of what the app keeps on this PC (Settings > Storage and help).
@@ -3668,6 +3729,9 @@ pub enum StorageAreaId {
     /// Live telemetry (experimental): the user's own alert sounds, copied in when picked
     /// (`<data>/telemetry/sounds/`; not in the cache, bounded by its writer).
     TelemetrySounds,
+    /// Trade log (experimental plugin): the commodity trades from Game.log
+    /// (`<data>/telemetry/trades/`; not in the cache, bounded by its writer).
+    TradeLog,
     /// `global.ini` backups (app data folder; not in the cache, not under its cap).
     Backups,
 }
@@ -3697,7 +3761,7 @@ pub struct StorageStatus {
     pub total_bytes: u64,
     /// In a fixed order: game data, WHERE TO GET, UEX, asset exports, temporary, live
     /// telemetry schemas, live telemetry recordings, live telemetry session history, live
-    /// telemetry mission history, live telemetry alert sounds, backups.
+    /// telemetry mission history, live telemetry alert sounds, trade log, backups.
     pub areas: Vec<StorageArea>,
     /// The asset cache's own cap.
     pub asset_cap_bytes: u64,
@@ -3805,6 +3869,7 @@ impl StorageStatus {
                         StorageAreaId::TelemetrySounds,
                         "Live telemetry alert sounds",
                     ),
+                    Area::TradeLog => (StorageAreaId::TradeLog, "Trade log"),
                     Area::Backups => (StorageAreaId::Backups, "global.ini backups"),
                 };
                 StorageArea {
@@ -3818,7 +3883,8 @@ impl StorageStatus {
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
-                        | Area::TelemetrySounds => false,
+                        | Area::TelemetrySounds
+                        | Area::TradeLog => false,
                         Area::AssetExports => assets_inside_cache,
                         _ => true,
                     },

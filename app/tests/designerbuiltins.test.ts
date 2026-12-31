@@ -8,14 +8,16 @@ import { readFileSync } from 'node:fs';
 import { LISTS, generate, outFile } from '../scripts/gen-builtins.ts';
 import { pageHeight } from '../src/lib/designer/fit.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
+import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { LOOK_FILES } from '../src/lib/designer/builtins/looks.gen.ts';
 import { PANEL_FILES } from '../src/lib/designer/builtins/panels.gen.ts';
-import { PAGE_ROWS, designLookRefs, parseDesign } from '../src/lib/designer/designs.ts';
+import { PAGE_ROWS, designLookRefs, pageWithout, parseDesign } from '../src/lib/designer/designs.ts';
 import { BUILTIN_LOOKS, checkLook, colourDistance, isBuiltinLookId, parseLook } from '../src/lib/designer/look.ts';
-import { buttonsOf, isBare, parsePanel, signalsOf, walk, type Panel } from '../src/lib/designer/panel.ts';
+import { buttonsOf, isBare, isPcOnly, parsePanel, signalsOf, walk, type Panel } from '../src/lib/designer/panel.ts';
 import { ruleSignals } from '../src/lib/designer/rules.ts';
 import { SHAPES, touchIssues } from '../src/lib/designer/shapes.ts';
+import { isPcId } from '../src/lib/designer/pcValues.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { FULL_ACTIONS } from '../src/lib/contract/mock-actions.ts';
 import { LOOK_MAKERS, LOOK_MAKER_IDS, lookMakerOf } from '../src/lib/designer/makers.ts';
@@ -24,6 +26,26 @@ import { FRAMES, TABS_PX } from '../scripts/render/plan.ts';
 
 const ACTIONS = new Set(Object.values(FULL_ACTIONS).flat());
 /** The ids a saved design may name: never renamed, never removed. */
+/**
+ * The panels that may read this PC's own values (lib/designer/pcValues.ts), and which: they say "Not
+ * shown here" anywhere else, so a new one is a decision, never a side effect.
+ */
+const PC_PANELS: Readonly<Record<string, readonly string[]>> = {
+  'builtin-place': ['pc.place', 'pc.destination'],
+  // Contracts and history (`logbook`): no signal at all.
+  'builtin-contract-steps': [],
+  'builtin-contracts-open': [],
+  'builtin-cooldown-list': [],
+  'builtin-sessions': [],
+  'builtin-totals': [],
+  'builtin-qt-climb': ['pc.qt.floor', 'pc.qt.body', 'pc.qt.air', 'pc.qt.min', 'pc.qt.read'],
+};
+/** The panel of the server the player is on (serverValues.ts): on their own screens only, too, but it keeps its place on a phone, and no design has it. */
+const SERVER_PANELS: Readonly<Record<string, readonly string[]>> = {
+  'builtin-server-info': ['pc.region', 'pc.shard.number', 'pc.server.time', 'pc.channel', 'pc.queue.eta'],
+};
+/** The designs made for this PC's screens, the only ones that may hold them. */
+const PC_DESIGNS = ['builtin-design-dashboard', 'builtin-design-quantum', 'builtin-design-missions', 'builtin-design-everywhere'];
 const KEPT = ['builtin-speed', 'builtin-heading', 'builtin-altitude', 'builtin-g', 'builtin-fuel', 'builtin-hull', 'builtin-shields', 'builtin-quantum', 'builtin-countermeasures', 'builtin-power', 'builtin-lamps', 'builtin-gear-lights', 'builtin-assists', 'builtin-vitals', 'builtin-alerts', 'builtin-tracker'];
 
 test('the generated lists are the files in the folders', () => {
@@ -60,7 +82,9 @@ for (const g of PANEL_GROUPS) {
       assert.deepEqual(r.removed, [], 'a dangerous action');
       assert.deepEqual(r.panel, JSON.parse(JSON.stringify(panel)), 'parse keeps it as written');
       assert.ok(panel.elements.length > 0);
-      for (const s of signalsOf(r.panel)) {
+      const own = signalsOf(r.panel).filter(isPcId);
+      assert.deepEqual([...own].sort(), [...(PC_PANELS[id] ?? SERVER_PANELS[id] ?? [])].sort(), 'this PC\'s own values, in the named panels only');
+      for (const s of signalsOf(r.panel).filter((x) => !isPcId(x))) {
         const d = signalDef(s);
         assert.ok(d, `${s} is not in the catalogue`);
         assert.ok((!d!.identity || (g.id === 'nav' && d!.family === 'nav')) && d!.retired === null, s);
@@ -91,6 +115,41 @@ test('designs: unique ids, names and places in the list', () => {
   assert.equal(by((b) => b.design.id), BUILTIN_DESIGNS.length);
   assert.equal(by((b) => b.design.name), BUILTIN_DESIGNS.length);
   assert.equal(by((b) => b.order), BUILTIN_DESIGNS.length);
+});
+
+test("this PC's own values: only in the designs for its screens; where the player is, never in the arrangement an upright phone uses", () => {
+  const with_ = BUILTIN_DESIGNS.filter((b) => b.design.pages.some((p) => p.panels.some((x) => x.panel in PC_PANELS))).map((b) => b.design.id);
+  assert.deepEqual(with_.sort(), [...PC_DESIGNS].sort());
+  for (const b of BUILTIN_DESIGNS) for (const p of b.design.pages) {
+    const own = p.panels.filter((x) => (PC_PANELS[x.panel] ?? []).length > 0).map((x) => x.id);
+    assert.ok(!(p.forms.tall ?? []).some((it) => own.includes(it.p)), `${b.design.id} ${p.id}`);
+  }
+  assert.deepEqual(BUILTIN_OVERLAYS.filter((o) => JSON.stringify(o).includes('pc.') || Object.keys(PC_PANELS).some((id) => JSON.stringify(o).includes(id))), []);
+});
+
+test("a paired device: the panels of this PC's own values are left out in every arrangement, and leave no hole", () => {
+  const own = (ref: string) => isPcOnly(BUILTIN_PANELS[ref]!);
+  assert.deepEqual(Object.keys(BUILTIN_PANELS).filter(own).sort(), Object.keys(PC_PANELS).sort());
+  let held = 0;
+  for (const b of BUILTIN_DESIGNS) for (const p of b.design.pages) {
+    const to = pageWithout(p, own);
+    if (!PC_DESIGNS.includes(b.design.id)) assert.equal(to, p);
+    const gone = new Set(p.panels.filter((x) => own(x.panel)).map((x) => x.id));
+    for (const s of SHAPES) {
+      const [was, now] = [p.forms[s] ?? [], to.forms[s] ?? []];
+      const at = `${b.design.id} ${p.id} ${s}`;
+      held += was.length - now.length;
+      assert.ok(!now.some((i) => gone.has(i.p)), at);
+      const area = (l: typeof was) => l.reduce((n, i) => n + i.w * i.h, 0);
+      assert.equal(area(now), area(was), `${at}: a hole`);
+      const cells = new Set<string>();
+      for (const i of now) for (let x = i.x; x < i.x + i.w; x++) for (let y = i.y; y < i.y + i.h; y++) {
+        assert.ok(!cells.has(`${x},${y}`), `${at}: ${i.p} over another`);
+        cells.add(`${x},${y}`);
+      }
+    }
+  }
+  assert.ok(held > 0);
 });
 
 for (const b of BUILTIN_DESIGNS) {
@@ -169,4 +228,11 @@ test('seventeen makers: each gives a look that passes, and ships find theirs', (
     assert.deepEqual(checkLook(makerLook(id, 1, 'n', { shape, type, effects, frame, variants }).look), [], id);
   }
   for (const [cls, want] of [['AEGS_Synthetic', 'aegis'], ['CRUS_Synthetic', 'crusader'], ['XNAA_Synthetic', 'aopoa'], ['CNOU_Synthetic', 'consolidated'], ['GRIN_Synthetic', 'greycat'], ['TMBL_Synthetic', 'other'], ['', null]] as const) assert.equal(lookMakerOf(cls), want, cls);
+});
+
+test('the Missions page on a paired phone: the contract and the session share the room of the lists', () => {
+  const page = BUILTIN_DESIGNS.find((b) => b.design.id === 'builtin-design-missions')!.design.pages[0]!;
+  const to = pageWithout(page, (ref) => isPcOnly(BUILTIN_PANELS[ref]!));
+  assert.deepEqual(to.forms.tall!.map((i) => [i.p, i.y, i.h]), [['tracker', 0, 5], ['session', 5, 7]]);
+  assert.deepEqual(to.forms.wide!.map((i) => [i.p, i.x, i.w, i.h]), [['tracker', 0, 12, 6], ['session', 0, 12, 6], ['law', 12, 12, 12]]);
 });

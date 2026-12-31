@@ -18,15 +18,20 @@
   import ActionPicker from './ActionPicker.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
   import InstrumentFields from './InstrumentFields.svelte';
+  import PressFields from './PressFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, PRESS_KINDS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf, isPluginId } from '@/lib/designer/pluginValues';
+  import { PC_NOTE, isPcId } from '@/lib/designer/pcValues';
+  import { SERVER_NOTE, isServerId } from '@/lib/designer/serverValues';
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
+  import { TEAM_ABSENT } from '@/lib/designer/team';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { humanName } from '@/lib/telemetry';
   import { JUMP_STYLES } from '@/lib/designer/jumpView';
   import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
@@ -63,12 +68,16 @@
     readonly?: boolean;
   } = $props();
 
+  void partNeeds.ensure();
+  /** This version has no relay: the team parts can be placed and stay empty. */
+  const relayGone = $derived(!!partNeeds.met.absent?.includes('relay'));
+
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60';
   let signalFor = $state<null | { key: 'signal' | 'state' | 'item'; item?: number }>(null);
   let actionOpen = $state(false);
 
-  const def = $derived(el && 'signal' in el && el.signal ? signalDef(el.signal) : undefined);
+  const def = $derived(el && 'signal' in el && el.signal ? defOf(el.signal) : undefined);
   const drawAs = $derived(def ? kindsFor(def) : []);
   const FORMAT_WORDS: Record<string, string> = { int: 'Whole number', '1dp': 'One decimal', percent: 'Percent', distance: 'Distance', speed: 'Speed', heading: 'Heading', duration: 'Duration', clock: 'Clock', credits_delta: 'Credits change', text: 'Text as sent' };
   const ROLE_WORDS: Record<string, string> = { title: 'Title', label: 'Label', note: 'Note' };
@@ -166,7 +175,9 @@
       </Button>
       {#if clearable && id}<Button size="icon-sm" variant="ghost" aria-label="Clear {label.toLowerCase()}" disabled={readonly} onclick={() => onpatch({ [key]: undefined })}><X aria-hidden="true" /></Button>{/if}
     </div>
-    {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{signalDef(id) ? ` · ${kindWords(signalDef(id)!)}` : ' · needs a newer version'}</span>{/if}
+    {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{defOf(id) ? ` · ${kindWords(defOf(id)!)}` : isPluginId(id) ? ' · plugin not installed' : ' · needs a newer version'}</span>{/if}
+    {#if id && isServerId(id)}<p class="text-muted-foreground text-[11.5px]">{SERVER_NOTE}.</p>
+    {:else if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
   </div>
 {/snippet}
 
@@ -228,6 +239,10 @@
           <input type="checkbox" class="size-4" disabled={readonly} checked={!!el.bipolar} onchange={(e) => onpatch({ bipolar: e.currentTarget.checked || undefined })} />
           Center zero (bipolar)
         </label>
+        {#if !el.bipolar}
+          <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={!!el.hit} aria-describedby="{uid}-hit" onchange={(e) => onpatch({ hit: e.currentTarget.checked || undefined })} /> Flash on a hit</label>
+          <p id="{uid}-hit" class="text-muted-foreground pl-6 text-[11.5px]">For the hull and the shields: what a hit takes shows red and fades. The hull under 25 % blinks 3 times.</p>
+        {/if}
         <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
       {:else if el.kind === 'tape'}
         <div class="grid grid-cols-2 gap-2">
@@ -248,12 +263,18 @@
               <Input id="{uid}-it-{i}" class="h-8 w-24" placeholder="Label" maxlength={MAX_LABEL} disabled={readonly} value={it.label ?? ''} oninput={(e) => onpatch({ items: el.items.map((x, k) => (k === i ? { ...x, label: txt(e.currentTarget.value, MAX_LABEL) } : x)) }, `${index}.items.${i}`)} />
               <Button size="icon-sm" variant="ghost" aria-label="Remove lamp {i + 1}" disabled={readonly} onclick={() => onpatch({ items: el.items.filter((_, k) => k !== i) })}><X aria-hidden="true" /></Button>
             </div>
+            <details class="pl-2">
+              <summary class="text-muted-foreground cursor-pointer text-[12px]">Press: {[it.press?.tap ? humanName(it.press.tap) : '', it.press?.hold ? `hold for ${humanName(it.press.hold)}` : ''].filter(Boolean).join(', ') || 'none'}<span class="sr-only"> (lamp {i + 1})</span></summary>
+              <div class="pt-1.5 pb-2"><PressFields press={it.press} name={it.label ?? signalWords(it.signal)} {values} {readonly} onchange={(p, key) => onpatch({ items: el.items.map((x, k) => { if (k !== i) return x; const { press: _p, ...rest } = x; return p ? { ...rest, press: p } : rest; }) }, key && `${index}.items.${i}.${key}`)} /></div>
+            </details>
           {/each}
           <div><Button size="sm" variant="ghost" disabled={readonly || el.items.length >= MAX_LAMPS} onclick={() => (signalFor = { key: 'item', item: el.items.length })}><Plus aria-hidden="true" /> Lamp</Button></div>
         </fieldset>
         <div class="grid gap-1">{@render field(`${uid}-cols`, 'Columns', '1 to 8')}<Input id="{uid}-cols" type="number" min="1" max="8" disabled={readonly} value={el.columns ?? ''} onchange={(e) => onpatch({ columns: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 1) })} /></div>
       {:else if el.kind === 'shield'}
         <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={!!el.total} onchange={(e) => onpatch({ total: e.currentTarget.checked || undefined })} /> Also show the total</label>
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={el.recharge !== false} aria-describedby="{uid}-recharge" onchange={(e) => onpatch({ recharge: e.currentTarget.checked ? undefined : false })} /> Show when each face recharges</label>
+        <p id="{uid}-recharge" class="text-muted-foreground pl-6 text-[11.5px]">After a hit: the seconds until that face starts to recharge. "19+" is at least that long, for a face shot down to nothing; "~19" is an estimate, "..." waits for it to start. Worked out from this game build's data and what was measured since the app started. A part too small for the numbers leaves them out.</p>
       {:else if el.kind === 'spark'}
         <div class="grid gap-1">{@render field(`${uid}-win`, 'Window (seconds)', '10 to 3600')}<Input id="{uid}-win" type="number" min="10" max="3600" disabled={readonly} value={el.window_s ?? ''} onchange={(e) => onpatch({ window_s: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 10, 3600, 60) })} /></div>
         <p class="text-muted-foreground text-[11.5px]">A history line draws the series the graphs keep: {Object.keys(SPARK_SERIES).map(signalWords).join(', ')}.</p>
@@ -264,6 +285,7 @@
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
       {:else if el.kind === 'guns'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.fill === true} onchange={(e) => onpatch({ fill: e.currentTarget.checked || undefined })} /> Fill the box: large rows, evenly spread</label>
       {:else if el.kind === 'timers'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 7, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="7" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 7, 4) })} /></div>
         <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.started === true} onchange={(e) => onpatch({ started: e.currentTarget.checked || undefined })} /> Only the timers you started, no hangars</label>
@@ -272,6 +294,8 @@
         <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
       {:else if el.kind === 'body'}
         <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
+      {:else if el.kind === 'qt_floor'}
+        <p class="text-muted-foreground text-[11.5px]">How high to climb before quantum travel can start at the place you are: the lowest altitude in SCM; in NAV the metres still to climb with a bar, or "QT clear". An estimate from this game build's data: press Read game data (Ships or Commodities) once for each build. {PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>
       {:else if el.kind === 'jump_view'}
         {@render pickSelect('style', 'Portal shape', el.style === 'auto' ? undefined : el.style, JUMP_STYLES.filter((s) => s !== 'auto'), { ring: 'Plain ring', ...Object.fromEntries(Object.entries(LOOK_MAKERS).map(([id, m]) => [id, m.name])) as Record<LookMakerId, string> }, 'The look\'s ship maker')}
         <p class="text-muted-foreground text-[11.5px]">A quantum jump as a picture, from the drive's own readings: the portal drawn as the drive calibrates, closed when ready, the tunnel with the time left, the arrival. A ship maker look draws its maker's portal, any other look a plain ring. It moves only while the drive calibrates or travels, and stands still over the game, on a stream, in a look without motion and with reduced motion: then it is a still picture with the same words.</p>
@@ -333,7 +357,7 @@
             <p id="{uid}-mine-only" class="text-muted-foreground pl-6 text-[11.5px]">Only your squad's members. In no squad, the part says so.</p>
           </fieldset>
         {/if}
-        <p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>
+        {#if relayGone}<p class="text-muted-foreground text-[11.5px]">{TEAM_ABSENT}. The part stays in your design and says so. Drawn here with a made-up team.</p>{:else}<p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>{/if}
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}
         <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}
@@ -341,6 +365,10 @@
       {/if}
       {#if 'at' in el && SIZED_KINDS.includes(el.kind as ElementKind)}
         {@render pickSelect('size', 'Text size', 'size' in el ? el.size : undefined, SIZES, { m: "The look's", l: 'Large', xl: 'Very large' })}
+      {/if}
+
+      {#if PRESS_KINDS.includes(el.kind as ElementKind)}
+        {#key index}<div class="border-t pt-3"><PressFields press={'press' in el ? el.press : undefined} {values} {readonly} onchange={(p, key) => onpatch({ press: p }, key && `${index}.${key}`)} /></div>{/key}
       {/if}
 
       <fieldset class="grid gap-1 border-t pt-3">

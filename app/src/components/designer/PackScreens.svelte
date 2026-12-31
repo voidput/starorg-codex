@@ -10,7 +10,7 @@
   import { Button } from '@/components/ui/button';
   import DesignSummary from './DesignSummary.svelte';
   import type { Snippet } from 'svelte';
-  import { packGroups, screenNotes, type PackItem } from '@/lib/designer/packItems';
+  import { groupKey, groupLabel, packGroups, screenNotes, type PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
@@ -18,10 +18,10 @@
   const groups = $derived(packGroups(designer.packItems, 'screen'));
 </script>
 
-{#if designer.packError}<p class="text-warning text-[12.5px]" role="status">The packs' screens could not be read: {designer.packError}</p>{/if}
-{#each groups as g (g.pack + g.local)}
-  <section aria-label="Screens from the pack {g.name}" class="grid gap-2" data-pack-screens={g.pack}>
-    <h2 class="text-[15px] font-semibold">Pack: {g.name} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: Duplicate to change one</span></h2>
+{#if designer.packError}<p class="text-warning text-[12.5px]" role="status">The packs' and plugins' screens could not be read: {designer.packError}</p>{/if}
+{#each groups as g (groupKey(g))}
+  <section aria-label="Screens from the {g.plugin ? 'plugin' : 'pack'} {g.name}" class="grid gap-2" data-pack-screens={g.pack}>
+    <h2 class="text-[15px] font-semibold">{groupLabel(g)} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: Duplicate to change one</span></h2>
     <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
       {#each g.items as it, i (`${it.ref} ${i}`)}
         <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-2.5">

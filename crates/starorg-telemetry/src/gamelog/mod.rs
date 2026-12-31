@@ -16,6 +16,8 @@
 //! - **Missions** ([`missions`], its own switch): contracts accepted, shared and finished, a
 //!   [`LineHook`] over the same lines; the runs that end go to a capped file
 //!   ([`missions::store`]) through the host. The game's mission id never leaves that module.
+//! - **Trades** ([`trades`]): commodity buy and sell requests with their amounts, off until asked for, in memory
+//!   and in no view or event.
 //! - **Usage** ([`usage`]): time at the menu and in Arena Commander, launches, matches and
 //!   flights, for the long-term totals the host keeps with the join history.
 //!
@@ -29,10 +31,12 @@ pub mod marks;
 pub mod missions;
 pub mod mock;
 pub mod people;
+pub mod redact;
 pub mod session;
 pub mod signals;
 pub mod stints;
 pub mod tail;
+pub mod trades;
 pub mod usage;
 pub mod watch;
 
@@ -42,6 +46,8 @@ mod tests;
 mod tests_marks;
 #[cfg(test)]
 mod tests_port;
+#[cfg(test)]
+mod tests_tap;
 
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -239,6 +245,62 @@ pub trait LineHook: Send + std::fmt::Debug {
     fn reset(&mut self);
 }
 
+/// One line of Game.log as the game wrote it, for a [`LineTap`]: only this module makes one, and
+/// `Debug` prints its length, never its text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RawLine {
+    text: std::sync::Arc<str>,
+    start: bool,
+    learned: std::sync::Arc<redact::Learned>,
+}
+
+impl RawLine {
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Is it of the log's start, where the game describes the PC it runs on? That goes from the
+    /// first line, or `Log started on`, up to the first line of a login or a loaded level. The
+    /// game stamps those lines too, so a time stamp does not tell them apart.
+    pub fn is_start(&self) -> bool {
+        self.start
+    }
+
+    /// The line without what [`redact::redact`] removes, with what the log said up to it.
+    pub fn clean(&self, known: &redact::Known) -> Option<redact::CleanLine> {
+        redact::redact(&self.text, known, &self.learned)
+    }
+
+    /// The first `max` bytes at most, ending between two characters; `None`: it is no longer.
+    pub fn cut(&self, max: usize) -> Option<RawLine> {
+        (self.text.len() > max).then(|| RawLine {
+            text: self.text[..self.text.floor_char_boundary(max)].into(),
+            start: self.start,
+            learned: self.learned.clone(),
+        })
+    }
+}
+
+impl std::fmt::Debug for RawLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RawLine({} bytes)", self.text.len())
+    }
+}
+
+/// Every line of the log as it was read, for a reader outside this crate (a sandboxed plugin
+/// with the `log` grant). It changes nothing the log keeps. Called on the reader's thread: it
+/// must not wait, and its `Debug` must not print a line.
+pub trait LineTap: Send + std::fmt::Debug {
+    /// One complete line without its line end, its own time stamp (`None`: it has none), and
+    /// the events it made.
+    fn line(&mut self, line: &RawLine, t_ms: Option<i64>, events: &[LogEvent]);
+    /// The lines of one read are all in. `events`: those of no single line (ships nearby that
+    /// were held until now).
+    fn end(&mut self, events: &[LogEvent]);
+    /// Another log starts: a new file, a cut one, or the file is gone.
+    fn reset(&mut self);
+}
+
 /// Everything read from one Game.log: folds lines, keeps the bounded event list.
 #[derive(Debug)]
 pub struct GameLog {
@@ -247,6 +309,10 @@ pub struct GameLog {
     people: Option<people::PeopleState>,
     stints: stints::Tracker,
     usage: usage::LogTracker,
+    /// `None`: nobody asked for them, no amount is read.
+    trades: Option<trades::Trades>,
+    /// Time of this log's first stamped line.
+    first_t: Option<i64>,
     events: VecDeque<LogEvent>,
     seq: u64,
     version: u64,
@@ -256,13 +322,29 @@ pub struct GameLog {
     /// A line that spans two reads.
     partial: Vec<u8>,
     hook: Option<Box<dyn LineHook>>,
+    tap: Option<Box<dyn LineTap>>,
     /// What happened, as counts and times (the `game.log.*` signals).
     marks: marks::Marks,
     place: Option<marks::LogPlace>,
     /// The last jurisdiction entered on this shard (only to tell that it changed).
     jurisdiction: Option<String>,
     watches: watch::Watches,
+    /// Still in the log's start ([`RawLine::is_start`]); kept with and without a tap.
+    in_start: bool,
+    /// For [`RawLine::clean`]; kept with and without a tap, which may come after the login.
+    learned: std::sync::Arc<redact::Learned>,
 }
+
+/// The game is up when it writes one of these: nothing about the PC is expected after them.
+const START_ENDS: [&str; 7] = [
+    "<Legacy login response>",
+    "<AccountLoginCharacterStatus_Character>",
+    "<AccountLoginQueueStatus>",
+    "[LegacyLoginQueue] {",
+    "<CLoginSession> [CompleteAuthentication]",
+    "<Join PU> ",
+    "Loading screen for ",
+];
 
 /// A line longer than this is not a log line we know: it is dropped.
 pub const LINE_MAX: usize = 1 << 20;
@@ -276,6 +358,8 @@ impl GameLog {
             people: people.then(people::PeopleState::default),
             stints: stints::Tracker::default(),
             usage: usage::LogTracker::default(),
+            trades: None,
+            first_t: None,
             events: VecDeque::new(),
             seq: 0,
             version: 0,
@@ -283,10 +367,13 @@ impl GameLog {
             written_ms: None,
             partial: Vec::new(),
             hook: None,
+            tap: None,
             marks: marks::Marks::default(),
             place: None,
             jurisdiction: None,
             watches: watch::Watches::default(),
+            in_start: true,
+            learned: Default::default(),
         }
     }
 
@@ -298,6 +385,17 @@ impl GameLog {
     /// Install a second fold ([`LineHook`]); it starts from the next line.
     pub fn set_hook(&mut self, hook: Box<dyn LineHook>) {
         self.hook = Some(hook);
+    }
+
+    /// Set or remove the [`LineTap`]; it starts from the next line.
+    pub fn set_tap(&mut self, tap: Option<Box<dyn LineTap>>) {
+        self.tap = tap;
+    }
+
+    /// The events after number `seq`, oldest first.
+    fn events_after(&self, seq: u64) -> Vec<LogEvent> {
+        let from = self.events.partition_point(|e| e.seq <= seq);
+        self.events.range(from..).cloned().collect()
     }
 
     /// The telemetry frame's own vehicle (`vehicle.state.name` / `class_name`), called per
@@ -327,6 +425,10 @@ impl GameLog {
         // The old file ended: a stint still open on it ends with it.
         self.stints.end_log();
         self.usage.end_log();
+        if let Some(trades) = &mut self.trades {
+            trades.new_log();
+        }
+        self.first_t = None;
         self.session = session::SessionState::default();
         self.signals.reset_log();
         if let Some(p) = &mut self.people {
@@ -335,12 +437,17 @@ impl GameLog {
         if let Some(h) = &mut self.hook {
             h.reset();
         }
+        if let Some(tap) = &mut self.tap {
+            tap.reset();
+        }
         self.events.clear();
         self.marks.reset();
         self.watches.reset();
         self.place = None;
         self.jurisdiction = None;
         self.last_t = None;
+        self.in_start = true;
+        self.learned = Default::default();
         self.partial.clear();
         self.version += 1;
     }
@@ -365,6 +472,19 @@ impl GameLog {
     /// The user's watches, from the next line on.
     pub fn set_watches(&mut self, defs: &[starorg_core::telemetry::watches::LogWatch]) {
         self.watches.set(defs);
+    }
+
+    /// The shard's id the player is on now, and since when: `None` in the menu, after a disconnect
+    /// until the next join, and in an arena match.
+    pub fn server_now(&self) -> Option<(&str, Option<i64>)> {
+        let on = self.place == Some(marks::LogPlace::Game);
+        let shard = self.session.brief().shard.as_deref().filter(|_| on)?;
+        Some((shard, self.session.shard_ms()))
+    }
+
+    /// The login queue's own estimate (s), while the player waits in it.
+    pub fn queue_eta_s(&self) -> Option<i64> {
+        self.session.brief().queue_eta_s
     }
 
     /// Counts, times and states only ([`marks`]): nothing of it names anything.
@@ -462,6 +582,27 @@ impl GameLog {
         let line = line
             .trim_end_matches(['\r', '\n'])
             .trim_start_matches('\u{feff}');
+        let before = self.seq;
+        if self.in_start && START_ENDS.iter().any(|mark| line.contains(mark)) {
+            self.in_start = false;
+        }
+        self.fold(line);
+        redact::Learned::learn(&mut self.learned, line);
+        if self.tap.is_some() {
+            let events = self.events_after(before);
+            let t = split_ts(line).0.and_then(parse_ts);
+            if let Some(tap) = &mut self.tap {
+                let line = RawLine {
+                    text: line.into(),
+                    start: self.in_start,
+                    learned: self.learned.clone(),
+                };
+                tap.line(&line, t, &events);
+            }
+        }
+    }
+
+    fn fold(&mut self, line: &str) {
         let mut changed = false;
         if let Some(p) = &mut self.people {
             changed |= p.feed(line);
@@ -474,6 +615,10 @@ impl GameLog {
         self.stints.saw(t);
         self.usage.saw(t);
         self.watches.line(body, t.or(self.last_t));
+        self.first_t = self.first_t.or(t);
+        if let Some(trades) = &mut self.trades {
+            trades.line(body, t.or(self.last_t), self.first_t);
+        }
         // Before the session fold: a disconnect line's node belongs to the stint it ends.
         if let Some(h) = stints::node_hash(body) {
             self.stints.node(h, t);
@@ -482,6 +627,8 @@ impl GameLog {
             self.stints.observe(&evs, &self.session, t);
             let started = evs.iter().any(|e| e.kind == EventKind::LogStarted);
             if started {
+                self.in_start = true;
+                self.learned = Default::default();
                 // A new launch: identity, people and signals of the old one are history.
                 if let Some(p) = &mut self.people {
                     p.reset();
@@ -556,7 +703,10 @@ impl GameLog {
     /// time) and a corpse list that got no line this poll.
     pub fn end_poll(&mut self, now_ms: i64) {
         let evs = self.signals.drain(now_ms);
-        self.push(evs);
+        let kept = self.push(evs);
+        if let Some(tap) = &mut self.tap {
+            tap.end(&kept);
+        }
     }
 
     /// Shard stints that ended since the last call (for the join history), oldest first.
@@ -564,9 +714,32 @@ impl GameLog {
         self.stints.drain()
     }
 
+    /// Read commodity trades ([`trades`]) from the next line on, or stop and forget them.
+    pub fn set_trades(&mut self, on: bool) {
+        if on {
+            self.trades.get_or_insert_default();
+        } else {
+            self.trades = None;
+        }
+    }
+
+    /// The commodity trades seen; `None` while they are off. They hold amounts: ask the player
+    /// before one leaves this PC.
+    pub fn trades(&self) -> Option<&trades::Trades> {
+        self.trades.as_ref()
+    }
+
     /// What the long-term totals gained since the last call ([`usage::LogTracker::drain`]).
     pub fn drain_usage(&mut self) -> Vec<usage::Piece> {
         self.usage.drain()
+    }
+
+    /// One line on where the player is, as the app's `whereText` (app/src/lib/telemetry.ts) words
+    /// it from the whole view: system, the route's start, the ATC last hailed, zone. `None` when
+    /// the log told nothing yet. Reads a few fields, builds no view.
+    pub fn where_line(&self) -> Option<String> {
+        self.signals
+            .where_line(self.session.brief().system.as_deref())
     }
 
     pub fn view(&self, source: &str, found: bool, rotations: u32) -> GameLogView {

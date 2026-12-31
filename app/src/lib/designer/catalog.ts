@@ -5,10 +5,14 @@
  * never offered (they are not shown on any surface; `nav.*` is, where the player shows it), retired ones neither. Pure; node tests
  * (tests/designercatalog.test.ts).
  */
-import { humanName } from '../telemetry.ts';
+import { humanName } from '../actionNames.ts';
 import { validActionName } from './panel.ts';
+import { PC_GROUP, pcOffered, pcSearch } from './pcValues.ts';
+import { pluginValueGroups } from './pluginValues.ts';
 import { SIGNALS, type Family, type SignalDef } from './signals.ts';
 import { neverShown } from './values.ts';
+import { signalWords } from './signalWords.ts';
+export { signalWords } from './signalWords.ts';
 
 export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   ship: 'Ship',
@@ -22,16 +26,6 @@ export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   timers: 'Timers',
 };
 const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'mission', 'nav', 'timers', 'game'];
-
-const WORD_FIX: Readonly<Record<string, string>> = { ifcs: 'IFCS', g: 'G', qt: 'QT', esp: 'ESP', vtol: 'VTOL', fps: 'FPS', id: 'id' };
-
-/** "ship.fuel.hydrogen" -> "Fuel hydrogen"; "control.ifcs.g_safe" -> "IFCS g safe". */
-export function signalWords(id: string): string {
-  const parts = id.split('.').slice(1).join(' ').split(/[_ ]+/).filter(Boolean);
-  const words = parts.map((w) => WORD_FIX[w] ?? w);
-  const s = words.join(' ');
-  return s ? s[0]!.toUpperCase() + s.slice(1) : id;
-}
 
 /** The kind in a few words: "number, m/s, 0 to 1500", "state: UP, DOWN". */
 export function kindWords(def: SignalDef): string {
@@ -63,24 +57,32 @@ export function kindWords(def: SignalDef): string {
 }
 
 export interface SignalGroup {
-  family: Family;
+  /** A family of the catalogue, `pc` (this PC's own values) or `plugin-<slug>`. */
+  family: string;
   label: string;
   signals: SignalDef[];
 }
 
-/** Signals an element may bind, grouped by family, matching `query` (words or id, any order). */
-export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, query = ''): SignalGroup[] {
+/**
+ * Signals an element may bind, grouped by family, matching `query` (words or id, any order).
+ * `plugins`: what is no signal after them, this PC's own values and the installed plugins' live values, a
+ * group each. Never for a rule.
+ */
+export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, query = '', plugins = false): SignalGroup[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (d: SignalDef) => {
     if (!terms.length) return true;
-    const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)}`.toLowerCase();
+    const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)} ${pcSearch(d.id)}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   };
-  return FAMILY_ORDER.map((family) => ({
+  const own: SignalGroup[] = FAMILY_ORDER.map((family) => ({
     family,
     label: FAMILY_LABEL[family],
     signals: SIGNALS.filter((d) => d.family === family && !neverShown(d) && d.retired === null && filter(d) && hit(d)),
-  })).filter((g) => g.signals.length > 0);
+  }));
+  const here: SignalGroup[] = plugins ? [{ family: 'pc', label: PC_GROUP, signals: pcOffered().filter((d) => filter(d) && hit(d)) }] : [];
+  const theirs = plugins ? pluginValueGroups().map((g) => ({ family: `plugin-${g.slug}`, label: `Plugin: ${g.name}`, signals: g.defs.filter((d) => filter(d) && hit(d)) })) : [];
+  return [...own, ...here, ...theirs].filter((g) => g.signals.length > 0);
 }
 
 // ---- Actions (a button's action picker) -----------------------------------------------------------

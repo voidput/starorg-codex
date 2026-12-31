@@ -1,0 +1,4 @@
+{
+  "expect": "a key given twice",
+  "head_raw": "{\"v\":1,\"t\":\"timer\",\"now_ms\":1767225600000,\"mono_ms\":42000,\"slot\":1,\"slot\":2}"
+}

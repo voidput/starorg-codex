@@ -2,7 +2,7 @@
 title: "Telemetry display: a second window for the Corsair Xeneon Edge"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-29
 ---
 
 # Telemetry display: a second window for the Corsair Xeneon Edge
@@ -14,6 +14,14 @@ A second app window, **Telemetry display**, made for the Corsair Xeneon Edge: a 
 panel of 2560x720 (also usable upright at 720x2560). It shows the Live telemetry page's content
 in a wide, short layout and is driven by touch. The main window stays as it is.
 
+> **2026-12-29: the display window shows a cockpit, always.** Its own pages (Cockpit, Missions, Session, Actions),
+> their tabs, the quick bar under them, "Page it shows" and "Actions page" are gone from the window; see
+> [v2-panel-designer](v2-panel-designer.md). [Pages](#pages), the display part of
+> [Follow what I'm doing](#follow-what-im-doing) and the page choice under
+> [Actions page and quick buttons](#actions-page-and-quick-buttons) say how it was, and still describe the paired
+> page (`RemoteApp.svelte`), which keeps its tabs over the same components. The bar, window modes, touch rules,
+> zoom, shared stream, place and size below hold as they are.
+
 ## Scope
 
 - Live telemetry only. No other screen changes. The relay stays off and its notes are not
@@ -24,10 +32,12 @@ in a wide, short layout and is driven by touch. The main window stays as it is.
 
 ## Several displays and display sets (2.0)
 
-Up to three display windows ("slots"); everything below holds for each of them.
+Up to six display windows ("slots"; three until 2.2); everything below holds for each of them.
+`DISPLAY_SLOTS` (display.ts) and `Slot::COUNT` with `DISPLAY_LABELS` (display.rs) set the number; a
+Rust test compares both with the capability file.
 
-- **Labels.** `telemetry-display` (slot 1), `telemetry-display-2`, `telemetry-display-3`.
-  `display::slot_of(label)` and its TS twin `slotOf` read them strictly; `Slot` is 1 to 3 on the
+- **Labels.** `telemetry-display` (slot 1), `telemetry-display-2` to `telemetry-display-6`.
+  `display::slot_of(label)` and its TS twin `slotOf` read them strictly; `Slot` is 1 to 6 on the
   wire too. The page of slot 2 is `index.html?window=display&slot=2`; slot 1 has no `slot`.
 - **Commands.** `telemetry_display_open { req, focus, slot, place }`, `_close`, `_status` and
   `_mode` take `slot` (left out: 1, or in `_mode` the display that asks). `place` puts a display
@@ -35,13 +45,23 @@ Up to three display windows ("slots"); everything below holds for each of them.
   stream stays). `DisplayOpenRequest.on` names a monitor by name and place, so two of one model
   differ. `DisplayStatus` and the `telemetry-display` event carry `slot`.
   `telemetry_display_windows` (main window only) lists the open ones with mode and monitor.
-- **Permissions.** The capability lists the three labels, no glob. `display_may_call` holds the
+- **Permissions.** The capability lists the six labels, no glob. `display_may_call` holds the
   one command list to every label that starts like a display's, so one that is nearly right gets
   no more. A display changes only its own mode.
 - **Own state.** `display.ts displayKeys(slot)`: slot 1 keeps the names from when there was one
   display, the others are `starorg.telemetry.display.<slot>.window|frame|page|shown|audio`. The
-  screen design is `starorg.cockpit.display|display-2|display-3.design` (`viewWin`). "Actions
+  screen design is `starorg.cockpit.display|display-<slot>.design` (`viewWin`). "Actions
   page", "Cockpit buttons" and Follow are one switch for all.
+- **"Open on…" lists monitors** (`displaySets.ts openTargets`), not slots. A monitor's line opens a
+  closed display there (the one last on it, else one never placed, else the lowest, which says it
+  forgets its old place) or replaces the cockpit of the display that is on it; no other open display
+  is touched. "Another window" opens a further one. Wayland: a new one opens fullscreen there.
+- **Monitor names.** `DisplayMonitor.name` stays the system's name (a device path on Windows) and is
+  what saved places are matched by; `model` beside it is what people read (`monitor_models.rs`:
+  `QueryDisplayConfig` on Windows, matched by device path; elsewhere the name is the model).
+  Without one: "Monitor 4". `monitorPlaces` says where each sits.
+- **Cost.** A slot that is closed has no window. Each open one is a webview and receives every
+  telemetry event; the stream itself is shared.
 - **Sounds.** With "Play sounds in the display window" on, only the lowest open slot plays
   (`playsHere`); another display asks which lower ones are open and stays silent until it knows.
 - **Display sets.** `lib/displaySets.ts` (rules, read as untrusted), `stores/displays.svelte.ts`
@@ -134,6 +154,8 @@ The frame is set from Rust only: the display's capability gains just
 
 ## Pages
 
+(The paired page's since 2026-12-29; the display window shows a cockpit.)
+
 Three pages in a horizontal scroll-snap strip: swipe, or tap the tabs. A page contains only its
 vertical overscroll (`overscroll-behavior-y: contain`, x `auto`): contained on both axes, it kept
 every sideways finger drag from reaching the strip, so a swipe never changed the page.
@@ -159,6 +181,9 @@ Alerts, History, Events and People, Stats and Recordings stay in the main window
 fourth page while it is on: see [Actions page and quick buttons](#actions-page-and-quick-buttons).
 
 ## Follow what I'm doing
+
+(Since 2026-12-29 the switch moves the Live telemetry page only and is not in the display's bar any more; `DISPLAY_FOLLOW` and `followActive` are gone. A cockpit on
+a display turns its pages by its own rules.)
 
 One switch, **off by default**, stored with the display's settings (localStorage
 `starorg.telemetry.display.follow`, `'1'` on; both windows follow it through the `storage`
@@ -317,6 +342,25 @@ centred), so this stays simple:
   from Rust (`telemetry_display_mode`), never by a webview permission. `default.json` is unchanged (main keeps `core:default` only). A
   test pins both.
 - Zoom is set from Rust; the webview has no zoom permission.
+- App switches ([cockpit-controls.md](cockpit-controls.md)): a display may call `app_switches_get` and
+  `app_switch_set { id, on }` over a closed list, and still none of the commands behind them
+  (`set_relay_settings`, `plugin_set_enabled`, `game_overlay_set`, `overlay_configure`). The answer holds a name,
+  a state, a phase (`waiting`, `not_connected`, `failed`: on, and not working) and a short reason: no address,
+  password or account. Off is done at once. On is decided per id in `AppSwitch::turning_on` (an exhaustive match, with a
+  test over every id): the relay, the stream overlay, the bridge and Dumper's Repo change nothing, always; another
+  plugin too, unless the host's record says it ran since the app started. Rust then shows the main window and sends it
+  `app-switch-ask`; its question (`SwitchAskDialog.svelte`, the relay's own `RelayStartDialog.svelte`) turns it on.
+- Stopping the relay reads no other part: `RelayHost::stop_sharing` writes `enabled` only, over any address.
+
+## Header row
+
+`headers: { default?, by_window? }` in the cockpit layouts file: the id of the panel drawn above every page,
+for all displays, and per window (`display`, `display-2`..., `main`, `device`) another one or `null` for none.
+Absent: no header, as before. `DesignViewer.svelte` draws it under the page tabs (`HeaderRow.svelte`), never on the
+Live telemetry page; the display's own bar stays above it. A panel that is gone is no header
+(`lib/designer/headers.ts`). It lies outside the swiped page: a drag on it turns no page, and the page overview
+leaves it in sight. A paired device draws it without app switches and values of this PC (`forDevice`), and not at
+all when nothing or only a clock is left. A version before 2.3 drops `headers` when it saves the file.
 
 ## Tests and checks
 
@@ -353,7 +397,7 @@ centred), so this stays simple:
   Cockpits > Display settings) and `cockpit-live-follow` (the Live page from Actions back to Now
   as the walk takes a seat).
 
-- Several displays: `display.rs` (`slots_are_one_to_three…`, `a_monitors_own_point…`, `sanitize`
+- Several displays: `display.rs` (`slots_are_one_to_six…`, `a_monitors_own_point…`, `sanitize`
   with `on`), three-window holds, one display's command naming another, the reopen of one leaving
   the others alone and the main window's close ending all over IPC (`tests_telemetry.rs`), the
   guard for each label (`commands.rs`); `tests/displaysets.test.ts` (hostile input, limits, a
@@ -379,7 +423,9 @@ they change in play; checked only on the mock's context walk.
 ## Actions page and quick buttons
 
 Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such". Built on
-`feat/lan-actions` with LAN view stage 5, local, uncommitted.
+`feat/lan-actions` with LAN view stage 5, local, uncommitted. Since 2026-12-29 `ActionsPad.svelte` is the paired
+page's Actions tab only: the display has the keys of its cockpit, and "Page choice" and "Follow" below are gone. The
+quick buttons in the bar stay.
 
 - **One Actions page for both places.** `ActionsPad.svelte` (components/telemetry/display) is
   the display window's Actions page and the LAN view paired page's Actions tab (it replaces

@@ -11,7 +11,9 @@
 //!   bus's own sequence number moves with held-back values, so it is not sent either. An id that
 //!   is not served is left out, without a word why.
 //! - `cockpit_screens`: with `{}` the user's own screen designs (id, name, shapes, page count);
-//!   with `{"id"}` that one design with the user's panels and looks it names, each rebuilt from
+//!   with `{"id"}` that one design with the user's panels and looks it names, and the header row
+//!   set for devices ([`header`]); with `{"header": true}` the header row alone, for a ready-made
+//!   screen. Panels and looks are rebuilt from
 //!   the field names in [`FIELDS`] and [`crate::designer::panel_overlay::project_look`]. The
 //!   ready-made screens are in the page itself; a content pack's screen is not offered (the user
 //!   duplicates it to have it on a device). Fields of the file this build does not know, the
@@ -22,7 +24,7 @@
 //! device sends and never looks at a design. Each route has a rate per device ([`Rate`], `429`).
 
 use super::{Core, body_json, lock, unauthorized};
-use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS};
+use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS, header_ref};
 use crate::designer::panel_overlay::{
     CRIME_STAT_SIGNALS, PanelPrivacy, TEAM_KINDS, clean_text, project_look, served_values,
 };
@@ -190,6 +192,7 @@ const FIELDS: &[&str] = &[
     "shape",
     "look",
     "follow_maker",
+    "instrument",
     "pages",
     "panels",
     "panel",
@@ -205,7 +208,11 @@ const FIELDS: &[&str] = &[
     "page",
     "when",
     "default",
-    "wait_ms", // shapes
+    "wait_ms",
+    // designs: pages under a page, pages always there, several panels in one place
+    "parent",
+    "shared",
+    "tabs", // shapes
     "strip",
     "wide",
     "desk",
@@ -246,8 +253,10 @@ const FIELDS: &[&str] = &[
     "sweep",
     "step",
     "span",
+    "drag",
     "items",
     "columns",
+    "recharge",
     "total",
     "window_s",
     "done_text",
@@ -256,6 +265,10 @@ const FIELDS: &[&str] = &[
     "state",
     "states",
     "enabled",
+    // an indicator's own press: names of actions, which the page sends like any key's
+    "press",
+    "tap",
+    "hold",
     "reason",
     "off",
     "minus",
@@ -268,6 +281,7 @@ const FIELDS: &[&str] = &[
     "marks",
     "peak",
     "bipolar",
+    "hit",
     "steps",
     "trail",
     "goal",
@@ -282,8 +296,14 @@ const FIELDS: &[&str] = &[
     "hull",
     // nav_strip: words only
     "plain",
+    // guns: the rows fill the box
+    "fill",
     // timers: only the timers the player started
     "started",
+    // app_switch: which one, a word. Its state is never sent: it is set on the PC
+    "switch",
+    // logbook: which list
+    "of",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;
@@ -293,8 +313,21 @@ const NODES_MAX: usize = 60_000;
 /// Fields whose value is one of the page's own words or ids, never a text: anything else in one
 /// is left out here, before the page's parser looks the word up.
 const WORDS: &[&str] = &[
-    "kind", "format", "made_for", "shape", "look", "icon", "style", "tone", "align", "role", "dir",
+    "kind",
+    "format",
+    "made_for",
+    "shape",
+    "look",
+    "icon",
+    "style",
+    "tone",
+    "align",
+    "role",
+    "dir",
     "edge",
+    "instrument",
+    "switch",
+    "of",
 ];
 /// The user's words on a panel. What the user called a log watch stays on the PC, as its values
 /// do, so these are left out where a watch is bound ([`names_watch`]).
@@ -340,6 +373,7 @@ fn names_watch(o: &Map<String, Value>) -> bool {
     let rule = |v: Option<&Value>| v.is_some_and(|v| rule_reads_watch(v, 0));
     o.values().any(watch_id)
         || ["when", "show", "enabled"].iter().any(|k| rule(o.get(*k)))
+        || o.get("press").is_some_and(|p| rule(p.get("enabled")))
         || ["cases", "states"].iter().any(|k| {
             o.get(*k)
                 .and_then(Value::as_array)
@@ -425,8 +459,15 @@ fn designs(doc: &CockpitDoc) -> Vec<(&str, &Value)> {
         .collect()
 }
 
+/// Pages of a design, as many as the app reads (designs.ts `MAX_PAGES`).
+const PAGES_MAX: usize = 24;
+
 fn pages(design: &Value) -> impl Iterator<Item = &Value> {
-    design["pages"].as_array().into_iter().flatten().take(8)
+    design["pages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(PAGES_MAX)
 }
 
 /// The ready-made screens' ids start with this (app/src/lib/designer/builtins/designs.ts; the page
@@ -463,7 +504,21 @@ pub fn list(doc: &CockpitDoc) -> Value {
     json!({ "screens": screens })
 }
 
-/// One of the user's screens with the user's panels and looks it names.
+/// The name of a paired device in the layouts file's `headers.by_window` (viewer.ts `win`).
+pub(super) const DEVICE_WINDOW: &str = "device";
+
+/// The header row of a device: the panel's id, and the panel when it is one of the user's. A
+/// ready-made one is in the page itself; one of a pack or one that was deleted is no header.
+pub fn header(doc: &CockpitDoc) -> Value {
+    let mut left = NODES_MAX;
+    let id = header_ref(doc, DEVICE_WINDOW).filter(|id| valid_ref(id));
+    let panel = id
+        .and_then(|id| doc.panels.get(id))
+        .and_then(|p| rebuild(p, 0, &mut left, false));
+    json!({ "header": id, "panel": panel })
+}
+
+/// One of the user's screens with the user's panels and looks it names, and the header row.
 pub fn one(doc: &CockpitDoc, id: &str) -> Option<Value> {
     let (_, d) = designs(doc).into_iter().find(|(i, _)| *i == id)?;
     let mut left = NODES_MAX;
@@ -476,6 +531,15 @@ pub fn one(doc: &CockpitDoc, id: &str) -> Option<Value> {
         look_refs.extend(text(&p["look"]));
         for x in p["panels"].as_array().into_iter().flatten().take(24) {
             panel_refs.extend(text(&x["panel"]));
+            // Those behind a tab: five at most (designs.ts `MAX_TABS`).
+            panel_refs.extend(
+                x["tabs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(5)
+                    .filter_map(text),
+            );
         }
     }
     let mut panels = Map::new();
@@ -494,7 +558,11 @@ pub fn one(doc: &CockpitDoc, id: &str) -> Option<Value> {
             looks.insert(r, l);
         }
     }
-    Some(json!({ "design": design, "panels": panels, "looks": looks }))
+    let head = header(doc);
+    if let (Some(id), true) = (head["header"].as_str(), head["panel"].is_object()) {
+        panels.insert(id.to_owned(), head["panel"].clone());
+    }
+    Some(json!({ "design": design, "panels": panels, "looks": looks, "header": head["header"] }))
 }
 
 /// `403 screens_off`, unless "Screens on this device" is on for it now.
@@ -551,6 +619,7 @@ pub(super) fn screens(core: &Core, req: &Request) -> Reply {
     };
     let doc = b.telemetry_cockpit_doc().unwrap_or_else(CockpitDoc::empty);
     match id {
+        None if args.get("header") == Some(&Value::Bool(true)) => Reply::json(200, &header(&doc)),
         None => Reply::json(200, &list(&doc)),
         Some(id) => match one(&doc, id) {
             Some(v) => Reply::json(200, &v),

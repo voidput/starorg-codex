@@ -14,11 +14,15 @@
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { mockSignals, type MockSignalStep } from '../contract/mock-signals.ts';
+import { samplePcValues } from './pcValues.ts';
+import { sampleServerValues } from './serverValues.ts';
+import { samplePluginValues } from './pluginValues.ts';
 import { builtinDesignOf } from './builtins/designs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import type { Design } from './designs.ts';
 import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import type { Panel } from './panel.ts';
+import { inInstrument } from './instrumentStyle.ts';
 import { readSignal } from './values.ts';
 import { lookMakerOf, type LookMakerId } from './makers.ts';
 import type { DisplaySlot } from '../display.ts';
@@ -62,7 +66,7 @@ export const themeThere = (theme: string | null, user: Readonly<Record<string, L
  * A step with nothing to give (no theme picked, a look that is gone, no ship or one whose maker has
  * no look) leaves it to the next.
  */
-export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null, theme: string | null = null): Look {
+function themeLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null, theme: string | null = null): Look {
   const picked = themeThere(theme, user);
   if (picked && picked !== THEME_MAKER) return lookFor(picked, user);
   if (picked) {
@@ -72,6 +76,10 @@ export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<str
   const own = d.pages[pageIndex]?.look;
   return own ? lookFor(own, user) : ((d.hints.follow_maker ? makerLook(maker) : null) ?? lookFor(d.hints.look, user));
 }
+
+/** The look of a page (`themeLook`'s order), with the design's own instruments over it when it has any. */
+export const pageLook = (d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null, theme: string | null = null): Look =>
+  inInstrument(themeLook(d, pageIndex, user, maker, theme), d.hints.instrument);
 
 /** A design with the theme it is shown in as its own, for a copy: no page keeps another look. A theme that is gone shows nothing (`pageLook`), so it changes nothing. */
 export function inTheme(d: Design, theme: string | null, user: Readonly<Record<string, Look>>): Design {
@@ -100,7 +108,11 @@ export const CONTEXT_LABEL: Readonly<Record<MockSignalStep, string>> = { ship: '
 
 /** Sample values at `t` seconds for a context (synthetic, moving on slow waves). */
 export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_000_000): TelemetrySignals {
-  return mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
+  const s = mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
+  s.pc_values = samplePcValues();
+  s.server_values = sampleServerValues();
+  // Read when drawn: what the plugins declare may come in after the sample was made.
+  return Object.defineProperty(s, 'plugin_values', { enumerable: true, get: samplePluginValues });
 }
 
 /** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */
@@ -111,14 +123,22 @@ export const SAMPLE_MAKER: MakerSeen = 'drake';
 
 /** A display's name in the keys below: the first keeps `display`, from when there was one. */
 export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);
-/** localStorage keys, per window (`main`, `display`, `display-2`, `display-3`: `viewWin`). */
+/** localStorage keys, per window (`main`, `display`, `display-2` and so on: `viewWin`). */
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;
-/** '1' once a screen was picked for that window, Classic pages included (which stores no design). */
+/** '1' once a screen was picked for that window (before 2.2 also for a display's own pages, which stored no design). */
 export const VIEW_CHOSEN_KEY = (win: string) => `starorg.cockpit.${win}.chosen`;
 /** The theme picked for that window (`pageLook`); absent: each cockpit's own look. Beside the screen, never in a design. */
 export const VIEW_THEME_KEY = (win: string) => `starorg.cockpit.${win}.theme`;
+/**
+ * '0': the parts for place, destination and climb height are hidden on that window ("Hidden on this
+ * window"); absent or '1': shown. Per window, never in a design, a set or a pack. The main window has
+ * one for both its cockpits (`main` and `live`).
+ */
+export const VIEW_PLACES_KEY = (win: string) => `starorg.cockpit.${win === 'live' ? 'main' : win}.places`;
+/** Whether a kept `VIEW_PLACES_KEY` shows them; nothing kept (or no storage): shown. */
+export const placesShown = (kept: string | null): boolean => kept !== '0';
 /** The theme picked above the gallery on Cockpits, which what is opened there starts with. */
 export const GALLERY_THEME_KEY = 'starorg.cockpit.gallery.theme';
 export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;

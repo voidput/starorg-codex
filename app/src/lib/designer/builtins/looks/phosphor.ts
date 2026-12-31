@@ -22,5 +22,5 @@ export default builtinLook('phosphor', 40, 'Phosphor', 'One green hue, grid and 
   type: { face: 'jetbrains_mono', label_size: 11, value_size: 22, caps: true },
   effects: { glow: 0.35, glow_on: 'all', scan: 0.25, backdrop: 'grid', motion: 'none' },
   frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'corners', edge_double: 'off' },
-  variants: { bar: 'segments', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ladder' },
+  variants: { instrument: 'scope', bar: 'segments', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ladder' },
 });

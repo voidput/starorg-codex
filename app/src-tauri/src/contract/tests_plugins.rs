@@ -4,6 +4,8 @@
 //! `starorg-plugin-host`.
 
 use super::mock::MockBackend;
+use super::open::OpenScreen;
+use super::plugin_links::*;
 use super::plugins::*;
 use super::tests::{app_src, names, ts_union};
 use serde_json::{Value, json};
@@ -53,7 +55,561 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
         ("plugin_set_enabled_refused", json!(refused)),
         ("plugin_retry", json!(retry)),
         ("plugins_audit", json!(audit)),
+        ("plugins_list_packages", json!(packages_list(&list))),
+        ("plugin_review", json!(review(None))),
+        ("plugin_review_update", json!(review(Some("1.1.0")))),
+        ("plugin_review_private", json!(private_review())),
+        ("plugin_review_new_maker", json!(new_maker_review())),
+        ("private_keys", json!(private_keys())),
+        ("plugin_link_event", json!(PLUGIN_LINK_EVENT)),
+        ("plugin_link_pending", json!(Some(link_question()))),
+        (
+            "plugin_link_pending_off",
+            json!(PluginLinkPending::Off {
+                ticket: 4,
+                id: "tools.starorg.private1".into(),
+                plugin: "Private plugin 1".into(),
+                own_id: Some("org.example.notes".into()),
+            }),
+        ),
+        (
+            "plugin_link_pending_page",
+            json!(PluginLinkPending::Page {
+                id: "tools.starorg.private1".into()
+            }),
+        ),
+        (
+            "plugin_link_pending_ignored",
+            json!(PluginLinkPending::Ignored),
+        ),
+        ("plugin_link_pending_none", json!(None::<PluginLinkPending>)),
+        (
+            "plugin_link_answer",
+            json!(PluginLinkAnswered {
+                page: Some("tools.starorg.private1".into())
+            }),
+        ),
+        ("plugin_links", json!(links_and_buttons())),
+        (
+            "plugin_open",
+            json!(PluginOpened {
+                screen: Some(OpenScreen::Mining)
+            }),
+        ),
+        ("plugin_open_web", json!(PluginOpened { screen: None })),
+        ("plugin_values", json!(value_sources())),
+        (
+            "plugins_kept_data",
+            json!(PluginKeptData {
+                items: vec![PluginKeptItem {
+                    id: "com.example.oldfeed".into(),
+                    bytes: 3 << 20,
+                }],
+            }),
+        ),
     ]
+}
+
+/// One of each kind, and a plugin that is not installed.
+fn value_sources() -> Vec<PluginValueSource> {
+    let def = |name: &str, kind| PluginValueDef {
+        name: name.into(),
+        kind,
+    };
+    let number = PluginValueKind::Number {
+        unit: "s".into(),
+        min: 0.0,
+        max: 3600.0,
+    };
+    let keys = vec!["IDLE".into(), "BUSY".into()];
+    vec![
+        PluginValueSource {
+            id: "com.example.feed".into(),
+            slug: "feed".into(),
+            name: "Feed".into(),
+            installed: true,
+            values: vec![
+                def("done", PluginValueKind::Count),
+                def("mode", PluginValueKind::State { keys }),
+                def("note", PluginValueKind::Text { max_chars: 32 }),
+                def("queue", number),
+                def("ready", PluginValueKind::Bool),
+            ],
+        },
+        PluginValueSource {
+            id: "com.example.other".into(),
+            slug: "other".into(),
+            name: "Other".into(),
+            installed: false,
+            values: Vec::new(),
+        },
+    ]
+}
+
+/// Sandboxed plugins as a build with some slots serves them: one that runs with an update
+/// waiting, one that is blocked, a file the official list does not have, and an empty slot.
+/// Made up: the real rows are tested in `plugins/sandbox/`.
+pub(super) fn packages_list(from: &PluginList) -> PluginList {
+    let waiting = |code: &str, text: &str| PluginStateInfo::Waiting {
+        cause: PluginWaitCause::Own {
+            reason: PluginReason {
+                code: code.into(),
+                text: text.into(),
+                fix: None,
+            },
+        },
+    };
+    let plugin = |id: &str, name: &str, package: PluginPackage| PluginInfo {
+        id: id.into(),
+        name: name.into(),
+        description: "A made-up sandboxed plugin.".into(),
+        version: "0.0.0".into(),
+        enabled: package.installed.is_some(),
+        state: match package.state.as_str() {
+            "ready" => PluginStateInfo::Running,
+            "not_installed" => PluginStateInfo::Off,
+            code => waiting(code, &package.text),
+        },
+        activity: (package.state == "ready").then(|| "Connected".into()),
+        kinds: vec!["sink".into()],
+        experimental: false,
+        requires: Vec::new(),
+        optional: Vec::new(),
+        used_by: Vec::new(),
+        held_by: Vec::new(),
+        grants: Vec::new(),
+        setup: None,
+        note: None,
+        options: Vec::new(),
+        package: Some(package),
+        ..from.plugins[0].clone()
+    };
+    let installed = |listed: bool| PluginInstalled {
+        version: "1.1.0".into(),
+        sha256: "3f".repeat(32),
+        key_id: "0123456789ABCDEF".into(),
+        origin: if listed {
+            PluginPackageOrigin::Index
+        } else {
+            PluginPackageOrigin::File
+        },
+        listed,
+        installed_at: "2026-12-29T12:00:00Z".into(),
+        update: None,
+        not_offered: false,
+        yanked: false,
+        grants: vec!["net:api.example.org".into()],
+        log: None,
+        memory: None,
+        content: PluginContentCounts::default(),
+        data: None,
+        saved_bytes: 0,
+    };
+    let package = |state: &str, text: &str, installed| PluginPackage {
+        state: state.into(),
+        text: text.into(),
+        sent_today: 0,
+        sent_per_day: 4 << 20,
+        signed_in: false,
+        sign_in_phase: PluginSignInPhase::None,
+        installed,
+    };
+    let feed = PluginInstalled {
+        update: Some("1.2.0".into()),
+        grants: [
+            "content:looks+panels+overlays",
+            "data:209715200",
+            "log:events",
+            "net:api.example.org",
+        ]
+        .map(Into::into)
+        .to_vec(),
+        log: Some(PluginLogLevel {
+            now: PluginLogPick::Events,
+            asked: PluginLogPick::Redacted,
+        }),
+        memory: Some(32 << 20),
+        content: PluginContentCounts {
+            looks: 1,
+            panels: 2,
+            mfds: 0,
+            overlays: 1,
+        },
+        data: Some(PluginData {
+            used: 12 << 20,
+            limit: 50 << 20,
+            asked: 200 << 20,
+            state: PluginDataState::Ok,
+        }),
+        saved_bytes: (12 << 20) + 300,
+        ..installed(true)
+    };
+    PluginList {
+        packages: Some(PluginPackagesInfo {
+            from_file: true,
+            list_unreadable: false,
+            stop_list_damaged: false,
+        }),
+        plugins: vec![
+            plugin(
+                "com.example.feed",
+                "Example feed",
+                PluginPackage {
+                    sent_today: 48_200,
+                    ..package("ready", "", Some(feed))
+                },
+            ),
+            plugin(
+                "com.example.stopped",
+                "Example stopped",
+                package(
+                    "blocked_by_starorg",
+                    "Stopped by StarOrg: security problem",
+                    Some(installed(true)),
+                ),
+            ),
+            plugin(
+                "com.example.fromfile",
+                "Example from a file",
+                package(
+                    "ready",
+                    "",
+                    Some(PluginInstalled {
+                        yanked: true,
+                        ..installed(false)
+                    }),
+                ),
+            ),
+            plugin(
+                "com.example.empty",
+                "Example not installed",
+                package("not_installed", "not installed", None),
+            ),
+        ],
+        ..from.clone()
+    }
+}
+
+/// A review of the empty slot, or the update of `previous`.
+fn review(previous: Option<&str>) -> PluginReview {
+    let line = |kind: &str, text: &str, more| PluginReviewLine {
+        kind: kind.into(),
+        text: text.into(),
+        more,
+    };
+    let level = |pick, text: Option<&str>, louder: Option<&str>| PluginReviewLevel {
+        pick,
+        text: text.map(Into::into),
+        louder: louder.map(Into::into),
+    };
+    let louder = "This plugin can send what happens in your game to api.example.org.";
+    let first = previous.is_none();
+    PluginReview {
+        ticket: 1,
+        id: if first {
+            "com.example.empty"
+        } else {
+            "com.example.feed"
+        }
+        .into(),
+        name: if first {
+            "Example not installed"
+        } else {
+            "Example feed"
+        }
+        .into(),
+        version: if first { "1.0.0" } else { "1.2.0" }.into(),
+        sha256: "a7".repeat(32),
+        key_id: "0123456789ABCDEF".into(),
+        origin: PluginPackageOrigin::File,
+        standing: "published".into(),
+        standing_text: "Published version".into(),
+        previous: previous.map(Into::into),
+        replaces_unpublished: false,
+        lines: vec![
+            line("net", "Internet: sends to api.example.org", false),
+            line("storage", "Saved values: up to 64 KiB on this PC", !first),
+        ],
+        dropped: if first {
+            Vec::new()
+        } else {
+            vec!["memory".into()]
+        },
+        content: vec![PluginReviewContent {
+            kind: "panels".into(),
+            name: "status".into(),
+            change: if first { "new" } else { "changed" }.into(),
+            document: Some("{\"format\":1,\"name\":\"Status\"}".into()),
+        }],
+        levels: if first {
+            vec![
+                level(PluginLogPick::Off, None, None),
+                level(
+                    PluginLogPick::Events,
+                    Some("Reads what happens in your game, without the text of the log"),
+                    Some(louder),
+                ),
+            ]
+        } else {
+            Vec::new()
+        },
+        louder: (!first).then(|| louder.into()),
+        private: None,
+    }
+}
+
+const PRIVATE_KEY_ID: &str = "00112233445566FF";
+
+/// A file signed with a key of the user's. The words are the app's own; the real ones are tested
+/// in `plugins/sandbox/`.
+fn private_review() -> PluginReview {
+    let own = review(None);
+    PluginReview {
+        id: "tools.starorg.private1".into(),
+        name: "Private plugin 1".into(),
+        key_id: PRIVATE_KEY_ID.into(),
+        origin: PluginPackageOrigin::Private,
+        standing: "private".into(),
+        standing_text: format!(
+            "Private plugin. StarOrg has not seen or checked this file. It is signed with the \
+             key \"my key\" ({PRIVATE_KEY_ID}), which you trust."
+        ),
+        content: Vec::new(),
+        private: Some(PrivateReviewInfo {
+            own_id: "org.example.bridge".into(),
+            label: "my key".into(),
+            new_maker: None,
+            removed_before: false,
+            same_version: false,
+            options: Vec::new(),
+        }),
+        ..own
+    }
+}
+
+/// The same file on a PC that does not know its maker's key yet.
+fn new_maker_review() -> PluginReview {
+    let known = private_review();
+    PluginReview {
+        standing_text: format!(
+            "Private plugin. StarOrg has not seen or checked this file. It is the first one from \
+             this maker on this PC (key {PRIVATE_KEY_ID}). Only install it if you trust whoever \
+             gave it to you."
+        ),
+        private: known.private.map(|p| PrivateReviewInfo {
+            label: p.own_id.clone(),
+            new_maker: Some(["0123 4567 89ab cdef"; 4].join(" ")),
+            ..p
+        }),
+        ..known
+    }
+}
+
+fn private_keys() -> PrivateKeys {
+    PrivateKeys {
+        state: PrivateKeysState::Ok,
+        text: String::new(),
+        nobodys_data: false,
+        max_keys: 4,
+        keys: vec![PrivateKeyInfo {
+            key_id: PRIVATE_KEY_ID.into(),
+            label: "my key".into(),
+            added_at: "2026-12-29T12:00:00Z".into(),
+        }],
+        plugins: vec![PrivatePluginInfo {
+            slot: "tools.starorg.private1".into(),
+            own_id: "org.example.bridge".into(),
+            key_id: PRIVATE_KEY_ID.into(),
+            installed: true,
+        }],
+    }
+}
+
+fn link_question() -> PluginLinkPending {
+    let value = |name: &str, text: &str| PluginLinkValue {
+        name: name.into(),
+        text: text.into(),
+    };
+    PluginLinkPending::Ask {
+        ticket: 3,
+        id: "tools.starorg.private1".into(),
+        plugin: "Private plugin 1".into(),
+        own_id: Some("org.example.notes".into()),
+        link: "add_note".into(),
+        label: "Add a note".into(),
+        values: vec![
+            value("note", "Meet at the test station"),
+            value("count", "2"),
+        ],
+        opens_page: false,
+    }
+}
+
+fn links_and_buttons() -> PluginLinks {
+    let param = |name: &str, required, kind| PluginLinkParam {
+        name: name.into(),
+        required,
+        kind,
+    };
+    let link = |name: &str, label: &str, params: Vec<PluginLinkParam>| PluginLink {
+        name: name.into(),
+        label: label.into(),
+        opens_page: params.is_empty(),
+        always: false,
+        params,
+    };
+    let choices = vec!["short".into(), "long".into()];
+    PluginLinks {
+        file: "7a".repeat(32),
+        links: vec![
+            link(
+                "add_note",
+                "Add a note",
+                vec![
+                    param("note", true, PluginLinkParamKind::Text { max_length: 80 }),
+                    param(
+                        "count",
+                        false,
+                        PluginLinkParamKind::Number {
+                            min: 0.0,
+                            max: 99.0,
+                        },
+                    ),
+                    param("kind", false, PluginLinkParamKind::Choice { choices }),
+                    param("loud", false, PluginLinkParamKind::Bool),
+                ],
+            ),
+            link("show", "Show the notes", Vec::new()),
+        ],
+        opens: vec![
+            PluginOpen {
+                name: "manual".into(),
+                label: "Read the manual".into(),
+                address: Some("docs.example.org/notes".into()),
+                screen: None,
+            },
+            PluginOpen {
+                name: "mining".into(),
+                label: "Where to mine".into(),
+                address: None,
+                screen: Some(OpenScreen::Mining),
+            },
+        ],
+    }
+}
+
+/// The TypeScript side has the same commands, answers and screen names, and the plugin crate the
+/// same screens.
+#[test]
+fn plugin_links_are_mirrored() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib");
+    let ts = std::fs::read_to_string(src.join("contract/pluginlinks.ts")).unwrap();
+    let answers = [
+        PluginLinkAnswer::Cancel,
+        PluginLinkAnswer::Open,
+        PluginLinkAnswer::Always,
+    ];
+    assert_eq!(ts_union(&ts, "PluginLinkAnswer"), names(&answers));
+    let list = PLUGIN_LINK_COMMAND_NAMES
+        .iter()
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(
+        ts.contains(&format!("PLUGIN_LINK_COMMANDS = [{list}]")),
+        "{list}"
+    );
+    assert!(ts.contains(&format!("PLUGIN_LINK_EVENT = '{PLUGIN_LINK_EVENT}'")));
+    for n in PLUGIN_LINK_COMMAND_NAMES {
+        assert!(super::COMMAND_NAMES.contains(n), "{n}");
+        for window in ["telemetry-display", crate::game_overlay::LABEL] {
+            assert!(!crate::display::display_may_call(window, n), "{n}");
+        }
+    }
+    let labels = std::fs::read_to_string(src.join("openlink.ts")).unwrap();
+    let ours = OpenScreen::ALL.map(|s| (s.name(), s.label()));
+    assert_eq!(ours, starorg_plugin_api::manifest::OPEN_SCREENS);
+    for (name, label) in ours {
+        assert!(labels.contains(&format!("  {name}: '{label}',")), "{name}");
+    }
+}
+
+/// A build without the feature `sandbox`, which the plain mock stands for: the list says nothing of any, and every command
+/// for them answers so. No display and no overlay window may call one.
+#[test]
+fn without_sandboxed_plugins_nothing_is_said_of_them() {
+    let b = MockBackend::default();
+    let l = json!(b.plugins_list().unwrap());
+    assert!(l.get("packages").is_none());
+    assert!((l["plugins"].as_array().unwrap().iter()).all(|p| p.get("package").is_none()));
+    let id = json!({ "id": "com.example.feed" });
+    for (command, req) in [
+        ("plugin_review_index", id.clone()),
+        ("plugin_review_file", Value::Null),
+        ("plugin_review_cancel", json!({ "ticket": 1 })),
+        ("plugin_install", json!({ "ticket": 1 })),
+        (
+            "plugin_set_log",
+            json!({ "id": "com.example.feed", "log": "raw" }),
+        ),
+        (
+            "plugin_set_data_limit",
+            json!({ "id": "com.example.feed", "bytes": 1 }),
+        ),
+        ("plugin_delete_data", id.clone()),
+        ("plugin_start_empty", id.clone()),
+        ("plugin_sign_in", id.clone()),
+        ("plugin_sign_out", id.clone()),
+        (
+            "plugin_uninstall",
+            json!({ "id": "com.example.feed", "saved": "keep" }),
+        ),
+        ("plugins_remove_all", Value::Null),
+        ("plugins_repair_stop_list", Value::Null),
+        ("plugins_kept_data", Value::Null),
+        ("plugin_delete_kept", id),
+        ("private_keys", Value::Null),
+        ("private_keys_retry", Value::Null),
+        ("private_key_add", json!({ "key": "x", "label": "x" })),
+        (
+            "private_key_remove",
+            json!({ "key_id": "0123456789ABCDEF", "saved": "keep" }),
+        ),
+        ("private_keys_start_anew", json!({ "saved": "keep" })),
+        ("plugin_links", json!({ "id": "com.example.feed" })),
+        (
+            "plugin_link_ask_again",
+            json!({ "id": "com.example.feed", "name": "show" }),
+        ),
+        (
+            "plugin_open",
+            json!({ "id": "com.example.feed", "name": "show", "file": "" }),
+        ),
+    ] {
+        let e = super::tests::ipc(command, json!({ "req": req })).unwrap_err();
+        assert_eq!(e["code"], "invalid", "{command}");
+        assert_eq!(
+            e["message"], "not available in this version of the app",
+            "{command}"
+        );
+        for window in ["telemetry-display", crate::game_overlay::LABEL] {
+            assert!(!crate::display::display_may_call(window, command));
+        }
+    }
+    // Whose live values there are: nobody's, for the windows that draw panels.
+    let none = super::tests::ipc("plugin_values", json!({})).unwrap();
+    assert_eq!(none, json!([]));
+    assert!(crate::display::display_may_call(
+        "telemetry-display",
+        "plugin_values"
+    ));
+    assert!(!crate::display::display_may_call(
+        crate::game_overlay::LABEL,
+        "plugin_values"
+    ));
+    // An uninstall without an answer about the saved data is no request.
+    let none = json!({"req": {"id": "com.example.feed"}});
+    assert!(super::tests::ipc("plugin_uninstall", none).is_err());
 }
 
 #[test]
@@ -342,6 +898,55 @@ fn ts_mirror_lists_every_variant_and_command() {
             PluginUnavailable::Provider,
         ])
     );
+    assert_eq!(
+        ts_union(&ts, "PluginPackageOrigin"),
+        names(&[
+            PluginPackageOrigin::Index,
+            PluginPackageOrigin::File,
+            PluginPackageOrigin::Private,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PrivateKeysState"),
+        names(&[
+            PrivateKeysState::Ok,
+            PrivateKeysState::Unreadable,
+            PrivateKeysState::NotOpened,
+            PrivateKeysState::NoKeyring,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginSignInPhase"),
+        names(&[
+            PluginSignInPhase::None,
+            PluginSignInPhase::Waiting,
+            PluginSignInPhase::Refused,
+            PluginSignInPhase::Failed,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginLogPick"),
+        names(&[
+            PluginLogPick::Off,
+            PluginLogPick::Events,
+            PluginLogPick::Redacted,
+            PluginLogPick::Raw,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginDataState"),
+        names(&[
+            PluginDataState::Ok,
+            PluginDataState::New,
+            PluginDataState::Newer,
+            PluginDataState::Damaged,
+            PluginDataState::Unreadable,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginSavedAnswer"),
+        names(&[PluginSavedAnswer::Keep, PluginSavedAnswer::Delete])
+    );
     let start = ts
         .find("export const PLUGIN_COMMANDS = [")
         .expect("plugins.ts has PLUGIN_COMMANDS");
@@ -375,21 +980,26 @@ fn old_and_new_paths_agree() {
     let b = builtins();
     let l = b.plugins_list().unwrap();
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "tools.starorg.telemetry",
-            "tools.starorg.bridge",
-            "tools.starorg.mcp",
-            "tools.starorg.virpil",
-            "tools.starorg.relay",
-            "tools.starorg.joysticks",
-            "tools.starorg.nav",
-            "tools.starorg.settingsbackup",
-            "tools.starorg.devtools",
-            "tools.starorg.dumpers"
-        ]
-    );
+    let mut want = vec![
+        "tools.starorg.telemetry",
+        "tools.starorg.bridge",
+        "tools.starorg.mcp",
+        "tools.starorg.virpil",
+        "tools.starorg.relay",
+        "tools.starorg.joysticks",
+        "tools.starorg.nav",
+        "tools.starorg.settingsbackup",
+        "tools.starorg.tradelog",
+        "tools.starorg.devtools",
+        "tools.starorg.dumpers",
+    ];
+    // No row for the relay in a build without it; with `relay-plugin` it is a slot, after the
+    // built-ins.
+    want.retain(|id| *id != "tools.starorg.relay" || cfg!(feature = "relay"));
+    if cfg!(feature = "relay-plugin") {
+        want.push("tools.starorg.relay");
+    }
+    assert_eq!(ids, want);
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
     // default is off (tests/real_plugins.rs).
     let relay_on = |id: &str| crate::relay::RELAY_AVAILABLE && id == "tools.starorg.relay";
@@ -513,4 +1123,309 @@ fn try_again_keeps_a_running_server_and_a_new_host_begins_with_mcp_off() {
     // A second host (a new app start) begins with MCP off.
     let again = builtins();
     assert!(!row(&again.plugins_list().unwrap(), "tools.starorg.mcp").enabled);
+}
+
+/// A plugin's own live values are in the answer for this PC's own windows alone: not on the bus,
+/// and in no answer for anybody else (plugin-sandbox spec 22.11).
+#[test]
+fn plugin_values_are_on_no_bus_and_in_no_other_answer() {
+    use super::telemetry::TelemetryBackend;
+    const MARKER: &str = "made-up-plugin-text";
+    let b = MockBackend::default();
+    let id = "plugin.feed.note";
+    let before = b.telemetry_signals().unwrap();
+    assert_eq!(before.plugin_values, Some(Default::default()));
+    let bus = b.telemetry_host().signal_bus().seq();
+    *b.plugin_values.lock().unwrap() = (3, [(id.to_string(), json!(MARKER))].into());
+
+    let own = b.telemetry_signals().unwrap();
+    assert_eq!(own.plugin_values.as_ref().unwrap()[id], json!(MARKER));
+    assert!(own.seq >= before.seq + 3, "the window sees that it changed");
+    assert!(own.values.keys().all(|k| !k.starts_with("plugin.")));
+
+    assert_eq!(b.telemetry_host().signal_bus().seq(), bus);
+    assert!(starorg_signals::SignalId::of(id).is_none());
+    let device = b.telemetry_signals_device().unwrap();
+    let lan = crate::lan::screens::signals(&device, &json!({ "ids": [id, "ship.speed"] })).unwrap();
+    let served = b.telemetry_signals_served().unwrap();
+    let status = b.telemetry_status().unwrap();
+    let host = b.plugins_host();
+    for (who, text) in [
+        ("a device", json!(device).to_string()),
+        ("a device's own ask", lan.to_string()),
+        ("the overlays", json!(served).to_string()),
+        ("the status", json!(status).to_string()),
+        ("the plugin list and log", {
+            format!("{:?}{:?}{:?}", host.list(), host.audit(), host.log_lines())
+        }),
+    ] {
+        assert!(!text.contains(MARKER), "{who}: a value");
+        assert!(!text.contains("plugin."), "{who}: an id");
+        assert!(!text.contains("plugin_values"), "{who}: the block");
+    }
+}
+
+/// The same for this PC's own place, destination and quantum floor (`super::pc_values`): in the
+/// answer for this PC's own windows alone.
+#[test]
+fn pc_values_are_on_no_bus_and_in_no_other_answer() {
+    use super::telemetry::TelemetryBackend;
+    const PLACE: &str = "Made-up Marker Station";
+    const DESTINATION: &str = "Made-up Marker Moon";
+    const FLOOR: f64 = 7_919_393.0;
+    let b = MockBackend::default();
+    let before = b.telemetry_signals().unwrap();
+    let none = before.pc_values.as_ref().unwrap();
+    assert!(!none.is_empty() && none.values().all(serde_json::Value::is_null));
+    let bus = b.telemetry_host().signal_bus().seq();
+    let frame = super::pc_values::test_frame(PLACE, DESTINATION, FLOOR);
+    b.telemetry_host()
+        .keep_for_tests(&frame, std::time::Duration::ZERO, None);
+
+    let own = b.telemetry_signals().unwrap();
+    let block = own.pc_values.as_ref().unwrap();
+    assert!(block["pc.place"].as_str().unwrap().contains(PLACE));
+    assert_eq!(block["pc.destination"], json!(DESTINATION));
+    assert_eq!(block["pc.qt.floor"], json!(FLOOR));
+    assert!(own.seq > before.seq, "the window sees that it changed");
+    assert!(own.values.keys().all(|k| !k.starts_with("pc.")));
+
+    let host = b.telemetry_host();
+    assert_eq!(host.signal_bus().seq(), bus);
+    for id in block.keys() {
+        assert!(starorg_signals::SignalId::of(id).is_none(), "{id}");
+    }
+    let device = b.telemetry_signals_device().unwrap();
+    let ask = json!({ "ids": ["pc.place", "ship.speed"] });
+    let lan = crate::lan::screens::signals(&device, &ask).unwrap();
+    // Not even from the one answer that has them.
+    let lan_own = crate::lan::screens::signals(&own, &ask).unwrap();
+    let served = b.telemetry_signals_served().unwrap();
+    let on_bus = super::signals::view(host.signal_bus(), None, 0);
+    for (who, text) in [
+        ("a device", json!(device).to_string()),
+        ("a device's own ask", lan.to_string()),
+        ("a device's ask of the wrong answer", lan_own.to_string()),
+        ("the overlays", json!(served).to_string()),
+        ("the bus", json!(on_bus).to_string()),
+        (
+            "the status",
+            json!(b.telemetry_status().unwrap()).to_string(),
+        ),
+    ] {
+        for marker in [PLACE, DESTINATION, "7919393"] {
+            assert!(!text.contains(marker), "{who}: a value");
+        }
+        assert!(!text.contains("\"pc."), "{who}: an id");
+        assert!(!text.contains("pc_values"), "{who}: the block");
+    }
+}
+
+/// The server the player is on (`super::server_values`): in the answer for this PC's own windows
+/// and in what the overlay over the game is given, and in no other.
+#[test]
+fn the_server_is_only_on_the_players_own_screens() {
+    use super::server_values::SERVER_IDS;
+    use super::telemetry::TelemetryBackend;
+    use serde_json::Value as Json;
+    use std::collections::BTreeMap;
+    const SHARD: &str = "MARK9Z \u{b7} 777";
+    let b = MockBackend::default();
+    let host = b.telemetry_host();
+    let before = b.telemetry_signals().unwrap();
+    let none = |v: &Option<BTreeMap<String, Json>>| {
+        let v = v.as_ref().expect("always there");
+        assert_eq!(v.len(), SERVER_IDS.len());
+        assert!(v.values().all(Json::is_null), "{v:?}");
+    };
+    none(&before.server_values);
+    let _log = super::server_values::test_on_server(host, "mock_mark9z_1_777");
+
+    let on = |v: &BTreeMap<String, Json>| {
+        for (id, want) in [
+            ("pc.shard", SHARD),
+            ("pc.region", "MARK9Z"),
+            ("pc.server", "MARK9Z \u{b7} shard 777"),
+            ("pc.region.code", "MARK9Z"),
+            ("pc.shard.number", "777"),
+            ("pc.shard.id", "mock_mark9z_1_777"),
+            ("pc.channel", "LIVE"),
+        ] {
+            assert_eq!(v[id], json!(want), "{id}");
+        }
+        assert!(v["pc.server.time"].is_number());
+        assert_eq!(v.len(), SERVER_IDS.len());
+    };
+    let own = b.telemetry_signals().unwrap();
+    on(own.server_values.as_ref().unwrap());
+    assert!(own.seq > before.seq, "the window sees that it changed");
+    on(&b.telemetry_server_over_game());
+    // Not among the signals, nor in the block that stays off the overlay over the game.
+    assert!(!json!(own.values).to_string().contains("MARK9Z"));
+    assert!(!json!(own.pc_values).to_string().contains("MARK9Z"));
+    assert!(own.values.keys().all(|k| !k.starts_with("identity.")));
+
+    let device = b.telemetry_signals_device().unwrap();
+    let ask = {
+        let mut ids = SERVER_IDS.to_vec();
+        ids.extend(["identity.shard", "identity.shard_id", "ship.speed"]);
+        json!({ "ids": ids })
+    };
+    let lan = crate::lan::screens::signals(&device, &ask).unwrap();
+    // Not even from the one answer that has them.
+    let lan_own = crate::lan::screens::signals(&own, &ask).unwrap();
+    let served = b.telemetry_signals_served().unwrap();
+    let on_bus = super::signals::view(host.signal_bus(), None, 0);
+    let plugins = b.plugins_host();
+    for (who, text) in [
+        ("a device", json!(device).to_string()),
+        ("a device's own ask", lan.to_string()),
+        ("a device's ask of the wrong answer", lan_own.to_string()),
+        ("the overlays", json!(served).to_string()),
+        ("the bus", json!(on_bus).to_string()),
+        ("Navigation over the game", {
+            json!(b.telemetry_position_values(crate::navlive::Show::Overlay)).to_string()
+        }),
+        ("the plugin list and log", {
+            format!(
+                "{:?}{:?}{:?}",
+                plugins.list(),
+                plugins.audit(),
+                plugins.log_lines()
+            )
+        }),
+    ] {
+        assert!(!text.to_uppercase().contains("MARK9Z"), "{who}: a value");
+        assert!(!text.contains("\"pc."), "{who}: an id");
+        assert!(!text.contains("server_values"), "{who}: the block");
+    }
+    host.stop();
+    none(&b.telemetry_signals().unwrap().server_values);
+}
+
+/// The game overlay's window can be captured: it may not ask for the answer that has them.
+#[test]
+fn the_game_overlay_may_not_ask_for_the_signals() {
+    let list = include_str!("../../game-overlay-commands.json");
+    assert!(list.contains("game_overlay_ready"));
+    assert!(!list.contains("telemetry_signals"));
+}
+
+/// What serves, streams or sends has no name for them: nothing there can read the map, nor ask for
+/// the one answer that has them.
+#[test]
+fn nothing_that_sends_names_the_plugin_values() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    let mut at: Vec<_> = [
+        "lan",
+        "lan.rs",
+        "overlay",
+        "overlay.rs",
+        "game_overlay",
+        "relay",
+        "relay.rs",
+        "bridge",
+        "bridge.rs",
+        "telemetry",
+        "telemetry.rs",
+        "devices",
+        "mcp.rs",
+        "../../../crates/starorg-mcp/src",
+        "../../../crates/starorg-share/src",
+        "../../../crates/starorg-telemetry/src",
+    ]
+    .iter()
+    .map(|d| src.join(d))
+    .collect();
+    while let Some(p) = at.pop() {
+        assert!(p.exists(), "{} moved: put its new place here", p.display());
+        if p.is_dir() {
+            at.extend(std::fs::read_dir(p).unwrap().map(|e| e.unwrap().path()));
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            files.push(p);
+        }
+    }
+    assert!(files.len() > 40);
+    for f in files {
+        // `plugin_values: None` (and the others' `None`) in a test's made-up answer is no read.
+        let text = std::fs::read_to_string(&f).unwrap();
+        let text = text.replace("plugin_values: None", "");
+        let text = text.replace("pc_values: None", "");
+        let text = text.replace("server_values: None", "");
+        // The server the player is on: the overlay over the game alone, by its one way.
+        // (A test may name it: some read what goes out while there is a server.)
+        let test = f
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().contains("tests"));
+        if !test && !f.components().any(|c| c.as_os_str() == "game_overlay") {
+            for word in [
+                "server_values",
+                "ServerValues",
+                "SERVER_IDS",
+                "telemetry_server_over_game",
+                ".latest_server(",
+            ] {
+                assert!(!text.contains(word), "{} names {word}", f.display());
+            }
+        }
+        for word in [
+            "plugin_values",
+            "PluginValues",
+            // The user's own signing keys, and the ids of what they signed.
+            "private_keys",
+            "PrivateKeys",
+            "PrivateReviewInfo",
+            "plugin_review",
+            "private.toml",
+            "sandbox::values",
+            // This PC's own place, destination and quantum floor (`super::pc_values`).
+            "pc_values",
+            "PcValues",
+            ".latest_whereabouts(",
+        ] {
+            assert!(!text.contains(word), "{} names {word}", f.display());
+        }
+        // Tests may read the own windows' answer, to compare with what is sent.
+        let name = f.file_name().unwrap().to_str().unwrap();
+        if name.ends_with("tests.rs") || name == "signal_parity.rs" {
+            continue;
+        }
+        let word = "telemetry_signals(";
+        assert!(!text.contains(word), "{} calls {word}", f.display());
+    }
+}
+
+/// The one way over the game is asked in one place, and nothing but the game overlay opens it.
+#[test]
+fn only_the_game_overlay_asks_for_the_server() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let (mut asks, mut opens, mut reads) = (Vec::new(), Vec::new(), Vec::new());
+    let mut at = vec![src.clone()];
+    while let Some(p) = at.pop() {
+        if p.is_dir() {
+            at.extend(std::fs::read_dir(p).unwrap().map(|e| e.unwrap().path()));
+            continue;
+        }
+        let name = p.file_name().unwrap().to_str().unwrap();
+        if !name.ends_with(".rs") || name.contains("tests") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).unwrap();
+        // Without the file's own tests.
+        let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+        let n = |w: &str| code.matches(w).count();
+        let file = p.strip_prefix(&src).unwrap().to_str().unwrap();
+        asks.extend(vec![
+            file.replace('\\', "/");
+            n(".telemetry_server_over_game(")
+        ]);
+        reads.extend(vec![file.replace('\\', "/"); n(".latest_server()")]);
+        opens.extend(vec![file.replace('\\', "/"); n("server: true")]);
+    }
+    // Read for those two answers alone: no recording, log, report or file has a way to it.
+    reads.retain(|f| f != "contract/server_values.rs");
+    assert_eq!(reads, ["contract/telemetry.rs"; 2]);
+    assert_eq!(asks, ["game_overlay/desk.rs"]);
+    assert_eq!(opens, ["game_overlay/host.rs"]);
 }

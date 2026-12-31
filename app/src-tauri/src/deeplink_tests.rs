@@ -463,16 +463,28 @@ fn without_the_relay_a_link_is_ignored_with_one_line() {
 // The docs follow the release switch
 // ---------------------------------------------------------------------------------------
 
-/// Every shipped build has the relay, so no page may still say it is missing.
+/// No shipped build has the relay since 2.3 (owner, 2026-12-30): the pages that explain it say so
+/// where they start on it, and that the separate plugin is not out yet.
 #[test]
-fn no_page_says_the_relay_is_not_in_this_version() {
+fn the_pages_say_the_relay_left_the_app() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app.lines().find(|l| l.starts_with("default =")).unwrap();
-    assert!(default.contains("\"relay\""), "{default}");
-    for page in ["user-guide.md", "privacy.md", "linux.md", "windows.md"] {
+    assert!(!default.contains("relay"), "{default}");
+    assert!(default.contains("\"lan\"") && default.contains("\"overlay\""));
+    for (page, heading) in [
+        ("user-guide.md", "### Share with a relay\n"),
+        ("privacy.md", "## Telemetry relay (off by default)\n"),
+    ] {
         let text = std::fs::read_to_string(root.join("docs").join(page)).expect(page);
-        assert!(!text.contains("**Not in this version:**"), "docs/{page}");
+        let text = text.replace("\r\n", "\n");
+        let part = text.split_once(heading).expect(page).1.trim_start();
+        assert!(
+            part.starts_with("**Not in this version.** The relay left the app in 2.3"),
+            "docs/{page}"
+        );
+        let first: String = part.chars().take(1200).collect();
+        assert!(first.contains("not out yet"), "docs/{page}");
     }
 }
 
@@ -580,4 +592,235 @@ fn a_first_launch_by_the_overlay_flag_shows_no_window() {
     for a in [&["app"][..], &["app", LINK], &["app", "--overlay", "on"]] {
         assert!(!starts_hidden(&args(a)), "{a:?}");
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// A ship list through the app shell (crate::fleetlink)
+// ---------------------------------------------------------------------------------------
+
+const SHIPS: &str = "starorg-codex://fleet/import?ships=Arrow,2x%20Kite";
+
+/// The app without a window, and how often each link event was sent.
+struct Shell {
+    app: tauri::App<tauri::test::MockRuntime>,
+    fleet: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    open: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Shell {
+    fn new() -> Self {
+        use crate::contract::open::{FLEET_LINK_EVENT, OPEN_LINK_EVENT};
+        use std::sync::atomic::Ordering;
+        use tauri::Listener;
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        let app = crate::builder(
+            mock_builder(),
+            crate::commands::DiscoveryConfig::default(),
+            crate::contract::BackendState::new(MockBackend::default()),
+        )
+        .build(mock_context(noop_assets()))
+        .unwrap();
+        let count = |event: &str| {
+            let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let seen = n.clone();
+            app.listen_any(event, move |_| {
+                seen.fetch_add(1, Ordering::SeqCst);
+            });
+            n
+        };
+        let (fleet, open) = (count(FLEET_LINK_EVENT), count(OPEN_LINK_EVENT));
+        Shell { app, fleet, open }
+    }
+
+    /// Another start with this link, as the plugins hand it over: the open-url event for a URL
+    /// they take, then the single-instance callback.
+    fn second_instance(&self, link: &str) {
+        if let Ok(u) = tauri::Url::parse(link)
+            && u.scheme() == SCHEME
+        {
+            on_url(self.app.handle(), u.as_str());
+        }
+        on_second_instance(self.app.handle(), vec!["app".into(), link.into()]);
+    }
+
+    /// What the page would fetch.
+    fn list(&self) -> Option<Vec<String>> {
+        use tauri::Manager;
+        self.app
+            .state::<crate::openlink::PendingOpen<crate::contract::open::FleetLink>>()
+            .take_at(Instant::now())
+            .map(|l| l.ships)
+    }
+
+    fn open_link(&self) -> Option<crate::contract::open::OpenLink> {
+        use tauri::Manager;
+        self.app
+            .state::<crate::openlink::PendingOpen>()
+            .take_at(Instant::now())
+    }
+
+    /// Events sent so far: ship lists, open links.
+    fn events(&self) -> (usize, usize) {
+        use std::sync::atomic::Ordering::SeqCst;
+        (self.fleet.load(SeqCst), self.open.load(SeqCst))
+    }
+
+    fn log(&self) -> Vec<String> {
+        let host = host(self.app.handle()).unwrap();
+        host.take_log().into_iter().map(|(_, l)| l).collect()
+    }
+}
+
+#[test]
+fn a_ship_list_from_a_second_start_is_one_arrival() {
+    let s = Shell::new();
+    s.second_instance(SHIPS);
+    assert_eq!(s.events(), (1, 0));
+    // The same link again before the page fetched it: the same arrival.
+    s.second_instance(SHIPS);
+    assert_eq!(s.events(), (1, 0));
+    let log = s.log();
+    assert_eq!(log.len(), 1, "{log:?}");
+    assert!(log[0].starts_with("Link: a ship list with 2 entries"));
+    assert_eq!(s.list().unwrap(), ["Arrow", "2x Kite"]);
+    assert_eq!(s.list(), None, "taken once");
+    s.second_instance(SHIPS);
+    assert_eq!(s.events(), (2, 0), "clicked again after it was taken");
+}
+
+#[test]
+fn a_ship_list_is_read_as_it_was_sent_on_every_path() {
+    // The plugin's form of these is a valid link; what was sent is none.
+    for raw in [
+        "starorg-codex://fleet/x/../import?ships=Arrow",
+        "starorg-codex://fleet:/import?ships=Arrow",
+        "starorg-codex://@fleet/import?ships=Arrow",
+        "starorg-codex://user@fleet/import?ships=Arrow",
+        "starorg-codex://fleet:80/import?ships=Arrow",
+    ] {
+        let s = Shell::new();
+        s.second_instance(raw);
+        let url = tauri::Url::parse(raw).unwrap();
+        for link in first_links(raw.into(), Some(vec![url])) {
+            deliver(s.app.handle(), &link);
+        }
+        assert_eq!((s.events(), s.list()), ((0, 0), None), "{raw}");
+        let log = s.log();
+        assert_eq!(log.len(), 2, "one line per start: {log:?}");
+        for l in log {
+            assert!(l.starts_with("Link: a ship list link was ignored"), "{l}");
+            assert!(!l.contains("Arrow"));
+        }
+    }
+}
+
+#[test]
+fn a_cold_start_with_a_ship_list_holds_it_for_the_page() {
+    let s = Shell::new();
+    let links = first_links(SHIPS.into(), Some(vec![tauri::Url::parse(SHIPS).unwrap()]));
+    assert_eq!(links, [SHIPS]);
+    deliver(s.app.handle(), &links[0]);
+    assert_eq!(s.events(), (1, 0));
+    assert_eq!(s.list().unwrap().len(), 2);
+    // Other links keep the plugin's form; one it does not take is read as it is.
+    let open = "STARORG-CODEX://open/loot?q=a b";
+    let url = tauri::Url::parse(open).unwrap();
+    assert_eq!(
+        first_links(open.into(), Some(vec![url.clone()])),
+        [url.as_str()]
+    );
+    assert_eq!(
+        first_links("starorg-codex:x".into(), None),
+        ["starorg-codex:x"]
+    );
+}
+
+#[test]
+fn open_and_place_links_still_go_their_own_way() {
+    let s = Shell::new();
+    s.second_instance("starorg-codex://open/loot?q=a");
+    assert_eq!(s.events(), (0, 1));
+    assert_eq!(s.open_link().unwrap().q, "a");
+    // A place link, valid or not, is never a ship list.
+    s.second_instance("starorg-codex://nav/go?nonsense=1");
+    assert_eq!(s.events(), (0, 1));
+    assert_eq!(s.list(), None);
+    assert!(s.log().iter().all(|l| !l.contains("ship list")));
+}
+
+// ---------------------------------------------------------------------------------------
+// A plugin link through the app shell (crate::pluginlink)
+// ---------------------------------------------------------------------------------------
+
+/// This build has no sandboxed plugin, so no link finds one. What can be seen from outside is
+/// the same for every link that is counted: the window comes forward before one is looked for.
+#[test]
+fn a_plugin_link_is_one_arrival_and_leaves_one_quiet_line() {
+    use crate::contract::plugin_links::{PLUGIN_LINK_EVENT, PluginLinkPending};
+    use crate::pluginlink::{LinkDesk, PER_MINUTE};
+    use std::sync::mpsc::channel;
+    use tauri::{Listener, Manager};
+    let s = Shell::new();
+    let (tx, rx) = channel();
+    let tx = std::sync::Mutex::new(tx);
+    s.app.listen_any(PLUGIN_LINK_EVENT, move |e| {
+        tx.lock().unwrap().send(e.payload().to_string()).unwrap();
+    });
+    let wait = || rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    let desk = s.app.state::<LinkDesk>().inner().clone();
+    for link in [
+        "starorg-codex://plugin/org.example.secret/show?a=secret",
+        "starorg-codex://plugin/org.example.secret/show",
+    ] {
+        s.second_instance(link);
+        assert_eq!(wait(), "null", "the event says nothing");
+        assert_eq!(
+            desk.pending(Instant::now()),
+            Some(PluginLinkPending::Ignored)
+        );
+        let log = s.log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("Plugin link: ") && !log[0].contains("secret"),
+            "{log:?}"
+        );
+    }
+    // One that does not read as a plugin link is counted, and gets no further than its line.
+    for link in [
+        "starorg-codex://plugin/x/../org.example.secret/show",
+        "starorg-codex://user@plugin/org.example.secret/show",
+        "starorg-codex://plugin:80/org.example.secret/show?secret=%zz",
+    ] {
+        s.second_instance(link);
+        let log = s.log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("Plugin link: one was ignored (") && !log[0].contains("secret"),
+            "{log:?}"
+        );
+        assert_eq!(desk.pending(Instant::now()), None);
+    }
+    assert!(rx.try_recv().is_err(), "the window is not told");
+    assert_eq!(s.events(), (0, 0));
+    // More than a few in a minute do nothing at all; one line says so.
+    for _ in 5..PER_MINUTE {
+        s.second_instance("starorg-codex://plugin/org.example.a/show");
+        wait();
+    }
+    s.log();
+    for _ in 0..20 {
+        s.second_instance("starorg-codex://plugin/org.example.a/show");
+    }
+    assert_eq!(s.log(), [crate::pluginlink::OVER_LINE]);
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+}
+
+/// The strict check needs the text as it was sent: the URL parser would repair it first.
+#[test]
+fn a_plugin_link_is_read_as_it_was_sent() {
+    let raw = "starorg-codex://plugin/x/../org.example.a/show";
+    let url = tauri::Url::parse(raw).unwrap();
+    assert_eq!(url.as_str(), "starorg-codex://plugin/org.example.a/show");
+    assert!(command_line_only(raw) && command_line_only(url.as_str()));
+    assert_eq!(first_links(raw.into(), Some(vec![url])), [raw]);
 }

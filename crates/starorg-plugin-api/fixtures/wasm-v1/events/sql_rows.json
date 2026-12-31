@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "t": "sql_rows",
+  "now_ms": 1767225600000,
+  "mono_ms": 42000,
+  "id": 2,
+  "columns": [
+    "id",
+    "kind",
+    "pay"
+  ],
+  "count": 2,
+  "truncated": true
+}

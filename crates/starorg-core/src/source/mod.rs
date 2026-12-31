@@ -9,6 +9,7 @@
 pub mod dump;
 pub mod local;
 pub mod patch_repo;
+pub mod plugin_index;
 
 use crate::discovery::Channel;
 use crate::model::GameData;

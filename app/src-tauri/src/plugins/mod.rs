@@ -13,6 +13,7 @@ use starorg_plugin_host::{Host, HostOptions, Registry};
 use starorg_signals::Bus;
 
 use crate::contract::Backend;
+use crate::contract::plugin_packages::{PluginDataState, PluginPackages};
 
 pub mod bridge;
 pub mod devtools;
@@ -22,9 +23,15 @@ pub mod mcp;
 pub mod nav;
 pub mod options;
 pub mod relay;
+#[cfg(feature = "sandbox")]
+pub mod sandbox;
 pub mod settingsbackup;
 pub mod telemetry;
+pub mod tradelog;
 pub mod virpil;
+
+#[cfg(all(feature = "relay", feature = "relay-plugin"))]
+compile_error!("the features `relay` and `relay-plugin` exclude each other: one relay per build");
 
 /// Live telemetry's plugin id (fixed: grants and bindings refer to it).
 pub const TELEMETRY_ID: &str = "tools.starorg.telemetry";
@@ -40,6 +47,8 @@ pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
 pub const NAV_ID: &str = "tools.starorg.nav";
 /// Settings backup's plugin id.
 pub const SETTINGS_BACKUP_ID: &str = "tools.starorg.settingsbackup";
+/// The Trade log's plugin id.
+pub const TRADE_LOG_ID: &str = "tools.starorg.tradelog";
 /// Developer tools' plugin id (Developer mode's switch).
 pub const DEVTOOLS_ID: &str = "tools.starorg.devtools";
 /// Dumper's Repo's plugin id (`network.dumpers`'s switch).
@@ -53,6 +62,7 @@ pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
 pub const NAV_MANIFEST: &str = include_str!("nav/plugin.toml");
 pub const SETTINGS_BACKUP_MANIFEST: &str = include_str!("settingsbackup/plugin.toml");
+pub const TRADE_LOG_MANIFEST: &str = include_str!("tradelog/plugin.toml");
 pub const DEVTOOLS_MANIFEST: &str = include_str!("devtools/plugin.toml");
 pub const DUMPERS_MANIFEST: &str = include_str!("dumpers/plugin.toml");
 
@@ -87,8 +97,8 @@ pub fn app_registry() -> Registry {
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
 /// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
-/// relay (unavailable without the `relay` feature), Joystick slots, Navigation, Settings
-/// backup, Developer tools and Dumper's Repo, each over `link`;
+/// relay (only with the `relay` feature: no row at all without it), Joystick slots, Navigation,
+/// Settings backup, Trade log, Developer tools and Dumper's Repo, each over `link`;
 /// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
@@ -96,15 +106,15 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
     r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
     r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
     virpil::register(&mut r, link, devices);
-    r.register_builtin(Arc::new(relay::RelayPlugin::new(
-        link.clone(),
-        crate::relay::RELAY_AVAILABLE,
-    )));
+    if crate::relay::RELAY_AVAILABLE {
+        r.register_builtin(Arc::new(relay::RelayPlugin::new(link.clone(), true)));
+    }
     r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
     r.register_builtin(Arc::new(nav::NavPlugin::new(link.clone())));
     r.register_builtin(Arc::new(settingsbackup::SettingsBackupPlugin::new(
         link.clone(),
     )));
+    r.register_builtin(Arc::new(tradelog::TradeLogPlugin::new(link.clone())));
     r.register_builtin(Arc::new(devtools::DevtoolsPlugin::new(link.clone())));
     r.register_builtin(Arc::new(dumpers::DumpersPlugin::new(link.clone())));
     r
@@ -112,8 +122,11 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
 
 /// The host and the link its built-ins read the backend through.
 pub struct PluginRuntime {
-    host: Host,
+    host: Arc<Host>,
     link: BackendLink,
+    /// Installing and changing sandboxed plugins, in a build that has some.
+    #[cfg(feature = "sandbox")]
+    store: Option<Arc<sandbox::install::Store>>,
 }
 
 impl PluginRuntime {
@@ -134,7 +147,12 @@ impl PluginRuntime {
             Ok(sealed) => Host::with_options(sealed, bus, options),
             Err(errors) => Host::refused(errors, bus),
         };
-        Self { host, link }
+        Self {
+            host: Arc::new(host),
+            link,
+            #[cfg(feature = "sandbox")]
+            store: None,
+        }
     }
 
     /// The compiled-in plugins over `bus`. They read as off until [`Self::attach`]. Plugin
@@ -148,8 +166,28 @@ impl PluginRuntime {
         options: Option<Arc<dyn starorg_plugin_host::OptionStore>>,
     ) -> Self {
         let link = BackendLink::default();
-        let rt = Self::with_options(
-            builtin_registry(&link, devices),
+        #[cfg_attr(not(feature = "sandbox"), allow(unused_mut))]
+        let mut registry = builtin_registry(&link, devices);
+        // After the built-ins. Packages are read from the folder plugin storage is in.
+        #[cfg(feature = "sandbox")]
+        let slots = sandbox::register(
+            &mut registry,
+            sandbox::slots::SANDBOX_SLOTS,
+            Some(sandbox::PrivateRows {
+                slots: sandbox::private::PRIVATE_ROWS,
+                safe: Arc::new(sandbox::private::SystemSafe::new()),
+                sign_in: sandbox::services::signin::SignInParts::system(),
+            }),
+            storage_dir
+                .as_deref()
+                .and_then(std::path::Path::parent)
+                .map(std::path::Path::to_path_buf),
+            options.clone(),
+            &link,
+        );
+        #[cfg_attr(not(feature = "sandbox"), allow(unused_mut))]
+        let mut rt = Self::with_options(
+            registry,
             bus,
             link,
             HostOptions {
@@ -159,6 +197,10 @@ impl PluginRuntime {
             },
         );
         rt.host.set_devices(devices.registry().clone());
+        #[cfg(feature = "sandbox")]
+        {
+            rt.store = sandbox::install::Store::new(slots, Arc::downgrade(&rt.host));
+        }
         rt
     }
 
@@ -176,6 +218,25 @@ impl PluginRuntime {
         &self.host
     }
 
+    /// Installing and changing sandboxed plugins; `None` in a build without any.
+    pub fn packages(&self) -> Option<&dyn PluginPackages> {
+        #[cfg(feature = "sandbox")]
+        if let Some(store) = &self.store {
+            return Some(store.as_ref());
+        }
+        None
+    }
+
+    /// Where the system dialogs of an install come from.
+    pub fn set_dialogs(&self, dialogs: crate::contract::real::DialogSlot) {
+        #[cfg(feature = "sandbox")]
+        if let Some(store) = &self.store {
+            store.set_dialogs(dialogs);
+        }
+        #[cfg(not(feature = "sandbox"))]
+        drop(dialogs);
+    }
+
     /// The backend is shared now: the built-ins can reach it. Runs a pass, so the list shows
     /// the switches as saved. A second call changes nothing.
     pub fn attach(&self, b: Weak<dyn Backend>) {
@@ -183,8 +244,13 @@ impl PluginRuntime {
         if let Some(b) = b.upgrade() {
             b.relay_host().set_on_change(self.host.nudger());
         }
-        let _ = self.link.set(b);
+        #[cfg_attr(not(feature = "sandbox"), allow(unused_variables))]
+        let first = self.link.set(b).is_ok();
         self.host.refresh();
+        #[cfg(feature = "sandbox")]
+        if let Some(store) = self.store.as_ref().filter(|_| first) {
+            store.start_looking();
+        }
     }
 
     /// The app quits: every plugin stops in reverse start order, each once; nothing starts
@@ -235,6 +301,35 @@ pub fn diagnostics_section(host: &Host) -> String {
     out
 }
 
+/// The report's lines on sandboxed plugins: per plugin its id, the state of its package and the
+/// size and state of its database. Nothing without one.
+pub fn packages_section(host: &Host, packages: Option<&dyn PluginPackages>) -> String {
+    use std::fmt::Write as _;
+    let Some(packages) = packages else {
+        return String::new();
+    };
+    let mut out = String::from("## Plugin packages\n");
+    for row in host.list().plugins {
+        let Some(p) = packages.package(&row.id) else {
+            continue;
+        };
+        let _ = write!(out, "{}: {}", row.id, code(&p.state));
+        if let Some(d) = p.installed.and_then(|i| i.data) {
+            let state = match d.state {
+                PluginDataState::Ok => "ok",
+                PluginDataState::New => "new",
+                PluginDataState::Newer => "newer",
+                PluginDataState::Damaged => "damaged",
+                PluginDataState::Unreadable => "unreadable",
+            };
+            let _ = write!(out, "; data {} bytes, {state}", d.used);
+        }
+        out.push('\n');
+    }
+    out.push('\n');
+    out
+}
+
 /// A reason code as the report shows it: snake case only, anything else a placeholder.
 fn code(c: &str) -> &str {
     if !c.is_empty()
@@ -263,24 +358,24 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 10);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
-        assert_eq!(
-            order,
-            [
-                TELEMETRY_ID,
-                BRIDGE_ID,
-                MCP_ID,
-                crate::devices::VIRPIL_ID,
-                RELAY_ID,
-                JOYSTICKS_ID,
-                NAV_ID,
-                SETTINGS_BACKUP_ID,
-                DEVTOOLS_ID,
-                DUMPERS_ID
-            ]
-        );
+        let mut want = vec![
+            TELEMETRY_ID,
+            BRIDGE_ID,
+            MCP_ID,
+            crate::devices::VIRPIL_ID,
+            RELAY_ID,
+            JOYSTICKS_ID,
+            NAV_ID,
+            SETTINGS_BACKUP_ID,
+            TRADE_LOG_ID,
+            DEVTOOLS_ID,
+            DUMPERS_ID,
+        ];
+        // The relay is a plugin only of a build with its feature: elsewhere it has no row.
+        want.retain(|id| *id != RELAY_ID || cfg!(feature = "relay"));
+        assert_eq!(order, want);
     }
 
     /// Every built-in says which group of the Plugins list it is in; the app's own are first
@@ -296,6 +391,7 @@ mod tests {
             (JOYSTICKS_MANIFEST, Party::First),
             (NAV_MANIFEST, Party::First),
             (SETTINGS_BACKUP_MANIFEST, Party::First),
+            (TRADE_LOG_MANIFEST, Party::First),
             (DEVTOOLS_MANIFEST, Party::First),
             (crate::devices::VIRPIL_MANIFEST, Party::Third),
             (DUMPERS_MANIFEST, Party::Third),
@@ -398,6 +494,22 @@ mod tests {
         ] {
             assert!(defaults.contains(&(key, on)), "{key}");
         }
+        // The Trade log reads the log and writes its own file; amounts have no way out of it.
+        let g = Manifest::parse(TRADE_LOG_MANIFEST).unwrap();
+        assert_eq!(g.id.as_str(), TRADE_LOG_ID);
+        assert!(g.depends.requires.is_empty() && g.depends.optional.is_empty());
+        assert_eq!(
+            g.capabilities.trusted,
+            [
+                Trusted::Install,
+                Trusted::GameLog,
+                Trusted::AppData,
+                Trusted::GameData
+            ]
+        );
+        assert!(g.capabilities.signals.is_empty() && g.capabilities.publish.is_empty());
+        assert!(g.capabilities.net.is_empty() && !g.capabilities.actions);
+        assert!(g.settings.is_empty() && !g.session_only);
         let d = Manifest::parse(DEVTOOLS_MANIFEST).unwrap();
         assert_eq!(d.id.as_str(), DEVTOOLS_ID);
         assert!(d.depends.requires.is_empty() && d.depends.optional.is_empty());
@@ -418,7 +530,7 @@ mod tests {
         assert!(u.capabilities.signals.is_empty() && u.capabilities.publish.is_empty());
         assert!(u.depends.requires.is_empty() && !u.capabilities.actions);
         assert!(u.settings.is_empty() && !u.session_only);
-        for x in [&t, &b, &m, &j, &n, &s, &d, &u] {
+        for x in [&t, &b, &m, &j, &n, &s, &g, &d, &u] {
             assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
             assert!(x.experimental);
         }

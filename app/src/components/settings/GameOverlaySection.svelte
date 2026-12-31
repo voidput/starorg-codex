@@ -3,7 +3,7 @@
    * Overlays & screens > Game overlay (docs/plans/specs/game-overlay.md): one of the player's overlays over the
    * running game. Top to bottom: the switch with what is happening now in its row, Preview and Hide;
    * the overlay; the KWin rule where the desktop needs one; where it shows; what it shows; the
-   * command to bind to a key. Long notes sit behind "How this works". Every change saves at once through the one store (`gameOverlay`).
+   * keys (HotkeysCard). Long notes sit behind "How this works". Every change saves at once through the one store (`gameOverlay`).
    *
    * Nothing here writes a desktop setting but the rule card's own two buttons.
    */
@@ -16,10 +16,12 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ArrangeButton from '@/components/designer/ArrangeButton.svelte';
+  import HotkeysCard from './HotkeysCard.svelte';
   import ScreenFit from './ScreenFit.svelte';
   import OverlayCard from '@/components/designer/OverlayCard.svelte';
   import '@/components/designer/designer.css';
@@ -33,9 +35,9 @@
   import { putOverlayDesign } from '@/lib/designer/layouts';
   import { MAX_OVERLAYS, freeOverlaySlot, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
   import { designer } from '@/lib/designer/store.svelte';
-  import { monitorPixels } from '@/lib/display';
   import { toast } from '@/lib/stores/toast.svelte';
-  import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, type StatusStep } from '@/lib/gameOverlayCard';
+  import { monitorName as nameOfMonitor } from '@/lib/display';
+  import { chosenMonitor, desktopLine, gameOverlayLine, gameScreen, monitorOptions, pickMonitor, type StatusStep } from '@/lib/gameOverlayCard';
   import { onWindows } from '@/lib/platform';
   import { app } from '@/lib/stores/app.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
@@ -45,11 +47,13 @@
   designer.ensure();
 
   let monitors = $state.raw<readonly DisplayMonitor[]>([]);
+  let canPlace = $state(true);
   async function look() {
     void gameOverlay.read();
     try {
       const m = await telemetryApi.displayMonitors();
       monitors = Array.isArray(m?.monitors) ? m.monitors : [];
+      canPlace = !!m?.can_place;
     } catch {
       /* the list stays as it was */
     }
@@ -65,19 +69,17 @@
   const p = $derived(s?.prefs ?? null);
   const chosen = $derived(designer.overlays.find((d) => d.id === p?.design) ?? null);
   const at = $derived(p ? chosenMonitor(p, monitors) : null);
-  const monitorName = $derived((at !== null ? monitors[at] : monitors.find((m) => m.primary))?.name ?? null);
+  const nameAt = (i: number) => (monitors[i] ? nameOfMonitor(monitors[i], i) : null);
+  const monitorName = $derived(nameAt(at ?? monitors.findIndex((m) => m.primary)));
   const line = $derived(s ? gameOverlayLine(s, { design: (s.arrange ? designer.overlays.find((d) => d.id === s.arrange?.slot) : chosen)?.name ?? null, monitor: monitorName }) : null);
-  const mon = $derived(p ? monitorOptions(p, monitors) : null);
+  const mon = $derived(p ? monitorOptions(p, monitors, canPlace) : null);
   /** The monitor it shows on, the main one while the chosen one is not connected. */
   const screenSize = $derived.by(() => {
     const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
     return m ? { w: m.width, h: m.height } : null;
   });
   /** The monitor it shows on in its own pixels: a new overlay's canvas. */
-  const screenPixels = $derived.by(() => {
-    const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
-    return m ? monitorPixels(m) : null;
-  });
+  const screenPixels = $derived(gameScreen(p, monitors));
   let making = $state(false);
   /** New overlay on screen: an empty one, built over the game at once. */
   async function buildNew() {
@@ -124,23 +126,6 @@
   function edit(slot: string) {
     designer.editNext = slot;
     app.go('tele-designer');
-  }
-
-  let copied = $state(false);
-  let copyFailed = $state(false);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => clearTimeout(copyTimer));
-  async function copyCommand(text: string) {
-    copyFailed = false;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      copyFailed = true;
-      return;
-    }
-    copied = true;
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copied = false), 2000);
   }
 
   const ROW = 'pointer-coarse:min-h-11';
@@ -198,6 +183,7 @@
         {/if}
       </div>
       {#if gameOverlay.error && !s.arrange}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
+      <SetupLink only="gameOverlay" />
       {#if s.monitor_missing}<p class="text-warning" role="status">The monitor you chose is not connected, so the main one is used until it is back.</p>{/if}
       <!-- UI redesign: the explanation is one click away, so the switch and its state come first. -->
       <details class="group">
@@ -324,24 +310,9 @@
       {:else}
         <p class="text-muted-foreground">Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs.</p>
       {/if}
-      <p class="text-muted-foreground">Party, fleet, target and help parts show your teammates here, as this is your own screen. They never go to OBS, a phone or a file from this window.</p>
+      {#if !partNeeds.met.absent?.includes('relay')}<p class="text-muted-foreground">Party, fleet, target and help parts show your teammates here, as this is your own screen. They never go to OBS, a phone or a file from this window.</p>{/if}
     </Card.Content>
   </Card.Root>
 
-  <Card.Root aria-labelledby="{uid}-key">
-    <Card.Header>
-      <Card.Title id="{uid}-key">Show and hide it with a key</Card.Title>
-      <Card.Description>The app grabs no key of its own. Bind this command to a shortcut of your desktop, or to a Stream Deck key that runs a program.</Card.Description>
-    </Card.Header>
-    <Card.Content class="grid gap-2 text-[12.5px]">
-      <div class="flex flex-wrap items-center gap-2">
-        <code class="mono bg-muted/50 min-w-0 flex-1 basis-64 rounded-md border px-2 py-1.5 select-all [overflow-wrap:anywhere]">{s.command}</code>
-        <Button size="sm" variant="outline" class={ROW} onclick={() => void copyCommand(s.command)}>{copied ? 'Copied' : 'Copy'}</Button>
-      </div>
-      <span class="sr-only" role="status">{copied ? 'Command copied' : ''}</span>
-      {#if copyFailed}<p class="text-destructive" role="alert">Could not copy; select the text and copy it yourself.</p>{/if}
-      <p class="text-muted-foreground"><span class="mono">show</span> or <span class="mono">hide</span> instead of <span class="mono">toggle</span> does only that. It works while the game runs and the switch above is on; it never turns the overlay on.</p>
-      {#if !onWindows}<p class="text-muted-foreground">On KDE: System Settings > Keyboard > Shortcuts > Add New > Command. {s.route === 'layer-shell' ? desktopLine(s.route) : ''}</p>{/if}
-    </Card.Content>
-  </Card.Root>
+  <HotkeysCard command={s.command} toDesktop={s.route === 'layer-shell' ? (desktopLine(s.route) ?? '') : ''} />
 {/if}

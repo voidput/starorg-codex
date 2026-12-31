@@ -82,6 +82,8 @@ export interface WheelName {
   label?: string;
   when?: unknown;
   icon?: unknown;
+  /** Its label says something else than its action (keys.ts `sliceName`): it is never an icon alone. */
+  must?: boolean;
 }
 
 /** The angle of key `i` of `n`, radians, 0 at the top, clockwise. */
@@ -382,13 +384,8 @@ function wheelGrid(n: number, w: number, h: number, gap: number): { cols: number
   return best;
 }
 
-/**
- * The unrolled form: the keys in a grid, in ring order, each a flat segment of a large ring (its
- * top a shallow outer arc, its sides fanned a little) so it still reads as a piece of the wheel;
- * the header above says what the hub would.
- */
-export function wheelUnrolled(items: readonly WheelName[], w: number, h: number, wide = 1, label = false): WheelUnrolled {
-  const n = Math.max(1, items.length);
+/** The grid of the unrolled form and the cut of a key at (x, y). */
+function flatCuts(n: number, w: number, h: number, label: boolean): { head: number; cols: number; rows: number; cw: number; ch: number; cut: (x: number, y: number) => Cut } {
   const head = label && h >= 90 ? WHEEL_HEAD : 0;
   const g = wheelGrid(n, w, h - head, WHEEL_GRID_GAP);
   const cw = Math.max(1, g.w);
@@ -399,16 +396,32 @@ export function wheelUnrolled(items: readonly WheelName[], w: number, h: number,
   const ro = Math.max((cw * cw) / 4 / (2 * sag) + sag / 2, ch * 1.2);
   const ri = Math.sqrt((ro - ch) ** 2 + (cw * cw) / 4);
   // Both sides `cw / 2` px from the middle radius (a negative inset: out, not in).
-  const cut = (x: number, y: number): Cut => ({ ox: x + cw / 2, oy: y + ro, ri, ro, a0: 0, a1: 0, d: -cw / 2 });
+  return { head, cols: g.cols, rows: g.rows, cw, ch, cut: (x, y) => ({ ox: x + cw / 2, oy: y + ro, ri, ro, a0: 0, a1: 0, d: -cw / 2 }) };
+}
+const touchOf = (s: Cut): number => Math.round(touchAt(s, ...touchCentre(s)) * 100) / 100;
+/** The touch a key of the ring of `n` gets, and of the unrolled form, without laying either out: cheap at any `n`. */
+export const ringTouch = (n: number, w: number, h: number): number => touchOf(ringCuts(n, w, h).cuts[0]!);
+export const flatTouch = (n: number, w: number, h: number, label = false): number => touchOf(flatCuts(Math.max(1, n), w, h, label).cut(0, 0));
+/** The hub's width across in a ring of `n`. */
+export const ringHub = (n: number, w: number, h: number): number => ringCuts(n, w, h).hub * 2;
+
+/**
+ * The unrolled form: the keys in a grid, in ring order, each a flat segment of a large ring (its
+ * top a shallow outer arc, its sides fanned a little) so it still reads as a piece of the wheel;
+ * the header above says what the hub would.
+ */
+export function wheelUnrolled(items: readonly WheelName[], w: number, h: number, wide = 1, label = false): WheelUnrolled {
+  const n = Math.max(1, items.length);
+  const { head, cols, rows, cw, ch, cut } = flatCuts(n, w, h, label);
   const proto = cut(0, 0);
   const one = faces([proto], needOf(items, wide, true), wantOf(items, wide, true));
   const sectors = Array.from({ length: n }, (_, i) => {
-    const [col, row] = [i % g.cols, Math.floor(i / g.cols)];
+    const [col, row] = [i % cols, Math.floor(i / cols)];
     const s = cut(col * (cw + WHEEL_GRID_GAP), head + row * (ch + WHEEL_GRID_GAP));
     const [ax, ay] = one.at[0]!;
     return sectorOf(s, { w: one.w, h: one.h, at: [ax + s.ox - proto.ox, ay + s.oy - proto.oy] });
   });
-  return { form: 'unrolled', head, cols: g.cols, rows: g.rows, sectors, names: true };
+  return { form: 'unrolled', head, cols, rows, sectors, names: true };
 }
 
 /** Whether a face of `room` holds every name (its longest word, two lines where it needs them) and state word at 11 px. */
@@ -420,14 +433,14 @@ function roomHolds(items: readonly WheelName[], room: WheelRect, wide: number, n
 /**
  * The form a wheel takes in `w` by `h` px: its ring while every key there has a 44 px touch and
  * room for its name and state; a ring of 9 to 12 keys that all have icons may leave the names to
- * the hub. Else (a small, low or narrow box) the unrolled form, whenever its keys are larger than
+ * the hub, unless one must say what it sends (`must`). Else (a small, low or narrow box) the unrolled form, whenever its keys are larger than
  * the ring's. The same keys and actions either way: only the arrangement changes.
  */
 export function wheelForm(items: readonly WheelName[], w: number, h: number, wide = 1, label = false): WheelForm {
   const ring = wheelRing(items, w, h, wide, true);
   const touch = wheelTouch(ring);
   if (touch >= KEY_TOUCH && roomHolds(items, ring.sectors[0]!.room, wide, true)) return ring;
-  if (items.length >= 9 && items.every((c) => c.icon)) {
+  if (items.length >= 9 && items.every((c) => c.icon && !c.must)) {
     const quiet = wheelRing(items, w, h, wide, false);
     if (touch >= KEY_TOUCH && roomHolds(items, quiet.sectors[0]!.room, wide, false)) return quiet;
   }

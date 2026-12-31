@@ -1,7 +1,7 @@
 ---
 title: "Stream overlay (OBS): Live telemetry as Browser Sources on this PC"
 tags: [docs]
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 
 # Stream overlay (OBS): Live telemetry as Browser Sources on this PC
@@ -335,7 +335,7 @@ What a panel source serves (`app/src-tauri/src/overlay/panels.rs`,
 Only with the source's **Show teammates on stream** switch on (off by default; offered for a panel
 with a team part), the stream also has a `team` event with your relay's teammates, for the team parts:
 names, ships, values and states, never a place. With it off the parts are left out and the
-relay is not asked. With **Sample data** on, the page draws a made-up team instead.
+relay is not asked. In a version without the relay (2.3) the switch is not offered and the parts are left out. With **Sample data** on, the page draws a made-up team instead.
 
 The page (`panel-overlay.html`, its own entry) draws with the same panel drawing as the app
 (`PanelBody.svelte`) on a see-through background. History lines read N/A there (the history is not

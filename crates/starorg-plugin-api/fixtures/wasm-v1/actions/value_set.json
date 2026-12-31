@@ -1,0 +1,25 @@
+{
+  "t": "value_set",
+  "values": [
+    {
+      "name": "queue",
+      "v": 12.5
+    },
+    {
+      "name": "mode",
+      "v": "BUSY"
+    },
+    {
+      "name": "note",
+      "v": "two jobs left"
+    },
+    {
+      "name": "ready",
+      "v": true
+    },
+    {
+      "name": "done",
+      "v": 3
+    }
+  ]
+}

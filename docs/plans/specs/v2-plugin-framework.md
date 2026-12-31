@@ -2,13 +2,20 @@
 title: "2.x: plugin framework and device integrations"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # 2.x: plugin framework and device integrations
 
 Draft, design stage. Nothing here is built. Sections marked **Open** wait for a decision;
 sections marked **Verify** rest on facts not yet checked against hardware or current docs.
+
+**2026-12-25 (owner).** P5 is cut down for 2.3 to one plugin: the telemetry relay leaves the
+built-ins and runs in the sandbox ([plugin sandbox](plugin-sandbox.md),
+[relay plugin](relay-plugin.md)). Research R2 is answered there: wasmi, core modules, an
+interface of events and actions with no host function. Third-party plugins, plugin repositories
+added by the user and the review flow stay in P5 and move after 2.3. "The relay joined the
+built-ins" in section 10 holds for 2.0 to 2.2 only.
 
 ## 1. Why a 2.x
 
@@ -407,6 +414,19 @@ first-party or individually reviewed until there is a better answer (**Open**).
 - A third-party `net` grant never reaches loopback, private or link-local addresses, checked
   after name resolution. Otherwise a plugin reads the unauthenticated bridge, or posts to its
   trigger route, with no identity or action grant at all.
+- **Amended 2026-12-29** ([plugin sandbox](plugin-sandbox.md) section 22). The two rules above
+  stand for third-party plugins. For a sandboxed plugin signed by a compiled-in StarOrg key the
+  first one is narrowed: it still never opens `Game.log`, but it may be granted the **host's**
+  read of it at one of three levels (events; lines with sign-in data, network addresses,
+  account ids and file paths removed; the full line as a separate grant with its own confirm),
+  each named at install. The second one is now built for manifest-named hosts as written here, with no
+  confirm that opens a private address. A log or player-data grant together with a network
+  grant gets its own louder line, confirmed in a system dialog, at install and at every update.
+  A `net` entry may name a path prefix after the host.
+  **Second amendment of the same day** (22.9 to 22.12): such a plugin may also keep one SQLite
+  database of its own, sized by the user; bring looks, panels and layouts as data in its signed
+  package; and give its own values under `plugin.<slug>.`, which are never on the signal bus.
+  `publish` stays refused in every package.
 - `kind = device` plugins get no signals: the binding engine feeds them output values. Input
   drivers (P4) get no signals, no `net` and no dependencies, so a second plugin cannot tell
   them when to fire.

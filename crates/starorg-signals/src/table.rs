@@ -1,4 +1,4 @@
-//! Catalogue version 7: 349 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 9: 362 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
 //! (`game.log.*`), all plain; version 4 adds 18, all plain: two alerts (pull up,
@@ -6,7 +6,9 @@
 //! plain: the three injury alerts and the injuries Game.log reported; version 6 adds 30 (`nav.*`),
 //! all identity class: they tell where the player is; version 7 adds 27: the light at the
 //! destination (`nav.sun*`, identity like the rest of `nav.*`) and the hangar and zone timers
-//! (`timers.*`, plain: built-in names and this PC's clock). Append only: a new signal goes
+//! (`timers.*`, plain: built-in names and this PC's clock); version 8 adds 1, plain: what sort of
+//! place a jump ends at; version 9 adds 12, plain: when each of the first six shield faces starts
+//! to recharge. Append only: a new signal goes
 //! at the end with `since` set to the bumped [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -124,6 +126,17 @@ const fn v4(d: SignalDef) -> SignalDef {
 const fn v5(d: SignalDef) -> SignalDef {
     SignalDef { since: 5, ..d }
 }
+
+/// A signal of catalogue version 9.
+const fn v9(def: SignalDef) -> SignalDef {
+    SignalDef { since: 9, ..def }
+}
+
+/// What a shield face waits for: `at_least` from nothing, `estimate` the same with a shield that
+/// may not be the fitted one.
+const RECHARGE: Kind = Kind::State {
+    keys: &["none", "counting", "at_least", "estimate", "waiting"],
+};
 
 /// Added in catalogue version 6, from the Navigation plugin. Never plain: a way to a known place
 /// tells where the player is.
@@ -748,4 +761,30 @@ pub(crate) static TABLE: &[SignalDef] = &[
     timer("timers.next6.name", text(48)),
     timer("timers.next6.state", TIMER_STATE),
     timer("timers.next6.at", Kind::TimeMs),
+    // ---- version 8 ----
+    // What sort of place the jump ends at. A word only: the name would tell where the player goes.
+    SignalDef {
+        since: 8,
+        ..unverified(ship(
+            "ship.quantum.destination_kind",
+            Kind::State {
+                keys: &["marker", "world", "station", "surface", "rocks"],
+            },
+        ))
+    },
+    // ---- version 9 ----
+    // When a shield face starts to recharge, worked out from its levels and the build's shield
+    // values (`starorg-telemetry`, `shields.rs`): the game sends neither.
+    v9(ship("ship.face1.recharge", RECHARGE)),
+    v9(ship("ship.face1.recharge_in", SECONDS)),
+    v9(ship("ship.face2.recharge", RECHARGE)),
+    v9(ship("ship.face2.recharge_in", SECONDS)),
+    v9(ship("ship.face3.recharge", RECHARGE)),
+    v9(ship("ship.face3.recharge_in", SECONDS)),
+    v9(ship("ship.face4.recharge", RECHARGE)),
+    v9(ship("ship.face4.recharge_in", SECONDS)),
+    v9(ship("ship.face5.recharge", RECHARGE)),
+    v9(ship("ship.face5.recharge_in", SECONDS)),
+    v9(ship("ship.face6.recharge", RECHARGE)),
+    v9(ship("ship.face6.recharge_in", SECONDS)),
 ];

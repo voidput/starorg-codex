@@ -494,6 +494,12 @@ impl TelemetryBackend for MockBackend {
             .unwrap_or(false)
             && self.nav_switch()
     }
+    fn telemetry_plugin_values(
+        &self,
+    ) -> (u64, std::collections::BTreeMap<String, serde_json::Value>) {
+        let values = self.plugin_values.lock();
+        values.unwrap_or_else(|e| e.into_inner()).clone()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }
@@ -698,6 +704,10 @@ impl TelemetryBackend for MockBackend {
         self.telemetry
             .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
         self.telemetry
+            .set_shields(Some(crate::telemetry::Shields::Ready(std::sync::Arc::new(
+                mock_shields(),
+            ))));
+        self.telemetry
             .set_mission_places(Some(std::sync::Arc::new(mock_places())));
         // The stream already running for the telemetry bridge: the screen takes it over.
         if !self.telemetry.attach(&req, sink.clone()) {
@@ -891,6 +901,10 @@ impl TelemetryBackend for MockBackend {
         self.telemetry
             .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
         self.telemetry
+            .set_shields(Some(crate::telemetry::Shields::Ready(std::sync::Arc::new(
+                mock_shields(),
+            ))));
+        self.telemetry
             .set_mission_places(Some(std::sync::Arc::new(mock_places())));
         self.telemetry
             .start_replay(&req.name, sink)
@@ -1063,6 +1077,22 @@ pub fn mock_gun_names() -> starorg_telemetry::guns::GunNames {
         {"recordName": "EntityClassDefinition.MOCK_LaserRepeater_S2", "name": "Mock Badger Repeater"}
     ]}))
     .expect("one gun")
+}
+
+/// A made-up shield fitted twice on the mock ship: 8 s after a hit, 14 s from nothing.
+pub fn mock_shields() -> starorg_telemetry::shields::ShieldTable {
+    use starorg_core::model::{Component, Ship};
+    let shield: Component = serde_json::from_value(serde_json::json!({
+        "recordName": "EntityClassDefinition.MOCK_Shield_S1", "category": "shields", "size": 1,
+        "stats": {"DamagedRegenDelay": 8.0, "DownedRegenDelay": 14.0}
+    }))
+    .expect("a shield");
+    let ship: Ship = serde_json::from_value(serde_json::json!({
+        "recordName": "EntityClassDefinition.MOCK_Gladius",
+        "loadout": {"shields": [{"item": "MOCK_Shield_S1", "size": 1, "count": 2}]}
+    }))
+    .expect("a ship");
+    starorg_telemetry::shields::ShieldTable::build(&[shield], &[ship]).expect("one shield")
 }
 
 /// Made-up places for the mock's contracts: one the mock step names, one of a title, and one

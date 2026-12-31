@@ -26,7 +26,7 @@ export type StatusTone = 'success' | 'warning' | 'info' | 'muted' | 'destructive
 
 /** Words and tone for a channel status (spec 9.4 Home): never colour alone (spec 9.6). */
 export function statusView(s: ApplyState, setUp: boolean): { label: string; tone: StatusTone; hint: string } {
-  if (!setUp && s.state !== 'changed-by-another-tool') return { label: 'Not set up', tone: 'muted', hint: 'Run setup to choose this channel.' };
+  if (!setUp && s.state !== 'changed-by-another-tool') return { label: 'Not set up', tone: 'muted', hint: 'Set it up to choose this channel.' };
   switch (s.state) {
     case 'applied':
       return { label: 'Applied', tone: 'success', hint: 'The game file matches your settings.' };

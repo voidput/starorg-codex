@@ -20,6 +20,7 @@
   import { onMount } from 'svelte';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import { Input } from '@/components/ui/input';
   import SelectField from '@/components/common/SelectField.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -158,6 +159,7 @@
           </div>
         {/if}
       </SwitchRow>
+      {#if page}<SetupLink only="streamOverlay" />{/if}
       <!-- Off: the switch and its line, and an error if it refused. -->
       {#if !s.enabled}
         {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}

@@ -1,0 +1,9 @@
+{
+  "expect": "missing field",
+  "head": {
+    "v": 1,
+    "t": "game",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000
+  }
+}

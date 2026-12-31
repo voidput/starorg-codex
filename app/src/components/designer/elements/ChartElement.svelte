@@ -9,9 +9,9 @@
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { agoText, chartRange, marksOn, ticksOf, type ChartHistory } from '@/lib/designer/instruments';
   import { textWidth } from '@/lib/designer/fit';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { isMissing, readSignal, readingText, type MissingReading } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
@@ -39,15 +39,15 @@
   });
   const data = $derived<ChartHistory | null>(history === undefined ? { t_ms: own.t, series: own.v, gap_ms: 5000 } : history);
 
-  const first = $derived(signalDef(el.items[0]!.signal));
+  const first = $derived(defOf(el.items[0]!.signal));
   const unitOfItem = (id: string) => {
-    const k = signalDef(id)?.kind;
+    const k = defOf(id)?.kind;
     return k?.t === 'number' ? k.unit : null;
   };
   /** The lines that can share the scale (one unit). */
   const lines = $derived(
     el.items.map((it, i) => {
-      const def = signalDef(it.signal);
+      const def = defOf(it.signal);
       const ok = !!def && accepts('chart_item', def) && unitOfItem(it.signal) === unitOfItem(el.items[0]!.signal);
       return { i, it, def, ok, name: it.label ?? signalWords(it.signal) };
     }),

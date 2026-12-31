@@ -7,22 +7,22 @@
  * the middle; in the cooldown the view settles and dims.
  *
  * Its source is fixed (`JUMP_SIGNALS`): the drive's own figures and nothing about where the player
- * is. No signal says what kind of place a jump ends at (a planet, a station, a site): `nav.*` is the
- * Navigation page's destination, not the drive's, and is held back from streams. So the destination
- * is always the plain marker.
+ * is by name. `ship.quantum.destination_kind` says what sort of place the jump ends at (a world, a
+ * station, the ground, rocks); with no reading, or none of these, it is the plain marker.
  *
  * The portal's shape is the ship maker's of a maker look (a line drawing of our own per maker,
  * `PORTALS`), and a neutral ring for every other look; the element's `style` picks one instead.
  * Colours are the look's (jumpView.css). Pure: the phase, the shapes, the tunnel and the timeline of
  * the engage are worked out here, JumpViewElement.svelte only draws; tests/designerjumpview.test.ts.
  */
-import type { TelemetrySignals } from '../contract/telemetry.ts';
+import type { TelemetryQuantumState, TelemetrySignals } from '../contract/telemetry.ts';
+import { QtSpeedMeter, qtSpeedText, type QtSpeed } from '../cockpit/qtSpeed.ts';
 import type { Look } from './look.ts';
-import { LOOK_MAKERS, LOOK_MAKER_IDS, type LookMakerId } from './makers.ts';
+import { FORMER_COLOURS, LOOK_MAKERS, LOOK_MAKER_IDS, type LookMakerId } from './makers.ts';
 import { distanceText, isMissing, readSignal, type MissingReading } from './values.ts';
 
 /** What the jump view reads: the drive's state and figures. Distance and progress are not sent by every build. */
-export const JUMP_SIGNALS = ['ship.quantum.state', 'ship.quantum.spool', 'ship.quantum.calibration', 'ship.quantum.eta', 'ship.quantum.distance', 'ship.quantum.progress'] as const;
+export const JUMP_SIGNALS = ['ship.quantum.state', 'ship.quantum.spool', 'ship.quantum.calibration', 'ship.quantum.eta', 'ship.quantum.distance', 'ship.quantum.progress', 'ship.quantum.destination_kind'] as const;
 
 /** A portal's shape: a maker's, or the neutral ring. */
 export type Portal = 'ring' | LookMakerId;
@@ -153,6 +153,51 @@ export function spokenJump(p: JumpPhase): string {
 }
 
 /** The words under the picture: a large one (`head`) and a line under it; `tone` for the large one. */
+/** Readings with no new distance count again after this: the speed of a trip that stands still fades out. */
+const SAME_MS = 900;
+
+/** The jump's speed from the panel's signals: the cockpit's own meter (qtSpeed.ts), fed the fall of the distance. */
+export class JumpSpeed {
+  private meter = new QtSpeedMeter();
+  private seq = 0;
+  private prev: { d: number | null; at: number } | null = null;
+  private clock: () => number;
+  constructor(clock: () => number = Date.now) {
+    this.clock = clock;
+  }
+
+  push(values: TelemetrySignals | null): QtSpeed | null {
+    const p = phaseOf(values);
+    const at = this.clock();
+    const d = p.t === 'traveling' ? p.distance : null;
+    if (p.t !== 'traveling') this.prev = null;
+    else if (!this.prev || d !== this.prev.d || at - this.prev.at >= SAME_MS) {
+      this.seq++;
+      this.prev = { d, at };
+    }
+    const kind = readSignal(values, 'ship.quantum.destination_kind');
+    // The bus has the state `traveling` only for a jump under way: nothing else has a speed.
+    const state: TelemetryQuantumState | null = p.t === 'traveling' ? 'traveling' : null;
+    const v = this.meter.push({ t_ms: at, seq: this.seq, state, distance_m: d, eta_s: p.t === 'traveling' ? p.eta : null, destination: kind.t === 'state' ? kind.key : null, speed: null });
+    return v && v.mps >= 1 ? v : null;
+  }
+}
+
+/** "212K km/s est."; '' without one. */
+export function jumpSpeedText(v: QtSpeed | null): string {
+  if (!v) return '';
+  const t = qtSpeedText(v.mps);
+  return `${t.value} ${t.unit}${v.est ? ' est.' : ''}`;
+}
+
+/** The line under the time left with the speed first: the longest of these that has room (`max` characters), so the speed takes the place of a figure and never cuts one. */
+export function jumpNote(note: string, speed: string, max: number): string {
+  if (!speed) return note;
+  const parts = note ? note.split(' · ') : [];
+  const lines = [[speed, ...parts], [speed, ...parts.slice(0, 1)], [speed]].map((x) => x.join(' · '));
+  return lines.find((x) => x.length <= max) ?? note;
+}
+
 export interface JumpWords {
   head: string;
   /** What the large word is, for a time ("Arrival in"). */
@@ -198,7 +243,7 @@ export function portalOf(style: JumpStyle | undefined, look: Pick<Look, 'name' |
   const accent = look.colour?.accent?.slice(0, 7).toLowerCase();
   for (const id of LOOK_MAKER_IDS) if (LOOK_MAKERS[id].name.toLowerCase() === name) return id;
   for (const id of LOOK_MAKER_IDS) if (LOOK_MAKERS[id].color.toLowerCase() === accent) return id;
-  return 'ring';
+  return (accent && Object.hasOwn(FORMER_COLOURS, accent) && FORMER_COLOURS[accent]) || 'ring';
 }
 
 // ---- The shapes, on a 100 by 100 grid round (0, 0)
@@ -562,9 +607,56 @@ export class JumpClock {
   }
 }
 
+/** What sort of place a jump ends at (Rust `destination::KINDS`). */
+export type DestinationKind = 'marker' | 'world' | 'station' | 'surface' | 'rocks';
+/** The kind the drive reports; null: no reading. */
+export function destinationOf(values: TelemetrySignals | null): DestinationKind | null {
+  const r = readSignal(values, 'ship.quantum.destination_kind');
+  return r.t === 'state' && Object.hasOwn(DESTINATIONS, r.key) ? (r.key as DestinationKind) : null;
+}
+
+/** A destination's drawing: its outline, its fine marks, and the radius of the dot in its middle (0: none). */
+export interface DestinationShape {
+  mark: Runs;
+  fine: Runs;
+  dot: number;
+}
 /** The destination marker: a diamond with a dot in it and four ticks round it (on the 100 grid, size 1). */
-export const MARKER: { diamond: Runs; ticks: Runs; dot: number } = {
-  diamond: [closed([[0, -10], [10, 0], [0, 10], [-10, 0]])],
-  ticks: [[[0, -14], [0, -19]], [[14, 0], [19, 0]], [[0, 14], [0, 19]], [[-14, 0], [-19, 0]]],
+export const MARKER: DestinationShape = {
+  mark: [closed([[0, -10], [10, 0], [0, 10], [-10, 0]])],
+  fine: [[[0, -14], [0, -19]], [[14, 0], [19, 0]], [[0, 14], [0, 19]], [[-14, 0], [-19, 0]]],
   dot: 2.2,
+};
+
+/** Our own line drawings, each inside the marker's reach (19 on the 100 grid). */
+export const DESTINATIONS: Readonly<Record<DestinationKind, DestinationShape>> = {
+  marker: MARKER,
+  // A globe: two parallels and the edge of its night side.
+  world: {
+    mark: [circle(14)],
+    fine: [arc(13, 10, 170, 4, 0, -5), arc(13, 10, 170, 4, 0, 4), arc(6, -90, 90, 14)],
+    dot: 0,
+  },
+  // A ring station: hub, four spokes, two docking arms.
+  station: {
+    mark: [circle(12), circle(4)],
+    fine: [...[45, 135, 225, 315].map((a) => tick(a, 4, 12)), tick(0, 12, 19), tick(180, 12, 19)],
+    dot: 1.6,
+  },
+  // A place on the ground: the horizon, buildings on it.
+  surface: {
+    mark: [arc(30, -118, -62, 30, 0, 34), [[-9, 5.4], [-9, -2], [-3, -2], [-3, 4.1]], [[1, 4], [1, -12], [6, -12], [6, 4.6]]],
+    fine: [[[3.5, -12], [3.5, -18]], [[10, 5.7], [10, 1], [14, 1], [14, 7.4]]],
+    dot: 0,
+  },
+  // Three rocks, none alike.
+  rocks: {
+    mark: [
+      closed([[-4, -13], [5, -11], [9, -3], [3, 4], [-7, 2], [-10, -6]]),
+      closed([[-13, 6], [-7, 8], [-6, 14], [-13, 16], [-17, 11]]),
+      closed([[8, 8], [14, 7], [17, 12], [11, 16], [6, 13]]),
+    ],
+    fine: [[[-4, -13], [-1, -5], [9, -3]], [[-1, -5], [-7, 2]]],
+    dot: 0,
+  },
 };

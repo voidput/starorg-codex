@@ -6,15 +6,16 @@
  * the catalogue's grammar and never identity class. Pure; node tests
  * (tests/designoverlaypage.test.ts).
  */
+import { inInstrument, parseInstrument, type Instrument } from './instrumentStyle.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
-import type { StreamDeps } from '../overlay/stream.ts';
 import type { AlertData } from '../overlay/types.ts';
 import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import { lookMakerOf, type LookMakerId } from './makers.ts';
-import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, fitRect, partScaleOf, partyOf, type Effect, type PartRect } from './overlayDesigns.ts';
-import { withParty } from './partOptions.ts';
-import { LIVE_LINKS, readLook, readValues } from './panelOverlay.ts';
-import { openEventStream, type StreamLife } from './panelStream.ts';
+import type { Effect } from './overlayDesigns.ts';
+import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, fitRect, partScaleOf, partyOf, type PartRect } from './overlayCanvas.ts';
+import { withParty } from './partParty.ts';
+import { LIVE_LINKS, readLook, readValues } from './streamValues.ts';
+import type { StreamLife } from './panelStream.ts';
 import { parsePanel, type Panel } from './panel.ts';
 
 export interface PagePart extends PartRect {
@@ -24,6 +25,8 @@ export interface PagePart extends PartRect {
   effect: Effect;
   /** Its own size (overlayDesigns.ts `scale`); absent: 1. */
   scale?: number;
+  /** Drawn without its box (overlayDesigns.ts `bare`). */
+  bare?: true;
 }
 
 export interface DesignPageDoc {
@@ -33,6 +36,8 @@ export interface DesignPageDoc {
   h: number;
   look: Look;
   followMaker: boolean;
+  /** The overlay's own instruments over any look; null: the look's. */
+  instrument: Instrument | null;
   /** It plays the sounds of the alerts it shows. */
   sound: boolean;
   pages: { id: string; look: Look | null; parts: PagePart[] }[];
@@ -85,7 +90,7 @@ export function readDesignPage(v: unknown): DesignPageDoc | null {
     const scale = partScaleOf(p.scale);
     // A part's own party options are put on its panel here: the panel is shared by number.
     const party = panel ? partyOf(p.party) : null;
-    return [{ id: p.id, panel: panel && party ? withParty(panel, party) : panel, effect, ...(scale !== 1 ? { scale } : {}), ...fitRect({ x: rect[0]!, y: rect[1]!, w: rect[2]!, h: rect[3]! }) }];
+    return [{ id: p.id, panel: panel && party ? withParty(panel, party) : panel, effect, ...(scale !== 1 ? { scale } : {}), ...(panel && p.bare === true ? { bare: true as const } : {}), ...fitRect({ x: rect[0]!, y: rect[1]!, w: rect[2]!, h: rect[3]! }) }];
   };
   return {
     id: o.id,
@@ -94,6 +99,7 @@ export function readDesignPage(v: unknown): DesignPageDoc | null {
     h: int(o.h, CANVAS_H, 1080),
     look: readLook(o.look),
     followMaker: o.follow_maker === true,
+    instrument: parseInstrument(o.instrument),
     sound: o.sound === true,
     pages: arr(o.pages, MAX_OVERLAY_PAGES).flatMap((x) => {
       const p = obj(x);
@@ -117,10 +123,6 @@ export interface DesignStreamHandlers extends StreamLife {
   view(raw: unknown): void;
   values(raw: unknown): void;
   alert(raw: unknown): void;
-}
-
-export function openDesignStream(url: string, h: DesignStreamHandlers, deps: StreamDeps): { stop(): void } {
-  return openEventStream(url, h, deps, { hello: (v) => h.hello(v), config: (v) => h.config(v), view: (v) => h.view(v), values: (v) => h.values(v), alert: (v) => h.alert(v) });
 }
 
 /**
@@ -172,7 +174,7 @@ export function designPage(set: (v: DesignPageView) => void, clock: () => number
 /** The look a page is drawn in: its own, the flown ship's maker's on a design that follows it, the design's. */
 export function designLook(d: DesignPageDoc, page: string, maker: DesignPageView['maker']): Look {
   const own = d.pages.find((p) => p.id === page)?.look;
-  if (own) return own;
+  if (own) return inInstrument(own, d.instrument);
   const id = `maker-${maker}`;
-  return d.followMaker && maker && isBuiltinLookId(id) ? BUILTIN_LOOKS[id]! : d.look;
+  return inInstrument(d.followMaker && maker && isBuiltinLookId(id) ? BUILTIN_LOOKS[id]! : d.look, d.instrument);
 }

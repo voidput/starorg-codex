@@ -8,9 +8,10 @@
    * drops flashes once (opacity only, off with anim=off and reduced motion). One ring for a
    * bubble shield or when no face is sent (filled clockwise from the top).
    */
-  import { arcPath, dash, dashMid, faceArcs, levelTone, polar, shieldFaces } from '@/lib/overlay/graphic';
-  import { LOW } from '@/lib/overlay/items';
-  import { pct } from '@/lib/telemetry';
+  import { shieldFaces } from '@/lib/overlay/graphic';
+  import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/arcs';
+  import { LOW } from '@/lib/overlay/low';
+  import { pct } from '@/lib/telemetryFormat';
   import type { BarData } from '@/lib/overlay/types';
 
   let { bar, hits, size }: { bar: BarData | null; hits: number[]; size: 'mini' | 'card' | 'big' } = $props();

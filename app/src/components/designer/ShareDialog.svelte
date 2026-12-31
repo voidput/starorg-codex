@@ -15,7 +15,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import { encodeShareCode, minify, type ShareFile } from '@/lib/designer/share';
-  import type { DesignShare } from '@/lib/designer/packItems';
+  import { groupLabel, type DesignShare } from '@/lib/designer/packItems';
   import { toast } from '@/lib/stores/toast.svelte';
 
   let { file = $bindable(null), what }: { file: ShareFile | DesignShare | null; what: string } = $props();
@@ -24,6 +24,7 @@
   let tooLong = $state(false);
   let withPacks = $state(true);
   const packs = $derived(file && 'packs' in file ? file.packs : []);
+  const sources = $derived(!packs.some((p) => p.plugin) ? 'content packs' : packs.every((p) => p.plugin) ? 'plugins' : 'content packs and plugins');
   /** What is shared: the file, or the one without the packs' items. */
   const out = $derived<ShareFile | null>(file && 'packs' in file && file.without && !withPacks ? file.without : file);
 
@@ -61,12 +62,18 @@
     {#if out}
       {#if packs.length}
         <div class="grid gap-1.5 rounded-md border p-3 text-[12.5px]">
-          <p class="font-medium">{withPacks ? 'This file carries copies from content packs:' : 'Left out, from content packs:'}</p>
+          <p class="font-medium">{withPacks ? `This file carries copies from ${sources}:` : `Left out, from ${sources}:`}</p>
           <ul class="grid list-disc gap-0.5 pl-5">
-            {#each packs as p, i (i)}<li>{p.name}{p.local ? ' (local)' : ''}, {p.license ? `licence ${p.license}` : 'no licence given'}: {p.items.join(', ')}</li>{/each}
+            {#each packs as p, i (i)}<li>{groupLabel(p)}{p.local ? ' (local)' : ''}, {p.license ? `licence ${p.license}` : 'no licence given'}: {p.items.join(', ')}</li>{/each}
           </ul>
           <p class="text-muted-foreground text-[12px]">{withPacks ? 'Whether you may pass them on is up to their licence; keeping to it is your responsibility.' : 'Their panels are taken off the pages, and the HUD look stands in for their looks.'}</p>
-          <label class="flex items-start gap-2 pointer-coarse:min-h-11"><input type="checkbox" class="mt-0.5 size-4" bind:checked={withPacks} onchange={() => ((code = null), (tooLong = false))} /> <span>Include the packs' looks and panels</span></label>
+          <label class="flex items-start gap-2 pointer-coarse:min-h-11"><input type="checkbox" class="mt-0.5 size-4" bind:checked={withPacks} onchange={() => ((code = null), (tooLong = false))} /> <span>Include their looks and panels</span></label>
+        </div>
+      {/if}
+      {#if out.problems}
+        <div class="border-warning grid gap-1 rounded-md border p-3 text-[12.5px]" role="alert" data-share-problems>
+          <p class="text-warning font-medium">Not all of this can be imported</p>
+          {#each out.problems as p (p)}<p class="[overflow-wrap:anywhere]">{p}</p>{/each}
         </div>
       {/if}
       <p class="mono text-[12px]">{out.fileName}</p>

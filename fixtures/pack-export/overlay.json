@@ -122,7 +122,8 @@
         "readout": "boxed",
         "lamp": "tile",
         "button": "flat",
-        "tape": "ticks"
+        "tape": "ticks",
+        "instrument": "tick"
       },
       "floor": "on"
     }
@@ -136,6 +137,7 @@
       "h": 1080,
       "look": "l0",
       "follow_maker": true,
+      "instrument": "blade",
       "pages": [
         {
           "id": "fly",

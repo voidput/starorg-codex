@@ -2506,7 +2506,7 @@ export interface UpdateCheckRequest {
 
 /** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
  *  each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs';
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs' | 'plugin-blocks' | 'relay-releases';
 
 /** A StarOrg Lab page on one record; Rust builds the address (`LabRequest::url`). */
 export interface LabRequest {
@@ -2567,7 +2567,7 @@ export interface PaletteSearch {
 
 // What changed this patch (docs/plans/specs/patch-news.md) -------------------------------
 
-export type PatchNewsState = 'not-read' | 'no-earlier' | 'ready';
+export type PatchNewsState = 'not-read' | 'not-kept' | 'no-earlier' | 'ready';
 export type PatchWhat = 'ship' | 'blueprint';
 export type PatchRowState = 'changed' | 'added' | 'removed';
 export type PatchPart = 'name' | 'stats' | 'loadout' | 'recipe' | 'sources' | 'price';
@@ -2622,10 +2622,13 @@ export type * from './cockpit';
 export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
+export type * from './pluginlinks';
 export type * from './devices';
 export type * from './gameOverlay';
+export type * from './hotkeys';
 export type * from './joysticks';
 export type * from './settingsbackup';
+export type * from './tradelog';
 export type * from './nav';
 export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
@@ -2705,7 +2708,7 @@ export interface MemoryLimitRequest {
   gb: number | null;
 }
 
-export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'telemetry-sounds' | 'backups';
+export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'telemetry-sounds' | 'trade-log' | 'backups';
 
 export interface StorageArea {
   id: StorageAreaId;
@@ -2718,11 +2721,28 @@ export interface StorageArea {
   in_cache: boolean;
 }
 
-/** Settings > Look and window: the tray switches (`config.toml` `[window]`, all off by default). */
+/** Settings > Look and window: the tray switches and how the app starts (`config.toml` `[window]`, all off by default). */
 export interface WindowSettingsRequest {
   close_to_tray: boolean;
   minimize_to_tray: boolean;
   start_minimized: boolean;
+  /** With `start_minimized`: on the taskbar, not in the tray. */
+  start_to_taskbar: boolean;
+}
+
+/** `other-copy`: the entry starts another copy; `off-in-system`: the desktop or Windows has it switched off. */
+export type AutostartState = 'off' | 'on' | 'other-copy' | 'off-in-system';
+
+/** "Start StarOrg Codex when the PC starts", as the system has it now. */
+export interface AutostartStatus {
+  /** False: it cannot be changed here; `reason` says why. */
+  available: boolean;
+  reason: string | null;
+  state: AutostartState;
+  /** The program the entry starts; null with no entry. */
+  command: string | null;
+  /** The program this copy would write; null when it cannot. */
+  this: string | null;
 }
 
 /** Settings > Look and window: the saved switches and whether this desktop can show a tray icon. */

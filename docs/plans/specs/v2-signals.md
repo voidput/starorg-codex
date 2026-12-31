@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -439,6 +439,42 @@ app's timers (`app/src-tauri/src/timers/signals.rs`) with Live telemetry on or o
 under R19 because its values are a closed list the build defines: the built-in names and "Own
 countdown, <length>"; the name the player types is never published (the `PLAIN_TEXT` list of the
 catalogue test names them). A paired device gets `timers.*`.
+
+**Version 8** (`CATALOGUE_VERSION` 8, 350 signals, 1 appended): `ship.quantum.destination_kind`, state
+`marker`, `world`, `station`, `surface`, `rocks`, `Class::Plain`: what sort of place the jump ends at, from
+the destination's name (`crates/starorg-telemetry/src/destination.rs`; method from Stay On Target, MIT). The
+name itself is never a signal. `N/A` without a destination. English names; unverified in a real frame.
+
+**Version 9** (`CATALOGUE_VERSION` 9, 362 signals, 12 appended, all `Class::Plain`): when each of the first
+six shield faces of the player's own ship starts to recharge, worked out by
+`crates/starorg-telemetry/src/shields.rs` (the game sends levels only).
+
+| Signals | Kind | Source |
+|---|---|---|
+| `ship.face1.recharge` to `ship.face6.recharge` | State `none`, `counting`, `at_least`, `estimate`, `waiting` | after a hit; from nothing (a lower bound); the same by the stock shield although another seems fitted; the time is up and the face has not moved |
+| `ship.face1.recharge_in` to `ship.face6.recharge_in` | Number, whole seconds | the time left; `N/A` with `none` and `waiting` |
+
+- One tracker per stream in the app (`SignalFeed`, like the jump's progress), fed with every frame it
+  gets and with the frame's own time, so all windows, the overlay and a paired device count alike.
+- **A hit** is a fall of a face with both shield switches on and the shield lamp lit, not the same step on
+  all faces or all but one (a drain, tuning), not gained by other faces in the same frame beyond what they
+  were recharging by (power moved between faces; it also ends the timers of the faces involved), and, on a ship with several faces, with the hit lamp lit or
+  the hull losing health at that time. It is shown 0.5 s later, as the lamp goes dark up to that long after
+  the first fall of a switch-off. In doubt: `none`.
+- **Cleared by** a gap over 1 s, time going back, another ship, seat or number of faces, no ship, the
+  shields without power; then nothing starts for 1.5 s. `waiting` ends after 60 s.
+- **How long**: `DamagedRegenDelay` and `DownedRegenDelay` of the ship's stock shields in the build's game
+  data (in memory, else read from the cache on a thread of its own when a frame first has shield faces, and only
+  the shields kept; never an extraction); none when they differ or are not read. The median of the last five waits
+  measured on a ship (4 to 15 s, not spoiled by a hit, power, a gap or a face falling as this one rises) replaces
+  the first. A wait more than 1 s from that median (another shield fitted, or something unseen) leaves no number
+  until the next one: if the two agree they replace the rest, else the old median holds. The second is then
+  the stock shield's if the measured one is its own (0.35 s), else that of the one shield of that size it
+  fits (0.2 s), else the stock one as `estimate`. Measured values stay in memory, per ship, until the app
+  closes or the stream's source or channel changes.
+- They go where `ship.shield` goes: windows, the stream overlay's panels that draw them, a paired
+  device, plugins allowed to read `ship.*`. No field was added to the frame, so the bridge's frame, the relay and
+  the stream overlay's bar are as before.
 
 ### 5. The bus
 

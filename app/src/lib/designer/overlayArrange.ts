@@ -6,10 +6,12 @@
  *
  * Pure; node tests (tests/gameoverlayarrange.test.ts).
  */
+import './wheelMenu.ts';
 import type { ArrangeKit, ArrangeStart } from '../contract/gameOverlay.ts';
 import { SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { parseLook, type Look } from './look.ts';
 import { CANVAS_H, CANVAS_W, fitRect, overlayLookRefs, overlayPanelRefs, overlayScale, parseOverlay, type OverlayDesign } from './overlayDesigns.ts';
+import { readCockpit, type CockpitGuide } from './cockpitZones.ts';
 import { panelOffers, type PartOffer } from './overlayEdit.ts';
 import { panelNeeds, readFacts, readNeeds, type Need, type NeedFacts } from './partConditions.ts';
 import type { PackItem } from './packItems.ts';
@@ -79,9 +81,10 @@ export interface KitItems {
 /**
  * The design as saved, the panels and looks it can name, and the list Add panel shows: every part,
  * each with what it needs (partConditions.ts), and `facts`, whether each need is met now. The window
- * keeps the facts up to date itself; without them (a sample) it offers every part.
+ * keeps the facts up to date itself; without them (a sample) it offers every part. `cockpit`: the
+ * guides drawn under the parts there, beside the design and never in it.
  */
-export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit['in_obs'], facts?: NeedFacts): ArrangeKit {
+export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit['in_obs'], facts?: NeedFacts, cockpit: CockpitGuide | null = null): ArrangeKit {
   const looks = Object.fromEntries(overlayLookRefs(d).flatMap((r) => (Object.hasOwn(items.looks, r) ? [[r, items.looks[r]]] : [])));
   const make = (all: boolean): ArrangeKit => {
     const used = overlayPanelRefs(d);
@@ -101,6 +104,7 @@ export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit
       ],
       in_obs,
       ...(facts ? { facts: { ...facts } } : {}),
+      ...(cockpit ? { cockpit: { ...cockpit } } : {}),
     };
   };
   const kit = make(true);
@@ -127,6 +131,8 @@ export interface Arranging {
   catalogue: (PartOffer & { from: string; needs?: Need[] })[];
   /** Whether each need was met at the start; null: every need is met (a sample, an older kit). */
   facts: NeedFacts | null;
+  /** The ship whose cockpit guides are drawn; null: none. */
+  cockpit: CockpitGuide | null;
   /** What Save says about OBS first: it shows there (`on`), it changes its shape there should it be a source (`off`), or nothing. */
   inObs: ArrangeKit['in_obs'];
   /** Type comes out larger than it showed: the canvas has a limit. */
@@ -179,6 +185,7 @@ export function readStart(v: unknown): Arranging | null {
     looks,
     catalogue,
     facts: readFacts(kit.facts),
+    cockpit: readCockpit(kit.cockpit),
     inObs: kit.in_obs === 'on' || (kit.in_obs === 'off' && (start.w !== saved.w || start.h !== saved.h)) ? kit.in_obs : null,
     largerType: typeOnScreen(start, monitor) > overlayScale(saved) * o.k * 1.01,
   };

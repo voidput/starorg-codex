@@ -545,6 +545,124 @@ fn recordings_are_listed_replayed_deleted_and_counted_by_storage() {
     assert!(dir.join("notes.txt").is_file());
 }
 
+/// A stream does not load the build's game data for its shields: only a frame with shield faces has
+/// them read, and the countdown then uses the ship's own shield.
+#[test]
+fn the_ships_shield_is_read_from_the_cache_when_a_frame_has_shield_faces() {
+    use starorg_core::cache::{self, KeyInputs};
+    use starorg_core::model::GameData;
+    use starorg_core::source::{Loaded, Origin};
+    use starorg_signals::{SignalId, Sources, Value};
+    let f = fake();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
+    let install = f.r("PTU").install;
+    let channel = starorg_core::discovery::Channel::read(&f.lib.join("PTU")).unwrap();
+    let inputs = KeyInputs::local(&channel.fingerprint().unwrap(), "test");
+    let entry = f.dirs.channel_cache(&install, "PTU");
+    let min_keys = Ctx::new(f.dirs.clone(), "0.0.0-test", "test").min_stock_keys;
+    let store = || {
+        let mut stock = b"\xEF\xBB\xBF".to_vec();
+        for i in 0..min_keys + 10 {
+            stock.extend_from_slice(format!("filler_key_{i}=Filler {i}\r\n").as_bytes());
+        }
+        let game_data = GameData {
+            components: vec![
+                serde_json::from_value(serde_json::json!({
+                    "recordName": "EntityClassDefinition.TEST_Shield", "category": "shields", "size": 1,
+                    "stats": {"DamagedRegenDelay": 6.0, "DownedRegenDelay": 12.0}}))
+                .unwrap(),
+            ],
+            ships: vec![
+                serde_json::from_value(serde_json::json!({
+                    "recordName": "EntityClassDefinition.TEST_Ship",
+                    "loadout": {"shields": [{"item": "TEST_Shield"}]}}))
+                .unwrap(),
+            ],
+            ..GameData::default()
+        };
+        let loaded = Loaded {
+            base_ini: stock,
+            game_data,
+            keyrefs: None,
+            origin: Origin::LocalExtraction {
+                starbreaker_commit: "test".into(),
+            },
+            warnings: Vec::new(),
+        };
+        cache::store(&entry, &inputs, &loaded, min_keys).unwrap();
+    };
+    let record = |t0: u64, faces: &dyn Fn(u64) -> Vec<f64>| {
+        let dir = starorg_core::storage::telemetry_recordings_dir(&f.dirs);
+        let caps = starorg_telemetry::record::Caps {
+            interval: Duration::ZERO,
+            ..Default::default()
+        };
+        let mut r =
+            starorg_telemetry::record::Recorder::create(&dir, "PTU", "mock", t0, caps).unwrap();
+        for i in 0..60u64 {
+            let faces = faces(i);
+            let hit = if i == 20 { "MAJOR_FLASHING" } else { "NOMINAL" };
+            assert!(r.frame(
+                t0 + i * 100,
+                &serde_json::json!({"vehicle": {"state": {
+                    "name": "Test", "class_name": "TEST_Ship",
+                    "shields": {"level": 0.9, "faces": faces},
+                    "power": {"shield_generators": true, "shield_emitters": true},
+                    "annunciators": {"hit": format!("ANNUNCIATOR_STATE_{hit}")}}}}),
+            ));
+        }
+        r.finish().unwrap()
+    };
+    let play = |name: String| {
+        let (s, rx) = sink();
+        f.backend
+            .telemetry_replay_start(TelemetryRecordingRef { name }, s)
+            .unwrap();
+        rx
+    };
+
+    // No faces: a broken entry, which a read would throw away, stays as it is.
+    store();
+    let broken = entry.join(inputs.key()).join("meta.json");
+    let good = std::fs::read(&broken).unwrap();
+    std::fs::write(&broken, "{").unwrap();
+    let rx = play(record(1_795_437_296_000, &|_| Vec::new()));
+    for _ in 0..5 {
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+    f.backend.telemetry_stop().unwrap();
+    assert!(broken.is_file(), "the game data was read");
+    std::fs::write(&broken, good).unwrap();
+
+    // With faces: 6 s after a hit, by the cached build's shield.
+    let _rx = play(record(1_795_437_396_000, &|i| {
+        vec![if i < 20 { 1.0 } else { 0.6 }, 1.0]
+    }));
+    let left = || {
+        f.backend
+            .telemetry_host()
+            .signal_bus()
+            .latest(
+                SignalId::of("ship.face1.recharge_in").unwrap(),
+                Sources::ALL,
+            )
+            .value
+    };
+    let mut seen = Vec::new();
+    for _ in 0..1_000 {
+        if let Value::Number(n) = left() {
+            seen.push(n);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        seen.first().is_some_and(|n| (3.0..=6.0).contains(n)),
+        "{seen:?}"
+    );
+    f.backend.telemetry_stop().unwrap();
+}
+
 /// The next Game.log view that passes `ok`, within 10 s.
 fn gamelog_until(
     rx: &mpsc::Receiver<TelemetryEvent>,

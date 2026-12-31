@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const FAMILIES = ['control', 'ship', 'alert', 'mission', 'game', 'identity', 'actor', 'nav', 'timers'] as const;
 const UNITS = ['', 'm/s', 'm', 'deg', 'G', 'ratio', '%', 's', 'ms', 'fps', 'credits', 'bpm', '°C', 'kg/m³'] as const;
+/** `plugin.<slug>.<name>` are a sandboxed plugin's own live values, never signals (plugin-sandbox spec 22.11). */
+if ((FAMILIES as readonly string[]).includes('plugin')) throw new Error('no signal family may be called plugin');
 const SEVERITIES = ['info', 'warn', 'critical'] as const;
 
 interface GoldenRow {

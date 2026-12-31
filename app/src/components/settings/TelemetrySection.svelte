@@ -31,6 +31,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
   import Segmented from '@/components/common/Segmented.svelte';
@@ -89,7 +90,7 @@
    */
   const target = $derived<TelemetryChannel | null>(telemetryTarget(offered, telemetry.picked, st?.streaming ?? null, app.targetKey));
 
-  /** The display window's monitor, frame and first page live on Cockpits > Display settings. */
+  /** The display window's monitor, frame and cockpit live on Cockpits > Display settings. */
   const openDisplayPage = () => app.go('tele-display');
   /** "Follow what I'm doing": one switch for both windows (lib/stores/follow.svelte.ts). */
   let followError = $state<string | null>(null);
@@ -222,6 +223,7 @@
         <span class="text-[13px] font-medium">Live telemetry</span>
         <Segmented ariaLabel="Live telemetry" size="sm" options={MODES} value={mode} disabled={telemetry.busy || (mode === 'off' && !target)} onchange={setMode} />
       </div>
+      <SetupLink only="telemetry" />
       <p class="text-muted-foreground text-xs">Health, ship, fuel and shields while you play, read from the game on this PC. {lan.sharing ? 'LAN view is on: paired devices on your network can view it.' : 'Nothing leaves this PC.'} <DetailsToggle controls="tele-intro-more" bind:open={introMore} /></p>
       <DetailsPanel id="tele-intro-more" open={introMore}>
         <p>{lan.sharing ? TELEMETRY_LAN : TELEMETRY_LOCAL} It reads Star Citizen's own local service on 127.0.0.1, and only while this is on. For game builds 5.0 and newer only.</p>
@@ -419,7 +421,7 @@
             id="tele-follow-switch"
             size="sm"
             label="Follow what I'm doing"
-            hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as in Cockpits > Display settings and the display's bar."
+            hint="When what you do in game changes, the Live telemetry page goes back to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as in Cockpits > Display settings."
             checked={followSetting.on}
             onchange={pickFollow}
           />

@@ -320,6 +320,8 @@ impl Source for AppSource {
                 .unwrap_or_default();
             // Where the player is: only with Navigation's "Show my position over the game" on.
             v.extend(b.telemetry_position_values(crate::navlive::Show::Overlay));
+            // The server the player is on: this window is their own screen.
+            v.extend(b.telemetry_server_over_game());
             v
         })
     }

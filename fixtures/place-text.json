@@ -1,0 +1,76 @@
+{
+  "about": "The where line of a frame's place, for app/src/lib/telemetry.ts placeText and its Rust twin (app/src-tauri/src/contract/pc_values.rs). Made-up names.",
+  "cases": [
+    {
+      "name": "no place",
+      "place": null,
+      "full": null,
+      "short": null
+    },
+    {
+      "name": "nothing in it",
+      "place": {
+        "path": [],
+        "name": null,
+        "jurisdiction": null,
+        "armistice": null
+      },
+      "full": null,
+      "short": null
+    },
+    {
+      "name": "one name",
+      "place": {
+        "path": [
+          "Mock System"
+        ],
+        "name": "Mock System",
+        "jurisdiction": null,
+        "armistice": null
+      },
+      "full": "Mock System",
+      "short": "Mock System"
+    },
+    {
+      "name": "two names",
+      "place": {
+        "path": [
+          "Mock System",
+          "Mock Star"
+        ],
+        "name": "Mock Star",
+        "jurisdiction": null,
+        "armistice": null
+      },
+      "full": "Mock System · Mock Star",
+      "short": "Mock System · Mock Star"
+    },
+    {
+      "name": "the inner two, then the jurisdiction",
+      "place": {
+        "path": [
+          "Mock System",
+          "Mock Star",
+          "Mock Planet",
+          "Mock Station"
+        ],
+        "name": "Mock Station",
+        "jurisdiction": "Mock Authority",
+        "armistice": null
+      },
+      "full": "Mock System · Mock Star · Mock Planet · Mock Station · Mock Authority",
+      "short": "Mock Planet · Mock Station · Mock Authority"
+    },
+    {
+      "name": "a jurisdiction alone",
+      "place": {
+        "path": [],
+        "name": null,
+        "jurisdiction": "Mock Authority",
+        "armistice": null
+      },
+      "full": "Mock Authority",
+      "short": "Mock Authority"
+    }
+  ]
+}

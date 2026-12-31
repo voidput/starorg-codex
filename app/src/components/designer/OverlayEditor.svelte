@@ -7,6 +7,8 @@
    * moment you pick. Undo and redo, 50 steps; Save goes through the designer store. A picture to
    * line things up with stays in this window's memory: never saved, never served.
    */
+  import StageGrip from './StageGrip.svelte';
+  import { stage } from '@/lib/designer/stageSize.svelte';
   import { onDestroy, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -26,7 +28,10 @@
   import Segmented from '@/components/common/Segmented.svelte';
   import ArrangeButton from './ArrangeButton.svelte';
   import CanvasSize from './CanvasSize.svelte';
+  import CockpitPicker from './CockpitPicker.svelte';
   import LookOptions from './LookOptions.svelte';
+  import InstrumentOptions from './InstrumentOptions.svelte';
+  import { parseInstrument } from '@/lib/designer/instrumentStyle';
   import OverlayCanvas from './OverlayCanvas.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
   import OverlayPartsList from './OverlayPartsList.svelte';
@@ -58,8 +63,11 @@
     type OverlaySlot,
     type PartRect,
   } from '@/lib/designer/overlayDesigns';
-  import { addOffer, panelOffers, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
+  import { panelRows } from '@/lib/designer/panelTopic';
+  import { addOffer, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { gate, panelNeeds } from '@/lib/designer/partConditions';
+  import { cockpitZones, coversZone } from '@/lib/designer/cockpitZones';
+  import { cockpitGuide } from '@/lib/stores/cockpitGuide.svelte';
   import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { otherSounds, overlaySample, partShows, sampleRules, withOwnItems } from '@/lib/designer/overlayUse';
   import { shareOverlay, type DesignShare } from '@/lib/designer/packItems';
@@ -102,26 +110,35 @@
   let status = $state.raw<OverlayStatus | null>(null);
   let canvas = $state<OverlayCanvas | null>(null);
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
+  /** What the canvas may take: the height the player dragged, or what fits the window. */
+  const stageH = $derived(stage.h ?? Math.max(260, Math.min(900, Math.round(winH * (stage.wide ? 0.68 : 0.58)))));
 
   const page = $derived(d.pages[Math.min(pi, d.pages.length - 1)]!);
   const at = $derived(d.pages.indexOf(page));
   const part = $derived(page.parts.find((p) => p.id === selected) ?? null);
   const sample = $derived(overlaySample(step, PREVIEW_T, warning ? ['alert.missile_incoming', 'alert.shields_low'] : []));
   const values = $derived(sampleRules(sample));
-  const dirty = $derived(saved === null || !sameJson(d, origin));
+  /** Deleted in another window while it is open here: what is on the canvas is saved nowhere. */
+  const gone = $derived(saved !== null && !saving && !designer.data.overlayDesigns[saved] && !designer.data.unread.overlayDesigns[saved]);
+  const dirty = $derived(saved === null || gone || !sameJson(d, origin));
+  /** A name field while it is typed in: an empty one stays empty until it is left. */
+  let naming = $state<{ of: 'overlay' | 'page'; text: string } | null>(null);
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
   const names = (p: OverlayPart) => partName(p, panelOf);
+  /** The cockpit guides: drawn on this canvas only, never in the design. */
+  const zones = $derived(cockpitGuide.guide ? cockpitZones(cockpitGuide.guide.ship, cockpitGuide.guide.fov, d) : []);
+  const covering = $derived(zones.length ? page.parts.filter((p) => coversZone(p, zones)).map(names) : []);
   const others = $derived(otherSounds(saved, designer.overlays, status?.views ?? []));
   const DRAFT = 'This overlay';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
-  const catalogue = $derived(panelOffers(designer.data.panels, designer.packItems));
+  const catalogue = $derived(panelRows(designer.data.panels, designer.packItems));
   /**
    * The Parts column's rows: the alerts in words, then every panel that can work now, with where it
    * comes from (lib/designer/partConditions.ts); the foot says when the others come back. The parts
    * already placed are not touched.
    */
   void partNeeds.ensure();
-  const offered = $derived(gate([{ ref: null, name: 'Alerts in words', cells: [1, 1] as const, from: 'cards, only while an alert shows', needs: [] }, ...catalogue.map((c) => ({ ref: c.ref, name: c.panel.name, cells: c.panel.size.default, from: c.from, needs: panelNeeds(c.panel) }))], (r) => r.needs, partNeeds.met));
+  const offered = $derived(gate([{ ref: null, name: 'Alerts in words', cells: [1, 1] as const, from: 'cards, only while an alert shows', needs: [] }, ...catalogue.map((c) => ({ ref: c.ref, name: c.name, cells: c.cells, from: c.from, topic: c.topic, needs: panelNeeds(c.panel) }))], (r) => r.needs, partNeeds.met));
 
   $effect(() => {
     let live = true;
@@ -194,6 +211,8 @@
     const p = pending;
     if (p && carry) {
       dragged = true;
+      // The click of this same press comes before a timer; a later one, by keyboard too, is a new pick.
+      setTimeout(() => (dragged = false));
       const where = canvas?.pointAt(e.clientX, e.clientY);
       if (where) add(p.it, where);
       else say = 'Dropped outside the canvas: nothing added.';
@@ -313,12 +332,23 @@
       if (app.draft?.label === DRAFT) app.draft = null;
       return;
     }
-    app.draft = { label: DRAFT, save: async () => !!(await save()), discard: () => ((hist = startHistory(origin)), saved === null && (app.draft = null)) };
+    app.draft = { label: DRAFT, save: async () => !!(await save()), discard: () => ((hist = startHistory(origin)), (saved === null || gone) && (app.draft = null)) };
   });
   onDestroy(() => {
     cEnd();
     if (app.draft?.label === DRAFT) app.draft = null;
   });
+  /** Deleted elsewhere: this one as a new overlay, or not at all. */
+  function saveAsNew() {
+    conflict = false;
+    saved = null;
+    void save();
+  }
+  function letGo() {
+    conflict = false;
+    app.draft = null;
+    onclose();
+  }
   function close() {
     if (dirty) app.pending = { kind: 'leave', what: 'close the overlay editor', proceed: onclose };
     else onclose();
@@ -331,7 +361,7 @@
   <div class="flex flex-wrap items-center gap-2">
     <Button variant="ghost" size="sm" onclick={close}><ArrowLeft aria-hidden="true" /> Overlays</Button>
     <label for="{uid}-name" class="sr-only">Overlay name</label>
-    <Input id="{uid}-name" class="h-8 max-w-[14rem] text-[15px] font-semibold" value={d.name} maxlength={MAX_NAME} oninput={(e) => commit({ ...d, name: e.currentTarget.value.slice(0, MAX_NAME) || 'Overlay' }, '', 'name')} />
+    <Input id="{uid}-name" class="h-8 max-w-[14rem] text-[15px] font-semibold" value={naming?.of === 'overlay' ? naming.text : d.name} maxlength={MAX_NAME} oninput={(e) => { const text = e.currentTarget.value.slice(0, MAX_NAME); naming = { of: 'overlay', text }; commit({ ...d, name: text || 'Overlay' }, '', 'name'); }} onblur={() => (naming = null)} />
     {#if dirty}<span class="text-warning text-[12px]">unsaved</span>{/if}
     <span class="flex-1"></span>
     <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={() => (hist = undo(hist))}><Undo2 aria-hidden="true" /> Undo</Button>
@@ -353,9 +383,9 @@
     <Button size="sm" variant="ghost" disabled={d.pages.length >= MAX_OVERLAY_PAGES} onclick={() => { commit(duplicateOverlayPage(d, at), 'Page duplicated.'); pi = at + 1; selected = null; }}><Copy aria-hidden="true" /> Duplicate page</Button>
   </div>
 
-  <div class="dz-shell">
+  <div class="dz-shell" data-wide={stage.wide || undefined}>
     <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
-      <OverlayPartsList list={offered.offered} foot={offered.foot} headingId="{uid}-cat-h" ongrab={grab} onpick={(it) => (dragged ? (dragged = false) : add(it))} />
+      <OverlayPartsList list={offered.offered} foot={offered.foot} place="overlay" headingId="{uid}-cat-h" hint="Click to add, or drag onto the canvas. A button draws as its lamp: nothing on a stream presses." ongrab={grab} onpick={(it) => (dragged ? (dragged = false) : add(it))} />
     </aside>
 
     <section class="dz-main grid gap-3" aria-label="Canvas">
@@ -387,6 +417,7 @@
           <Button size="sm" variant="outline" title="Only here, to line things up: never saved, never on stream" onclick={() => pictureInput?.click()}><Image aria-hidden="true" /> Picture behind…</Button>
         {/if}
       </div>
+      <CockpitPicker canvas={d} class={cn(sel, 'w-auto')} />
       <OverlayCanvas
         bind:this={canvas}
         design={d}
@@ -397,11 +428,14 @@
         {selected}
         {picture}
         {backdrop}
-        maxHeight={Math.max(260, Math.min(720, Math.round(winH * 0.58)))}
+        {zones}
+        maxHeight={stageH}
         onselect={(s) => (selected = s)}
         onplace={place}
         onremove={takeOff}
       />
+      <StageGrip height={stageH} />
+      {#if covering.length}<p class="text-muted-foreground text-[12px]" role="status" data-cockpit-covered>Over the cockpit's own instruments: {covering.join(', ')}.</p>{/if}
       <p class="sr-only" aria-live="polite">{say}</p>
       <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The backdrop is not part of the overlay: that area is see-through on stream and over the game.`}</p>
 
@@ -429,6 +463,11 @@
       <input type="checkbox" class="mt-0.5" checked={!!d.follow_maker} onchange={(e) => { const { follow_maker: _f, ...rest } = d; commit(e.currentTarget.checked ? { ...rest, follow_maker: true } : rest); }} />
       <span>Follow the ship's maker<span class="text-muted-foreground block text-[11.5px]">In a ship of a maker that has a look, the pages without a look of their own are drawn in it.</span></span>
     </label>
+    <label for="{uid}-inst" class="mt-1 text-[12px] font-medium">Instruments</label>
+    <select id="{uid}-inst" class={sel} value={d.instrument ?? ''} onchange={(e) => { const { instrument: _i, ...rest } = d; const instrument = parseInstrument(e.currentTarget.value); commit(instrument ? { ...rest, instrument } : rest); }}>
+      <InstrumentOptions />
+    </select>
+    <p class="text-muted-foreground text-[11.5px]">The shape of gauges, bars, shields and scales, drawn in the colours of whatever theme is on.</p>
   </div>
   <div class="grid gap-2 border-t pt-2">
     <label class="flex items-start gap-2 text-[12.5px]">
@@ -451,7 +490,7 @@
   {/if}
   <div class="grid gap-1">
     <label for="{uid}-pname" class="text-[12px] font-medium">Name</label>
-    <Input id="{uid}-pname" value={page.name} maxlength={MAX_NAME} oninput={(e) => commit({ ...d, pages: d.pages.map((p, k) => (k === at ? { ...p, name: e.currentTarget.value.slice(0, MAX_NAME) || `Page ${at + 1}` } : p)) }, '', `pn-${at}`)} />
+    <Input id="{uid}-pname" value={naming?.of === 'page' ? naming.text : page.name} maxlength={MAX_NAME} oninput={(e) => { const text = e.currentTarget.value.slice(0, MAX_NAME); naming = { of: 'page', text }; commit({ ...d, pages: d.pages.map((p, k) => (k === at ? { ...p, name: text || `Page ${at + 1}` } : p)) }, '', `pn-${at}`); }} onblur={() => (naming = null)} />
   </div>
   <div class="grid gap-1">
     <label for="{uid}-plook" class="text-[12px] font-medium">Look</label>
@@ -478,6 +517,9 @@
     <label class="grid gap-1 text-[11.5px] font-medium">Size (%)<Input type="number" min={PART_SCALE[0] * 100} max={PART_SCALE[1] * 100} step={PART_SCALE_STEP * 100} value={Math.round((p.scale ?? 1) * 100)} aria-describedby="{uid}-size-hint" data-part-size onchange={(e) => sized(e.currentTarget.value)} /></label>
     <p id="{uid}-size-hint" class="text-muted-foreground self-end text-[11.5px]">Panel and text together; the box follows.</p>
   </div>
+  {#if !p.alerts}
+    <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" class="mt-0.5" checked={!!p.bare} data-part-bare onchange={(e) => commit(patchPart(d, at, p.id, { bare: e.currentTarget.checked }))} /><span><span class="font-medium">No box</span><span class="text-muted-foreground block text-[11.5px]">Without title and background. Words and scales get an outline, so they read over the game.</span></span></label>
+  {/if}
   <div class="grid gap-1">
     <span class="text-[12px] font-medium">Comes and goes with</span>
     <Segmented ariaLabel="Comes and goes with" size="sm" value={p.effect} onchange={(v: Effect) => commit(patchPart(d, at, p.id, { effect: v }))} options={EFFECTS.map((e) => ({ id: e, label: EFFECT_LABEL[e] }))} />
@@ -520,6 +562,16 @@
 
 <Dialog.Root bind:open={conflict}>
   <Dialog.Content class="sm:max-w-md">
+    {#if gone}
+    <Dialog.Header>
+      <Dialog.Title>Deleted in another window</Dialog.Title>
+      <Dialog.Description>This overlay was deleted in another window. Save what you have here as a new overlay, or close it.</Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="ghost" onclick={letGo}>Close without saving</Button>
+      <Button onclick={saveAsNew}>Save as new</Button>
+    </Dialog.Footer>
+    {:else}
     <Dialog.Header>
       <Dialog.Title>Changed in another window</Dialog.Title>
       <Dialog.Description>This overlay was saved in another window since you opened it. Write yours over it, or keep theirs.</Dialog.Description>
@@ -528,5 +580,6 @@
       <Button variant="ghost" onclick={() => { conflict = false; const t = saved ? designer.data.overlayDesigns[saved] : undefined; if (t) { origin = t; hist = startHistory(t); } }}>Keep theirs</Button>
       <Button onclick={() => void save(true)}>Write mine over it</Button>
     </Dialog.Footer>
+    {/if}
   </Dialog.Content>
 </Dialog.Root>

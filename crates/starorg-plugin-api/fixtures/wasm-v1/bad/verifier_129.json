@@ -1,0 +1,11 @@
+{
+  "expect": "invalid value: verifier",
+  "answer": [
+    {
+      "t": "http_post",
+      "id": 1,
+      "route": "exchange",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

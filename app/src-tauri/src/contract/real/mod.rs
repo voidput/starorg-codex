@@ -20,11 +20,12 @@ pub(crate) mod convert;
 mod design_drafts;
 mod dev;
 mod devices;
-mod diag;
+pub(crate) mod diag;
 pub mod dialogs;
 mod dumpers;
 mod first_seen;
 mod game_overlay;
+mod hotkeys;
 pub mod jobfeed;
 mod joysticks;
 mod lan;
@@ -45,6 +46,7 @@ mod storage;
 mod table;
 mod telemetry;
 mod timers;
+mod trade_log;
 mod uex;
 
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
@@ -648,6 +650,8 @@ pub struct RealBackend {
     mcp: crate::mcp::McpHost,
     /// Live telemetry (experimental): the stream and the trigger gate (real/telemetry.rs).
     telemetry: crate::telemetry::TelemetryHost,
+    /// The global keys (crate::hotkeys), held once the app runs.
+    hotkeys: crate::hotkeys::Host,
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
@@ -662,6 +666,8 @@ pub struct RealBackend {
     repo_tokens: patch_repos::RepoTokens,
     /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
+    /// "Start with the PC" (crate::autostart); empty, and so not available, in tests.
+    autostart: crate::autostart::AutostartSlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
     /// Live navigation's state (crate::navlive).
@@ -679,6 +685,8 @@ pub struct RealBackend {
     devices: crate::devices::DevicesRuntime,
     /// Settings backup (real/settings_backup.rs): its lock.
     settings_backup: settings_backup::SettingsBackupHost,
+    /// The Trade log's trades and reader state (crate::tradelog).
+    trade_log: Arc<crate::tradelog::TradeLogHost>,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -845,10 +853,17 @@ impl RealBackend {
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
             Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
+        let relay_tokens = cfg.ctx.dirs.config.join("starorg-tokens");
+        let trade_log = Arc::new(crate::tradelog::TradeLogHost::new(Some(
+            starorg_core::storage::trade_log_dir(&cfg.ctx.dirs),
+        )));
+        #[cfg(not(feature = "relay-plugin"))]
         let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
             cfg.ctx.dirs.clone(),
-            cfg.ctx.dirs.config.join("starorg-tokens"),
+            relay_tokens,
         ));
+        #[cfg(feature = "relay-plugin")]
+        let relay = crate::plugins::sandbox::relay::host(&cfg.ctx.dirs, relay_tokens);
         telemetry.set_relay_tap(relay.tap());
         // LAN view (crate::lan): the device list beside config.toml, the one secret in the
         // keyring. Neither is read in a build without LAN view.
@@ -868,7 +883,13 @@ impl RealBackend {
             .flatten()
             .is_some_and(|a| a.dev.developer_mode);
         let plugin_options = plugins::options(&cfg.ctx.dirs, &config_writes, developer_mode);
-        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs, &plugin_options);
+        let plugins = plugins::runtime(
+            &telemetry,
+            &devices,
+            &cfg.ctx.dirs,
+            &plugin_options,
+            &cfg.dialogs,
+        );
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
@@ -883,6 +904,7 @@ impl RealBackend {
             assets: assets::AssetState::default(),
             mcp: crate::mcp::McpHost::default(),
             telemetry,
+            hotkeys: Default::default(),
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
@@ -892,6 +914,7 @@ impl RealBackend {
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
             repo_tokens,
             tray: crate::tray::TraySlot::default(),
+            autostart: Default::default(),
             relay,
             nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
@@ -900,6 +923,7 @@ impl RealBackend {
             plugins,
             devices,
             settings_backup: Default::default(),
+            trade_log,
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b
@@ -982,6 +1006,11 @@ impl RealBackend {
     /// Where the app puts its tray icon host once its window exists.
     pub fn tray_slot(&self) -> crate::tray::TraySlot {
         self.tray.clone()
+    }
+
+    /// Where the app puts this system's "start with the PC".
+    pub fn autostart_slot(&self) -> &crate::autostart::AutostartSlot {
+        &self.autostart
     }
 
     fn updates_on(&self) -> bool {
@@ -3974,7 +4003,8 @@ impl Backend for RealBackend {
         a.show_older_channels = req.show_older_channels;
         a.auto_apply = req.auto_apply;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
-        if a.dev.developer_mode != req.advanced.developer_mode {
+        let dev_changed = a.dev.developer_mode != req.advanced.developer_mode;
+        if dev_changed {
             // Developer tools' exports stop following Developer mode (their migration).
             self.plugin_options
                 .freeze(crate::plugins::DEVTOOLS_ID)
@@ -3985,6 +4015,11 @@ impl Backend for RealBackend {
         self.telemetry
             .lan()
             .set_maker_auto(req.appearance.maker_accent == MakerAccent::Auto);
+        if dev_changed {
+            // A private plugin stops, or may start again. Not waited for: the switch of the
+            // Developer tools plugin comes through here on the plugin host's own thread.
+            (self.plugins.host().nudger())();
+        }
         if dev_off {
             // Off: the explorer's memory is returned at once.
             self.dev.stop();
@@ -5054,6 +5089,16 @@ impl Backend for RealBackend {
         }
         let available = self.tray.apply(prefs);
         Ok(WindowSettings::of(prefs, available))
+    }
+
+    fn autostart_status(&self) -> CmdResult<AutostartStatus> {
+        Ok(self.autostart.status())
+    }
+
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus> {
+        self.autostart
+            .set(req.on)
+            .map_err(|m| err(ErrorCode::Invalid, m))
     }
 }
 

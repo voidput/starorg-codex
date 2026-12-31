@@ -12,8 +12,8 @@
   import ActionDialog from '@/components/common/ActionDialog.svelte';
   import DisplaySetDialog from './DisplaySetDialog.svelte';
   import type { DisplayMonitors } from '@/lib/contract/telemetry';
-  import { DISPLAY_MODE_LABELS } from '@/lib/display';
-  import { MAX_SETS, devicesOf, deviceName, deviceStop, freshSetId, newEntry, windowsOf, type DeviceEntry, type DisplaySet, type SetEntry, type WindowEntry } from '@/lib/displaySets';
+  import { DISPLAY_MODE_LABELS, monitorName } from '@/lib/display';
+  import { MAX_SETS, MAX_SET_WINDOWS, devicesOf, deviceName, deviceStop, findMonitor, freshSetId, newEntry, screenOf, windowsOf, type DeviceEntry, type DisplaySet, type MonitorRef, type SetEntry, type WindowEntry } from '@/lib/displaySets';
   import { designer } from '@/lib/designer/store.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { displays } from '@/lib/stores/displays.svelte';
@@ -29,13 +29,19 @@
 
   const start = (entries: SetEntry[]) => (editing = { id: freshSetId(displays.sets), name: '', entries });
   const deviceLine = (e: DeviceEntry) => `${deviceName(e, lan.status)}: ${displays.nameOf(e.screen) ?? e.screen_name ?? 'a cockpit'}`;
-  const lineOf = (e: WindowEntry) => `${e.screen ? (displays.nameOf(e.screen) ?? `${designer.loaded ? 'missing: ' : ''}${e.screen_name ?? 'a cockpit'}`) : 'Classic pages'}, ${e.monitor ? (e.monitor.name ?? 'a monitor') : 'any monitor'}, ${DISPLAY_MODE_LABELS[e.mode].toLowerCase()}`;
+  /** Its name now ("Monitor 2" by its place in the list), else as it was picked. */
+  function monitorNow(ref: MonitorRef): string {
+    const list = Array.isArray(mons?.monitors) ? mons.monitors : [];
+    const m = findMonitor(ref, list);
+    return m ? monitorName(m, list.findIndex((x) => x === m)) : monitorName(ref);
+  }
+  const lineOf = (e: WindowEntry) => `${displays.nameOf(screenOf(e).id) ?? `${designer.loaded ? 'missing: ' : ''}${e.screen_name ?? 'a cockpit'}`}, ${e.monitor ? monitorNow(e.monitor) : 'any monitor'}, ${DISPLAY_MODE_LABELS[e.mode].toLowerCase()}`;
 </script>
 
 <Card.Root aria-labelledby="{uid}-t">
   <Card.Header>
     <Card.Title id="{uid}-t">Display sets</Card.Title>
-    <Card.Description>A set opens up to three displays in one click, each with its cockpit and monitor. Displays that are not in the set close.{#if lan.available}{' '}Paired phones and tablets in the set get their cockpit too.{/if}</Card.Description>
+    <Card.Description>A set opens up to {MAX_SET_WINDOWS} displays in one click, each with its cockpit and monitor. Displays that are not in the set close.{#if lan.available}{' '}Paired phones and tablets in the set get their cockpit too.{/if}</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     {#if displays.newer}

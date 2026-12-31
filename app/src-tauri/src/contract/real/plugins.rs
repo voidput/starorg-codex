@@ -13,13 +13,16 @@ pub(super) fn runtime(
     devices: &crate::devices::DevicesRuntime,
     dirs: &starorg_core::appdirs::AppDirs,
     options: &std::sync::Arc<crate::plugins::options::ConfigOptions>,
+    dialogs: &super::DialogSlot,
 ) -> PluginRuntime {
-    PluginRuntime::builtins(
+    let rt = PluginRuntime::builtins(
         telemetry.signal_bus().clone(),
         devices,
         Some(dirs.data.join("plugins")),
         Some(options.clone()),
-    )
+    );
+    rt.set_dialogs(dialogs.clone());
+    rt
 }
 
 /// Plugin options in config.toml (`[plugins."<id>"]`), under the backend's config lock.
@@ -45,6 +48,10 @@ impl PluginBackend for RealBackend {
 
     fn plugins_attach(&self, b: std::sync::Weak<dyn crate::contract::Backend>) {
         self.plugins.attach(b);
+    }
+
+    fn plugins_packages(&self) -> Option<&dyn crate::contract::plugins::PluginPackages> {
+        self.plugins.packages()
     }
 }
 

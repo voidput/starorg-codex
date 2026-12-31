@@ -12,6 +12,9 @@ import { panels, pilotSeat } from '../_panels.ts';
 const speed = { kind: 'readout', signal: 'ship.speed', label: 'Speed', format: 'int', unit: 'm/s' } satisfies Omit<ReadoutEl, 'at'>;
 // 30 degree marks, six at most: each keeps its number while the scale moves.
 const headingTape = { kind: 'tape', signal: 'ship.heading', step: 30, span: 160 } satisfies Omit<TapeEl, 'at'>;
+/** The walls at the sides of the view, as a head-up display has them: a tall scale sliding past the value. */
+const speedWall = { kind: 'tape', signal: 'ship.speed', step: 10, span: 120 } satisfies Omit<TapeEl, 'at'>;
+const heightWall = { kind: 'tape', signal: 'ship.altitude', step: 50, span: 600 } satisfies Omit<TapeEl, 'at'>;
 const ring = { kind: 'compass', signal: 'ship.heading' } satisfies Omit<CompassEl, 'at'>;
 const altitude = { kind: 'readout', signal: 'ship.altitude', label: 'Altitude', format: 'distance' } satisfies Omit<ReadoutEl, 'at'>;
 const air = { kind: 'readout', signal: 'ship.atmosphere', label: 'Air', format: 'text' } satisfies Omit<ReadoutEl, 'at'>;
@@ -115,9 +118,9 @@ const FLIGHT: Body = {
     { ...altitude, size: 'xl', at: [7, 6, 6, 7] },
     ground([7, 13, 6, 6], 'l'),
     climb([13, 6, 5, 7], 'l'),
-    { ...boost, size: 'l', at: [18, 0, 6, 13] },
+    { ...boost, size: 'l', at: [18, 0, 6, 15] },
     { ...g, size: 'l', at: [13, 13, 5, 6] },
-    { ...peak, size: 'l', at: [19, 13, 5, 6] },
+    { ...peak, size: 'l', at: [19, 15, 5, 4] },
     assistRow([7, 19, 17, 5]),
   ],
   desk: [
@@ -265,6 +268,33 @@ export default panels({
       needs: pilotSeat,
       elements: live('main'),
       shapes: { strip: { elements: live('strip') }, desk: { elements: live('desk') }, tall: { elements: live('tall') }, column: { elements: live('column') } },
+    },
+    'builtin-speed-wall': {
+      name: 'Speed wall',
+      title: 'Speed',
+      size: { default: [4, 9], min: [3, 5], max: [6, 12] },
+      needs: pilotSeat,
+      // Short of the whole width by one: a wall for the left of the view, its scale on the outer edge.
+      elements: [{ ...speedWall, size: 'l', at: [0, 0, 23, 24] }],
+    },
+    'builtin-altitude-wall': {
+      name: 'Altitude wall',
+      title: 'Altitude',
+      size: { default: [4, 9], min: [3, 5], max: [6, 12] },
+      needs: pilotSeat,
+      elements: [{ ...heightWall, size: 'l', at: [0, 0, 24, 24] }],
+    },
+    'builtin-speed-altitude-walls': {
+      name: 'Speed and altitude walls',
+      title: 'Speed and altitude',
+      size: { default: [12, 8], min: [9, 5], max: [24, 12] },
+      needs: pilotSeat,
+      elements: [
+        { ...speedWall, size: 'l', at: [0, 0, 7, 24] },
+        { ...ring, at: [8, 0, 8, 15] },
+        climb([8, 16, 8, 8], 'm'),
+        { ...heightWall, size: 'l', at: [17, 0, 7, 24] },
+      ],
     },
     'builtin-landing': {
       name: 'Landing',

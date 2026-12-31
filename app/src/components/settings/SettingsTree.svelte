@@ -32,6 +32,7 @@
   import { PLUGINS_KEY, SETTINGS_CATEGORIES, parseTreeKey, pluginKey, stepCategory, treeKey, railChildren, visibleNodes, type SettingsCat, type TreeKey } from '@/lib/settings';
   import { settingsNav } from '@/lib/settingsNav.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { cn } from '@/lib/utils';
 
@@ -53,6 +54,12 @@
 
   /** The groups (StarOrg's own, then others'), each its own tree; `tree` is them in a row. */
   const groups = $derived(pluginGroups(plugins.rows));
+  // The user's names for their private plugins, here and on the Add-ons pages.
+  $effect(() => {
+    void plugins.list;
+    void pluginPackages.load();
+  });
+  const nameOf = (p: PluginNode['plugin']) => { const l = p.package ? pluginPackages.label(p.id) : null; return l ? `${p.name} (${l})` : p.name; };
   const tree = $derived(groupedTree(plugins.rows));
   /** The plugins in the tree's order, with how deep each sits (the narrow row). */
   const flat = $derived.by(() => {
@@ -125,7 +132,7 @@
         class={cn(nodeCls(!searching && settingsNav.plugin === n.plugin.id), 'flex items-center gap-1.5')}
         onclick={() => onplugin(n.plugin.id)}
       >
-        <span class={cn('min-w-0 flex-1 truncate', (missingProvider(n.plugin, plugins.rows) || n.plugin.state.state === 'unavailable') && 'opacity-60')}>{n.plugin.name}</span>
+        <span class={cn('min-w-0 flex-1 truncate', (missingProvider(n.plugin, plugins.rows) || n.plugin.state.state === 'unavailable') && 'opacity-60')}>{nameOf(n.plugin)}</span>
         <PluginMark {...pluginMark(n.plugin, plugins.rows)} />
       </button>
       {#if n.kids.length}{@render chevron(pluginKey(n.plugin.id), n.plugin.name, settingsNav.isExpanded(pluginKey(n.plugin.id)), `tree-${n.plugin.id}`, 'grid shrink-0')}{/if}
@@ -229,7 +236,7 @@
               class={cn('focus-visible:ring-ring/60 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] whitespace-nowrap outline-none focus-visible:ring-2 pointer-coarse:min-h-11', here ? 'border-primary/50 text-primary bg-accent/60' : 'text-muted-foreground hover:text-foreground', missingProvider(f.node.plugin, plugins.rows) && 'opacity-60')}
               onclick={() => onplugin(f.node.plugin.id)}
             >
-              {f.node.plugin.name} <PluginMark {...pluginMark(f.node.plugin, plugins.rows)} />
+              {nameOf(f.node.plugin)} <PluginMark {...pluginMark(f.node.plugin, plugins.rows)} />
             </button>
           </li>
         {/each}

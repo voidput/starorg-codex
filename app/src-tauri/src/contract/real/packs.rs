@@ -4,7 +4,7 @@
 //! file (read only, to say what would dangle).
 
 use super::{FileFilter, RealBackend, io};
-use crate::contract::packs::PacksBackend;
+use crate::contract::packs::{PackDocument, PackKind, PacksBackend};
 use crate::contract::types::CmdResult;
 use crate::packs::store::Store;
 use starorg_core::config::Config;
@@ -55,6 +55,13 @@ impl PacksBackend for RealBackend {
 
     fn packs_own_sound(&self, id: &str) -> Option<Vec<u8>> {
         self.own_library().read(id).ok().map(|(_, b)| b)
+    }
+
+    fn packs_plugin_documents(&self, kind: PackKind) -> Vec<PackDocument> {
+        use crate::contract::plugins::PluginBackend;
+        self.plugins_packages()
+            .map(|p| p.documents(kind))
+            .unwrap_or_default()
     }
 
     fn packs_changed(&self) {

@@ -427,6 +427,58 @@
   ],
   "invalid": [
     {
+      "name": "a value of this PC alone",
+      "rule": {
+        "signal": "pc.place",
+        "is": "Mock Station"
+      }
+    },
+    {
+      "name": "a value of this PC alone inside a group",
+      "rule": {
+        "any": [
+          {
+            "signal": "ship.speed",
+            "above": 1
+          },
+          {
+            "all": [
+              {
+                "signal": "pc.qt.floor",
+                "above": 1000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a plugin's live value",
+      "rule": {
+        "signal": "plugin.feed.queue",
+        "above": 1
+      }
+    },
+    {
+      "name": "a plugin's live value inside a group",
+      "rule": {
+        "any": [
+          {
+            "signal": "ship.speed",
+            "above": 1
+          },
+          {
+            "all": [
+              {
+                "signal": "plugin.feed.mode",
+                "is": "BUSY"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "name": "not an object",
       "rule": "ship.speed > 3"
     },

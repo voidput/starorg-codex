@@ -7,7 +7,7 @@ import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkChec
 import type { StatusTone } from './format';
 
 /**
- * Sharing with a relay is part of this build (`RelayStatus.available`; every shipped build
+ * Sharing with a relay is part of this build (`RelayStatus.available`; no shipped build since 2.3
  * has it). Fails closed: no status yet, or one without the field, counts as not available, so no
  * relay control or relay sentence shows until the backend said it may.
  */
@@ -31,7 +31,7 @@ export const GROUP_LABEL: Record<RelayGroup, string> = {
 
 export const GROUP_HINT: Record<RelayGroup, string> = {
   ship: 'Your ship type and name, hull, shields, power and fuel.',
-  pilot: 'Your health, oxygen, heart rate and seat. While See my team is on, also whether you are incapacitated or dead.',
+  pilot: 'Your health, oxygen, heart rate and seat. While See my team is on, also whether you are down, incapacitated or dead.',
   flight: 'Speed, boost, master mode, landed and landing gear.',
   location: 'The star system and the zone you are in. Needs "Read Game.log events" on.',
   crime: 'Your CrimeStat.',
@@ -58,6 +58,11 @@ export const BLOCK_TEXT: Record<RelayBlock, string> = {
   no_door: 'Enter the room password, or join from an invite link.',
   signed_out: 'Sign in to this relay.',
 };
+
+/** The app's own reason (starorg_relay `OTHER_ROOM_REASON`), not words of the relay. */
+const OTHER_ROOM = 'another room has this name now';
+/** Closes 4410 and 4402, in the app's own words (starorg_share `final_reason`): whole sentences, and a retry seldom helps. */
+const OVER: readonly string[] = ['The room has ended.', 'The relay needs a new permission for this room. Ask who runs it.'];
 
 export interface PublisherView {
   tone: StatusTone;
@@ -87,7 +92,7 @@ export function publisherView(p: RelayPublisher): PublisherView {
     case 'replaced':
       return { tone: 'warning', label: 'Replaced', sentence: 'Another connection with your account and name took over. Nothing is sent from here until you retry.', retry: true, signIn: false };
     case 'refused':
-      return { tone: 'destructive', label: 'Refused', sentence: `The relay refused the connection: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
+      return { tone: 'destructive', label: 'Refused', sentence: OVER.includes(p.reason) ? p.reason : p.reason === OTHER_ROOM ? 'The relay refused the connection: another room has this name now. Check the room, then retry.' : `The relay refused the connection. The relay says: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
     case 'unreachable':
       return { tone: 'warning', label: 'Cannot reach the relay', sentence: `Cannot reach the relay: ${p.reason}. Trying again in ${p.retry_in_s} s.`, retry: true, signIn: false };
   }
@@ -97,7 +102,7 @@ export function publisherView(p: RelayPublisher): PublisherView {
 export const TEAM_NOTE =
   "Shows your teammates in the panel parts Party, Fleet list, Called target and Need help. It connects to your relay's room while the game streams, also without sharing: then nothing of your game is sent, but everyone in the room sees you there, with your Discord user id and server nickname. Teammates' data stays in memory and is gone when you stop.";
 /** The one thing that is sent more with it (shown only while sharing). */
-export const TEAM_LIFE_NOTE = 'While you share Pilot, your team also sees when you are incapacitated or dead.';
+export const TEAM_LIFE_NOTE = 'While you share Pilot, your team also sees when you are down, incapacitated or dead.';
 
 type TeamStatus = Pick<RelayStatus, 'publisher' | 'blocked_by' | 'team'>;
 

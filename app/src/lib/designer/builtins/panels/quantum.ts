@@ -5,9 +5,9 @@
  * progress are not sent by every build: a jump without any of them shows what is known instead of
  * a row of N/A. Read-only data; one author at a time owns this file.
  */
-import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, JumpViewEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
+import type { BannerEl, BarEl, ButtonEl, ChartEl, Element, GaugeEl, JumpViewEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, forSeat, panels } from '../_panels.ts';
+import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, forSeat, inShip, panels, type PanelBody } from '../_panels.ts';
 
 /** Quantum drives are in ships: hidden on foot and in a ground vehicle. */
 const flying = { context: ['ship', 'quantum', 'mining', 'salvage'], empty: 'No ship' } satisfies { context: ('ship' | 'quantum' | 'mining' | 'salvage')[]; empty: string };
@@ -126,6 +126,87 @@ function check(at: Rect, [a, b, c, d]: readonly [Rect, Rect, Rect, Rect]): Stack
   };
 }
 
+const JUMP_VIEW: PanelBody = {
+  name: 'Jump view',
+  title: 'Jump',
+  size: { default: [12, 8], min: [9, 6], max: [24, 12] },
+  needs: flying,
+  elements: [
+    { ...phases, at: [0, 0, 24, 4] },
+    view([0, 5, 15, 19]),
+    halves(
+      [16, 5, 8, 19],
+      [news([16, 5, 8, 6]), bar(spool, [16, 12, 8, 6]), bar(calibration, [16, 18, 8, 6])],
+      [{ ...distance, size: 'l', at: [16, 5, 8, 8] }, { ...ringDone, at: [16, 13, 8, 11] }],
+      [dial(fuel, [16, 5, 8, 19])],
+    ),
+  ],
+  shapes: {
+    strip: {
+      elements: [
+        { ...phases, at: [0, 0, 24, 6] },
+        view([0, 7, 11, 17]),
+        halves(
+          [12, 7, 12, 17],
+          [news([12, 7, 12, 5]), bar(spool, [12, 12, 12, 6]), bar(calibration, [12, 18, 12, 6])],
+          [{ ...distance, size: 'xl', at: [12, 7, 12, 9] }, bar(done, [12, 16, 12, 8])],
+          [dial(fuel, [12, 7, 12, 17])],
+        ),
+      ],
+    },
+    // Near square (an upright phone's page, full width; the jump on a 16:9 screen): the picture
+    // takes the left half at its full height, so it is as large as the panel allows, and the
+    // bars keep half the width each, one over the other and whole.
+    desk: {
+      elements: [
+        { ...phases, at: [0, 0, 24, 4] },
+        view([0, 4, 12, 20]),
+        halves(
+          [12, 4, 12, 20],
+          [news([12, 4, 12, 6]), bar(spool, [12, 10, 12, 7]), bar(calibration, [12, 17, 12, 7])],
+          [{ ...distance, size: 'l', at: [12, 4, 12, 9] }, bar(done, [12, 13, 12, 11])],
+          [dial(fuel, [12, 4, 12, 20])],
+        ),
+      ],
+    },
+    tall: {
+      elements: [
+        { ...phases, at: [0, 0, 24, 3] },
+        view([0, 3, 24, 15]),
+        halves(
+          [0, 18, 24, 6],
+          [news([0, 18, 24, 2]), bar(spool, [0, 20, 12, 4]), bar(calibration, [12, 20, 12, 4])],
+          [{ ...distance, at: [0, 18, 12, 6] }, bar(done, [12, 18, 12, 6])],
+          [dial(fuel, [0, 18, 24, 6])],
+        ),
+      ],
+    },
+    column: {
+      elements: [
+        { ...phases, at: [0, 0, 24, 6] },
+        view([0, 6, 24, 12]),
+        halves(
+          [0, 18, 24, 6],
+          [news([0, 18, 24, 2]), bar(spool, [0, 20, 24, 2]), bar(calibration, [0, 22, 24, 2])],
+          [{ ...distance, at: [0, 18, 24, 3] }, bar(done, [0, 21, 24, 3])],
+          [bar(fuel, [0, 18, 24, 6])],
+        ),
+      ],
+    },
+  },
+};
+
+/** From the spool to the drive's rest after it: the picture has something to show. */
+const JUMPING: Rule = { any: [{ signal: STATE, is: 'aligning' }, travelling, { signal: STATE, is: 'cooldown' }, SPOOLING] };
+const hydrogen = { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] } satisfies Omit<GaugeEl, 'kind' | 'at'>;
+const lately = (at: Rect): ChartEl => ({ kind: 'chart', at, items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.shield', label: 'Shields' }], window_s: 600 });
+/** The jump view while there is a jump; without one its room goes to the tanks and how hull and shields went. */
+const trip = (jump: readonly Element[], rest: Element[]): { elements: Element[] } => ({ elements: [{ kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: JUMPING, elements: [...jump] }], else: rest }] });
+const jumpIn = (s: 'strip' | 'desk' | 'tall' | 'column') => JUMP_VIEW.shapes![s]!.elements;
+const REST: Element[] = [dial(hydrogen, [0, 0, 12, 13]), dial({ ...fuel, label: 'Quantum' }, [12, 0, 12, 13]), lately([0, 14, 24, 10])];
+const REST_ROW: Element[] = [dial(hydrogen, [0, 0, 6, 24]), dial({ ...fuel, label: 'Quantum' }, [6, 0, 6, 24]), lately([13, 0, 11, 24])];
+const TRIP: Pick<PanelBody, 'elements' | 'shapes'> = { ...trip(JUMP_VIEW.elements, REST), shapes: { strip: trip(jumpIn('strip'), REST_ROW), desk: trip(jumpIn('desk'), REST), tall: trip(jumpIn('tall'), REST), column: trip(jumpIn('column'), REST) } };
+
 export default panels({
   id: 'quantum',
   label: 'Quantum',
@@ -243,74 +324,14 @@ export default panels({
     // The jump as a picture, large, with the phases over it. Beside it what the picture does not
     // say: before the jump what the drive waits for, spool and calibration; in it the distance left
     // and how much is done (the picture says the time left); in a jump without figures, the fuel.
-    'builtin-jump-view': {
-      name: 'Jump view',
-      title: 'Jump',
-      size: { default: [12, 8], min: [9, 6], max: [24, 12] },
-      needs: flying,
-      elements: [
-        { ...phases, at: [0, 0, 24, 4] },
-        view([0, 5, 15, 19]),
-        halves(
-          [16, 5, 8, 19],
-          [news([16, 5, 8, 6]), bar(spool, [16, 12, 8, 6]), bar(calibration, [16, 18, 8, 6])],
-          [{ ...distance, size: 'l', at: [16, 5, 8, 8] }, { ...ringDone, at: [16, 13, 8, 11] }],
-          [dial(fuel, [16, 5, 8, 19])],
-        ),
-      ],
-      shapes: {
-        strip: {
-          elements: [
-            { ...phases, at: [0, 0, 24, 6] },
-            view([0, 7, 11, 17]),
-            halves(
-              [12, 7, 12, 17],
-              [news([12, 7, 12, 5]), bar(spool, [12, 12, 12, 6]), bar(calibration, [12, 18, 12, 6])],
-              [{ ...distance, size: 'xl', at: [12, 7, 12, 9] }, bar(done, [12, 16, 12, 8])],
-              [dial(fuel, [12, 7, 12, 17])],
-            ),
-          ],
-        },
-        // Near square (an upright phone's page, full width; the jump on a 16:9 screen): the picture
-        // takes the left half at its full height, so it is as large as the panel allows, and the
-        // bars keep half the width each, one over the other and whole.
-        desk: {
-          elements: [
-            { ...phases, at: [0, 0, 24, 4] },
-            view([0, 4, 12, 20]),
-            halves(
-              [12, 4, 12, 20],
-              [news([12, 4, 12, 6]), bar(spool, [12, 10, 12, 7]), bar(calibration, [12, 17, 12, 7])],
-              [{ ...distance, size: 'l', at: [12, 4, 12, 9] }, bar(done, [12, 13, 12, 11])],
-              [dial(fuel, [12, 4, 12, 20])],
-            ),
-          ],
-        },
-        tall: {
-          elements: [
-            { ...phases, at: [0, 0, 24, 3] },
-            view([0, 3, 24, 15]),
-            halves(
-              [0, 18, 24, 6],
-              [news([0, 18, 24, 2]), bar(spool, [0, 20, 12, 4]), bar(calibration, [12, 20, 12, 4])],
-              [{ ...distance, at: [0, 18, 12, 6] }, bar(done, [12, 18, 12, 6])],
-              [dial(fuel, [0, 18, 24, 6])],
-            ),
-          ],
-        },
-        column: {
-          elements: [
-            { ...phases, at: [0, 0, 24, 6] },
-            view([0, 6, 24, 12]),
-            halves(
-              [0, 18, 24, 6],
-              [news([0, 18, 24, 2]), bar(spool, [0, 20, 24, 2]), bar(calibration, [0, 22, 24, 2])],
-              [{ ...distance, at: [0, 18, 24, 3] }, bar(done, [0, 21, 24, 3])],
-              [bar(fuel, [0, 18, 24, 6])],
-            ),
-          ],
-        },
-      },
+    'builtin-jump-view': JUMP_VIEW,
+    // A passenger's figure (the Everywhere design): in a ground vehicle too, which has no jump.
+    'builtin-trip': {
+      name: 'The jump, or what is left',
+      title: 'Trip',
+      size: { default: [14, 8], min: [12, 8], max: [24, 12] },
+      needs: inShip,
+      ...TRIP,
     },
     'builtin-jump-check': {
       name: 'Jump check',

@@ -52,6 +52,25 @@ pub struct TelemetrySignals {
     pub at_ms: u64,
     /// Signal id to its value (see the module comment for the encoding).
     pub values: BTreeMap<String, Json>,
+    /// The live values of the sandboxed plugins that run, by `plugin.<slug>.<name>`, encoded as
+    /// above. Only in the answer for this PC's own windows (empty there while no plugin has any);
+    /// absent in every other, where a part on one reads "Not shown here". They are never on the
+    /// bus and never in `values` (docs/plans/specs/plugin-sandbox.md 22.11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_values: Option<BTreeMap<String, Json>>,
+    /// Where the player is and goes and the quantum floor there, by `pc.*` (`super::pc_values`),
+    /// encoded as above. Only in the answer for this PC's own windows (always there, `null` where
+    /// there is nothing); absent in every other, where a part on one reads "Not shown here". They
+    /// are never on the bus and never in `values` (docs/plans/specs/v2-panel-designer.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pc_values: Option<BTreeMap<String, Json>>,
+    /// The server the player is on, by `pc.shard`, `pc.region` and so on (`super::server_values`), encoded
+    /// as above, with `{ "special": "needs_log" }` while "Read Game.log events" is off. Only for the
+    /// player's own screens on this PC: in the answer for its windows (always there), and the
+    /// overlay over the game is given the same values. Absent in every other answer, where a part on
+    /// one reads "Not shown here". Never on the bus and never in `values`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_values: Option<BTreeMap<String, Json>>,
 }
 
 /// One bus value as JSON (the table in the module comment).
@@ -174,6 +193,9 @@ pub fn view(bus: &Bus, own: Option<OwnScreens<'_>>, at_ms: u64) -> TelemetrySign
         seq: bus.seq() + own.map_or(0, |o| o.alerts.seq()),
         at_ms,
         values,
+        plugin_values: None,
+        pc_values: None,
+        server_values: None,
     }
 }
 

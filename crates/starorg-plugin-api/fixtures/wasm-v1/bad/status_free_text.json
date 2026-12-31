@@ -1,0 +1,11 @@
+{
+  "expect": "unknown field",
+  "answer": [
+    {
+      "t": "status",
+      "state": "refused",
+      "reason": "relay_says",
+      "text": "made-up words"
+    }
+  ]
+}

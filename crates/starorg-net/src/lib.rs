@@ -39,6 +39,7 @@
 
 pub mod dumpers;
 pub mod patch_repos;
+pub mod plugin_index;
 pub mod releases;
 pub mod starorg;
 pub mod uex;

@@ -546,6 +546,41 @@ pub struct PassRead {
     pub unusable: Vec<(PassSource, PassProblem)>,
 }
 
+/// The saved game profile's settings, in the channel folder.
+const PROFILE_ATTRIBUTES: &[&str] = &[
+    "user",
+    "client",
+    "0",
+    "Profiles",
+    "default",
+    "attributes.xml",
+];
+
+/// A small file of the channel folder as text; `None` when it is missing, too large or unreadable.
+fn channel_text(channel_dir: &Path, parts: &[&str]) -> Option<String> {
+    let p = find_existing_ci(channel_dir, parts).ok().flatten()?;
+    let b = crate::fsutil::read_limited(&p, 1 << 20).ok().flatten()?;
+    Some(String::from_utf8_lossy(&b).into_owned())
+}
+
+/// The field of view the game saved in the channel's profile (`attributes.xml`, `FOV`), in degrees
+/// from the top of the view to its bottom: the 85 of the game's options is 54.5364 on a 16:9
+/// screen. `None` when there is none that can be one.
+///
+/// The same file holds the telemetry passphrase: only this number leaves here, and nothing is
+/// logged. After Stay On Target's reader (MIT; `THIRD_PARTY_NOTICES.md`).
+pub fn field_of_view(channel_dir: &Path) -> Option<f64> {
+    fov_attr(&channel_text(channel_dir, PROFILE_ATTRIBUTES)?)
+}
+
+/// `value` of `<Attr name="FOV" value="...">` when it is an angle of 20 to 150 degrees.
+fn fov_attr(xml: &str) -> Option<f64> {
+    attr_value(xml, |name| name == "FOV")?
+        .parse()
+        .ok()
+        .filter(|v| (20.0..=150.0).contains(v))
+}
+
 /// The channel's passphrase candidates (builds 5.0.203 and newer ask for one on every call):
 /// every reading of `server.game.telemetry.passphrase` in `USER.cfg`, then
 /// `GameTelemetryPassphrase` in `user/client/0/Profiles/default/attributes.xml`; distinct,
@@ -559,27 +594,15 @@ pub struct PassRead {
 /// A secret: the caller sends it to the game's loopback service and nowhere else, and never
 /// logs or stores it. Read again on every connection attempt (cheap: two small files).
 pub fn passphrase_candidates(channel_dir: &Path, prefer: Option<PassSource>) -> PassRead {
-    let read = |parts: &[&str]| {
-        let p = find_existing_ci(channel_dir, parts).ok().flatten()?;
-        let b = crate::fsutil::read_limited(&p, 1 << 20).ok().flatten()?;
-        Some(String::from_utf8_lossy(&b).into_owned())
-    };
     let mut raw: Vec<(PassSource, String)> = Vec::new();
-    if let Some(t) = read(&["USER.cfg"]) {
+    if let Some(t) = channel_text(channel_dir, &["USER.cfg"]) {
         raw.extend(
             passphrase_cfg(&t)
                 .into_iter()
                 .map(|v| (PassSource::UserCfg, v)),
         );
     }
-    if let Some(t) = read(&[
-        "user",
-        "client",
-        "0",
-        "Profiles",
-        "default",
-        "attributes.xml",
-    ]) {
+    if let Some(t) = channel_text(channel_dir, PROFILE_ATTRIBUTES) {
         raw.extend(passphrase_attr(&t).map(|v| (PassSource::Profile, v)));
     }
     if let Some(p) = prefer {
@@ -617,9 +640,19 @@ pub fn passphrase(channel: &Channel) -> Option<String> {
         .map(|c| c.value)
 }
 
-/// `value` of the first `<Attr name="...Telemetry...Pass..." value="...">` that has one:
-/// attributes in any order, double or single quotes, XML entities decoded (named and numeric).
+/// `value` of the first `<Attr name="...Telemetry...Pass..." value="...">` that has one.
 fn passphrase_attr(xml: &str) -> Option<String> {
+    attr_value(xml, |name| {
+        let name = name.to_ascii_lowercase();
+        name.find("telemetry")
+            .is_some_and(|at| name[at..].contains("pass"))
+    })
+}
+
+/// `value`, trimmed, of the first `<Attr name="..." value="...">` with a name that `wanted` takes
+/// and a value: attributes in any order, double or single quotes, XML entities decoded (named and
+/// numeric).
+fn attr_value(xml: &str, wanted: impl Fn(&str) -> bool) -> Option<String> {
     xml.split("<Attr").skip(1).find_map(|rest| {
         // `<Attributes ...>` is not an `<Attr ...>` element.
         if !rest.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
@@ -633,9 +666,7 @@ fn passphrase_attr(xml: &str) -> Option<String> {
                 .find(|(n, _)| n.eq_ignore_ascii_case(k))
                 .map(|(_, v)| v.as_str())
         };
-        let name = get("name")?.to_ascii_lowercase();
-        let at = name.find("telemetry")?;
-        name[at..].contains("pass").then_some(())?;
+        wanted(get("name")?).then_some(())?;
         let v = get("value")?.trim();
         (!v.is_empty()).then(|| v.to_owned())
     })

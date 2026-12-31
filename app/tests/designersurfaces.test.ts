@@ -78,3 +78,10 @@ test('a device is told what it does not get: CrimeStat, places, log watches', ()
   const held = SIGNALS.filter((s) => !s.identity && heldFromDevices(s.id)).map((s) => s.id);
   assert.equal(held.length, 4 + 1 + 1 + 2 + 8 * 4);
 });
+
+test("a panel of this PC's own values alone: a device leaves it out and says so; no other surface does", () => {
+  const r = surfaceReport(BUILTIN_PANELS['builtin-place']!);
+  const says = (s: string) => r.find((x) => x.surface === s)!.reasons.some((x) => /a screen leaves it out there/.test(x));
+  assert.deepEqual(['main', 'display', 'device', 'overlay'].map(says), [false, false, true, false]);
+  assert.ok(!surfaceReport(BUILTIN_PANELS['builtin-speed']!).some((x) => x.reasons.some((y) => /leaves it out there/.test(y))));
+});

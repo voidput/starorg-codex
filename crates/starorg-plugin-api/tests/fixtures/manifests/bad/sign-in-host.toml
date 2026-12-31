@@ -1,0 +1,18 @@
+# expect: sign_in.host SignIn
+[plugin]
+id = "com.example.bad"
+name = "Bad"
+description = "Signs in at a host it does not ask for."
+version = "0.1.0"
+api = "1"
+kind = ["sink"]
+
+[capabilities]
+net = ["api.example.org"]
+sign_in = true
+
+[sign_in]
+host = "other.example.org"
+login = "/login"
+token = "/token"
+token_body = "json"

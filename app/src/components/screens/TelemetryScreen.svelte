@@ -35,8 +35,8 @@
    * - Session (id `events`): this session, the server, Game.log events and People; Stats: Play
    *   time, Ships, Mission stats and Shard history;
    * - Recordings: recordings and the raw frame, then the endpoint and schema.
-   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpits > Display settings and the
-   * display's bar): on Live telemetry, once the window has been left alone for 10 s, a change of
+   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpits > Display settings and in
+   * Settings): on Live telemetry, once the window has been left alone for 10 s, a change of
    * what you do in game brings back Now with the Cockpit at the top. A tab you pick waits for
    * the next change; Missions & stats is never switched.
    * A link to a tab of the other page ("Open cockpit", "All runs in Stats") goes to that page.
@@ -70,6 +70,7 @@
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import Empty from '@/components/common/Empty.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
@@ -132,6 +133,7 @@
   import ShipModelCard from '@/components/telemetry/ShipModelCard.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { screenGroups } from '@/lib/designer/screenGroups';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { viewHere } from '@/lib/designer/show';
   import { readTheme } from '@/lib/designer/themes';
   import { GALLERY_THEME_KEY } from '@/lib/designer/viewer';
@@ -141,6 +143,7 @@
   import { bridge } from '@/lib/stores/bridge.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip } from '@/lib/usage';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { placeText, seatLine, seatView, shipLabel } from '@/lib/telemetry';
   import '@/components/designer/designer.css';
 
@@ -412,7 +415,7 @@
   const liveTheme = readTheme('gallery', GALLERY_THEME_KEY);
   const liveShown = $derived(liveDesign(designer.shown, liveChoice));
   const liveGone = $derived(liveDesignGone(designer.shown, liveChoice, designer.loaded));
-  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems));
+  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems, readyDesigns()));
   function pickLive(id: string) {
     liveChoice = id;
     try {
@@ -427,7 +430,10 @@
   const liveIn = $derived(liveInput({ buttons: cockpitButtons, replay: inReplay, coarse }));
   const liveContext = $derived(followPage(inReplay ? null : telemetry.context, frame?.snapshot));
   /** The lines the standby block's live body had over the figures: where, the match, a stale link. */
-  const livePlace = $derived(placeText(frame?.snapshot.place));
+  const places = viewPlaces(LIVE_WIN);
+  const livePlace = $derived(places.on ? placeText(frame?.snapshot.place) : null);
+  /** Game.log's line on it, where the frame names no place. */
+  const liveWhere = $derived(places.on ? where : null);
   const liveCrime = $derived(frame?.snapshot.actor?.crime_stat ?? null);
   const liveArena = $derived(arenaChip(arena));
   const liveModel = $derived(inShip ? shipModelWhat(frame?.snapshot.ship?.class_name, inReplay ? null : telemetry.context?.ship) : null);
@@ -482,7 +488,7 @@
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
     Turn it on under Settings > Add-ons > Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
-    {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
+    {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button><SetupLink only="telemetry" label="Set it up step by step" />{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
   <FullEmpty icon={Gauge} title="No 5.0 channel">None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.</FullEmpty>
@@ -586,12 +592,12 @@
             <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} injuries={gamelogOn && !inReplay ? (telemetry.gamelog?.signals?.injuries ?? null) : null} />
           {:else}
             <section aria-label="Cockpit" class={cn('bg-card grid gap-2 rounded-xl border p-2', replay && 'rounded-t-none')} data-live-cockpit={liveShown.id} data-stale={linkStale || undefined}>
-              {#if livePlace || where || liveArena || linkStale || liveViewWhy || liveSeat || liveBlind || (liveCrime !== null && liveCrime >= 1)}
+              {#if livePlace || liveWhere || liveArena || linkStale || liveViewWhy || liveSeat || liveBlind || (liveCrime !== null && liveCrime >= 1)}
                 <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-[12px]">
                   {#if linkStale}<span class="text-foreground inline-flex items-center gap-1.5 font-semibold" role="status"><TriangleAlert class="text-warning size-[1.05em] shrink-0" aria-hidden="true" />Link stale: no new data, the values are the last ones.</span>{/if}
                   {#if liveSeat}<span class="text-foreground font-medium">{liveSeat}</span>{/if}
                   {#if liveBlind}<span class="text-foreground">Not the pilot's seat: fuel reads 0 here and is unknown, and so are speed, heading, vertical speed and G while they read 0.</span>{/if}
-                  {#if livePlace}<span class="text-muted-foreground break-words"><span class="@max-[860px]/tele:hidden">{livePlace.full}</span><span class="@min-[860px]/tele:hidden">{livePlace.short}</span></span>{:else if where}<span class="text-muted-foreground break-words">{where}</span>{/if}
+                  {#if livePlace}<span class="text-muted-foreground break-words"><span class="@max-[860px]/tele:hidden">{livePlace.full}</span><span class="@min-[860px]/tele:hidden">{livePlace.short}</span></span>{:else if liveWhere}<span class="text-muted-foreground break-words">{liveWhere}</span>{/if}
                   {#if frame?.snapshot.place?.armistice === true}<span class="border-info/40 text-info rounded-md border px-1.5 py-px text-[11.5px]">Armistice zone</span>{/if}
                   {#if liveCrime !== null && liveCrime >= 1}<span class="border-warning/50 bg-warning/10 text-warning rounded-md border px-1.5 py-px text-[11.5px] font-semibold">CrimeStat {liveCrime}</span>{/if}
                   {#if liveArena}<span><span class="text-info font-medium">{liveArena.text}</span> <span class="text-muted-foreground">This match: {liveArena.counts}</span></span>{/if}

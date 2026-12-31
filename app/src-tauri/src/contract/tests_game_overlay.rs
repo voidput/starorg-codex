@@ -145,6 +145,10 @@ fn scenes() -> Map<String, Value> {
         .collect()
 }
 
+fn fov_req() -> GameFovRequest {
+    serde_json::from_value(json!({"channel": {"install": "mock", "channel": "LIVE"}})).unwrap()
+}
+
 /// Merged into samples.gen.json by `tests::samples`.
 pub(super) fn game_overlay_samples() -> Vec<(&'static str, Value)> {
     let b = MockBackend::default();
@@ -157,6 +161,10 @@ pub(super) fn game_overlay_samples() -> Vec<(&'static str, Value)> {
         ("game_overlay_status", status),
         ("game_overlay_set", set),
         ("game_overlay_scenes", Value::Object(scenes())),
+        (
+            "game_overlay_fov",
+            json!(b.game_overlay_fov(fov_req()).unwrap()),
+        ),
         ("game_overlay_event", json!(GAME_OVERLAY_EVENT)),
         ("game_overlay_page_event", json!(GAME_OVERLAY_PAGE_EVENT)),
     ]
@@ -217,6 +225,9 @@ fn the_commands_answer_over_ipc() {
     assert_eq!(v["prefs"]["opacity"], 0.6);
     let v = super::tests::ipc("game_overlay_hide", json!({"req": {"hidden": true}})).unwrap();
     assert_eq!(v["state"], "off");
+    let v = super::tests::ipc("game_overlay_fov", json!({"req": fov_req()})).unwrap();
+    // One number and nothing else of the game's settings file.
+    assert_eq!(v, json!({"vertical": 72.49}));
     // The page's own command is of no use to the main window.
     let e = super::tests::ipc("game_overlay_ready", json!({})).unwrap_err();
     assert_eq!(e["code"], "invalid");

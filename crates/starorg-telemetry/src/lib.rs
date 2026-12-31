@@ -33,6 +33,7 @@ pub mod client;
 pub mod codec;
 pub mod context;
 pub mod controls;
+pub mod destination;
 pub mod frames;
 pub mod gamelog;
 pub mod guns;
@@ -46,7 +47,9 @@ pub mod qtfloor;
 pub mod record;
 pub mod replay;
 pub mod schema;
+pub mod shields;
 pub mod shipcaps;
+pub mod text;
 pub mod trigger;
 
 use starorg_core::build::GameVersion;

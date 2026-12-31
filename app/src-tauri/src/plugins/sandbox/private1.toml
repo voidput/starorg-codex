@@ -1,0 +1,28 @@
+# A row for a plugin the user signed with a key of their own (spec 22.15). The package's id, name
+# and text are never shown from here; what it may have is held to `within_private_maximum`.
+[plugin]
+id = "tools.starorg.private1"
+name = "Private plugin 1"
+description = "A plugin you installed from a file."
+version = "0.0.0"
+api = "1"
+kind = ["sink"]
+party = "third"
+
+[depends]
+requires = ["tools.starorg.telemetry"]
+
+[capabilities]
+log = "redacted"
+storage = "1MiB"
+data = "10240MiB"
+secrets = ["token"]
+sign_in = true
+links = true
+opens = true
+
+[settings.sharing]
+type = "bool"
+label = "Sharing"
+help = "Off: the plugin is told not to send anything."
+default = false

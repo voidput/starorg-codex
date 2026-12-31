@@ -9,6 +9,7 @@
   import PluginHead from './PluginHead.svelte';
   import PluginSection from './PluginSection.svelte';
   import PluginOptions from './PluginOptions.svelte';
+  import PackagePluginPage from './PackagePluginPage.svelte';
   import TelemetryPluginPage from './TelemetryPluginPage.svelte';
   import BridgePluginPage from './BridgePluginPage.svelte';
   import McpDesignDrafts from '@/components/settings/McpDesignDrafts.svelte';
@@ -18,9 +19,11 @@
   import DevtoolsPluginPage from './DevtoolsPluginPage.svelte';
   import JoysticksPluginPage from './JoysticksPluginPage.svelte';
   import NavPluginPage from './NavPluginPage.svelte';
+  import TradeLogPluginPage from './TradeLogPluginPage.svelte';
   import DumpersPluginPage from './DumpersPluginPage.svelte';
   import SettingsBackupPluginPage from './SettingsBackupPluginPage.svelte';
-  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import { packageReady } from '@/lib/pluginPackages';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -29,7 +32,7 @@
   const p = $derived(plugins.rows.find((x) => x.id === id));
   /** Until it is on: its Connection section turns it on, not the switch. */
   const settingUp = $derived(pluginSwitch.settingUp === id && !p?.enabled);
-  const on = $derived(!!p && p.enabled && p.state.state !== 'unavailable');
+  const on = $derived(!!p && p.enabled && p.state.state !== 'unavailable' && packageReady(p));
   const refs = $derived(p ? [refsText('Needs', p.requires), refsText('Used by', p.used_by)].filter(Boolean).join(' · ') : '');
   const holds = $derived(p && plugins.list ? holdsText(p, plugins.list) : null);
 </script>
@@ -45,7 +48,8 @@
     </Card.Content>
   </Card.Root>
   {#if id === MCP_PLUGIN && p.state.state !== 'unavailable'}<McpDesignDrafts />{/if}
-  {#if on || settingUp}
+  {#if p.package && p.state.state !== 'unavailable'}<PackagePluginPage {p} />
+  {:else if on || settingUp}
     <div class="grid gap-2">
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
       {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
@@ -54,6 +58,7 @@
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
       {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />
       {:else if id === NAV_PLUGIN}<NavPluginPage />
+      {:else if id === TRADE_LOG_PLUGIN}<TradeLogPluginPage />
       {:else if id === SETTINGS_BACKUP_PLUGIN}<SettingsBackupPluginPage />
       {:else if id === DEVTOOLS_PLUGIN}<DevtoolsPluginPage />
       {:else if id === DUMPERS_PLUGIN}<DumpersPluginPage />{/if}

@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
+import { autoWhat, parseAutoWhat,
   AUTO_OPEN_START,
   CHECK_EVERY_DEFAULT,
   DISPLAY_AUTO_CLOSE_KEY,
@@ -346,4 +346,14 @@ test('the Live page joins a stream the display started, once; holding it already
   assert.equal(liveStartNeeded({ target: 'i/PTU', streaming: 'i/LIVE', holding: true }), true);
   assert.equal(liveStartNeeded({ target: 'i/PTU', streaming: '', holding: true }), true);
   assert.equal(liveStartNeeded({ target: '', streaming: '', holding: false }), false);
+});
+
+test('what opens: the last thing, or a chosen set, and the last thing once that set is gone', () => {
+  assert.equal(parseAutoWhat(null), 'last', 'as before the choice was there');
+  for (const bad of ['', 'set:', 'set:A B', 'set:../x', 'other', `set:${'x'.repeat(41)}`]) assert.equal(parseAutoWhat(bad), 'last', bad);
+  assert.equal(parseAutoWhat('set:set-2'), 'set:set-2');
+  const sets = [{ id: 'set-1' }, { id: 'set-2' }];
+  assert.deepEqual(autoWhat('last', sets), { kind: 'last' });
+  assert.deepEqual(autoWhat('set:set-2', sets), { kind: 'set', set: sets[1] });
+  assert.deepEqual(autoWhat('set:set-3', sets), { kind: 'gone' });
 });

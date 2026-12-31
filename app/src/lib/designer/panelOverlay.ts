@@ -7,16 +7,15 @@
  * of the catalogue's grammar and never identity class. Pure; node tests
  * (tests/designerpaneloverlay.test.ts).
  */
-import type { SignalWire, TelemetrySignals } from '../contract/telemetry.ts';
-import { BUILTIN_LOOKS, isBuiltinLookId, parseLook, type Look } from './look.ts';
+import type { TelemetrySignals } from '../contract/telemetry.ts';
+import type { Look } from './look.ts';
 import type { RelayTeam, RelayTeamMember } from '../contract/relay.ts';
 import { MAX_TEAM_ROWS, hasTeamPart, parsePanel, type Panel } from './panel.ts';
 import { NO_TEAM, SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { cleanText } from './text.ts';
-import { validSignalId } from './rules.ts';
-import { isIdentitySignal } from './signals.ts';
-import { isPositionSignal } from './values.ts';
 import type { PanelStreamHandlers } from './panelStream.ts';
+import { obj, readLook, readValues, LIVE_LINKS, QUIET_MS } from './streamValues.ts';
+export { readLook, readValues, LIVE_LINKS, QUIET_MS } from './streamValues.ts';
 
 export interface PanelSourcePage {
   id: string;
@@ -27,22 +26,12 @@ export interface PanelSourcePage {
   look: Look;
 }
 
-type Raw = Record<string, unknown>;
-const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : d);
 
 /** The slot a page's path names (`/p/panel-3` gives `panel-3`), or null. */
 export function slotOf(path: string): string | null {
   const m = /^\/p\/(panel-[1-8])\/?$/.exec(path);
   return m ? m[1]! : null;
-}
-
-/** A look as the app serves it: a built-in by its id, or a document; the HUD look for anything else. */
-export function readLook(v: unknown): Look {
-  const lk = obj(v);
-  if (lk && isBuiltinLookId(lk.builtin)) return BUILTIN_LOOKS[lk.builtin];
-  const r = lk?.doc ? parseLook(lk.doc) : null;
-  return r?.ok ? r.look : BUILTIN_LOOKS.hud;
 }
 
 /** A `hello`'s `source` or a `config`, read; null when it is not one. */
@@ -60,22 +49,6 @@ export function readSource(v: unknown): PanelSourcePage | null {
     panel: p.ok ? p.panel : null,
     look: readLook(o.look),
   };
-}
-
-/**
- * A `values` event as the signals answer the renderer reads: catalogue-shaped ids only, never
- * identity. `position`: the game overlay's window, the player's own screen, keeps `nav.*` (where the
- * player is); the app sends it there only with Navigation's "Show my position over the game" on
- * (game_overlay/desk.rs `AppSource::values`). A stream page never passes it.
- */
-export function readValues(v: unknown, seq: number, atMs: number, position = false): TelemetrySignals {
-  const o = obj(obj(v)?.values) ?? {};
-  const values: Record<string, SignalWire> = {};
-  for (const [k, x] of Object.entries(o).slice(0, 512)) {
-    if (!validSignalId(k) || (isIdentitySignal(k) && !(position && isPositionSignal(k)))) continue;
-    values[k] = x as SignalWire;
-  }
-  return { version: 1, seq, at_ms: atMs, values };
 }
 
 const share = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null);
@@ -130,11 +103,6 @@ export function readTeam(raw: unknown): RelayTeam | null {
     help: { ready: false, left_s: null, place: null, system: null },
   };
 }
-
-/** Links that carry current values (`sample`: the overlay's made-up ones). */
-export const LIVE_LINKS: readonly string[] = ['streaming', 'replay', 'sample'];
-/** No event for this long (the app sends one a second): the values read STALE. */
-export const QUIET_MS = 3000;
 
 /** What the page draws. */
 export interface PanelPageView {

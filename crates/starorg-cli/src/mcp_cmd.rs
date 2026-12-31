@@ -411,7 +411,7 @@ pub fn run(
     }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    match starorg_mcp::stdio::serve(&server, stdin.lock(), stdout.lock(), |_| {}) {
+    match starorg_mcp::stdio::serve(&server, stdin.lock(), stdout, |_| {}) {
         Ok(()) => ExitCode::from(exit::OK),
         Err(e) => {
             log_line!("starorg-codex mcp: {e}");

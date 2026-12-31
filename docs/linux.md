@@ -1,7 +1,7 @@
 ---
 title: Linux
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Linux
@@ -181,6 +181,20 @@ use pacman, apt or dnf there; everything goes into your home folder:
 3. If it does not start, run it from Konsole with `--appimage-extract-and-run` and see
    [Troubleshooting](#troubleshooting).
 
+## Start with the PC
+
+Settings > Look and window > **Start StarOrg Codex when the PC starts** (off; setup asks it too)
+writes one file, `starorg-codex-autostart.desktop`, in `~/.config/autostart/` (in
+`$XDG_CONFIG_HOME/autostart/` when that is set). Your desktop runs it after you sign in. It names the
+AppImage file itself, or the program of a deb or rpm install.
+
+- **Moved the AppImage?** The entry still names the old place. Settings then says that it starts
+  another copy; turn the switch on to point it at this one.
+- **Remove it by hand:** `rm ~/.config/autostart/starorg-codex-autostart.desktop`. The switch does the
+  same, and never touches an entry the app did not make.
+- **Flatpak or Snap:** the switch says *Not available in this package.* Add the app in your desktop's
+  autostart settings.
+
 ## Verify the download (optional)
 
 Each release has `SHA256SUMS` over every file and a build provenance attestation per file.
@@ -323,15 +337,17 @@ it starts. It extracts what is missing, applies, and logs to
 
 ## The app link (starorg-codex)
 
-The app takes four kinds of `starorg-codex://` link:
+The app takes five kinds of `starorg-codex://` link:
 
 - `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
   example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
   It only navigates.
 - `starorg-codex://nav/go?...` shows a place on the Navigation page, for example from StarOrg Lab
   ([user guide](user-guide.md#a-place-from-a-website)). It only navigates.
-- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
-  only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+- `starorg-codex://fleet/import?ships=...` puts a ship list, for example from RSI+, into the paste box of
+  the Ships screen's import ([user guide](user-guide.md#a-ship-list-from-a-link)). It imports nothing.
+- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. This
+  version has no relay: the link only adds a line to Activity ([user guide](user-guide.md#share-with-a-relay)).
 - `starorg-codex://overlay/sample`, `overlay/sample-off` and `overlay/test-alert` press the stream
   overlay's **Sample data** and **Test alert**, only while the overlay is on
   ([stream overlay](telemetry-overlay.md#links-from-another-program)).

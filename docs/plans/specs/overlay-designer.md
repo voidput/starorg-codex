@@ -87,8 +87,17 @@ Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start w
 
 ## Ready-made overlays
 
-Flight strip, Combat corners, Quantum banner, Mining, Mission tracker, and Quiet (only shows
-something when there is something to show). All follow a theme.
+Flight strip, Combat corners, Quantum banner, Mining, Mission tracker, Navigation, and Quiet (only
+shows something when there is something to show). All follow a theme.
+
+For the game overlay: Visor, Dogfight, Turret, On foot and All round. Every part of them has **No box**,
+and none stands within a tenth of the canvas width of the middle. Lower third is for a stream.
+
+## No box
+
+`"bare": true` on a panel part: no plate, frame or title; the text gets an outline in the look's plate
+colour. Anything but `true` is dropped, and so is the field on the alerts in words. An older version
+drops it when it saves the design, and the panel has its box again.
 
 ## Sound
 
@@ -164,6 +173,12 @@ built-in groups (`PANEL_GROUPS`' labels, their order) and one group a pack. A ro
 only what its heading does not say (the alerts' "cards, only while an alert shows"). The search
 folds case and accents and needs every word in the name, the group or the old sub-line.
 
+Since 2.3 the column (`OverlayPartsList.svelte`) also serves the cockpit editor, and a player can group
+it by where a part is from (the start here), by what it shows (`panelTopic.ts`) or not at all, and
+sort it by name or size (`partList.ts` `viewParts`; remembered per place by `partView.svelte.ts`). The
+cockpit editor and Designer > Panels have filters too. Build on screen's drawer keeps the groups by
+where from, and shares the folded groups with this column.
+
 - Editor (`OverlayPartsList.svelte`): headings are buttons with `aria-expanded`, a chevron and the
   count; folded groups in localStorage `starorg:overlay-parts-folded`, all open at first. While a
   search runs every group with a hit shows open and nothing is folded or unfolded; no hit: "No part
@@ -210,12 +225,18 @@ well); a ready-made overlay what its panels need (`overlayNeeds`).
 - **Server and page**: `app/src-tauri/src/overlay/designs.rs` (`/d/<slot>`), `app/design-overlay.html`,
   `app/src/DesignOverlayApp.svelte`. Add to OBS takes a design as it takes a preset.
 - **Editor**: Designer > Overlays (`OverlaysTab.svelte`, `OverlayEditor.svelte`, `OverlayCanvas.svelte`).
+- **Cockpit guides** (2026-12-29): `CockpitPicker.svelte` over the canvas picks one of 20 ships;
+  `app/src/lib/designer/cockpitZones.ts` (pure, zones and math from Stay On Target, MIT) places the ship's
+  instruments on the canvas for the player's field of view, `OverlayCanvas.svelte` draws them, also in Build
+  on screen (`cockpit` in the kit). They are in window memory (`stores/cockpitGuide.svelte.ts`): never in a design,
+  the drawn overlay or OBS. `game_overlay_fov` gives the field of view (vertical degrees) and nothing else of the
+  game's `attributes.xml`; without one the player types it.
 - **Game.log events**: no part of their own; a panel of yours with a readout of the last Game.log event.
 - **Ready-made**: the six named above, `app/src/lib/designer/builtins/overlays.ts`.
 - **Sharing**: Share kind `overlay`, pack kind `overlay` (folder `overlays/`).
 - **Assistant**: kind `overlay` in the six design tools, the draft card and the pictures; `design_guide`
   has the topic `overlays`.
 
-Tests: `overlaydesigns`, `designoverlaypage`, `overlaybuiltins`, `overlayuse`, `designerdrafts` and
+Tests: `overlaydesigns`, `cockpitzones`, `designoverlaypage`, `overlaybuiltins`, `overlayuse`, `designerdrafts` and
 `designguide` in `app/tests`; `overlay::designs_tests`, `designer::overlay_design` and the pack tests in the
 app crate; `crates/starorg-mcp/tests/designs.rs`.
