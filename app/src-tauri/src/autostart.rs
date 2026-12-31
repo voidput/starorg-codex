@@ -31,6 +31,7 @@ pub const RUN_VALUE: &str = "StarOrg Codex";
 const RUN_MAX: usize = 260;
 const ENTRY_LIMIT: u64 = 64 * 1024;
 
+#[cfg(any(target_os = "linux", test))]
 const PACKAGED: &str =
     "Not available in this package. Add it in your desktop's autostart settings.";
 const STORE: &str = "Not available in the Microsoft Store version yet.";
