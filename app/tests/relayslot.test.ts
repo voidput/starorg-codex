@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SECRETS_GO, addressConfirm, importText, linkNeeds, needsAddressConfirm, partOfStep, relayMissing, relaySlotBuild } from '../src/lib/relayslot.ts';
 import { DEMO_JOIN_LINK, createRelayMock } from '../src/lib/contract/mock-relay.ts';
-import type { RelayPluginDemo } from '../src/lib/contract/mock-relay-slot.ts';
-import type { PluginList } from '../src/lib/contract/plugins.ts';
+import { RELAY_PLUGIN_STATES, relayReviews, withRelayPackage, type RelayPluginDemo } from '../src/lib/contract/mock-relay-slot.ts';
+import { givenTexts, heldChip, packageReady, stateHelp } from '../src/lib/pluginPackages.ts';
+import { pluginMark } from '../src/lib/plugins.ts';
+import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
 import type { RelayStatus } from '../src/lib/contract/relay.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -105,12 +107,44 @@ test('a relay on the own network is asked about once, by its address', async () 
 // question about what it saved must not take them in.
 test('removing the relay plugin says that the sign-in always goes', () => {
   assert.equal(SECRETS_GO, 'The relay sign-in and room password are always removed.');
-  const dialog = readFileSync(new URL('../src/components/settings/plugins/PackageDialogs.svelte', import.meta.url), 'utf8');
-  const [question] = dialog.slice(dialog.indexOf('What it saved on this PC')).split('</fieldset>');
-  assert.ok(question!.includes('{KEEP_SAVED}') && !/sign-in|RELAY_PLUGIN/.test(question!));
-  assert.ok(dialog.includes('{SECRETS_GO}'));
+  const read = (f: string) => readFileSync(new URL(`../src/components/settings/plugins/${f}.svelte`, import.meta.url), 'utf8');
+  const [question] = read('SavedDialog').split("What it saved on this PC</legend>")[1]!.split('</fieldset>');
+  assert.ok(question!.includes('SAVED_CHOICES') && !/sign-in|RELAY_PLUGIN/.test(question!));
+  // Outside that question, and only for the relay.
+  const page = read('PackagePluginPage');
+  assert.match(page, /{#if isRelay}\s*<div[^>]*>\s*<p>{SECRETS_GO}<\/p>/);
+  assert.match(page, /const signsIn = \$derived\(!isRelay &&/);
 });
 
 test("the page opens where the wizard's step was", () => {
   assert.deepEqual((['relay', 'room', 'sign_in', 'groups', 'review', 'missing'] as const).map(partOfStep), ['join', 'join', 'sign_in', 'data', null, null]);
+});
+
+// One dialog for every package; these lines are the relay's own.
+test('an update of the relay says that sharing ends, and a review says that GitHub is asked', () => {
+  const dialog = readFileSync(new URL('../src/components/settings/plugins/PluginReviewDialog.svelte', import.meta.url), 'utf8');
+  assert.match(dialog, /{#if r\.id === RELAY_PLUGIN && r\.previous}<p[^>]*>{UPDATE_ENDS}/);
+  assert.match(dialog, /!r\.private && lines\.some\(\(l\) => l\.kind === 'net' \|\| l\.kind === 'user_origin'\)/);
+  assert.ok(dialog.includes('{#if follows}<p>{ASKS_GITHUB}</p>'));
+  const { review, update } = relayReviews();
+  assert.ok(review.lines.some((l) => l.kind === 'user_origin') && !review.previous && !!update.previous);
+});
+
+test('every state of the relay package has its words, and a stop offers no way round it', () => {
+  const row = samples.plugins_list_packages.plugins[0] as PluginInfo;
+  const base: PluginList = { api: '1', error: null, plugins: [{ ...row, id: 'tools.starorg.relay', name: 'Telemetry relay', enabled: false, state: { state: 'off' } }] };
+  for (const s of RELAY_PLUGIN_STATES) {
+    const p = withRelayPackage(base, s).plugins[0]!;
+    const k = p.package!;
+    const [ready, chip] = [packageReady(p), heldChip(p)];
+    assert.equal(ready, k.state === 'ready', s);
+    assert.equal(!!chip, !ready && !!k.installed, s);
+    if (!ready) assert.ok(k.text && stateHelp(k.state)!.text, s);
+    if (k.state === 'blocked_by_starorg' && k.installed) assert.equal(chip!.label, 'Stopped by StarOrg');
+    const given = k.installed ? givenTexts(k.installed, String) : [];
+    assert.equal(new Set(given).size, given.length, 'each line once: the page keys them by their text');
+    const mark = pluginMark(p, [p]).words;
+    assert.equal(mark, !k.installed ? 'not installed' : ready ? 'off' : 'needs attention', s);
+  }
+  assert.match(stateHelp('blocked_by_starorg')!.text, /nothing here can start it/);
 });

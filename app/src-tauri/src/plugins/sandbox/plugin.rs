@@ -1,15 +1,16 @@
 //! A slot as a plugin of the host: its switch, may its package run, and the thread it runs on.
 
+use std::collections::BTreeMap;
 #[cfg(feature = "relay-plugin")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use starorg_plugin_api::wasm::{StatusState, StopReason as WireReason};
+use starorg_plugin_api::wasm::{MAX_OPTIONS, StatusState, StopReason as WireReason};
 use starorg_plugin_api::{
     Availability, Manifest, Plugin, PluginCtx, PluginError, PluginId, Readiness, Report,
-    StopReason, SwitchOutcome, Unavailable,
+    SettingType, SettingValue, StopReason, SwitchOutcome, Unavailable,
 };
 use starorg_plugin_host::OptionStore;
 use starorg_plugin_host::sandbox::{
@@ -20,6 +21,8 @@ use starorg_plugin_host::sandbox::{
 use super::engine::EngineGuest;
 use super::packages::Packages;
 use super::services::data::DataStart;
+use super::services::links::HandError;
+use super::services::signin::{ClickError, SignInPhase};
 use super::services::{Services, Start};
 use super::slots::{SWITCH, SlotDef};
 use starorg_plugin_host::saved::DEFAULT_DATA_LIMIT;
@@ -38,6 +41,10 @@ struct Running {
     done: Mutex<Receiver<()>>,
     /// It holds `log`.
     reads_log: bool,
+    /// The keys of the switches a private package brings.
+    own: Vec<String>,
+    /// The switches it was last started with.
+    options: Mutex<BTreeMap<String, bool>>,
 }
 
 impl Running {
@@ -114,6 +121,71 @@ impl SlotPlugin {
         }
     }
 
+    /// The plugin's switches: the `bool` settings of the slot's own manifest, and `own`, those of
+    /// a private package. With the saved value or the default, which is off for `own`.
+    pub(super) fn switches(&self, stub: &Manifest, own: &[String]) -> BTreeMap<String, bool> {
+        let switches = stub.settings.iter().filter(|f| f.ty == SettingType::Bool);
+        switches
+            .take(MAX_OPTIONS)
+            .map(|f| {
+                let saved = self.options.as_ref();
+                let saved = saved.and_then(|o| o.get(self.slot.id, &f.key));
+                let default = f.default == SettingValue::Bool(true);
+                (f.key.clone(), saved.unwrap_or(default))
+            })
+            .chain(own.iter().map(|key| (key.clone(), self.own_switch(key))))
+            .collect()
+    }
+
+    /// A switch that a private package brings.
+    pub fn own_switch(&self, key: &str) -> bool {
+        let saved = self.options.as_ref();
+        saved.and_then(|o| o.get(self.slot.id, key)) == Some(true)
+    }
+
+    /// The user changes one of those. The caller knows that the package has it.
+    pub fn set_own_switch(&self, key: &str, on: bool) -> Result<(), String> {
+        let options = self.options.as_ref();
+        options
+            .ok_or("this app keeps no plugin options")?
+            .set(self.slot.id, key, on)?;
+        self.option_changed();
+        Ok(())
+    }
+
+    /// Switches off what an earlier package brought and `own`, the one that is there now, does
+    /// not: a switch of the same name in a later one starts off.
+    pub fn forget_other_switches(&self, own: &[String]) -> Result<(), String> {
+        let (Some(options), Ok(stub)) = (&self.options, Manifest::parse(self.slot.stub)) else {
+            return Ok(());
+        };
+        for key in options.keys(self.slot.id) {
+            let known =
+                key == SWITCH || stub.settings.iter().any(|f| f.key == key) || own.contains(&key);
+            if !known && options.get(self.slot.id, &key) == Some(true) {
+                options.set(self.slot.id, &key, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Its switches as they are for a plugin that was never here.
+    pub fn forget_switches(&self) -> Result<(), String> {
+        let (Some(options), Ok(stub)) = (&self.options, Manifest::parse(self.slot.stub)) else {
+            return Ok(());
+        };
+        for f in stub.settings.iter().filter(|f| f.ty == SettingType::Bool) {
+            let default = f.default == SettingValue::Bool(true);
+            if options
+                .get(self.slot.id, &f.key)
+                .is_some_and(|on| on != default)
+            {
+                options.set(self.slot.id, &f.key, default)?;
+            }
+        }
+        self.forget_other_switches(&[])
+    }
+
     /// Is nothing of it left: no thread, no code, no memory? Waits up to `longest` for it.
     pub fn has_ended(&self, longest: Duration) -> bool {
         let running = lock(&self.running).clone();
@@ -123,6 +195,50 @@ impl SlotPlugin {
     /// Bytes this plugin has sent to its named hosts today (UTC), and how many it may send.
     pub fn sent_today(&self) -> (u64, u64) {
         self.services.sent_today(self.slot)
+    }
+
+    /// The user pressed Connect. The one way a sign-in starts.
+    pub fn sign_in(&self) -> Result<(), ClickError> {
+        self.services.sign_in(self.slot)
+    }
+
+    pub fn is_signed_in(&self) -> bool {
+        self.services.is_signed_in(self.slot)
+    }
+
+    /// How far the sign-in is that the user last began.
+    pub fn sign_in_phase(&self) -> SignInPhase {
+        self.services.sign_in_phase(self.slot)
+    }
+
+    /// Deletes the plugin's sign-in, also with the plugin stopped, blocked or failed. A running
+    /// one is told and starts again without it, whatever became of the entry.
+    pub fn sign_out(&self) -> Result<(), String> {
+        let gone = self.services.sign_out(self.slot);
+        if let Some(control) = self.control() {
+            control.sign_in_changed();
+        }
+        gone
+    }
+
+    /// The user said yes to a link: the running plugin gets its name and checked values.
+    pub fn hand_link(
+        &self,
+        name: &str,
+        values: crate::pluginlink::Values,
+    ) -> Result<(), HandError> {
+        self.services.hand_link(self.slot, name, values)
+    }
+
+    /// The user pressed a button of the plugin's page that leads to a web address.
+    pub fn open_in_browser(&self, url: &str) -> Result<(), String> {
+        self.services.open_in_browser(url)
+    }
+
+    /// What reads the game's log for the plugins.
+    #[cfg(all(test, not(feature = "store")))]
+    pub(super) fn logs(&self) -> &Arc<super::services::log::LogHub> {
+        self.services.logs()
     }
 
     /// The handle on the running plugin, for the app's own code.
@@ -143,17 +259,26 @@ impl SlotPlugin {
         let stub = Manifest::parse(self.slot.stub)
             .map_err(|_| PluginError::new("this app has no valid slot for the plugin"))?;
         let grants = self.packages.grants(&stub.id);
-        if !grants.is_empty() && grants.iter().all(|g| g.starts_with("content:")) {
+        if !grants.is_empty()
+            && grants
+                .iter()
+                .all(|g| g.starts_with("content:") || g == "opens")
+        {
             let checked = self.packages.check(self.slot, &stub);
             if !checked.map_err(failed)?.has_code() {
-                // Themes, widgets and layouts are all it is: nothing runs.
+                // Themes, widgets, layouts and buttons are all it is: nothing runs.
                 return Ok(());
             }
         }
         let refused = |e: starorg_plugin_host::sandbox::GrantError| PluginError::new(e.to_string());
         let granted = Granted::parse(&grants).map_err(refused)?;
 
-        let checked = if granted.data().is_some() || granted.value_count().is_some() {
+        let signs_in = granted.has("sign_in") || granted.has("secrets");
+        let checked = if self.slot.is_private()
+            || signs_in
+            || granted.data().is_some()
+            || granted.value_count().is_some()
+        {
             Some(self.packages.check(self.slot, &stub).map_err(failed)?)
         } else {
             None
@@ -167,8 +292,12 @@ impl SlotPlugin {
             }
             _ => None,
         };
+        let sign_in = checked.as_ref().and_then(|c| c.sign_in().cloned());
+        let slug = checked.as_ref().and_then(|c| c.slug());
+        let own = (checked.as_ref()).map_or_else(Vec::new, |c| c.switches());
         let values = checked.map(|c| c.values().to_vec()).unwrap_or_default();
 
+        let switches = self.switches(&stub, &own);
         let load = {
             let (packages, slot) = (self.packages.clone(), self.slot);
             move || packages.load(slot, &stub)
@@ -179,12 +308,15 @@ impl SlotPlugin {
         };
         let reads_log = granted.log().is_some();
         let start = {
+            // What its page shows: its row can read the same after it.
             let (ctx, changed) = (ctx.clone(), ctx.clone());
             Start {
                 audit: Arc::new(move |scope, counts| audit_counts(&ctx, scope, counts)),
-                changed: Arc::new(move || changed.report(Report::ActivityChanged)),
+                changed: Arc::new(move || changed.report(Report::PageChanged)),
                 data,
                 values,
+                slug,
+                sign_in,
             }
         };
         let audit = ctx.clone();
@@ -209,6 +341,7 @@ impl SlotPlugin {
             random: Box::new(random),
             app_version: env!("CARGO_PKG_VERSION").into(),
             on_denied: Arc::new(move |scope, what| audit_denied(&audit, scope, what)),
+            options: switches.clone(),
         })
         .map_err(refused)?;
 
@@ -247,6 +380,8 @@ impl SlotPlugin {
             status,
             done: Mutex::new(done),
             reads_log,
+            own,
+            options: Mutex::new(switches),
         }));
         Ok(())
     }
@@ -258,7 +393,12 @@ impl Plugin for SlotPlugin {
     }
 
     fn availability(&self) -> Availability {
-        if super::in_this_flavour() {
+        let here = if self.slot.is_private() {
+            super::private_in_this_flavour()
+        } else {
+            super::in_this_flavour()
+        };
+        if here {
             Availability::Available
         } else {
             Availability::Unavailable(Unavailable::StoreBuild)
@@ -326,6 +466,20 @@ impl Plugin for SlotPlugin {
             r.control.interrupt();
             // Still not over: it carries out nothing any more, and `start` refuses until it is.
             r.is_over(GRACE);
+        }
+    }
+
+    fn option_changed(&self) {
+        // Held, so that a start that has read the old values is done first.
+        let running = lock(&self.running);
+        let (Some(r), Ok(stub)) = (running.as_ref(), Manifest::parse(self.slot.stub)) else {
+            return;
+        };
+        let now = self.switches(&stub, &r.own);
+        let mut given = lock(&r.options);
+        if *given != now {
+            r.control.set_options(now.clone());
+            *given = now;
         }
     }
 

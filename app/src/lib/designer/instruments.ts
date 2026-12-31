@@ -7,7 +7,7 @@ import type { BannerEl, BannerItem, Mark, ToneRule, Tone } from './panel.ts';
 import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
 import { defOf } from './pluginValues.ts';
 import type { SignalDef } from './signals.ts';
-import { unreadable } from './keys.ts';
+import { unreadable } from './keyState.ts';
 import { textWidth } from './fit.ts';
 import { readSignal, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';

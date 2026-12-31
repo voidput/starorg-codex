@@ -17,9 +17,18 @@
   .dz [data-slot='select-trigger'] {
     min-height: 44px;
   }
-  .dz [data-dz-handle] {
-    width: 44px !important;
-    height: 44px !important;
+  /* A box on a canvas is as large as what it stands for, never padded to a target. */
+  .dz .dz-el {
+    min-height: 0;
+  }
+  .dz .dz-grip {
+    --reach: 28px;
+  }
+  .dz .dz-stage-grip {
+    height: 44px;
+  }
+  .dz .dz-stage-grip::after {
+    top: 20px;
   }
 }
 
@@ -53,6 +62,20 @@
   max-height: calc(100dvh - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* Wide canvas: the lists go under it, as on a narrow window (which has its own layout below). */
+@container dz (min-width: 940px) {
+  .dz-shell[data-wide] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'canvas canvas'
+      'insp cat';
+  }
+  .dz-shell[data-wide] > :is(.dz-cat, .dz-insp) {
+    position: static;
+    max-height: 70dvh;
+  }
 }
 
 /* Narrow: canvas first, then inspector and catalogue side by side, then one column. */
@@ -176,19 +199,82 @@
   text-overflow: ellipsis;
   pointer-events: none;
 }
-.dz-handle {
+.dz-grips {
   position: absolute;
-  right: -7px;
-  bottom: -7px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
+  z-index: 3;
+  pointer-events: none;
+  container: dzgrips / size;
+}
+.dz-grip {
+  --reach: 12px;
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
   border: 1px solid var(--background);
+  border-radius: 3px;
   background: var(--primary);
-  cursor: nwse-resize;
+  pointer-events: auto;
   touch-action: none;
+}
+.dz-grip[data-side='x'] {
+  height: 22px;
+  margin-top: -11px;
+  width: 7px;
+  margin-left: -3.5px;
+}
+.dz-grip[data-side='y'] {
+  width: 22px;
+  margin-left: -11px;
+  height: 7px;
+  margin-top: -3.5px;
+}
+/* Held larger than drawn. */
+.dz-grip::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--t) * var(--reach) * -1) calc(var(--r) * var(--reach) * -1) calc(var(--b) * var(--reach) * -1) calc(var(--l) * var(--reach) * -1);
+}
+.dz-grips[data-dragging] {
+  opacity: 0;
+}
+/* A small box keeps its middle for moving it: corners only. */
+@container dzgrips (max-width: 63.98px) {
+  .dz-grip[data-side='y'] {
+    display: none;
+  }
+}
+@container dzgrips (max-height: 63.98px) {
+  .dz-grip[data-side='x'] {
+    display: none;
+  }
+}
+.dz-stage-grip {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  border-radius: 6px;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+.dz-stage-grip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 64px;
+  height: 4px;
+  margin-left: -32px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+.dz-stage-grip:hover::after,
+.dz-stage-grip:focus-visible::after {
+  background: var(--primary);
+}
+.dz-stage-grip:focus-visible {
+  outline: 2px solid var(--ring);
 }
 .dz-ghost {
   position: absolute;
@@ -196,6 +282,28 @@
   border-radius: 3px;
   background: color-mix(in oklab, var(--primary) 18%, transparent);
   pointer-events: none;
+  z-index: 2;
+}
+/* A neighbour making room. */
+.dz-ghost[data-other] {
+  border-color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  background: transparent;
+}
+.dz-ghost-size {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dz-ghost-size[data-limit] {
+  color: var(--warning);
 }
 .dz-ghost[data-bad] {
   border-color: var(--destructive);
@@ -261,6 +369,72 @@
 }
 .dz-line .cp-banner::before {
   animation: none !important;
+}
+/* A place with several panels: its tabs over the one that is open (PlaceTabs.svelte). */
+.dz-tabbed {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+/* The tabs have the whole height given; the line is under it. */
+.dz-tabs {
+  box-sizing: content-box;
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  border-bottom: 1px solid;
+}
+.dz-tab {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-bottom: 3px solid;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dz-tab[data-open] {
+  font-weight: 700;
+}
+.dz-tab-mark {
+  flex: none;
+  min-width: 17px;
+  border: 1.5px solid;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
+.dz-tabbed-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.dz-tabbed-body > * {
+  width: 100%;
+  height: 100%;
+}
+/* The tab says its name; a head that says more (STALE, a plugin's name) stays, and so does the frame that is drawn with it. */
+.dz-tabbed-body .cp-title,
+.dz-tabbed-body .cp:not([data-frame='elbow']) > .cp-head:not(:has(> :not(.cp-title, .cp-sr))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Its place stays the second row when the head is out of the way. */
+.dz-tabbed-body .cp:not([data-bare]) > .cp-body {
+  grid-row: 2;
 }
 .dz-missing {
   display: grid;

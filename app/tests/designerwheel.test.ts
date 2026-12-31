@@ -2,6 +2,7 @@
 // touch check and the built-in wheel panels (docs/plans/specs/radial-wheel.md). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../src/lib/designer/wheelMenu.ts';
 import { MAX_SLICES, PANEL_FORMAT, actionsOf, parsePanel, signalsOf, type PanelParse, type WheelEl } from '../src/lib/designer/panel.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
 import { WHEEL_CORNERS, wheelFace, wheelForm, wheelHit, wheelRing, wheelStep, wheelTouch, wheelUnrolled } from '../src/lib/designer/wheel.ts';
@@ -166,7 +167,7 @@ test('built-in wheels: listed, parse clean, emotes stateless and the ship wheel 
   for (const [id, panel] of Object.entries(wheels.panels)) {
     const r = ok(parsePanel(panel, { source: 'stored' }));
     assert.deepEqual(r.issues, [], id);
-    assert.equal(r.panel.elements[0].kind, 'wheel', id);
+    assert.equal(r.panel.elements[0].kind, /-(pages|actions)-wheel$/.test(id) ? 'wheel_menu' : 'wheel', id);
   }
   const emotes = wheels.panels['builtin-emote-wheel'].elements[0] as WheelEl;
   assert.ok(emotes.items.every((c) => !c.when && c.action.startsWith('emote_')));

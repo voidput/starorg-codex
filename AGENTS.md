@@ -51,6 +51,8 @@ cargo test --release --locked -p starorg-cli --test worker    # release profile,
 (cd app/src-tauri && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 (cd app/src-tauri && cargo clippy --all-targets --locked --features store -- -D warnings \
   && cargo test --locked --features store --lib -- update plugins)   # Microsoft Store flavour
+(cd app/src-tauri && cargo clippy --all-targets --locked --features relay -- -D warnings \
+  && cargo test --locked --features relay --lib)   # the telemetry relay (not in the default build since 2.3)
 (cd app/src-tauri && cargo clippy --all-targets --locked --features virpil -- -D warnings \
   && cargo test --locked --features virpil --lib)   # Virpil lights (HID on); then the device crates:
 cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid

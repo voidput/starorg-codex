@@ -309,6 +309,17 @@
     background: var(--primary);
     touch-action: none;
   }
+  /* Held larger than drawn. */
+  .oc-handle::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  @media (pointer: coarse) {
+    .oc-handle::before {
+      inset: -14px;
+    }
+  }
   /* Over the game (Arrange on screen): the arranging chrome's --arr-* values of ArrangeLayer.svelte,
      an accent line beside a dark one so a frame shows on any picture, square handles. */
   [data-bare] .oc-part {

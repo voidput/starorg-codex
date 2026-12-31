@@ -5,7 +5,7 @@
 //! - Up to [`Slot::COUNT`] of them ([`Slot`]): labels [`DISPLAY_LABELS`], read back by the strict
 //!   [`slot_of`]. Slot 1 is the first display ([`DISPLAY_LABEL`]); each slot has its own status,
 //!   mode, reopen, zoom and hold on the stream, and exactly the same permissions.
-//! - Page `index.html?window=display`, with `&slot=2` or `3` for the others (the webview picks its
+//! - Page `index.html?window=display`, with `&slot=2` to `6` for the others (the webview picks its
 //!   root by that query). Its own capability (`capabilities/telemetry-display.json`) adds only window
 //!   dragging, resize dragging, fullscreen and close to `core:default`; its frame is set from
 //!   Rust (`telemetry_display_mode`), never from the webview.
@@ -41,8 +41,14 @@ use tauri::{Emitter, Manager};
 /// The first display's label (slot 1).
 pub const DISPLAY_LABEL: &str = "telemetry-display";
 /// The label of every slot, in order. The capability lists the same ones, spelled out.
-pub const DISPLAY_LABELS: [&str; Slot::COUNT] =
-    [DISPLAY_LABEL, "telemetry-display-2", "telemetry-display-3"];
+pub const DISPLAY_LABELS: [&str; Slot::COUNT] = [
+    DISPLAY_LABEL,
+    "telemetry-display-2",
+    "telemetry-display-3",
+    "telemetry-display-4",
+    "telemetry-display-5",
+    "telemetry-display-6",
+];
 /// Event name of [`DisplayStatus`]: the display opened or closed.
 pub const DISPLAY_EVENT: &str = "telemetry-display";
 /// The page it loads (main.ts picks the display's root by the query).
@@ -68,8 +74,10 @@ const TAP_TAKES_FOCUS: bool = !cfg!(windows);
 pub struct Slot(u8);
 
 impl Slot {
-    /// How many displays there can be: each is a webview of its own and gets every event.
-    pub const COUNT: usize = 3;
+    /// How many displays there can be. Each open one is a webview of its own and gets every event;
+    /// one that is not open costs nothing. The capability, [`DISPLAY_LABELS`] and TS
+    /// `DISPLAY_SLOTS` follow it (`the_capability_and_the_window_list_the_same_displays`).
+    pub const COUNT: usize = 6;
     pub const FIRST: Self = Self(1);
 
     pub fn all() -> impl Iterator<Item = Self> {
@@ -566,8 +574,12 @@ pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindo
 /// choice). Rectangle in physical px, `scale` its scale factor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayMonitor {
-    /// The name Tauri reports (on Linux the model, not the connector); `None` when it has none.
+    /// The name Tauri reports, which saved places and sets are matched by (on Windows a device
+    /// path); `None` when it has none.
     pub name: Option<String>,
+    /// What the player reads ([`crate::monitor_models`]); `None` when nothing names it.
+    #[serde(default)]
+    pub model: Option<String>,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -590,12 +602,14 @@ pub struct DisplayMonitors {
     pub can_place: bool,
 }
 
-/// The monitors in [`DisplayMonitors`] form; `main` is the primary one's index.
+/// The monitors in [`DisplayMonitors`] form; `main` is the primary one's index, `found` the models
+/// the system tells apart from the monitors' names.
 pub fn monitor_list(
     monitors: &[MonitorRect],
     scales: &[f64],
     main: Option<usize>,
     pixels: &[(u32, u32)],
+    found: &[crate::monitor_models::Found],
     can_place: bool,
 ) -> DisplayMonitors {
     DisplayMonitors {
@@ -607,6 +621,7 @@ pub fn monitor_list(
                 let (pixel_width, pixel_height) = pixels.get(i).copied().unwrap_or(of_rect);
                 DisplayMonitor {
                     name: m.name.clone(),
+                    model: crate::monitor_models::model(m.name.as_deref(), found),
                     x: m.x,
                     y: m.y,
                     width: m.width,
@@ -631,7 +646,15 @@ pub fn monitors_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayMoni
     let now = crate::main_monitor::now(app);
     let scales: Vec<f64> = now.list.iter().map(|m| m.scale_factor()).collect();
     let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
-    monitor_list(&rects(&now.list), &scales, now.main, &now.pixels, can_place)
+    let found = crate::monitor_models::found();
+    monitor_list(
+        &rects(&now.list),
+        &scales,
+        now.main,
+        &now.pixels,
+        &found,
+        can_place,
+    )
 }
 
 /// Where a reopen ([`set_mode`] under Wayland) is. The window's hold on the stream is kept
@@ -1046,6 +1069,7 @@ pub fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) -> Displa
 /// tell the windows. Runs off the event loop; the backend's stop can take a moment.
 pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) {
     let _ = app.emit(DISPLAY_EVENT, DisplayStatus::closed(slot));
+    crate::draft_display::display_closed(app, slot);
     let (Some(b), Some(holds)) = (
         app.try_state::<BackendState>(),
         app.try_state::<ScreenHolds>(),
@@ -1116,8 +1140,12 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
 /// list), so [`guard`] refuses the rest for every display's label in Rust: script in the display
 /// cannot reach the LAN devices, the store, the settings or any other command.
 fn display_commands() -> &'static [String] {
-    static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| listed(include_str!("../display-commands.json")).commands)
+    &display_list().commands
+}
+
+fn display_list() -> &'static Listed {
+    static LIST: std::sync::OnceLock<Listed> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| listed(include_str!("../display-commands.json")))
 }
 
 /// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens
@@ -1133,6 +1161,9 @@ struct Listed {
     commands: Vec<String>,
     #[serde(default)]
     arranging: Vec<String>,
+    /// Refused while an assistant's draft is on the display ([`crate::draft_display`]).
+    #[serde(default)]
+    draft_blocks: Vec<String>,
 }
 
 /// A broken list refuses everything from the window (the tests below catch it).
@@ -1176,19 +1207,28 @@ fn may_call(label: &str, cmd: &str, arranging: bool) -> bool {
 /// Wrap the app's invoke handler: a command the display window may not call is refused
 /// (`invalid`, nothing runs) before it reaches its handler. Plugin commands (the window's
 /// drag, resize, fullscreen and close) do not come here: its capability decides those.
+/// While a display shows an assistant's draft, the commands by which a cockpit acts are refused too.
 pub fn guard<R: tauri::Runtime>(
     handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke: tauri::ipc::Invoke<R>| {
-        if !display_may_call(
-            invoke.message.webview_ref().label(),
-            invoke.message.command(),
-        ) {
+        let (w, cmd) = (invoke.message.webview_ref(), invoke.message.command());
+        let refused = if !display_may_call(w.label(), cmd) {
+            Some("This window cannot do this; use the main window.")
+        } else if display_list().draft_blocks.iter().any(|c| c == cmd)
+            && w.try_state::<crate::draft_display::DraftDisplay>()
+                .is_some_and(|d| d.blocks(w.label()))
+        {
+            Some("This display shows a draft: its keys do nothing.")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
             invoke
                 .resolver
                 .reject(crate::contract::types::AppError::new(
                     crate::contract::types::ErrorCode::Invalid,
-                    "This window cannot do this; use the main window.",
+                    why,
                 ));
             return true;
         }
@@ -1269,7 +1309,14 @@ mod tests {
 
     #[test]
     fn the_monitor_list_marks_the_main_one_and_mends_bad_scales() {
-        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some(0), &[(1600, 900)], true);
+        let l = monitor_list(
+            &desk(),
+            &[1.25, f64::NAN],
+            Some(0),
+            &[(1600, 900)],
+            &[],
+            true,
+        );
         assert_eq!(
             (l.monitors[0].pixel_width, l.monitors[0].pixel_height),
             (1600, 900)
@@ -1291,7 +1338,7 @@ mod tests {
             mon("SAME", 0.0, 0.0, 1920.0, 1080.0),
             mon("SAME", 1920.0, 0.0, 1920.0, 1080.0),
         ];
-        let l = monitor_list(&twins, &[], Some(1), &[], false);
+        let l = monitor_list(&twins, &[], Some(1), &[], &[], false);
         assert_eq!(
             l.monitors.iter().map(|m| m.primary).collect::<Vec<_>>(),
             [false, true]
@@ -1414,13 +1461,16 @@ mod tests {
     }
 
     #[test]
-    fn slots_are_one_to_three_and_labels_are_read_strictly() {
+    fn slots_are_one_to_six_and_labels_are_read_strictly() {
         assert_eq!(
             Slot::all().map(Slot::label).collect::<Vec<_>>(),
             [
                 "telemetry-display",
                 "telemetry-display-2",
-                "telemetry-display-3"
+                "telemetry-display-3",
+                "telemetry-display-4",
+                "telemetry-display-5",
+                "telemetry-display-6"
             ]
         );
         for s in Slot::all() {
@@ -1433,7 +1483,7 @@ mod tests {
             "telemetry-display-",
             "telemetry-display-0",
             "telemetry-display-1",
-            "telemetry-display-4",
+            "telemetry-display-7",
             "telemetry-display-02",
             "telemetry-display-2 ",
             " telemetry-display",
@@ -1443,7 +1493,7 @@ mod tests {
         ] {
             assert_eq!(slot_of(bad), None, "{bad:?}");
         }
-        for bad in ["0", "4", "255", "256", "-1", "1.5", "\"1\"", "null"] {
+        for bad in ["0", "7", "255", "256", "-1", "1.5", "\"1\"", "null"] {
             assert!(serde_json::from_str::<Slot>(bad).is_err(), "{bad}");
         }
         assert_eq!(
@@ -1524,7 +1574,7 @@ mod tests {
         assert_eq!(reaction(MAIN_LABEL, &resized), Reaction::Nothing);
         assert_eq!(reaction("other", &E::Destroyed), Reaction::Nothing);
         assert_eq!(
-            reaction("telemetry-display-4", &E::Destroyed),
+            reaction("telemetry-display-7", &E::Destroyed),
             Reaction::Nothing
         );
     }
@@ -1751,6 +1801,8 @@ mod tests {
             "telemetry_release",
             "telemetry_alerts_mute",
             "telemetry_display_mode",
+            "app_switches_get",
+            "app_switch_set",
         ] {
             for l in DISPLAY_LABELS {
                 assert!(display_may_call(l, c), "{l}: {c}");
@@ -1762,6 +1814,12 @@ mod tests {
             "lan_configure",
             "telemetry_configure",
             "telemetry_alerts_configure",
+            // Behind the app switches: never as they are (`contract::app_switches`).
+            "set_relay_settings",
+            "plugin_set_enabled",
+            "game_overlay_set",
+            "overlay_configure",
+            "cockpit_layouts_save",
             "save_settings",
             "set_uex_token",
             "apply",
@@ -1771,7 +1829,7 @@ mod tests {
             "no_such_command",
         ] {
             // A label that only looks like a display's gets no more than one.
-            for l in DISPLAY_LABELS.into_iter().chain(["telemetry-display-4"]) {
+            for l in DISPLAY_LABELS.into_iter().chain(["telemetry-display-7"]) {
                 assert!(!display_may_call(l, c), "{l}: {c}");
             }
             assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
@@ -1891,6 +1949,60 @@ mod tests {
         );
     }
 
+    /// A new command for the displays has to be sorted: either it acts, and an assistant's draft
+    /// must not reach it, or it belongs here.
+    #[test]
+    fn every_display_command_is_blocked_by_a_draft_or_does_not_act() {
+        const ONLY_READS_OR_IS_THE_WINDOWS_OWN: [&str; 30] = [
+            "get_settings",
+            "telemetry_status",
+            "telemetry_start",
+            "telemetry_stop",
+            "telemetry_release",
+            "telemetry_display_status",
+            "telemetry_display_mode",
+            "telemetry_passphrase",
+            "telemetry_passphrase_remember",
+            "telemetry_actions",
+            "telemetry_control_states",
+            "telemetry_signals",
+            "plugin_values",
+            "telemetry_history",
+            "telemetry_alerts",
+            "telemetry_alerts_mute",
+            // Also plays the alerts' sounds; a draft's sound key is inert in the window.
+            "telemetry_sound_data",
+            "packs_sound_data",
+            "packs_documents",
+            "telemetry_missions",
+            "telemetry_mission_cooldowns",
+            "telemetry_mission_history",
+            "telemetry_sessions",
+            "telemetry_usage",
+            "cockpit_layouts_get",
+            "relay_team",
+            "timers_get",
+            "design_draft_hide",
+            "design_draft_on_display",
+            "app_switches_get",
+        ];
+        let l = display_list();
+        assert_eq!(
+            l.draft_blocks,
+            [
+                "telemetry_trigger",
+                "relay_need_help",
+                "open_lab",
+                "app_switch_set"
+            ]
+        );
+        for c in &l.commands {
+            let sorted = usize::from(l.draft_blocks.contains(c))
+                + usize::from(ONLY_READS_OR_IS_THE_WINDOWS_OWN.contains(&c.as_str()));
+            assert_eq!(sorted, 1, "{c}");
+        }
+    }
+
     #[test]
     fn every_listed_command_is_a_real_one() {
         for c in display_commands() {
@@ -1899,6 +2011,41 @@ mod tests {
                 "{c} is not an app command"
             );
         }
+    }
+
+    /// One list on both sides: this one, the capability's and `DISPLAY_SLOTS` in
+    /// `app/src/lib/display.ts` (tests/display.test.ts holds the same from there).
+    #[test]
+    fn the_capability_and_the_window_list_the_same_displays() {
+        let cap: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/telemetry-display.json")).unwrap();
+        assert_eq!(cap["windows"], serde_json::json!(DISPLAY_LABELS));
+        let ts = include_str!("../../src/lib/display.ts");
+        let slots: Vec<String> = Slot::all().map(|s| s.0.to_string()).collect();
+        let line = format!(
+            "export const DISPLAY_SLOTS = [{}] as const;",
+            slots.join(", ")
+        );
+        assert!(ts.contains(&line), "display.ts has no {line:?}");
+    }
+
+    #[test]
+    fn a_monitor_has_its_model_beside_the_name_it_is_matched_by() {
+        let two = vec![
+            mon(r"\\.\DISPLAY1", 0.0, 0.0, 2560.0, 1440.0),
+            mon(r"\\.\DISPLAY4", 0.0, 1440.0, 2560.0, 720.0),
+        ];
+        let found = [crate::monitor_models::Found {
+            device: r"\\.\DISPLAY4".into(),
+            model: "MOCK EDGE".into(),
+        }];
+        let l = monitor_list(&two, &[], Some(0), &[], &found, true).monitors;
+        assert_eq!(l[1].name.as_deref(), Some(r"\\.\DISPLAY4"), "unchanged");
+        assert_eq!(l[1].model.as_deref(), Some("MOCK EDGE"));
+        assert_eq!(l[0].model, None, "not told: the window says Monitor 1");
+        // Linux: the name is the model.
+        let l = monitor_list(&desk(), &[], Some(0), &[], &[], false).monitors;
+        assert_eq!(l[1].model, l[1].name);
     }
 
     #[test]
@@ -1917,7 +2064,10 @@ mod tests {
             serde_json::json!([
                 "telemetry-display",
                 "telemetry-display-2",
-                "telemetry-display-3"
+                "telemetry-display-3",
+                "telemetry-display-4",
+                "telemetry-display-5",
+                "telemetry-display-6"
             ])
         );
         assert_eq!(display["windows"], serde_json::json!(DISPLAY_LABELS));

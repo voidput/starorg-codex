@@ -6,13 +6,16 @@ use std::sync::atomic::AtomicBool;
 
 use starorg_core::appdirs::AppDirs;
 use starorg_core::config::{Config, RELAY_CONSENT};
-use starorg_core::relay_plugin::{relay_plugin_prefs, relay_plugin_secrets};
+use starorg_core::relay_plugin::{
+    relay_plugin_prefs, relay_plugin_secrets, update_relay_plugin_prefs,
+};
 use starorg_plugin_api::{Plugin, PluginCtx, PluginError, Readiness, StopReason, SwitchOutcome};
 use starorg_relay::{Group, Selection};
 
 use super::super::super::relay::{failed, host_over, turn_on};
 use super::*;
 use crate::contract::Backend;
+use crate::contract::app_switches::{self, AppSwitch};
 use crate::contract::mock::MockBackend;
 use crate::contract::relay::{RelaySettings, RelaySettingsRequest, RelayTokenRequest};
 use crate::plugins::{RELAY_ID, TELEMETRY_ID, TELEMETRY_MANIFEST};
@@ -239,6 +242,39 @@ fn the_relay_follows_its_slot() {
     a.app.rt.shutdown();
 }
 
+/// The switch of a display while the plugin is off, held or gone: off stays off when the gate
+/// opens again, with nothing to reconnect to, and the sign-in is kept.
+#[test]
+fn stop_sharing_works_behind_a_closed_gate() {
+    let a = relay_app();
+    let one = relay_pack("1.0.0", "[]", QUIET);
+    a.list(&[("1.0.0", &one)], &[]);
+    a.install(&one);
+    a.switch(true);
+    a.open();
+    a.share();
+    a.switch(false);
+    until("the gate closes", || !a.relay.on());
+    update_relay_plugin_prefs(&a.dirs, |p| {
+        (p.enabled, p.consent) = (true, RELAY_CONSENT);
+    })
+    .unwrap();
+    assert!(a.switches().0);
+    // A display does not say "On" for it, and offers nothing that starts it.
+    let relay = AppSwitch::Relay;
+    let all = app_switches::read(a._backend.as_ref());
+    let s = all.into_iter().find(|s| s.id == relay).unwrap();
+    assert_eq!((s.on, s.phase, s.available), (Some(false), None, false));
+    a.relay.stop_sharing().unwrap();
+    assert_eq!((a.switches().0, a.secrets()), (false, 2));
+    let saved = relay_plugin_prefs(&Config::load(&a.dirs).unwrap());
+    assert!(!saved.resume.share);
+    a.switch(true);
+    a.open();
+    assert!(!a.switches().0);
+    a.app.rt.shutdown();
+}
+
 /// "Keep what it saved" is not for the sign-in and the room's password: they go either way, as the
 /// dialog says.
 #[test]
@@ -392,7 +428,7 @@ fn a_local_package_needs_its_own_build() {
     a.install(&one);
     let state = |developer: bool| {
         let data = Some(a.dirs.data.clone());
-        let packages = Packages::new(data, Arc::new(move || developer), RELAY_SLOTS);
+        let packages = Packages::new(data, Arc::new(move || developer), RELAY_SLOTS, None);
         packages.state(&PluginId::parse(RELAY_ID).unwrap())
     };
     assert_eq!((state(false), state(true)), (S::Ready, S::Ready));

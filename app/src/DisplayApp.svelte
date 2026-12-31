@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The telemetry display window's root (`?window=display`, and
-   * `&slot=2` or `3` for the second and third one; docs/plans/specs/telemetry-display-window.md):
+   * `&slot=2` and so on for the others; docs/plans/specs/telemetry-display-window.md):
    * a second window for a touch panel such as the Corsair Xeneon Edge. No sidebar, header,
    * palette or relay: its bar (drag handle, Start / Stop telemetry, Mute, Windowed /
    * Borderless / Fullscreen, Close) and a cockpit (a screen design, DesignViewer.svelte) under it.
@@ -35,6 +35,9 @@
    * - Keyboard: Esc leaves fullscreen, F11 toggles it (back to the frame it had); the cockpit's page
    *   tabs take Left, Right, Home, End, the modes Left and Right.
    * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts).
+   * - An assistant's draft that the player shows here (DraftOnDisplay.svelte) stands over the
+   *   cockpit with dead keys. It changes nothing this display remembers: the cockpit stays as it
+   *   was under it, or, in a display opened for the draft, is not started at all.
    * - Which page a cockpit shows follows the cockpit's own page rules (pageLogic.ts); nothing
    *   in the bar changes that. "Follow what I'm doing" is the Live telemetry page's own (lib/follow.ts).
    */
@@ -51,6 +54,8 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import '@/lib/stores/contractMap.svelte';
+  import '@/lib/stores/appSwitches.svelte';
+  import '@/lib/stores/logbook.svelte';
   import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';
   import { localPad, localReady } from '@/lib/actionsPad';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
@@ -64,6 +69,8 @@
   import { FIRST_SCREEN } from '@/lib/displaySets';
   import { readTheme } from '@/lib/designer/themes';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
+  import DraftOnDisplay from '@/components/designer/DraftOnDisplay.svelte';
+  import { draftHere } from '@/lib/stores/draftHere.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, VIEW_THEME_KEY, parseTheme, screenInput, viewWin } from '@/lib/designer/viewer';
@@ -73,7 +80,7 @@
   // The ship maker theme, as the main window's setting says (it comes with the appearance).
   useMakerTheme();
 
-  /** Which display this is: up to three run this page, each with its own saved frame and cockpit. */
+  /** Which display this is: up to six run this page, each with its own saved frame and cockpit. */
   const slot = mySlot();
   const keys = displayKeys(slot);
   const win = viewWin(slot);
@@ -102,8 +109,23 @@
     const up = telemetry.link.state === 'connected';
     untrack(() => controls.sync(r, up));
   });
-  // Used once (displaySets.ts `usedBefore`).
-  publishUsed();
+  // An assistant's draft may be what this window was opened for: asked first.
+  onMount(() => draftHere.start());
+  const drafting = $derived(!!draftHere.on);
+  /** Its own cockpit was started: it stays under a draft that comes later, as it was. */
+  let started = $state(false);
+  /** Shown as well while nobody has said yet what goes here; then it starts and notes nothing. */
+  const own = $derived(started || (draftHere.late && draftHere.on === undefined));
+  $effect(() => {
+    if (draftHere.on !== null || started) return;
+    started = true;
+    // Used once (displaySets.ts `usedBefore`); a draft alone does not count.
+    publishUsed();
+  });
+  // A question that was open would press on the draft's behalf.
+  $effect(() => {
+    if (drafting) controls.confirmOpen = false;
+  });
 
   // ---- A screen design (Cockpits: Open) ----------------
   // Chosen in the main window, shared through localStorage (no Rust command). None stored, or
@@ -255,9 +277,18 @@
   />
 {/snippet}
 
+{#snippet draftBar()}
+  <DisplayBar link={null} channel={null} now={null} place={null} {mode} onmode={(m) => void pickMode(m)} onclose={() => void closeWindow()} ondrag={() => void startDragging()} />
+{/snippet}
+
+{#if draftHere.on}
+  <div class="fixed inset-0 z-10"><DraftOnDisplay draft={draftHere.draft} reading={draftHere.reading} bad={draftHere.bad} live={draftHere.on.live} onstop={() => void draftHere.stop()} bar={draftBar} /></div>
+{/if}
+{#if own}
+<div class={drafting ? 'invisible' : 'contents'} inert={drafting} aria-hidden={drafting || undefined}>
 {#if shownDesign}
   <div class="fixed inset-0 flex flex-col bg-black">
-    <DisplayDesignShell bar={designBar}>
+    <DisplayDesignShell bar={designBar} canStart={started}>
       {#key shownDesign.id}
         <DesignViewer design={shownDesign} {win} theme={designTheme} input={screenInput(designInput, coarse)} context={designContext} />
       {/key}
@@ -275,7 +306,11 @@
     {#if designer.error}<div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={defaultCockpit}>{FIRST_SCREEN.name}</button></div>{/if}
   </div>
 {/if}
-<PressConfirm />
+</div>
+{:else if !drafting}
+  <div class="fixed inset-0 bg-black"></div>
+{/if}
+{#if !drafting}<PressConfirm />{/if}
 <AlertFrame fire={telemetryAlerts.fire ?? demoFire} />
 <AlertNow fire={telemetryAlerts.fire ?? demoFire} />
 {#if shows.edges}<ResizeEdges onresize={(d) => void startResizing(d)} />{/if}

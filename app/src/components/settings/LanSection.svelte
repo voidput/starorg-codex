@@ -22,6 +22,7 @@
   import * as Card from '@/components/ui/card';
   import { Input } from '@/components/ui/input';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import LanDeviceList from '@/components/settings/LanDeviceList.svelte';
   import PairingPanel from '@/components/settings/PairingPanel.svelte';
@@ -76,6 +77,7 @@
       <!-- On its own page the page's title is the title. -->
       {#if drawer && s.settings.enabled}<div><ToneBadge {tone} label={s.state.replaceAll('_', ' ')} /></div>{/if}
       <SwitchRow id="lan-on" label="LAN view" hint="Shows the live data on your own phone or tablet on this network." checked={s.settings.enabled} onchange={(v) => void save(v)} />
+      {#if drawer}<SetupLink only="phone" />{/if}
       {#if s.settings.enabled}
       <p class="text-muted-foreground text-[12px]">{LAN_ABOUT}</p>
       <div class="flex flex-wrap items-end gap-2">

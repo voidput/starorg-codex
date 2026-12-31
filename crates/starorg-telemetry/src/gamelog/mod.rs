@@ -16,6 +16,8 @@
 //! - **Missions** ([`missions`], its own switch): contracts accepted, shared and finished, a
 //!   [`LineHook`] over the same lines; the runs that end go to a capped file
 //!   ([`missions::store`]) through the host. The game's mission id never leaves that module.
+//! - **Trades** ([`trades`]): commodity buy and sell requests with their amounts, off until asked for, in memory
+//!   and in no view or event.
 //! - **Usage** ([`usage`]): time at the menu and in Arena Commander, launches, matches and
 //!   flights, for the long-term totals the host keeps with the join history.
 //!
@@ -34,6 +36,7 @@ pub mod session;
 pub mod signals;
 pub mod stints;
 pub mod tail;
+pub mod trades;
 pub mod usage;
 pub mod watch;
 
@@ -306,6 +309,10 @@ pub struct GameLog {
     people: Option<people::PeopleState>,
     stints: stints::Tracker,
     usage: usage::LogTracker,
+    /// `None`: nobody asked for them, no amount is read.
+    trades: Option<trades::Trades>,
+    /// Time of this log's first stamped line.
+    first_t: Option<i64>,
     events: VecDeque<LogEvent>,
     seq: u64,
     version: u64,
@@ -351,6 +358,8 @@ impl GameLog {
             people: people.then(people::PeopleState::default),
             stints: stints::Tracker::default(),
             usage: usage::LogTracker::default(),
+            trades: None,
+            first_t: None,
             events: VecDeque::new(),
             seq: 0,
             version: 0,
@@ -416,6 +425,10 @@ impl GameLog {
         // The old file ended: a stint still open on it ends with it.
         self.stints.end_log();
         self.usage.end_log();
+        if let Some(trades) = &mut self.trades {
+            trades.new_log();
+        }
+        self.first_t = None;
         self.session = session::SessionState::default();
         self.signals.reset_log();
         if let Some(p) = &mut self.people {
@@ -459,6 +472,19 @@ impl GameLog {
     /// The user's watches, from the next line on.
     pub fn set_watches(&mut self, defs: &[starorg_core::telemetry::watches::LogWatch]) {
         self.watches.set(defs);
+    }
+
+    /// The shard's id the player is on now, and since when: `None` in the menu, after a disconnect
+    /// until the next join, and in an arena match.
+    pub fn server_now(&self) -> Option<(&str, Option<i64>)> {
+        let on = self.place == Some(marks::LogPlace::Game);
+        let shard = self.session.brief().shard.as_deref().filter(|_| on)?;
+        Some((shard, self.session.shard_ms()))
+    }
+
+    /// The login queue's own estimate (s), while the player waits in it.
+    pub fn queue_eta_s(&self) -> Option<i64> {
+        self.session.brief().queue_eta_s
     }
 
     /// Counts, times and states only ([`marks`]): nothing of it names anything.
@@ -589,6 +615,10 @@ impl GameLog {
         self.stints.saw(t);
         self.usage.saw(t);
         self.watches.line(body, t.or(self.last_t));
+        self.first_t = self.first_t.or(t);
+        if let Some(trades) = &mut self.trades {
+            trades.line(body, t.or(self.last_t), self.first_t);
+        }
         // Before the session fold: a disconnect line's node belongs to the stint it ends.
         if let Some(h) = stints::node_hash(body) {
             self.stints.node(h, t);
@@ -682,6 +712,21 @@ impl GameLog {
     /// Shard stints that ended since the last call (for the join history), oldest first.
     pub fn drain_stints(&mut self) -> Vec<Stint> {
         self.stints.drain()
+    }
+
+    /// Read commodity trades ([`trades`]) from the next line on, or stop and forget them.
+    pub fn set_trades(&mut self, on: bool) {
+        if on {
+            self.trades.get_or_insert_default();
+        } else {
+            self.trades = None;
+        }
+    }
+
+    /// The commodity trades seen; `None` while they are off. They hold amounts: ask the player
+    /// before one leaves this PC.
+    pub fn trades(&self) -> Option<&trades::Trades> {
+        self.trades.as_ref()
     }
 
     /// What the long-term totals gained since the last call ([`usage::LogTracker::drain`]).

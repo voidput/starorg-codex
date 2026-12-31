@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use action::{Action, SqlStatement, StatusAction, ValueEntry, parse_answer};
-pub use event::{Event, EventKind, LogItem, Secrets, StartData, StartSettings};
+pub use event::{Event, EventKind, LinkValue, LogItem, Secrets, StartData, StartSettings};
 pub use lists::{
     ContentType, DatabaseState, HttpFailClass, HttpMethod, HttpRoute, LogLevel, Mode, SecretName,
     SignInError, SignInOutcome, SqlFailClass, StatusReason, StatusState, StopReason,
@@ -94,6 +94,8 @@ pub const MAX_NET_PATH: usize = 2048;
 pub const MAX_NET_AUTHORIZATION: usize = 4096;
 /// Largest `body` of a `net_request`, in bytes.
 pub const MAX_NET_BODY: usize = 64 * 1024;
+/// Most switches in the `options` of `start`.
+pub const MAX_OPTIONS: usize = 16;
 /// Most items in a `log_events`.
 pub const MAX_LOG_ITEMS: usize = 64;
 /// Most lines in a `log_lines`.
@@ -365,7 +367,7 @@ pub fn valid_label(s: &str) -> bool {
 /// Characters that are not control characters but reorder, hide or break the text around
 /// them: a copy of `starorg_share::is_hidden_format` (the relay repository copies its text
 /// rules the same way); the test `hidden_format_is_starorg_share_s` holds the two together.
-fn is_hidden_format(c: char) -> bool {
+pub(crate) fn is_hidden_format(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'

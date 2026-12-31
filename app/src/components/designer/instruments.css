@@ -615,6 +615,10 @@
   border-radius: var(--look-radius);
   transition: background-color var(--panel-slow) var(--panel-ease), border-color var(--panel-slow) var(--panel-ease);
 }
+.cp-banner[data-stack] {
+  flex-direction: column;
+  gap: 6px;
+}
 .cp-banner[data-tone] {
   --tone: var(--look-accent);
   border: 3px solid var(--tone);

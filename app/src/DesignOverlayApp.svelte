@@ -9,8 +9,9 @@
    */
   import { onDestroy } from 'svelte';
   import DesignOverlayView from '@/components/designer/DesignOverlayView.svelte';
-  import { EMPTY_DESIGN, designPage, designSlotOf, openDesignStream } from '@/lib/designer/designOverlay';
-  import { QUIET_MS } from '@/lib/designer/panelOverlay';
+  import { EMPTY_DESIGN, designPage, designSlotOf } from '@/lib/designer/designOverlay';
+  import { openDesignStream } from '@/lib/designer/designStream';
+  import { QUIET_MS } from '@/lib/designer/streamValues';
   import { allowSpeech, playSteps, stopAll, unlock } from '@/lib/alertSound';
   import { addCard, liveCards, type Card } from '@/lib/overlay/cards';
   import { overlayPlayer, soundAlert } from '@/lib/overlay/sound';

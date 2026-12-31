@@ -14,7 +14,10 @@
    *   file changed in another window asks before writing over it.
    * - Buttons press nothing while designing. Unsaved edits are guarded on navigation (app.draft).
    */
-  import { onDestroy, untrack } from 'svelte';
+  import StageGrip from './StageGrip.svelte';
+  import { stage } from '@/lib/designer/stageSize.svelte';
+  import type { Sides } from '@/lib/cockpit/grid';
+  import { onDestroy, setContext, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -69,6 +72,7 @@
     reorderElement,
     resetArrangement,
     resizeElement,
+    stretchElement,
     sameJson,
     tileSize,
     type Arrangement,
@@ -87,6 +91,7 @@
   import { SURFACE_LABEL, surfaceReport } from '@/lib/designer/surfaces';
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { signals } from '@/lib/stores/signals.svelte';
   import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { withPcHidden } from '@/lib/designer/pcValues';
@@ -144,7 +149,7 @@
 
   // The canvas fits the window's height: the editor stays usable at 1280x720.
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
-  const stageMax = $derived(Math.max(240, Math.min(560, Math.round(winH * 0.5))));
+  const stageMax = $derived(stage.h ?? Math.max(240, Math.min(760, Math.round(winH * (stage.wide ? 0.6 : 0.5)))));
   const ref = $derived<LayerRef>(stack ? { arr, stack } : { arr });
   const automatic = $derived(arr !== 'default' && !panel.shapes?.[arr]);
   const layer = $derived(layerOf(panel, automatic ? { arr: 'default' } : ref) ?? { elements: [], within: [0, 0, 24, 24] as [number, number, number, number] });
@@ -159,6 +164,8 @@
     ...designer.packItems.flatMap((it) => (it.look && !Object.hasOwn(designer.data.looks, it.ref) ? [{ id: it.ref, look: it.look.look, own: false }] : [])),
   ]);
   const look = $derived(looks.find((l) => l.id === lookId)?.look ?? BUILTIN_LOOKS.hud);
+  // The wheel menu's fields draw it to try, in this look.
+  setContext('dz-look', () => look);
   const dirty = $derived(!readonly && (savedId === null ? canUndo(hist) : !sameJson(panel, origin)));
   const DRAFT = 'This panel';
 
@@ -191,7 +198,7 @@
   const issues = $derived(editorIssues(panel, { touchTile: input === 'touch' ? tile : null }));
   const blocking = $derived(new Set(issues.filter((r) => r.blocking && r.target && r.target.arr === (automatic ? 'default' : arr) && !stack).map((r) => r.target!.index)));
   const saveOk = $derived(canSave(issues));
-  const surfaces = $derived(surfaceReport(panel));
+  const surfaces = $derived(surfaceReport(panel, undefined, !partNeeds.met.absent?.includes('relay')));
 
   // ---- History --------------------------------------------------------------------------------
   function commit(next: Panel | null, key: string | null = null, words = ''): boolean {
@@ -282,10 +289,10 @@
     if (ok) say = `${elementName(layer.elements[i]!)}: ${placeWords(layerOf(next!, ref)!.elements[i]!.at)}.`;
     return ok;
   }
-  function size(i: number, w: number, h: number): boolean {
+  function size(i: number, sides: Sides, dx: number, dy: number): boolean {
     if (readonly || automatic) return false;
-    const next = resizeElement(panel, ref, i, w, h);
-    const ok = commit(next, `size-${i}`, next ? '' : 'No room: it would overlap another element, or cut off what is inside it.');
+    const next = stretchElement(panel, ref, i, sides, dx, dy);
+    const ok = commit(next, `size-${i}`, next ? '' : 'No room: its neighbours have no more to give, or it would cut off what is inside it.');
     if (ok) say = `${elementName(layer.elements[i]!)}: ${placeWords(layerOf(next!, ref)!.elements[i]!.at)}.`;
     return ok;
   }
@@ -481,7 +488,7 @@
   </div>
   {#if !readonly && !saveOk}<p id="{uid}-savewhy" class="text-destructive text-[12px]">Save waits for the issues marked below: each would drop an element.</p>{/if}
 
-  <div class="dz-shell">
+  <div class="dz-shell" data-wide={stage.wide || undefined}>
     <!-- Left: catalogue -->
     <aside class="dz-cat dz-box" aria-label="Catalogue">
       <div class="px-2 pt-1">
@@ -613,6 +620,7 @@
         onresize={size}
         onremove={remove}
       />
+      <StageGrip height={stageMax} />
       <p class="sr-only" aria-live="polite">{say}</p>
       <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say}</p>
 

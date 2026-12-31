@@ -13,13 +13,17 @@
 //! <data>/plugins/packages/<id>/<version>/content/<kind>/... its cockpit content
 //! ```
 //!
-//! `installed.toml` (format 2, section 22.5) holds, per installed id, the version, the package's
+//! `installed.toml` (format 3, section 22.5) holds, per installed id, the version, the package's
 //! SHA-256, who signed it, where it came from, the grants that were given and which of them are
 //! off; and per id ever installed the highest version seen with its SHA-256, which stays after
 //! removal: the version floor. A version below it is refused, after a removal too (section 13,
 //! "Update review"), and so are other bytes under the same version: one version is one file.
 //! The one exception is a copy the official list never had, which the listed file replaces
-//! (section 22.6). No shipped build wrote format 1, so nothing reads it.
+//! (section 22.6). No shipped build wrote formats 1 and 2, so nothing reads them.
+//!
+//! A **private plugin** (section 22.15) stands here under its slot's id, with `origin =
+//! "private"` and `signer = "private:<key id>"`. It has no `seen` row: a slot is used by one
+//! plugin after another, so its floor is in `private.toml` (`crate::private`), by its own id.
 //!
 //! The package file is kept beside its unpacked members so the hash of `installed.toml` can be
 //! checked at every load ([`load`]): the package file's SHA-256 must match, and every unpacked
@@ -58,7 +62,7 @@ pub const MAX_CAPABILITY_CHARS: usize = 400;
 /// Longest `installed_at`: `2026-12-29T18:04:05Z`.
 const TIME_LEN: usize = 20;
 
-const FORMAT: i64 = 2;
+const FORMAT: i64 = 3;
 const STAGING: &str = ".staging";
 /// The folder a reinstall takes the place of, until the new one is in the list.
 const REPLACED: &str = ".replaced";
@@ -134,6 +138,9 @@ pub enum Origin {
     Index,
     /// A file the user picked.
     File,
+    /// A file signed with a key the user added on this PC (section 22.15): always with
+    /// [`Signer::Private`], and in no other row.
+    Private,
 }
 
 impl Origin {
@@ -141,6 +148,7 @@ impl Origin {
         match self {
             Origin::Index => "index",
             Origin::File => "file",
+            Origin::Private => "private",
         }
     }
 }
@@ -293,6 +301,11 @@ impl Installed {
         id: PluginId,
         entry: InstalledEntry,
     ) -> Result<(), InstalledError> {
+        if entry.signer.is_private() {
+            // Its floor is the key list's.
+            self.plugins.insert(id, entry);
+            return Ok(());
+        }
         let listed = entry.given.listed;
         self.check_floor(&id, entry.version, &entry.sha256, listed)?;
         // At the floor or above it: either way it is the highest now.
@@ -365,6 +378,7 @@ impl Installed {
             let origin = match e.str("origin")? {
                 "index" => Origin::Index,
                 "file" => Origin::File,
+                "private" => Origin::Private,
                 _ => return Err(corrupt),
             };
             let given = Given {
@@ -384,19 +398,21 @@ impl Installed {
             let entry = InstalledEntry {
                 version: e.version("version")?,
                 sha256: e.hash("sha256")?,
-                signer: Signer::StarOrg {
-                    key_id: KeyId::parse(e.str("signer")?).ok_or(corrupt)?,
-                },
+                signer: parse_signer(e.str("signer")?).ok_or(corrupt)?,
                 given,
             };
             check_given(&entry.given).map_err(|_| corrupt)?;
+            let private = entry.signer.is_private();
+            if private != (entry.given.origin == Origin::Private) || private && entry.given.listed {
+                return Err(corrupt);
+            }
             // An installed version above the floor, or other bytes under the floor's version,
             // means the file was edited by hand.
             let fits = out.seen.get(&id).is_some_and(|s| {
                 s.version > entry.version
                     || (s.version == entry.version && s.sha256 == Some(entry.sha256))
             });
-            if !fits {
+            if !fits && !private {
                 return Err(corrupt);
             }
             out.plugins.insert(id, entry);
@@ -413,10 +429,13 @@ impl Installed {
         };
         let mut out = format!("format = {FORMAT}\n");
         for (id, e) in &self.plugins {
-            let Signer::StarOrg { key_id } = e.signer;
+            let signer = match e.signer {
+                Signer::StarOrg { key_id } => key_id.to_string(),
+                Signer::Private { key_id } => format!("{PRIVATE_SIGNER}{key_id}"),
+            };
             let g = &e.given;
             out.push_str(&format!(
-                "\n[plugin.\"{id}\"]\nversion = \"{}\"\nsha256 = \"{}\"\nsigner = \"{key_id}\"\n\
+                "\n[plugin.\"{id}\"]\nversion = \"{}\"\nsha256 = \"{}\"\nsigner = \"{signer}\"\n\
                  origin = \"{}\"\nlisted = {}\ninstalled_at = \"{}\"\ncapabilities = [{}]\n\
                  off = [{}]\n",
                 e.version,
@@ -456,6 +475,15 @@ impl Installed {
             self.to_toml().as_bytes(),
         )
         .map_err(io)
+    }
+}
+
+const PRIVATE_SIGNER: &str = "private:";
+
+fn parse_signer(text: &str) -> Option<Signer> {
+    match text.strip_prefix(PRIVATE_SIGNER) {
+        Some(id) => KeyId::parse(id).map(|key_id| Signer::Private { key_id }),
+        None => KeyId::parse(text).map(|key_id| Signer::StarOrg { key_id }),
     }
 }
 
@@ -558,7 +586,7 @@ pub fn time_text(unix: u64) -> String {
 }
 
 /// What [`time_text`] wrote, and nothing else.
-fn parse_time(text: &str) -> Option<u64> {
+pub(crate) fn parse_time(text: &str) -> Option<u64> {
     let part = |from: usize, len: usize| -> Option<u64> {
         let digits = text.get(from..from + len)?;
         digits.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
@@ -638,7 +666,12 @@ pub fn install(
 ) -> Result<(), InstalledError> {
     let id = package.id().clone();
     let version = package.version();
-    installed.check_floor(&id, version, &package.sha256, given.listed)?;
+    if package.signer.is_private() != (given.origin == Origin::Private) {
+        return Err(InstalledError::Package(PackageError::UnknownKey));
+    }
+    if !package.signer.is_private() {
+        installed.check_floor(&id, version, &package.sha256, given.listed)?;
+    }
     let given = Given {
         capabilities: check_capabilities(&given.capabilities)?,
         off: check_capabilities(&given.off)?,
@@ -753,6 +786,7 @@ pub fn load(data: &Path, installed: &Installed, id: &PluginId) -> Result<Package
         return Err(changed);
     }
     let package = package::reread_installed(&bytes, entry.signer).map_err(|_| changed)?;
+    let package = package.in_slot(id);
     if package.id() != id || package.version() != entry.version {
         return Err(changed);
     }
@@ -846,6 +880,11 @@ fn read_capped(f: std::fs::File, cap: u64) -> Result<Vec<u8>, Capped> {
         return Err(Capped::TooBig);
     }
     Ok(out)
+}
+
+/// The whole file; `None` when it is longer than `cap` or does not read.
+pub(crate) fn read_at_most(f: std::fs::File, cap: u64) -> Option<Vec<u8>> {
+    read_capped(f, cap).ok()
 }
 
 /// Creates `data/<parts...>` one folder at a time; refuses a link or a file in the way.

@@ -26,16 +26,20 @@ import {
   freshSetId,
   lastValue,
   newEntry,
+  openTargets,
   parseLast,
   parseSets,
   placeEntry,
+  placeOnPick,
   putSet,
   refOf,
   screenOf,
   sendDevices,
   setProblem,
   setsJson,
+  slotsShown,
   staysPut,
+  targetText,
   usedBefore,
   windowsOf,
   type DeviceEntry,
@@ -47,7 +51,7 @@ import {
 import type { LanDevice, LanStatus } from '../src/lib/contract/lan.ts';
 import { VIEW_CHOSEN_KEY, VIEW_DESIGN_KEY, viewWin } from '../src/lib/designer/viewer.ts';
 import { builtinDesignOf } from '../src/lib/designer/builtins/designs.ts';
-import { DISPLAY_SLOTS, displayKeys, type MonitorInfo } from '../src/lib/display.ts';
+import { DISPLAY_SLOTS, displayKeys, monitorLabel, monitorName, monitorPlaces, type DisplayGeometry, type DisplaySlot, type MonitorInfo } from '../src/lib/display.ts';
 
 const mon = (name: string | null, x: number, y: number, width: number, height: number): MonitorInfo => ({ name, x, y, width, height, scale: 1, primary: x === 0 && y === 0 });
 const MAIN = mon('MOCK-MAIN', 0, 0, 2560, 1440);
@@ -94,7 +98,7 @@ test('device lines: one per device, eight at most, after the windows; damaged on
   // Windows first: line n of them is display n.
   assert.deepEqual(read([set('a', 'a', [tablet, line({ mode: 'borderless' }), dev('p2'), line()])]).sets[0]!.entries, [line({ mode: 'borderless' }), line(), tablet, dev('p2')]);
   assert.deepEqual(read([set('a', 'a', [dev('p1'), dev('p1', { screen: 'd2' })])]).sets[0]!.entries, [dev('p1')], 'the first line of a device');
-  const many = read([set('a', 'a', [...Array.from({ length: 12 }, (_, i) => dev(`p${i}`)), ...Array.from({ length: 5 }, () => line())])]).sets[0]!;
+  const many = read([set('a', 'a', [...Array.from({ length: 12 }, (_, i) => dev(`p${i}`)), ...Array.from({ length: 9 }, () => line())])]).sets[0]!;
   assert.deepEqual([windowsOf(many).length, devicesOf(many).length], [MAX_SET_WINDOWS, MAX_SET_DEVICES]);
   assert.equal(devicesOf(many)[0]!.device, 'p0');
   const l = (o: object) => read([set('a', 'a', [line(), { ...dev('p1'), ...o } as never])]).sets[0]!.entries[1] as DeviceEntry | undefined;
@@ -107,7 +111,7 @@ test('device lines: one per device, eight at most, after the windows; damaged on
   assert.deepEqual([l({ device_name: 7 })!.device_name, l({ screen_name: {} })!.screen_name], [null, null]);
   assert.deepEqual(Object.keys(l({ evil: 1, monitor: 1 })!).sort(), ['device', 'device_name', 'kind', 'screen', 'screen_name']);
   // The most a file can hold is read back whole.
-  const full = Array.from({ length: MAX_SETS }, (_, i) => set(`s${i}`, `s${i}`, [...Array.from({ length: 3 }, () => line({ screen: 's'.repeat(64), screen_name: 'n'.repeat(120), monitor: { ...refOf(EDGE), name: 'm'.repeat(256) } })), ...Array.from({ length: 8 }, (_, k) => dev(`${k}`.repeat(64), { device_name: 'n'.repeat(64), screen: 's'.repeat(64), screen_name: 'n'.repeat(120) }))]));
+  const full = Array.from({ length: MAX_SETS }, (_, i) => set(`s${i}`, `s${i}`, [...Array.from({ length: MAX_SET_WINDOWS }, () => line({ screen: 's'.repeat(64), screen_name: 'n'.repeat(120), monitor: { ...refOf(EDGE), name: 'm'.repeat(256), model: 'o'.repeat(64) }, theme: 't'.repeat(64) })), ...Array.from({ length: 8 }, (_, k) => dev(`${k}`.repeat(64), { device_name: 'n'.repeat(64), screen: 's'.repeat(64), screen_name: 'n'.repeat(120) }))]));
   assert.deepEqual(parseSets(setsJson(full)).sets, full);
   assert.equal(setProblem(set('a', 'a', [tablet]), []), null);
   assert.deepEqual(putSet([], set('a', 'a', [tablet, line()]))[0]!.entries, [line(), tablet]);
@@ -259,7 +263,7 @@ test('the button: opens what was last, closes what is open', () => {
   const sets = [set('set-1', 'Desk')];
   assert.deepEqual(parseLast(null), { slot: 1 });
   for (const l of [{ slot: 2 }, { set: 'set-1' }] as const) assert.deepEqual(parseLast(lastValue(l)), l);
-  for (const bad of ['slot:4', 'slot:', 'set:', 'set:../x', 'x']) assert.deepEqual(parseLast(bad), { slot: 1 });
+  for (const bad of ['slot:7', 'slot:', 'set:', 'set:../x', 'x']) assert.deepEqual(parseLast(bad), { slot: 1 });
   assert.deepEqual(buttonDoes({ slot: 1 }, [], sets), { kind: 'open', slot: 1, label: 'Open cockpit' });
   assert.equal(buttonDoes({ slot: 2 }, [], sets).label, 'Open cockpit');
   assert.equal(buttonDoes({ set: 'set-1' }, [], sets).label, 'Open Desk');
@@ -274,7 +278,8 @@ test('the button: opens what was last, closes what is open', () => {
   assert.equal(buttonDoes({ set: 'set-1' }, [1], [set('set-1', 'Both', [line(), dev('p1')])]).kind, 'close', 'a set with a display closes it');
   assert.equal(freeSlot([]), 1);
   assert.equal(freeSlot([1, 3]), 2);
-  assert.equal(freeSlot([1, 2, 3]), null);
+  assert.equal(freeSlot([1, 2, 3]), 4);
+  assert.equal(freeSlot(DISPLAY_SLOTS), null);
 });
 
 test('a display nobody picked a screen for opens with Full dashboard once; every choice after that stays', () => {
@@ -303,8 +308,10 @@ test('a display nobody picked a screen for opens with Full dashboard once; every
   assert.match(s, /this\.setScreen\(slot, screenOf\(e\)\.id, screenOf\(e\)\.name\)/);
   assert.match(s, /toast\('warning', `The display opens with \$\{FIRST_SCREEN\.name\}`, NOT_KEPT\)/);
   assert.match(s, /opensWith = \(slot: DisplaySlot\): string => this\.shows\[slot\] \|\| FIRST_SCREEN\.id;/);
-  // Only an open display says it was used.
-  assert.match(read('DisplayApp.svelte'), /^  publishUsed\(\);$/m);
+  // Only an open display says it was used, and only once it shows its own cockpit: one opened for an
+  // assistant's draft alone is still new.
+  assert.match(read('DisplayApp.svelte'), /^  \$effect\(\(\) => \{\n    if \(draftHere\.on !== null \|\| started\) return;\n    started = true;\n    \/\/[^\n]*\n    publishUsed\(\);$/m);
+  assert.equal(read('DisplayApp.svelte').match(/publishUsed\(\)/g)?.length, 1);
   assert.doesNotMatch(read('components/telemetry/displays/DisplaySettings.svelte'), /publishUsed/);
   // Display settings shows what a display opens with.
   assert.match(read('components/telemetry/displays/DisplaySettings.svelte'), /<ScreenSelect [^\n]*value=\{opensWith\}[^\n]*pickScreen\(slot, id, name\)/);
@@ -340,4 +347,110 @@ test('sets are this PC\'s: their own keys, never in the layouts file that is exp
   const own = [DISPLAY_SETS_KEY, DISPLAY_LAST_KEY];
   assert.ok(!DISPLAY_SLOTS.flatMap((s) => Object.values(displayKeys(s))).some((k) => own.includes(k)));
   for (const f of ['designer/layouts.ts', 'designer/addImport.ts']) assert.doesNotMatch(readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8'), /displaySets/, f);
+});
+
+// ---- "Open on…" ----------------------------------------------------------------------------------
+
+/** As Windows tells a desk: device paths for names, the model apart, two of one model, one unnamed. */
+const win = (n: number, model: string | null, x: number, y: number, width: number, height: number): MonitorInfo => ({ ...mon(`\\\\.\\DISPLAY${n}`, x, y, width, height), model });
+const WIN = [win(1, 'WIDE', 0, 0, 2560, 1440), win(2, 'TWIN', 2560, 0, 1920, 1080), win(3, 'TWIN', 4480, 0, 1920, 1080), win(4, 'MOCK EDGE', 0, 1440, 2560, 720)];
+const at = (m: MonitorInfo, o: Partial<DisplayGeometry> = {}): DisplayGeometry => ({ width: 800, height: 300, x: m.x + 10, y: m.y + 20, fullscreen: false, monitor: m.name, ...o });
+type Desk = { list?: readonly MonitorInfo[]; on?: Partial<Record<DisplaySlot, MonitorInfo | null>>; saved?: Partial<Record<DisplaySlot, DisplayGeometry>>; canPlace?: boolean; shows?: DisplaySlot[] };
+const targets = ({ list = WIN, on = {}, saved = {}, canPlace = true, shows = [] }: Desk) => {
+  const open = DISPLAY_SLOTS.filter((s) => s in on);
+  const windows = open.map((slot) => ({ slot, monitor: on[slot] ? { ...on[slot]!, pixel_width: 1, pixel_height: 1 } : null }));
+  return openTargets({ monitors: list, windows, open, saved: (s) => saved[s] ?? null, canPlace, shows: (s) => shows.includes(s) }).map((t) => `${t.monitor}:${t.slot}:${t.does}`);
+};
+
+test('the menu has one line per monitor, and a further window once a display is open', () => {
+  assert.deepEqual(targets({ list: [WIN[0]!] }), ['0:1:opens'], 'one monitor, one line');
+  assert.deepEqual(targets({}), ['0:1:opens', '1:1:opens', '2:1:opens', '3:1:opens']);
+  assert.deepEqual(targets({ list: [WIN[0]!], on: { 1: WIN[0]! } }), ['0:1:replaces', 'null:2:opens']);
+  // The strip has display 2 with this cockpit; the others open the free ones.
+  assert.deepEqual(targets({ on: { 2: WIN[3]! }, shows: [2] }), ['0:1:opens', '1:1:opens', '2:1:opens', '3:2:shows', 'null:1:opens']);
+  // Two on one monitor: a line each. One whose monitor is not told: a line of its own.
+  assert.deepEqual(targets({ list: WIN.slice(0, 2), on: { 1: WIN[0]!, 2: WIN[0]!, 3: null } }), ['0:1:replaces', '0:2:replaces', '1:4:opens', 'null:3:replaces', 'null:4:opens']);
+  // The main one comes first, wherever the system lists it.
+  assert.equal(targets({ list: [WIN[1]!, WIN[0]!] })[0], '1:1:opens');
+  // Nothing told: still a way to open one.
+  assert.deepEqual(targets({ list: [] }), ['null:1:opens']);
+});
+
+test('a monitor takes the display that was there last, then one with no place; no open display is ever moved', () => {
+  const saved = { 1: at(WIN[0]!), 2: at(WIN[3]!), 3: at(WIN[1]!) };
+  assert.deepEqual(targets({ saved }), ['0:1:opens', '1:3:opens', '2:4:opens', '3:2:opens']);
+  // Every closed display has a place elsewhere: it is said that one gives it up.
+  const all = Object.fromEntries(DISPLAY_SLOTS.map((s) => [s, at(WIN[0]!)])) as Record<DisplaySlot, DisplayGeometry>;
+  assert.equal(targets({ saved: all })[3], '3:1:moves');
+  // All in use: the empty monitor opens nothing, and no further window is offered.
+  const on = Object.fromEntries(DISPLAY_SLOTS.map((s) => [s, WIN[0]!])) as Record<DisplaySlot, MonitorInfo>;
+  const full = targets({ on });
+  assert.deepEqual(full.slice(-3), ['1:null:full', '2:null:full', '3:null:full']);
+  assert.equal(full.length, 9);
+  // Wayland tells no place: only the monitor's name counts, and a further window is always there.
+  const wayland = targets({ list: [MAIN, EDGE], saved: { 2: at(MAIN, { x: 0, y: 0, monitor: 'MOCK-EDGE' }) }, canPlace: false });
+  assert.deepEqual(wayland, ['0:1:opens', '1:2:opens', 'null:1:opens']);
+});
+
+test('a pick opens at the last place on that monitor, else centred there; on Wayland fullscreen', () => {
+  const edge = WIN[3]!;
+  const kept = placeOnPick(edge, at(edge), 'borderless', WIN, true);
+  assert.deepEqual([kept.req.x, kept.req.y, kept.req.width, kept.mode], [10, 1460, 800, 'borderless']);
+  assert.deepEqual(kept.geometry, at(edge));
+  const other = placeOnPick(edge, at(WIN[0]!), 'windowed', WIN, true);
+  assert.deepEqual([other.req.x, other.req.y, other.req.monitor, other.mode], [880, 1650, edge.name, 'windowed']);
+  assert.deepEqual(other.req.on, { name: edge.name, x: 0, y: 1440 });
+  assert.equal(placeOnPick(edge, at(edge, { fullscreen: true }), 'windowed', WIN, true).req.fullscreen, true, 'fullscreen as it was');
+  assert.equal(placeOnPick(edge, null, 'windowed', WIN, true).mode, 'windowed', 'a first one');
+  // Two of one name: the one picked, by its place.
+  const twins = [MAIN, mon('SAME', 2560, 0, 1920, 1080), mon('SAME', 4480, 0, 1920, 1080)];
+  const w = placeOnPick(twins[2]!, null, 'windowed', twins, false);
+  assert.deepEqual([w.mode, w.req.fullscreen, w.req.on, w.frame], ['fullscreen', true, { name: 'SAME', x: 4480, y: 0 }, 'windowed']);
+});
+
+test('every line says what happens to the monitor, the display last', () => {
+  const o = { shown: 'Combat', canPlace: true };
+  assert.equal(targetText({ monitor: 3, slot: 4, does: 'opens' }, o), 'Opens here as Display 4');
+  assert.equal(targetText({ monitor: 3, slot: 4, does: 'opens' }, { ...o, canPlace: false }), 'Opens here as Display 4, fullscreen');
+  assert.equal(targetText({ monitor: 3, slot: 1, does: 'moves' }, o), 'Opens here as Display 1, which forgets its old place');
+  assert.equal(targetText({ monitor: 3, slot: 2, does: 'replaces' }, o), 'Replaces Combat on Display 2');
+  assert.equal(targetText({ monitor: 3, slot: 2, does: 'shows' }, o), 'Shows it now, on Display 2');
+  assert.equal(targetText({ monitor: 3, slot: null, does: 'full' }, o), 'All 6 displays are open: close one first');
+  assert.equal(targetText({ monitor: null, slot: 2, does: 'opens' }, o), 'Opens as Display 2, where the desktop puts it');
+  assert.equal(targetText({ monitor: null, slot: 2, does: 'opens' }, { ...o, home: 'TWIN' }), 'Opens as Display 2 where that was last: TWIN');
+});
+
+test('a monitor is called by its model, never by a device path; where it sits tells twins apart', () => {
+  assert.deepEqual(WIN.map((m, i) => monitorName(m, i)), ['WIDE', 'TWIN', 'TWIN', 'MOCK EDGE']);
+  assert.equal(monitorName(win(4, null, 0, 0, 1, 1), 0), 'Monitor 4', "Windows' own number");
+  assert.equal(monitorName({ name: '\\\\?\\odd' }, 1), 'Monitor 2');
+  assert.equal(monitorName({ name: null }), 'A monitor');
+  assert.equal(monitorName({ name: 'MOCK\u202E\n EDGE' }), 'MOCK EDGE');
+  assert.deepEqual(monitorPlaces(WIN), ['main monitor', '1st, right of the main monitor', '2nd, right of the main monitor', 'below the main monitor']);
+  assert.equal(monitorLabel(WIN[0]!, 0, WIN), 'WIDE, 2560 x 1440 (main)');
+  assert.equal(monitorLabel(WIN[3]!, 3, WIN), 'MOCK EDGE, 2560 x 720, below the main monitor');
+  assert.equal(new Set(WIN.map((m, i) => monitorLabel(m, i, WIN))).size, 4);
+  assert.deepEqual(monitorPlaces([WIN[0]!, mon('A', -1920, 200, 1920, 1200), mon('B', -800, -600, 800, 600), mon('C', 0, 0, 1920, 1080)]), ['main monitor', 'left of the main monitor', 'above left of the main monitor', 'over the main monitor']);
+  // Wayland counts each by its own scale: a main one at 2 with a plain one right of it.
+  const main = { ...mon('A', 3840, 0, 5120, 2880), scale: 2, primary: true };
+  const right = { ...mon('B', 4480, 0, 1920, 1080), primary: false };
+  assert.equal(monitorPlaces([main, right], false)[1], 'right of the main monitor');
+  assert.deepEqual(monitorPlaces([]), []);
+});
+
+test('a set remembers the model for when the monitor is gone, and still finds it by its name', () => {
+  const ref = refOf(WIN[3]!);
+  assert.equal(ref.model, 'MOCK EDGE');
+  assert.equal('model' in refOf({ ...EDGE, model: 'MOCK-EDGE' }), false, 'the name says it already');
+  const back = read([set('a', 'a', [line({ monitor: { ...ref, model: 'MOCK\u202E EDGE' } })])]).sets[0]!.entries[0] as WindowEntry;
+  assert.deepEqual(back.monitor, ref);
+  assert.equal(findMonitor(back.monitor!, WIN), WIN[3]);
+  assert.equal(findMonitor(refOf(EDGE), [EDGE]), EDGE, 'one saved before models');
+});
+
+test('Display settings lists three displays, more with more monitors or once used', () => {
+  assert.deepEqual(slotsShown(1, []), [1, 2, 3]);
+  assert.deepEqual(slotsShown(4, [1]), [1, 2, 3, 4]);
+  assert.deepEqual(slotsShown(2, [5]), [1, 2, 3, 4, 5]);
+  assert.deepEqual(slotsShown(9, []), [...DISPLAY_SLOTS]);
 });

@@ -14,7 +14,7 @@
   import { Label } from '@/components/ui/label';
   import ScreenSelect from './ScreenSelect.svelte';
   import type { DisplayMonitors } from '@/lib/contract/telemetry';
-  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, monitorLabel, type DisplayMode } from '@/lib/display';
+  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, monitorLabel, monitorName, type DisplayMode } from '@/lib/display';
   import { MAX_SET_DEVICES, MAX_SET_NAME, MAX_SET_WINDOWS, deviceName, deviceStop, devicesOf, findMonitor, newEntry, pairedDevice, refOf, screenOf, setProblem, windowsOf, type DeviceEntry, type DisplaySet, type SetEntry, type WindowEntry } from '@/lib/displaySets';
   import type { LanDevice } from '@/lib/contract/lan';
   import { displays } from '@/lib/stores/displays.svelte';
@@ -80,7 +80,7 @@
 </script>
 
 <Dialog.Root bind:open={() => true, (v) => { if (!v) onclose(); }}>
-  <Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+  <Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
     <Dialog.Header>
       <Dialog.Title>{isNew ? 'New display set' : `Edit ${set.name}`}</Dialog.Title>
       <Dialog.Description>Which cockpit opens on which monitor{#if lan.available}, phone or tablet{/if}.</Dialog.Description>
@@ -93,15 +93,15 @@
       {#each windows as e, i (i)}
         <fieldset class="grid gap-2 rounded-md border px-3 pt-1 pb-3">
           <legend class="px-1 text-[12.5px] font-medium">Display {i + 1}</legend>
-          <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]">
+          <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)_minmax(0,0.7fr)_auto]">
             <div class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Cockpit</span>
               <ScreenSelect ariaLabel="Cockpit of display {i + 1}" class="w-full" value={screenOf(e).id} name={screenOf(e).name} onchange={(id, name) => ((e.screen = id), (e.screen_name = name))} />
             </div>
             <label class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Monitor</span>
               <select class={SELECT} aria-label="Monitor of display {i + 1}" value={monitorValue(e)} onchange={(ev) => pickMonitor(e, ev.currentTarget.value)}>
                 <option value={ANY}>Where the desktop puts it</option>
-                {#each list as m, n (n)}<option value={String(n)}>{monitorLabel(m, n)}</option>{/each}
-                {#if monitorValue(e) === KEPT}<option value={KEPT}>{e.monitor?.name ?? 'A monitor'} (not connected)</option>{/if}
+                {#each list as m, n (n)}<option value={String(n)}>{monitorLabel(m, n, list, mons?.can_place)}</option>{/each}
+                {#if monitorValue(e) === KEPT}<option value={KEPT}>{e.monitor ? monitorName(e.monitor) : 'A monitor'} (not connected)</option>{/if}
               </select>
             </label>
             <label class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Window</span>

@@ -18,7 +18,8 @@
 //!   to one keeps its place and reads "Not shown here" on the page. One exception, the player's
 //!   own screen over the game only ([`PanelPrivacy::position`]): the two Navigation parts are
 //!   kept and may get `nav.*`, where the player is, when the answer holds it (it does only with
-//!   Navigation's "Show my position over the game" on). A stream never sets it.
+//!   Navigation's "Show my position over the game" on). A stream never sets it. The same goes for
+//!   the server the player is on ([`SERVER_IDS`], [`PanelPrivacy::server`]): over the game only.
 //! - [`served_ids`]: the signals a source's stream may carry, the panel's own bindings and rule
 //!   reads, minus identity-class ones, minus what the source's privacy switches keep back (CrimeStat
 //!   off by default), plus `game.link` (stale state). With CrimeStat off the alert summaries leave
@@ -137,9 +138,24 @@ fn overlaps(a: [i64; 4], b: [i64; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
+/// The server the player is on (`crate::contract::server_values`): no signals, and served only to
+/// the overlay over the game ([`PanelPrivacy::server`]).
+pub const SERVER_IDS: [&str; 9] = [
+    "pc.shard",
+    "pc.region",
+    "pc.server",
+    "pc.region.code",
+    "pc.shard.number",
+    "pc.shard.id",
+    "pc.channel",
+    "pc.server.time",
+    "pc.queue.eta",
+];
+
 /// What an element is bound to.
 enum Bound {
-    /// A catalogue id; `identity`: its element keeps its place, its value is never served.
+    /// A catalogue id or one of [`SERVER_IDS`]; `identity`: its element keeps its place, its value
+    /// is never served (but see [`Ctx::reads_bound`]).
     Known { id: &'static str, identity: bool },
     /// Shaped like an id, but not one of this build's.
     Unknown,
@@ -149,6 +165,9 @@ fn binding(v: Option<&Json>) -> Option<Bound> {
     let s = v?.as_str()?;
     if !valid_signal_id(s) {
         return None;
+    }
+    if let Some(id) = SERVER_IDS.into_iter().find(|id| *id == s) {
+        return Some(Bound::Known { id, identity: true });
     }
     Some(match SignalId::of(s) {
         Some(i) => Bound::Known {
@@ -222,6 +241,8 @@ struct Ctx {
     team: bool,
     /// The Navigation parts are kept ([`PanelPrivacy::position`]).
     position: bool,
+    /// [`PanelPrivacy::server`].
+    server: bool,
 }
 
 impl Ctx {
@@ -248,10 +269,13 @@ impl Ctx {
     }
 
     /// A bound signal: read unless it is identity class, but `nav.*` where the source shows the
-    /// player's position ([`PanelPrivacy::position`]). An estimated figure brings `nav.quality`,
+    /// player's position ([`PanelPrivacy::position`]) and [`SERVER_IDS`] where it shows the server
+    /// ([`PanelPrivacy::server`]). An estimated figure brings `nav.quality`,
     /// which says whether it is marked "≈" (`values.ts` `readSignal`).
     fn reads_bound(&mut self, id: &'static str, identity: bool) {
-        if !identity || (self.position && id.starts_with("nav.")) {
+        let own =
+            (self.position && id.starts_with("nav.")) || (self.server && SERVER_IDS.contains(&id));
+        if !identity || own {
             self.reads(id);
             if estimated(id) {
                 self.reads("nav.quality");
@@ -562,6 +586,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "page",
         "guns",
         "sounds",
+        "app_switch",
         "map",
         "wheel",
         "nav_strip",
@@ -572,6 +597,9 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "jump_view",
         "qt_floor",
         "emotes",
+        "logbook",
+        "pages",
+        "wheel_menu",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -708,13 +736,19 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
+        // Its slices press or turn pages, in rings nobody can open there.
+        "wheel_menu" => return None,
         // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
         // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
         // where the player is, or a part made to show it.
         // So are the keys of the emotes: nothing presses there and none has a state to show.
-        "page" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
+        "page" | "pages" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
             return None;
         }
+        // What the app does is the player's own business, and nothing presses there.
+        "app_switch" => return None,
+        // Contracts and history stay in the windows of the PC.
+        "logbook" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -1209,6 +1243,7 @@ pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
         teammates,
         team: false,
         position: privacy.position,
+        server: privacy.server,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -1384,6 +1419,9 @@ pub struct PanelPrivacy {
     /// game overlay, the player's own screen, sets it; that answer holds `nav.*` only with
     /// Navigation's "Show my position over the game" on. No stream, LAN screen or relay has it.
     pub position: bool,
+    /// The server the player is on ([`SERVER_IDS`]) passes where the answer holds it. As
+    /// `position`: only the game overlay sets it, and only its answer holds it.
+    pub server: bool,
 }
 
 /// The figures of `nav.*` that move on by themselves between two readings of the position, shown
@@ -1464,6 +1502,9 @@ pub fn nav_radar_signals() -> Vec<&'static str> {
 /// A signal a source with these switches may carry: never identity class, but `nav.*` with
 /// `position`; CrimeStat only with its switch.
 pub fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
+    if SERVER_IDS.contains(&id) {
+        return privacy.server;
+    }
     SignalId::of(id).is_some_and(|i| {
         i.def().class != Class::Identity || (privacy.position && i.as_str().starts_with("nav."))
     }) && (privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id))
@@ -1704,8 +1745,9 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
                 teammates: o.get("teammates") == Some(&Json::Bool(true)),
-                // A stream: never where the player is.
+                // A stream: never where the player is, nor on which server.
                 position: false,
+                server: false,
             },
         });
     }
@@ -1777,6 +1819,26 @@ mod tests {
         assert_eq!(p.panel["elements"][0]["kind"], "lamp");
         assert_eq!(p.panel["elements"][0]["signal"], "control.lights");
         assert_eq!(p.panel["elements"][1]["kind"], "text");
+    }
+
+    #[test]
+    fn an_indicators_press_is_never_served() {
+        let press = json!({"tap": "v_lights", "hold": "v_starmap", "enabled": {"when": {"signal": "game.running", "is": true}, "reason": "Not now"}});
+        let p = project_panel(&panel(json!([
+            {"kind": "lamp", "at": [0, 0, 12, 12], "signal": "control.lights", "label": "Lights", "press": press},
+            {"kind": "gauge", "at": [12, 0, 12, 12], "signal": "ship.hull", "press": press},
+            {"kind": "lamps", "at": [0, 12, 24, 12], "items": [{"signal": "control.gear", "label": "Gear", "press": press}]},
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        for word in ["press", "v_lights", "v_starmap", "Not now"] {
+            assert!(!text.contains(word), "{word}: {text}");
+        }
+        // The indicators are drawn as ever.
+        let kinds: Vec<_> = (0..3)
+            .map(|i| p.panel["elements"][i]["kind"].clone())
+            .collect();
+        assert_eq!(kinds, ["lamp", "gauge", "lamps"]);
     }
 
     #[test]
@@ -1975,8 +2037,13 @@ mod tests {
             ]},
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
+            {"kind": "pages", "at": [12, 12, 6, 6], "go": "overview"},
+            {"kind": "wheel_menu", "at": [0, 18, 6, 6], "items": [{"label": "Main", "page": "Main"}, {"label": "Ship", "items": [
+                {"label": "Lights", "action": "v_lights", "when": {"signal": "control.lights", "is": "ON"}}]}]},
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
+            {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "relay", "label": "Relay"},
+            {"kind": "logbook", "at": [12, 12, 6, 6], "of": "sessions"},
             {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},
             {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"},
             {"kind": "wheel", "at": [18, 12, 6, 6], "label": "Ship", "items": [
@@ -2081,6 +2148,7 @@ mod tests {
                     crime_stat,
                     teammates,
                     position: false,
+                    server: false,
                 },
             );
             assert!(!ids.is_empty() && ids.iter().all(|id| !id.starts_with("nav.")));
@@ -2138,6 +2206,7 @@ mod tests {
             crime_stat: true,
             teammates: true,
             position: false,
+            server: false,
         };
         let s = project_panel_for(
             &panel(json!([{"kind": "nav_strip", "at": [0, 0, 12, 6]}])),

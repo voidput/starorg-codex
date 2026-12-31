@@ -10,7 +10,7 @@ use starorg_plugin_net::{
     Refusal, Resolve, SendRefused, SystemResolver, WsEvent, WsFailure, WsMode, WsOpen, WsService,
     check_target,
 };
-use starorg_share::rooms::{OTHER_ROOM, OTHER_ROOM_REASON, RoomId};
+use starorg_share::rooms::{RoomId, final_reason};
 use starorg_share::secret::tests::fake_token;
 use starorg_share::{ClientToken, RelayAddress};
 use std::net::IpAddr;
@@ -316,11 +316,9 @@ async fn no_reopen_after_a_final_close() {
             panic!("{all:?}")
         };
         assert_eq!((got, locked), (Some(code), true), "{code}");
-        if code == OTHER_ROOM {
-            assert_eq!(reason, OTHER_ROOM_REASON);
-        } else {
-            assert_eq!(reason, "planted reason from the relay");
-        }
+        let fixed = final_reason(code);
+        assert_eq!(fixed.is_some(), matches!(code, 4402 | 4409 | 4410));
+        assert_eq!(reason, fixed.unwrap_or("planted reason from the relay"));
         assert_eq!(locks.held(&origin, &req.room), Some(code));
 
         // Every open is refused: again, in another mode (a host-made mode change), from a new

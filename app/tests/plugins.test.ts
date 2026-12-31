@@ -227,3 +227,56 @@ test('sandboxed plugins in the mock: absent by default; a review is answered onc
   assert.equal(m.handlers.plugins_kept_data().items.find((x) => x.id === feed)!.bytes, saved);
   assert.equal(m.handlers.plugin_delete_kept({ req: { id: feed } }).items.length, before);
 });
+
+test('Connect and Disconnect in the mock: only a running plugin that signs in, and an uninstall ends it', () => {
+  const plain = createPluginsMock(list, undefined);
+  assert.throws(() => plain.handlers.plugin_sign_in({ req: { id: 'com.example.feed' } }), { code: 'invalid' });
+  const packages = { list: structuredClone(samples.plugins_list_packages), review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
+  const id = 'com.example.feed';
+  const feed = packages.list.plugins.find((p: { id: string }) => p.id === id)!;
+  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const signedIn = () => row(m.plugins_list(), id).package!.signed_in;
+  assert.equal(signedIn(), false);
+  assert.throws(() => m.plugin_sign_in({ req: { id } }), { code: 'invalid' }, 'it does not ask for a sign-in');
+
+  feed.package!.installed!.grants.push('sign_in');
+  feed.enabled = true;
+  const own = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const now = () => row(own.plugins_list(), id).package!.signed_in;
+  own.plugin_sign_in({ req: { id } });
+  assert.equal(now(), true);
+  own.plugin_sign_out({ req: { id } });
+  assert.equal(now(), false);
+  own.plugin_sign_in({ req: { id } });
+  own.plugin_uninstall({ req: { id, saved: 'keep' } });
+  assert.equal(now(), false, 'a sign-in is no saved data');
+});
+
+test('private keys in the mock: refused without sandboxed plugins; a key is added by its line and leaves with what it signed', () => {
+  const plain = createPluginsMock(list, undefined);
+  assert.throws(() => plain.handlers.private_keys(), { message: 'not available in this version of the app' });
+  const packages = {
+    list: samples.plugins_list_packages,
+    review: samples.plugin_review,
+    update: samples.plugin_review_update,
+    kept: samples.plugins_kept_data,
+    keys: samples.private_keys,
+  };
+  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const keys = m.private_keys();
+  assert.equal(keys.state, 'ok');
+  assert.equal(keys.plugins[0].key_id, keys.keys[0].key_id);
+  // Made up: "Ed", the 8 bytes of the id, 32 of the key.
+  const line = Buffer.from([0x45, 0x64, 1, 2, 3, 4, 5, 6, 7, 8, ...Array(32).fill(9)]).toString('base64');
+  assert.throws(() => m.private_key_add({ req: { key: 'no key', label: 'x' } }), { code: 'invalid' });
+  assert.throws(() => m.private_key_add({ req: { key: line, label: ' ' } }), { code: 'invalid' });
+  m.private_key_add({ req: { key: `untrusted comment: made up\n${line}\n`, label: 'second' } });
+  assert.equal(m.private_keys().keys[1].key_id, '0807060504030201');
+  m.private_key_remove({ req: { key_id: keys.keys[0].key_id, saved: 'keep' } });
+  assert.deepEqual(m.private_keys().keys.map((k) => k.label), ['second']);
+  assert.equal(m.private_keys().plugins[0].installed, false);
+  assert.throws(() => m.private_keys_start_anew({ req: { saved: 'keep' } }), { code: 'invalid' }, 'only a list that does not read');
+  // The private review is boxed twice: its standing, and the louder line when there is one.
+  const own = samples.plugin_review_private;
+  assert.deepEqual([own.origin, own.standing, own.private.label], ['private', 'private', keys.keys[0].label]);
+});

@@ -3,10 +3,12 @@
 //! `capability_above_the_ceiling` and `trusted_or_frames_key` rows of section 16's
 //! hostile-package table, at the manifest level). All ids are made up.
 
-use starorg_plugin_api::manifest::ValueKind;
+use starorg_plugin_api::manifest::{
+    LinkParamKind, MAX_LINK_LABEL, MAX_LINKS, OpenTarget, ValueKind,
+};
 use starorg_plugin_api::{
-    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant, Trusted,
-    UserOriginGrant, within_ceiling,
+    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant,
+    TokenBody, Trusted, UserOriginGrant, names_its_sign_in, within_ceiling, within_private_maximum,
 };
 use starorg_signals::Unit;
 
@@ -41,9 +43,10 @@ const STUB: &str = "signals = [\"ship.*\", \"identity.shard\"]\n\
 #[test]
 fn the_counts_move_with_the_new_keys() {
     // 26 before S8; `shared`, `user_origin` and `secrets` each have a rule of their own, and
-    // `log` since S9b, `data`, `values`, `content` and `memory` since S10.
+    // `log` since S9b, `data`, `values`, `content` and `memory` since S10, `[sign_in]` with the
+    // private plugins, `links` and `opens` with the plugin links.
     // `sign_in` and `team` are true or false and break only `Type`.
-    assert_eq!(Rule::ALL.len(), 34);
+    assert_eq!(Rule::ALL.len(), 37);
     // No new trusted name: the sandbox keys are their own keys, not `trusted` entries.
     assert_eq!(Trusted::ALL.len(), 13);
     assert_eq!(SharedGrant::ALL.len(), 4);
@@ -236,6 +239,278 @@ fn net_takes_a_host_and_a_path_prefix() {
     };
     assert_eq!(parse(&many(48)).capabilities.net.len(), 48);
     assert_eq!(refused(&many(49)).1, Rule::Net);
+}
+
+#[test]
+fn links_and_what_they_carry() {
+    let m = parse(
+        "links = true\n[links.show]\nlabel = \"Show the notes\"\nopens_page = true\n\
+         [links.add]\nlabel = \"Add a note\"\n\
+         [links.add.params.text]\ntype = \"text\"\nmax_length = 40\nrequired = true\n\
+         [links.add.params.count]\ntype = \"number\"\nmin = -1\nmax = 2.5\n\
+         [links.add.params.loud]\ntype = \"bool\"\n\
+         [links.add.params.kind]\ntype = \"choice\"\nchoices = [\"a\", \"B-2\"]\n",
+    );
+    let names: Vec<_> = m.links.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["add", "show"]);
+    assert!(m.links[1].opens_page && !m.links[0].opens_page);
+    let params: Vec<_> = (m.links[0].params.iter())
+        .map(|p| (p.name.as_str(), p.required, p.kind.clone()))
+        .collect();
+    let choices = vec!["a".to_string(), "B-2".to_string()];
+    assert_eq!(
+        params,
+        [
+            ("text", true, LinkParamKind::Text { max_chars: 40 }),
+            (
+                "count",
+                false,
+                LinkParamKind::Number {
+                    min: -1.0,
+                    max: 2.5
+                }
+            ),
+            ("loud", false, LinkParamKind::Bool),
+            ("kind", false, LinkParamKind::Choice { choices }),
+        ],
+        "in the manifest's order"
+    );
+}
+
+#[test]
+fn parameters_keep_the_order_they_are_written_in() {
+    let names = |rest: &str| -> Vec<String> {
+        let m = parse(&format!(
+            "links = true\n[links.add]\nlabel = \"Add\"\n{rest}"
+        ));
+        m.links[0].params.iter().map(|p| p.name.clone()).collect()
+    };
+    let table = |n: &str| format!("[links.add.params.{n}]\ntype = \"bool\"\n");
+    assert_eq!(
+        names(&["z", "b", "m", "a"].map(table).concat()),
+        ["z", "b", "m", "a"]
+    );
+    assert_eq!(
+        names("params = { z = { type = \"bool\" }, a = { type = \"bool\" } }"),
+        ["z", "a"]
+    );
+    assert_eq!(
+        names("params.z.type = \"bool\"\nparams.a.type = \"bool\"\nparams.z.required = true"),
+        ["z", "a"]
+    );
+}
+
+/// A label stands in quotes beside the app's words.
+#[test]
+fn a_label_is_made_of_letters_digits_and_a_few_signs() {
+    let caps = |label: &str| {
+        let label = toml::Value::String(label.into());
+        [
+            format!("links = true\n[links.a]\nlabel = {label}"),
+            format!("opens = true\n[opens.a]\nlabel = {label}\nscreen = \"mining\""),
+        ]
+    };
+    for ok in [
+        "Add a note (2), it's 50% + more: a/b & c - ok?!",
+        "Notiz hinzufügen",
+        "メモを追加",
+        "أضف ملاحظة",
+        "Добавить",
+        "7",
+    ] {
+        for caps in caps(ok) {
+            parse(&caps);
+        }
+    }
+    for bad in [
+        "a\" b",
+        "a\u{201D} b",
+        "a\u{2033} b",
+        "a\u{02BA} b",
+        "a\u{02EE} b",
+        "a\u{05F4} b",
+        "a\u{FF02} b",
+        "a\u{300D} b",
+        "a\u{A78C}\u{A78C} b",
+        "a'' b",
+        "a` b",
+        "a\u{202E}b",
+        "a\u{200F}b",
+        "a\u{2069}b",
+        "a\u{200B}b",
+        "a\u{00A0}b",
+        "a\tb",
+        "a\u{0301}b",
+        "\u{3164}",
+        "\u{115F}\u{1160}",
+        "\u{FFA0}",
+        "\u{2800}",
+        "- -",
+        "a <b>",
+        "a \u{2713}",
+        "",
+    ] {
+        let [link, open] = caps(bad);
+        assert_eq!(refused(&link).1, Rule::Links, "{bad:?}");
+        assert_eq!(refused(&open).1, Rule::Opens, "{bad:?}");
+    }
+}
+
+#[test]
+fn a_link_table_outside_the_rules_is_refused() {
+    let link = |rest: &str| format!("links = true\n[links.add]\nlabel = \"Add\"\n{rest}");
+    let param = |rest: &str| link(&format!("[links.add.params.a]\n{rest}"));
+    let many = |n: usize, one: &dyn Fn(usize) -> String| (0..n).map(one).collect::<String>();
+    let long = "x".repeat(MAX_LINK_LABEL + 1);
+    for (caps, rule) in [
+        // The table without the capability.
+        ("[links.add]\nlabel = \"Add\"".to_string(), Rule::Links),
+        ("links = true\n[links.add]\n".into(), Rule::Missing),
+        (
+            "links = true\n[links.Add]\nlabel = \"Add\"".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.1a]\nlabel = \"Add\"".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.\"a/b\"]\nlabel = \"Add\"".into(),
+            Rule::Links,
+        ),
+        (
+            format!("links = true\n[links.a]\nlabel = \"{long}\""),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.a]\nlabel = \"a\\u202Eb\"".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.a]\nlabel = 'a\" b'".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.a]\nlabel = \"a\u{201D} b\"".into(),
+            Rule::Links,
+        ),
+        (link("url = \"x\""), Rule::UnknownKey),
+        (
+            link("opens_page = true\n[links.add.params.a]\ntype = \"bool\""),
+            Rule::Links,
+        ),
+        (param("type = \"url\""), Rule::Links),
+        (param("required = true"), Rule::Missing),
+        (param("type = \"text\"\nmax_length = 201"), Rule::Links),
+        (param("type = \"text\"\nmax_length = 0"), Rule::Links),
+        (param("type = \"text\"\nmin = 1"), Rule::UnknownKey),
+        (param("type = \"number\"\nmin = 1"), Rule::Missing),
+        (param("type = \"number\"\nmin = 1\nmax = 1"), Rule::Links),
+        (param("type = \"number\"\nmin = 1\nmax = inf"), Rule::Links),
+        (param("type = \"number\"\nmin = nan\nmax = 1"), Rule::Links),
+        (param("type = \"choice\""), Rule::Missing),
+        (param("type = \"choice\"\nchoices = []"), Rule::Links),
+        (param("type = \"choice\"\nchoices = [\"a b\"]"), Rule::Links),
+        (
+            many(MAX_LINKS + 1, &|n| format!("[links.l{n}]\nlabel = \"L\"\n")).replacen(
+                "[links",
+                "links = true\n[links",
+                1,
+            ),
+            Rule::Links,
+        ),
+        (
+            link(&many(9, &|n| {
+                format!("[links.add.params.p{n}]\ntype = \"bool\"\n")
+            })),
+            Rule::Links,
+        ),
+    ] {
+        assert_eq!(refused(&caps).1, rule, "{caps}");
+    }
+}
+
+#[test]
+fn an_open_is_a_fixed_https_address_or_a_screen() {
+    let open = |target: &str| format!("opens = true\n[opens.a]\nlabel = \"Go\"\n{target}");
+    let target = |t: &str| parse(&open(t)).opens[0].target.clone();
+    let web = |host: &str, path: &str| OpenTarget::Web {
+        host: host.into(),
+        path: path.into(),
+    };
+    assert_eq!(
+        target("url = \"https://example.org\""),
+        web("example.org", "/")
+    );
+    let deep = target("url = \"https://docs.example.org/a/b.html\"");
+    assert_eq!(deep, web("docs.example.org", "/a/b.html"));
+    assert_eq!(
+        target("screen = \"mining\""),
+        OpenTarget::Screen("mining".into())
+    );
+    for bad in [
+        "",
+        "url = \"https://example.org\"\nscreen = \"mining\"",
+        "screen = \"settings\"",
+        "screen = \"Mining\"",
+        "url = \"http://example.org/\"",
+        "url = \"HTTPS://example.org/\"",
+        "url = \"starorg-codex://open/mining\"",
+        "url = \"file:///etc/passwd\"",
+        "url = \"https://user@example.org/\"",
+        "url = \"https://example.org:8443/\"",
+        "url = \"https://127.0.0.1/\"",
+        "url = \"https://localhost/\"",
+        "url = \"https://*.example.org/\"",
+        "url = \"https://example.org/a?b=c\"",
+        "url = \"https://example.org/#a\"",
+        "url = \"https://example.org/a%2Fb\"",
+        "url = \"https://example.org/../a\"",
+        "url = \"https://example.org/a b\"",
+        "url = 'https://example.org\\@example.com/'",
+    ] {
+        assert_eq!(refused(&open(bad)).1, Rule::Opens, "{bad}");
+    }
+    let off = "[opens.a]\nlabel = \"Go\"\nscreen = \"mining\"";
+    assert_eq!(refused(off).1, Rule::Opens);
+}
+
+#[test]
+fn links_and_opens_have_a_ceiling() {
+    let above = |key| Err(CeilingError::AboveCeiling(key));
+    let link = parse("links = true\n[links.a]\nlabel = \"A\"");
+    let open = |t: &str| parse(&format!("opens = true\n[opens.a]\nlabel = \"A\"\n{t}"));
+    let web = |url: &str| open(&format!("url = \"{url}\""));
+    assert_eq!(
+        within_ceiling(&link, &parse("")),
+        above("capabilities.links")
+    );
+    assert_eq!(within_ceiling(&link, &parse("links = true")), Ok(()));
+    let screen = open("screen = \"loot\"");
+    assert_eq!(
+        within_ceiling(&screen, &parse("")),
+        above("capabilities.opens")
+    );
+    // A screen of the app needs no naming, an address does.
+    assert_eq!(within_ceiling(&screen, &parse("opens = true")), Ok(()));
+    let docs = web("https://docs.example.org/a/");
+    assert_eq!(
+        within_ceiling(&docs, &parse("opens = true")),
+        above("opens")
+    );
+    for ok in [
+        "https://docs.example.org/a/",
+        "https://docs.example.org/a/b",
+    ] {
+        assert_eq!(within_ceiling(&web(ok), &docs), Ok(()), "{ok}");
+    }
+    for no in [
+        "https://docs.example.org/",
+        "https://docs.example.org/ab",
+        "https://example.org/a/",
+    ] {
+        assert_eq!(within_ceiling(&web(no), &docs), above("opens"), "{no}");
+    }
 }
 
 /// A package may ask the ceiling's entry or a longer prefix, and a level up to the ceiling's.
@@ -471,19 +746,23 @@ fn party_in_a_package_is_ignored() {
 #[test]
 fn data_values_content_and_memory() {
     let m = parse(
-        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"mfds\", \"looks\"]\n\
+        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"overlays\", \"mfds\", \"looks\"]\n\
          memory = \"64MiB\"\n",
     );
     let c = &m.capabilities;
     assert_eq!((c.data, c.data_schema), (Some(200 << 20), 3));
     assert_eq!((c.values, c.memory), (Some(4), Some(64 << 20)));
-    assert_eq!(c.content, [ContentGrant::Looks, ContentGrant::Mfds]);
+    use ContentGrant::{Looks, Mfds, Overlays};
+    assert_eq!(c.content, [Looks, Mfds, Overlays], "in one order");
     assert!(!c.is_content_only());
     assert_eq!(parse("data = \"10240MiB\"").capabilities.data_schema, 1);
     assert_eq!(parse("").capabilities.data, None);
     for (caps, only) in [
         ("content = [\"looks\"]", true),
         ("", false),
+        ("content = [\"looks\"]\nopens = true", true),
+        ("opens = true", false),
+        ("content = [\"looks\"]\nlinks = true", false),
         ("content = [\"looks\"]\nmemory = \"1MiB\"", false),
         ("content = [\"looks\"]\nstorage = \"1KiB\"", false),
     ] {
@@ -526,6 +805,7 @@ fn data_values_content_and_memory() {
         ("data = \"101MiB\"", "capabilities.data"),
         ("values = 3", "capabilities.values"),
         ("content = [\"panels\"]", "capabilities.content"),
+        ("content = [\"overlays\"]", "capabilities.content"),
         ("memory = \"33MiB\"", "capabilities.memory"),
     ] {
         for ceiling in [&stub, &parse("")] {
@@ -535,6 +815,27 @@ fn data_values_content_and_memory() {
                 "{caps}"
             );
         }
+    }
+}
+
+/// `stale_after`, for every kind.
+#[test]
+fn a_value_says_how_long_it_counts() {
+    let of = |line: &str| format!("values = 1\n[values.done]\nkind = \"count\"\n{line}");
+    assert_eq!(parse(&of("")).values[0].stale_after, None);
+    assert_eq!(
+        parse(&of("stale_after = 86400")).values[0].stale_after,
+        Some(86400)
+    );
+    for (line, rule) in [
+        ("stale_after = 0", Rule::Values),
+        ("stale_after = 86401", Rule::Values),
+        ("stale_after = -1", Rule::Values),
+        ("stale_after = \"30\"", Rule::Type),
+        ("stale_after = 1.5", Rule::Type),
+    ] {
+        let want = ("values.done.stale_after".to_string(), rule);
+        assert_eq!(refused(&of(line)), want, "{line}");
     }
 }
 
@@ -632,4 +933,301 @@ fn values_are_declared_by_kind() {
             "{caps}"
         );
     }
+}
+
+// --- Private plugins (spec 22.15) ------------------------------------------------------------
+
+/// Hosts anybody can have a place on, for these tests.
+fn shared_host(host: &str) -> bool {
+    host == "shared.example.com"
+}
+
+fn private(manifest: &Manifest) -> Result<(), CeilingError> {
+    within_private_maximum(manifest, shared_host)
+}
+
+/// The most a private plugin may ask for.
+const PRIVATE_ALL: &str = "net = [\"api.example.org\", \"shared.example.com/in/abc/\"]\n\
+                           log = \"redacted\"\nsign_in = true\nsecrets = [\"token\"]\n\
+                           storage = \"1MiB\"\ndata = \"10240MiB\"\nmemory = \"16MiB\"\n\
+                           [sign_in]\nhost = \"api.example.org\"\nlogin = \"/auth/login\"\n\
+                           token = \"/auth/token\"\ntoken_body = \"form\"\n";
+
+fn with_depends(depends: &str, caps: &str) -> Manifest {
+    let text = text("", caps).replace("[capabilities]", &format!("{depends}\n[capabilities]"));
+    Manifest::parse(&text).unwrap_or_else(|e| panic!("{depends} {caps}: {e}"))
+}
+
+const TELEMETRY: &str = "[depends]\nrequires = [\"tools.starorg.telemetry\"]";
+
+#[test]
+fn private_maximum_table() {
+    assert_eq!(private(&with_depends(TELEMETRY, PRIVATE_ALL)), Ok(()));
+    assert_eq!(private(&parse("")), Ok(()));
+    for (caps, key) in [
+        ("storage = \"1025KiB\"", "capabilities.storage"),
+        ("memory = \"17MiB\"", "capabilities.memory"),
+        ("signals = [\"ship.*\"]", "capabilities.signals"),
+        ("actions = true", "capabilities.actions"),
+        (
+            "hid = [{ vendor = 0x046D, usage_page = 0xFF00, feature_reports = [2] }]",
+            "capabilities.hid",
+        ),
+        ("secrets = [\"token\", \"door\"]", "capabilities.secrets"),
+    ] {
+        assert_eq!(
+            private(&parse(caps)),
+            Err(CeilingError::AboveCeiling(key)),
+            "{caps}"
+        );
+    }
+    for (caps, key) in [
+        ("publish = [\"ship.*\"]", "capabilities.publish"),
+        ("frames = [\"raw\"]", "capabilities.frames"),
+        ("trusted = [\"game-log\"]", "capabilities.trusted"),
+        ("screen = true", "capabilities.screen"),
+        (
+            "signal_sources = [\"game\", \"replay\"]",
+            "capabilities.signal_sources",
+        ),
+    ] {
+        assert_eq!(
+            private(&parse(caps)),
+            Err(CeilingError::NeverInAPackage(key)),
+            "{caps}"
+        );
+    }
+    for (depends, key) in [
+        (
+            "[depends]\nrequires = [\"tools.starorg.other\"]",
+            "depends.requires",
+        ),
+        (
+            "[depends]\noptional = [\"tools.starorg.telemetry\"]",
+            "depends.optional",
+        ),
+        (
+            "[depends]\nrequires = [\"tools.starorg.telemetry\"]\nholds = true",
+            "depends.holds",
+        ),
+    ] {
+        assert_eq!(
+            private(&with_depends(depends, "")),
+            Err(CeilingError::AboveCeiling(key)),
+            "{depends}"
+        );
+    }
+    let server = Manifest::parse(&text("", "").replace("[\"sink\"]", "[\"server\"]")).unwrap();
+    assert_eq!(
+        private(&server),
+        Err(CeilingError::AboveCeiling("plugin.kind"))
+    );
+    // `party` gives nothing.
+    let first = Manifest::parse(&text("party = \"first\"", "team = true")).unwrap();
+    assert!(private(&first).is_err());
+}
+
+/// Every kind of content and the most values any package has; and a few switches of its own.
+#[test]
+fn private_content_values_and_options() {
+    for caps in [
+        "content = [\"looks\", \"panels\", \"mfds\", \"overlays\"]",
+        "content = [\"overlays\"]",
+        "values = 32",
+    ] {
+        assert_eq!(private(&parse(caps)), Ok(()), "{caps}");
+    }
+    let option = |key: &str, ty: &str| format!("[settings.{key}]\nlabel = \"Made up\"\n{ty}\n");
+    let off = "type = \"bool\"\ndefault = false";
+    let many = |n: usize| {
+        (0..n)
+            .map(|i| option(&format!("o{i}"), off))
+            .collect::<String>()
+    };
+    assert_eq!(private(&parse(&many(8))), Ok(()));
+    for settings in [
+        many(9),
+        option("one", "type = \"bool\"\ndefault = true"),
+        option("one", "type = \"string\"\ndefault = \"x\""),
+        option("one", "type = \"int\"\ndefault = 1"),
+        option("one", "type = \"enum\"\noptions = [\"a\"]\ndefault = \"a\""),
+        // Its place's own switches.
+        option("sharing", off),
+        option("enabled", off),
+    ] {
+        assert_eq!(
+            private(&parse(&settings)),
+            Err(CeilingError::AboveCeiling("settings")),
+            "{settings}"
+        );
+    }
+}
+
+#[test]
+fn raw_is_never_private() {
+    for (level, want) in [
+        ("events", Ok(())),
+        ("redacted", Ok(())),
+        ("raw", Err(CeilingError::AboveCeiling("capabilities.log"))),
+    ] {
+        let m = with_depends(TELEMETRY, &format!("log = \"{level}\""));
+        assert_eq!(private(&m), want, "{level}");
+    }
+}
+
+#[test]
+fn no_user_origin_shared_team_in_private() {
+    for (caps, key) in [
+        ("user_origin = [\"ws\"]", "capabilities.user_origin"),
+        ("user_origin = [\"auth\"]", "capabilities.user_origin"),
+        ("shared = [\"frame\"]", "capabilities.shared"),
+        ("shared = [\"help\"]", "capabilities.shared"),
+        ("team = true", "capabilities.team"),
+    ] {
+        assert_eq!(
+            private(&parse(caps)),
+            Err(CeilingError::AboveCeiling(key)),
+            "{caps}"
+        );
+    }
+}
+
+#[test]
+fn net_count_and_shared_host_rules() {
+    let net = |entries: &str| private(&parse(&format!("net = [{entries}]")));
+    let no = Err(CeilingError::AboveCeiling("capabilities.net"));
+    assert_eq!(net("\"a.example.org\", \"b.example.org\""), Ok(()));
+    assert_eq!(
+        net("\"a.example.org\", \"b.example.org\", \"c.example.org\""),
+        no
+    );
+    assert_eq!(net("\"shared.example.com\""), no);
+    assert_eq!(net("\"a.example.org\", \"shared.example.com\""), no);
+    assert_eq!(net("\"shared.example.com/in/abc/\""), Ok(()));
+    // The manifest itself takes no address, wildcard or name of this computer.
+    for bad in [
+        "*.example.org",
+        "192.0.2.7",
+        "localhost",
+        "example.org:8443",
+    ] {
+        assert_eq!(refused(&format!("net = [\"{bad}\"]")).1, Rule::Net, "{bad}");
+    }
+}
+
+/// `[sign_in]` with `more` after its three required places.
+fn signs_in(net: &str, more: &str) -> String {
+    format!(
+        "net = [{net}]\nsign_in = true\n[sign_in]\nhost = \"api.example.org\"\n\
+         login = \"/in/abc/login\"\ntoken = \"/in/abc/token\"\n{more}"
+    )
+}
+
+#[test]
+fn sign_in_table() {
+    const NET: &str = "\"api.example.org/in/abc/\", \"other.example.org\"";
+    let form = "token_body = \"form\"";
+    let m = parse(&signs_in(NET, form));
+    let at = m.sign_in.as_ref().unwrap();
+    assert_eq!(at.host, "api.example.org");
+    assert_eq!(
+        (at.login.as_str(), at.token.as_str()),
+        ("/in/abc/login", "/in/abc/token")
+    );
+    assert_eq!(
+        (at.callback.as_str(), at.token_body),
+        ("/cb", TokenBody::Form)
+    );
+    assert_eq!(private(&m), Ok(()));
+    let longest = format!("/{}", "~".repeat(63));
+    for path in ["/", "/api/demo/callback", &longest] {
+        let m = parse(&signs_in(
+            NET,
+            &format!("callback = \"{path}\"\ntoken_body = \"json\""),
+        ));
+        let at = m.sign_in.unwrap();
+        assert_eq!(
+            (at.callback.as_str(), at.token_body),
+            (path, TokenBody::Json)
+        );
+    }
+
+    let rule = |key: &str| (key.to_string(), Rule::SignIn);
+    for path in [
+        "",
+        "cb",
+        "/a?b",
+        "/a#b",
+        "/a b",
+        "/é",
+        "/a\u{7}",
+        &format!("/{}", "a".repeat(64)),
+    ] {
+        let more = format!("callback = {path:?}\n{form}").replace("\\u{7}", "\\u0007");
+        assert_eq!(
+            refused(&signs_in(NET, &more)),
+            rule("sign_in.callback"),
+            "{path:?}"
+        );
+    }
+    assert_eq!(
+        refused(&signs_in(NET, "token_body = \"xml\"")),
+        rule("sign_in.token_body")
+    );
+    assert_eq!(
+        refused(&signs_in(NET, "")),
+        ("sign_in.token_body".into(), Rule::Missing)
+    );
+    assert_eq!(
+        refused(&signs_in(NET, &format!("{form}\nport = 80"))).1,
+        Rule::UnknownKey
+    );
+    // Only to a host of `net`, and under what `net` has of it.
+    assert_eq!(
+        refused(&signs_in("\"other.example.org\"", form)),
+        rule("sign_in.host")
+    );
+    assert_eq!(
+        refused(&signs_in("\"api.example.org/in/abcd/\"", form)),
+        rule("sign_in.login")
+    );
+    for path in [
+        "in/abc/login",
+        "https://other.example.org/",
+        "/in/abc/../login",
+        "/in/abc//login",
+        "/in/abc/login?next=1",
+        "/in/abc/%2e%2e/login",
+        "/in/abc/..;/login",
+        "/in/abc/login#x",
+        "/login",
+    ] {
+        for (key, good) in [
+            ("sign_in.login", "/in/abc/login"),
+            ("sign_in.token", "/in/abc/token"),
+        ] {
+            let caps = signs_in(NET, form).replace(good, path);
+            assert_eq!(refused(&caps), rule(key), "{path}");
+        }
+    }
+    // Not without the capability, and not beside an address the user types.
+    let caps = signs_in(NET, form);
+    assert_eq!(
+        refused(&caps.replace("sign_in = true\n", "")),
+        rule("sign_in")
+    );
+    assert_eq!(
+        refused(&format!("user_origin = [\"auth\"]\n{caps}")),
+        rule("sign_in")
+    );
+    // A slot's stub may ask without it; a private package has nowhere to go then.
+    for caps in ["sign_in = true", "secrets = [\"token\"]"] {
+        assert_eq!(private(&parse(caps)), Ok(()));
+        assert_eq!(
+            names_its_sign_in(&parse(caps)),
+            Err(CeilingError::NoSignInHost)
+        );
+    }
+    assert_eq!(names_its_sign_in(&m), Ok(()));
+    assert_eq!(names_its_sign_in(&parse("")), Ok(()));
 }

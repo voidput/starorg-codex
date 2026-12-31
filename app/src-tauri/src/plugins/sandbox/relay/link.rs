@@ -23,7 +23,7 @@ use starorg_plugin_net::{
     WsService, check_target,
 };
 use starorg_relay::filter::HELP_TTL_S;
-use starorg_relay::rooms::OTHER_ROOM_REASON;
+use starorg_relay::rooms::final_reason;
 use starorg_relay::team::Pulses;
 use starorg_relay::{
     ClientToken, Door, HelpCall, Mode, PublisherConfig, RelayAddress, RoomId, Selection, Status,
@@ -649,8 +649,10 @@ fn locked(code: u16, last: Option<&(String, Instant)>, said: Option<&StatusActio
     let refused = |reason: &str| Status::Refused {
         reason: reason.to_string(),
     };
+    if let Some(fixed) = final_reason(code) {
+        return refused(fixed);
+    }
     match code {
-        starorg_relay::rooms::OTHER_ROOM => refused(OTHER_ROOM_REASON),
         4403 => refused("origin not allowed"),
         starorg_plugin_net::ws::AUTH_CLOSE => {
             let renewing = last.is_some_and(|(_, t)| t.elapsed() < RENEW_WITHIN);

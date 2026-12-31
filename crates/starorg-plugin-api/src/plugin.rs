@@ -44,6 +44,8 @@ pub trait Plugin: Send + Sync + 'static {
 
     /// Providers only: whether anybody holds this plugin now.
     fn demand(&self, _held: bool) {}
+    /// The user changed one of the plugin's options. Most read the value when they need it.
+    fn option_changed(&self) {}
     /// One line for the row while running ("Streaming").
     fn activity(&self) -> Option<String> {
         None

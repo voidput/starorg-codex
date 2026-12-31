@@ -56,8 +56,10 @@ export interface DisplayModeRequest {
 
 /** One monitor (display.rs `DisplayMonitor`): rectangle in physical px, its scale factor. */
 export interface DisplayMonitor {
-  /** On Linux the model, not the connector; null when it has none. */
+  /** What saved places are matched by: on Linux the model, on Windows a device path (never shown: display.ts `monitorName`); null when it has none. */
   name: string | null;
+  /** What the player reads (monitor_models.rs); null when nothing names it. */
+  model?: string | null;
   x: number;
   y: number;
   width: number;
@@ -897,6 +899,15 @@ export interface ContractMap {
   system: string | null;
 }
 
+/** How far a step is, as far as Game.log says; `named`: its name came and no state (missions.rs `StepState`). */
+export type StepState = 'named' | 'now' | 'done' | 'failed' | 'withdrawn';
+/** One step of an open contract, in the order Game.log brought them. */
+export interface MissionStep {
+  /** Null: the game showed no text for it. */
+  text: string | null;
+  kind: 'pickup' | 'dropoff' | null;
+  state: StepState;
+}
 /** An open contract. `key` is a short code made from the mission, never the game's id. */
 export interface ActiveMission {
   key: string;
@@ -909,9 +920,12 @@ export interface ActiveMission {
   shared: boolean;
   /** The title carried a [BP] tag. */
   blueprint: boolean;
+  /** The game's own words, which can name a place. A paired device gets it, and the title. */
   objective: string | null;
   objectives_done: number | null;
   objectives_total: number | null;
+  /** The steps Game.log named; absent without any, and always on a paired device. */
+  steps?: MissionStep[];
   /** Null without a known time limit (`expires_basis: 'none'`). */
   expires_ms: number | null;
   expires_basis: MissionLimitBasis;
@@ -1493,7 +1507,7 @@ export type SignalWire =
   | number
   | string
   | number[]
-  | { special: 'na' | 'no_ship' }
+  | { special: 'na' | 'no_ship' | 'needs_log' | 'stale' }
   | { key: string; on: boolean | null; pending: boolean; caution: boolean }
   | { active: boolean; value: number | null }
   | { count: number };
@@ -1509,7 +1523,7 @@ export interface TelemetrySignals {
   values: Record<string, SignalWire>;
   /**
    * The live values of the plugins that run, by id (`plugin.<slug>.<name>`), encoded as a signal's:
-   * `null` not set yet, `{special: 'na'}` not available. Only this PC's own windows get the block; no signals.
+   * `null` not set yet, `{special: 'na'}` not available, `{special: 'stale'}` not set again in time. Only this PC's own windows get the block; no signals.
    */
   plugin_values?: Record<string, SignalWire>;
   /**
@@ -1517,6 +1531,12 @@ export interface TelemetrySignals {
    * quantum floor there; `null` no data. Only this PC's own windows get the block; no signals.
    */
   pc_values?: Record<string, SignalWire>;
+  /**
+   * The server the player is on by id (`pc.shard`, `pc.region`, lib/designer/serverValues.ts); `null` on
+   * none, `{special: 'needs_log'}` while "Read Game.log events" is off. Only the player's own screens on
+   * this PC get the block: the app's windows and the overlay over the game.
+   */
+  server_values?: Record<string, SignalWire>;
 }
 
 /** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */

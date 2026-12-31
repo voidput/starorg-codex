@@ -9,6 +9,7 @@
   import PluginHead from './PluginHead.svelte';
   import PluginSection from './PluginSection.svelte';
   import PluginOptions from './PluginOptions.svelte';
+  import PackagePluginPage from './PackagePluginPage.svelte';
   import TelemetryPluginPage from './TelemetryPluginPage.svelte';
   import BridgePluginPage from './BridgePluginPage.svelte';
   import McpDesignDrafts from '@/components/settings/McpDesignDrafts.svelte';
@@ -18,10 +19,11 @@
   import DevtoolsPluginPage from './DevtoolsPluginPage.svelte';
   import JoysticksPluginPage from './JoysticksPluginPage.svelte';
   import NavPluginPage from './NavPluginPage.svelte';
+  import TradeLogPluginPage from './TradeLogPluginPage.svelte';
   import DumpersPluginPage from './DumpersPluginPage.svelte';
   import SettingsBackupPluginPage from './SettingsBackupPluginPage.svelte';
-  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
-  import { packageReady, tierText } from '@/lib/pluginpackage';
+  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import { packageReady } from '@/lib/pluginPackages';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -46,7 +48,8 @@
     </Card.Content>
   </Card.Root>
   {#if id === MCP_PLUGIN && p.state.state !== 'unavailable'}<McpDesignDrafts />{/if}
-  {#if on || settingUp}
+  {#if p.package && p.state.state !== 'unavailable'}<PackagePluginPage {p} />
+  {:else if on || settingUp}
     <div class="grid gap-2">
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
       {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
@@ -55,6 +58,7 @@
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
       {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />
       {:else if id === NAV_PLUGIN}<NavPluginPage />
+      {:else if id === TRADE_LOG_PLUGIN}<TradeLogPluginPage />
       {:else if id === SETTINGS_BACKUP_PLUGIN}<SettingsBackupPluginPage />
       {:else if id === DEVTOOLS_PLUGIN}<DevtoolsPluginPage />
       {:else if id === DUMPERS_PLUGIN}<DumpersPluginPage />{/if}
@@ -64,7 +68,7 @@
         </PluginSection>
       {/if}
       {#if on}
-        <PluginSection title="What it may do" summary={tierText(p)}>
+        <PluginSection title="What it may do" summary="{p.tier} · version {p.version}">
           <div class="text-muted-foreground grid gap-1.5 text-[12px]">
             {#if refs}<p>{refs}</p>{/if}
             {#if holds}<p>{holds}</p>{/if}
@@ -74,7 +78,7 @@
                 {#each p.grants as g (g.capability + g.scope)}<li>{grantText(g)}</li>{/each}
               </ul>
             {/if}
-            <p>Id <span class="mono">{p.id}</span> · {tierText(p)}</p>
+            <p>Id <span class="mono">{p.id}</span> · {p.tier} · version {p.version}</p>
           </div>
         </PluginSection>
       {/if}

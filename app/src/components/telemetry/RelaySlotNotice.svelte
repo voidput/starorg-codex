@@ -28,7 +28,7 @@
         <Button size="sm" class="pointer-coarse:min-h-11" disabled={relaySlot.busy} onclick={() => void relaySlot.answer('use_saved')}>{IMPORT_YES}</Button>
         <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={relaySlot.busy} onclick={() => void relaySlot.answer('start_fresh')}>{IMPORT_NO}</Button>
       {:else}
-        <Button size="sm" class="pointer-coarse:min-h-11" disabled={relaySlot.busy || pluginPackages.busy} onclick={() => { void pluginPackages.start(RELAY_PLUGIN); void relaySlot.answer('note_seen'); }}>Install</Button>
+        <Button size="sm" class="pointer-coarse:min-h-11" disabled={relaySlot.busy || pluginPackages.busy.has(RELAY_PLUGIN)} onclick={() => { void pluginPackages.fromIndex(RELAY_PLUGIN, true); void relaySlot.answer('note_seen'); }}>Install</Button>
         <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={relaySlot.busy} onclick={() => void relaySlot.answer('note_seen')}>Not now</Button>
       {/if}
     </div>

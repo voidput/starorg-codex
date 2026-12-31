@@ -15,8 +15,10 @@
 
 pub mod engine;
 pub mod install;
+pub mod links;
 pub mod packages;
 pub mod plugin;
+pub mod private;
 #[cfg(feature = "relay-plugin")]
 pub mod relay;
 pub mod services;
@@ -26,13 +28,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use starorg_core::source::plugin_index::IndexVersion;
+use starorg_plugin_api::PluginId;
+use starorg_plugin_host::private::{KeySafe, KeyStore, Reserved};
 use starorg_plugin_host::sandbox::Totals;
 use starorg_plugin_host::sandbox::values::PluginValues;
 use starorg_plugin_host::{OptionStore, Registry};
 
-use packages::Packages;
+use packages::{Developer, Packages};
 use plugin::SlotPlugin;
 use services::Services;
+use services::signin::SignInParts;
 use slots::SlotDef;
 
 use super::BackendLink;
@@ -49,6 +54,9 @@ pub const SANDBOX_IN_STORE: bool = true;
 /// And installs them from a file as well (spec 22.6); the official list stays with this off.
 pub const FILE_INSTALL_IN_STORE: bool = true;
 
+/// Private plugins (spec 22.15), signed with the user's own key: not in the Store build.
+pub const PRIVATE_IN_STORE: bool = false;
+
 /// Does this flavour of the app run sandboxed plugins?
 pub const fn in_this_flavour() -> bool {
     SANDBOX_IN_STORE || !cfg!(feature = "store")
@@ -57,6 +65,11 @@ pub const fn in_this_flavour() -> bool {
 /// Does it install them from a file?
 pub const fn files_in_this_flavour() -> bool {
     in_this_flavour() && (FILE_INSTALL_IN_STORE || !cfg!(feature = "store"))
+}
+
+/// Does it take private plugins?
+pub const fn private_in_this_flavour() -> bool {
+    in_this_flavour() && (PRIVATE_IN_STORE || !cfg!(feature = "store"))
 }
 
 /// This app's version; one that does not read is below every `min_app`.
@@ -72,25 +85,55 @@ pub struct Registered {
     pub values: PluginValues,
 }
 
-/// Registers every row of `slots`, in order. `data`: the app's data folder (`None`: no package
+/// The rows for private plugins and what their keys are checked with.
+pub struct PrivateRows {
+    pub slots: &'static [SlotDef],
+    pub safe: Arc<dyn KeySafe>,
+    /// The keyring and the browser of their sign-ins.
+    pub sign_in: SignInParts,
+}
+
+/// Registers every row of `slots` and then those of `private`, in order. `data`: the app's data folder (`None`: no package
 /// is ever found). The switches are kept in `options`; the telemetry host, which reads
 /// `Game.log`, is behind `link`.
 pub fn register(
     r: &mut Registry,
     slots: &'static [SlotDef],
+    private: Option<PrivateRows>,
     data: Option<PathBuf>,
     options: Option<Arc<dyn OptionStore>>,
     link: &BackendLink,
 ) -> Registered {
-    let services = Arc::new(Services::new(data.clone(), link.clone()));
     let developer = {
         let link = link.clone();
         Arc::new(move || super::backend(&link).is_some_and(|b| b.developer_mode()))
     };
-    let packages = Arc::new(Packages::new(data, developer, slots));
+    register_with(r, slots, private, data, options, link, developer)
+}
+
+/// [`register`], asking `developer` whether Developer tools is on.
+fn register_with(
+    r: &mut Registry,
+    slots: &'static [SlotDef],
+    private: Option<PrivateRows>,
+    data: Option<PathBuf>,
+    options: Option<Arc<dyn OptionStore>>,
+    link: &BackendLink,
+    developer: Developer,
+) -> Registered {
+    let sign_in = private.as_ref().map(|p| p.sign_in.clone());
+    let services = Services::new(data.clone(), link.clone()).with_sign_in(sign_in);
+    let services = Arc::new(services);
+    let own: &'static [SlotDef] = private.as_ref().map_or(&[], |p| p.slots);
+    // In a build without them the list of keys is not even read.
+    let keys = private
+        .filter(|_| private_in_this_flavour())
+        .zip(data.clone())
+        .map(|(p, data)| Arc::new(KeyStore::new(data, p.safe, reserved(r, slots, own))));
+    let packages = Arc::new(Packages::new(data, developer, slots, keys));
     let totals = Totals::new();
-    let mut plugins = Vec::with_capacity(slots.len());
-    for (rank, slot) in slots.iter().enumerate() {
+    let mut plugins = Vec::with_capacity(slots.len() + own.len());
+    for (rank, slot) in slots.iter().chain(own).enumerate() {
         let plugin = Arc::new(SlotPlugin::new(
             slot,
             rank,
@@ -99,7 +142,11 @@ pub fn register(
             options.clone(),
             services.clone(),
         ));
-        r.register_builtin(plugin.clone());
+        if slot.is_private() {
+            r.register_private(plugin.clone());
+        } else {
+            r.register_builtin(plugin.clone());
+        }
         plugins.push(plugin);
     }
     Registered {
@@ -107,6 +154,25 @@ pub fn register(
         plugins,
         values: services.values().clone(),
     }
+}
+
+/// The keys and ids of this app, which no private plugin may use.
+fn reserved(r: &Registry, slots: &[SlotDef], private: &[SlotDef]) -> Reserved {
+    let updater = updater_key();
+    let keys = slots.iter().flat_map(|s| s.keys).copied();
+    let ids = slots.iter().chain(private).map(|s| s.id);
+    let mut all = r.ids();
+    all.extend(ids.filter_map(|id| PluginId::parse(id).ok()));
+    Reserved::new(keys.chain(updater.as_deref()), all)
+}
+
+/// The app updater's public key, as minisign writes it.
+fn updater_key() -> Option<String> {
+    use base64::Engine as _;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(crate::update::host::UPDATER_PUBKEY.trim())
+        .ok()?;
+    String::from_utf8(raw).ok()
 }
 
 #[cfg(test)]

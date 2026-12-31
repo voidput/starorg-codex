@@ -68,7 +68,7 @@ impl NetService {
 }
 
 /// The `net` grants that are on.
-fn hosts(granted: &Granted) -> Vec<NamedHost> {
+pub(super) fn hosts(granted: &Granted) -> Vec<NamedHost> {
     granted
         .net()
         .map(|g| NamedHost {

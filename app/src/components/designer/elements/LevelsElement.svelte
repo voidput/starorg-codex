@@ -5,24 +5,25 @@
    * cell too small for any of them lists the names and values: no level is ever without its name. A
    * level in caution or warning carries a mark, not the colour alone.
    */
-  import { arcPath } from '@/lib/overlay/graphic';
+  import { arcPath } from '@/lib/overlay/arcs';
   import type { LevelsEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { levelsLayout } from '@/lib/designer/instruments';
   import { defOf } from '@/lib/designer/pluginValues';
   import { accepts } from '@/lib/designer/panel';
   import { TONE_WORD, isMissing, levelOf, neverShown, readSignal, readingText, toneFor } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
   import { HitPart, NO_HIT, hitBlink, hitTone } from '@/lib/designer/hitPart';
+  import { scalePart, type Instrument } from '@/lib/designer/instrumentStyle';
   import HitArc from './HitArc.svelte';
   import HitMark from './HitMark.svelte';
   import ToneMark from './ToneMark.svelte';
   import FigureText from './FigureText.svelte';
   import GaugeElement from './GaugeElement.svelte';
 
-  let { el, values, variant, labelPx = 14, wide = 1, now = 0, stale = false }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number; now?: number; stale?: boolean } = $props();
+  let { el, values, variant, labelPx = 14, wide = 1, now = 0, stale = false, instrument = 'classic' }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number; now?: number; stale?: boolean; instrument?: Instrument } = $props();
   const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
@@ -54,11 +55,19 @@
         {#each items as x (x.i)}
           {@const r = ring(x.i, lay.d, lay.stroke, lay.gap)}
           {@const path = arcPath(lay.d / 2, lay.d / 2, r, 0, 270)}
+          {#if instrument !== 'classic'}
+            {@const g = { cx: lay.d / 2, cy: lay.d / 2, r: r + lay.stroke / 2, t: lay.stroke, start: 0, sweep: 270 }}
+            {@const track = scalePart(instrument, g, 0, 1)}
+            {@const lit = scalePart(instrument, g, 0, x.level ?? 0)}
+            <path class="cp-form" data-base={x.tone ?? undefined} data-line={track.w ? '' : undefined} data-round={track.round || undefined} d={track.d} stroke-width={track.w || undefined} />
+            {#if lit.d}<path class="cp-form" data-lit data-tone={x.tone ?? undefined} data-line={lit.w ? '' : undefined} data-round={lit.round || undefined} d={lit.d} stroke-width={lit.w || undefined} data-blink={hitBlink(x.hit)} />{/if}
+          {:else}
           <path class="cp-ring-track" d={path} stroke-width={lay.stroke} />
           <path class="cp-ring-start" d="M{lay.d / 2} {lay.d / 2 - r - lay.stroke / 2} V{lay.d / 2 - r + lay.stroke / 2}" />
           {#if x.level !== null}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - x.level * 100).toFixed(1)} data-blink={hitBlink(x.hit)} />{/if}
+          {/if}
           <HitArc hit={x.hit} c={lay.d / 2} {r} start={0} sweep={270} width={lay.stroke} />
-          {#if variant === 'segments'}
+          {#if variant === 'segments' && instrument === 'classic'}
             {#each Array.from({ length: 11 }, (_, k) => k + 1) as k (k)}
               {@const a = ((k * 270) / 12 - 90) * (Math.PI / 180)}
               <line class="cp-ring-cut" x1={lay.d / 2 + (r - lay.stroke / 2 - 0.5) * Math.cos(a)} y1={lay.d / 2 + (r - lay.stroke / 2 - 0.5) * Math.sin(a)} x2={lay.d / 2 + (r + lay.stroke / 2 + 0.5) * Math.cos(a)} y2={lay.d / 2 + (r + lay.stroke / 2 + 0.5) * Math.sin(a)} />
@@ -82,7 +91,7 @@
   {:else if lay.mode === 'row'}
     <span class="cp-level-gauges" aria-hidden="true" style:--cols={lay.cols} style:--rows={lay.rows}>
       {#each items as x (x.i)}
-        <span class="cp-level-gauge"><GaugeElement el={{ kind: 'gauge', at: [0, 0, 1, 1], signal: x.it.signal, label: x.label, sweep: 270, hit: el.hit }} {values} {now} {stale} r={x.r} def={x.def} tone={x.tone} wrong={x.wrong} {variant} /></span>
+        <span class="cp-level-gauge"><GaugeElement el={{ kind: 'gauge', at: [0, 0, 1, 1], signal: x.it.signal, label: x.label, sweep: 270, hit: el.hit }} {values} {now} {stale} r={x.r} def={x.def} tone={x.tone} wrong={x.wrong} {variant} {instrument} /></span>
       {/each}
     </span>
   {:else if lay.mode === 'columns'}

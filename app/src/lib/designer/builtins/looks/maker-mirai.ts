@@ -1,5 +1,5 @@
 /** Mirai: slanted plates with a two-part rail that runs into the slant, glowing figures in a wide face, closed rings. */
-import { mixHex } from '../../../makerTheme.ts';
+import { mixHex } from '../../../hexColour.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 
@@ -16,6 +16,6 @@ export default makerLook(
     type: { face: 'orbitron', value_face: 'inter', label_size: 11, value_size: 22, caps: true },
     effects: { glow: 0.6, glow_on: 'all', scan: 0, backdrop: 'none', motion: 'slide' },
     frame: { frame: 'cut', title_at: 'inside', rail: 'right', rail_colors: [dim(0.4), C], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'segments', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'legend', tape: 'ladder' },
+    variants: { instrument: 'wire', bar: 'segments', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'legend', tape: 'ladder' },
   },
 );

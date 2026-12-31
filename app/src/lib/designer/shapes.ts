@@ -22,37 +22,13 @@
  */
 import { aboutAction, gridFor, sliceName } from './keys.ts';
 import { humanName } from '../telemetry.ts';
+import type { WheelMenuEl } from './panel.ts';
+import { wheelHook } from './wheelHook.ts';
 import { wheelForm, wheelTouch, type WheelName } from './wheel.ts';
+import './wheelMenu.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
-
-export const SHAPES = ['strip', 'wide', 'desk', 'tall', 'column'] as const;
-export type Shape = (typeof SHAPES)[number];
-
-/** Width over height that stands for each shape. */
-export const SHAPE_RATIO: Readonly<Record<Shape, number>> = {
-  strip: 32 / 9,
-  wide: Math.sqrt((16 / 9) * (16 / 10)),
-  desk: Math.sqrt((4 / 3) * (3 / 2)),
-  tall: Math.sqrt((9 / 16) * (10 / 16)),
-  column: 9 / 32,
-};
-
-export function isShape(v: unknown): v is Shape {
-  return typeof v === 'string' && (SHAPES as readonly string[]).includes(v);
-}
-
-function distance(ratio: number, s: Shape): number {
-  return Math.abs(Math.log(ratio) - Math.log(SHAPE_RATIO[s]));
-}
-
-/** The shape of a screen `width` by `height` (any unit); null for a size that is not one. */
-export function shapeOf(width: number, height: number): Shape | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-  const r = width / height;
-  let best: Shape = SHAPES[0];
-  for (const s of SHAPES) if (distance(r, s) < distance(r, best)) best = s;
-  return best;
-}
+import { SHAPES, type Shape, SHAPE_RATIO, distance, shapeOf, INPUT_KINDS, type InputKind } from './screenShape.ts';
+export { SHAPES, type Shape, SHAPE_RATIO, isShape, shapeOf, INPUT_KINDS, type InputKind, pressable } from './screenShape.ts';
 
 /** Of the shapes a design has, the one nearest to `want` (itself when there); null when none. Ties go to the wider. */
 export function nearestShape(have: readonly Shape[], want: Shape): Shape | null {
@@ -103,9 +79,6 @@ export function arrangementFor(
 
 // ---- Input kinds ------------------------------------------------------------------------------
 
-export const INPUT_KINDS = ['touch', 'pointer', 'view'] as const;
-export type InputKind = (typeof INPUT_KINDS)[number];
-
 /** Smallest touch target, CSS px, and the gap between targets. */
 export const TOUCH_MIN_PX = 44;
 export const TOUCH_GAP_PX = 8;
@@ -120,25 +93,23 @@ export function inputKindOf(o: { coarsePointer: boolean; overlay: boolean; chose
   return o.coarsePointer ? 'touch' : 'pointer';
 }
 
-/** Whether a button may be pressed on a screen of this kind (`view`: drawn as its state lamp). */
-export function pressable(kind: InputKind): boolean {
-  return kind !== 'view';
-}
-
 /** The panel's own inner grid, cells each way (panel.ts `PANEL_GRID`). */
 const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
-/** The kinds with keys to press. */
-const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel', 'emotes', 'help'];
+/** The kinds with keys to press. An indicator with a press of its own (panel.ts `press`), or a lamp of a grid with one, is measured as well. */
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'pages', 'sounds', 'app_switch', 'map', 'wheel', 'wheel_menu', 'emotes', 'help'];
 
 export interface TouchElement {
   kind: string;
   at: readonly number[];
   cases?: readonly { elements: readonly TouchElement[] }[];
   else?: readonly TouchElement[];
-  /** A selector's choices. */
+  /** A selector's choices, a grid's lamps. */
   items?: readonly unknown[];
+  press?: unknown;
+  /** A grid of lamps: how many across. */
+  columns?: number;
 }
 export interface TouchPanel {
   elements: readonly TouchElement[];
@@ -165,7 +136,7 @@ export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: nu
     // Sub-pixel sizes are floored: 43.9 px is under 44.
     const w = Math.floor(k.w + 1e-9);
     const h = Math.floor(k.h + 1e-9);
-    if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: k.path, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
+    if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: k.path, kind: 'small_button', w, h, fix: `${k.el.kind === 'wheel_menu' ? 'It shows fewer, larger slices with "More" there. ' : ''}Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
   }
   return out;
 }
@@ -194,7 +165,14 @@ export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]
   const walk = (list: readonly E[], path: string) => {
     list.forEach((e, i) => {
       const p = `${path}.${i}`;
-      if (PRESSED.includes(e.kind) && e.at.length === 4) {
+      const lamps = e.kind === 'lamps' ? (e.items ?? []).map((x) => !!x && typeof x === 'object' && 'press' in x && !!x.press) : [];
+      if (lamps.includes(true) && e.at.length === 4) {
+        // The columns it asks for; it takes fewer (wider ones) where the names need the room.
+        const cols = Math.min(e.columns ?? 4, lamps.length);
+        const [cw, ch] = [((e.at[2] ?? 0) * tw) / INNER / cols, ((e.at[3] ?? 0) * th) / INNER / Math.ceil(lamps.length / cols)];
+        lamps.forEach((on, j) => on && out.push({ path: `${p}.items.${j}`, el: e, w: cw, h: ch }));
+      }
+      if ((PRESSED.includes(e.kind) || e.press) && e.at.length === 4) {
         let cw = ((e.at[2] ?? 0) * tw) / INNER;
         let ch = ((e.at[3] ?? 0) * th) / INNER;
         if (e.kind === 'selector') {
@@ -210,6 +188,9 @@ export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]
           const label = (e as { label?: unknown }).label;
           const f = wheelForm(named, cw, ch, 1, typeof label === 'string' && label !== '');
           cw = ch = wheelTouch(f);
+        } else if (e.kind === 'wheel_menu' && wheelHook.code) {
+          // The smallest slice of any ring, before "More" makes them larger (wheelMenu.ts).
+          cw = ch = wheelHook.code.touch(e as unknown as WheelMenuEl, cw, ch);
         } else if (e.kind === 'stepper') {
           // Its two keys: a side of it each, or its ends when it stands upright (controls.css).
           if (ch > cw * 1.1) ch = Math.min(ch * 0.32, cw * 0.8);

@@ -1,0 +1,11 @@
+{
+  "expect": "unknown field",
+  "head": {
+    "v": 1,
+    "t": "link",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "name": "show",
+    "url": "starorg-codex://plugin/com.example.a/show"
+  }
+}

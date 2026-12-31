@@ -50,6 +50,8 @@ fn a_real_plugin_is_measured() {
         secrets: None,
         grants: Vec::new(),
         data: None,
+        game_running: None,
+        options: Default::default(),
         random: Opaque("0".repeat(64)),
         app_version: "0.0.0".into(),
         api: "1".into(),
@@ -145,11 +147,11 @@ fn connected(memory: usize) -> Sandbox {
     let bytes = std::fs::read(path).unwrap();
     let start = event(EventKind::Start {
         mode: Some(Mode::PublishReceive),
-        settings: Some(StartSettings {
+        settings: Some(Box::new(StartSettings {
             room: Opaque("alpha".into()),
             name: None,
             room_id: None,
-        }),
+        })),
         secrets: Some(Secrets {
             // Made up; the account 1 with no end.
             token: Some(Opaque("e30.eyJzdWIiOiIxIn0.bWFkZS11cA".into())),
@@ -158,6 +160,8 @@ fn connected(memory: usize) -> Sandbox {
         }),
         grants: Vec::new(),
         data: None,
+        game_running: None,
+        options: Default::default(),
         random: Opaque("0".repeat(64)),
         app_version: "2.3.0".into(),
         api: "1".into(),
@@ -249,6 +253,8 @@ fn a_slice_is_measured() {
         secrets: None,
         grants: Vec::new(),
         data: None,
+        game_running: None,
+        options: Default::default(),
         random: Opaque("0".repeat(64)),
         app_version: "0.0.0".into(),
         api: "1".into(),
@@ -334,6 +340,8 @@ fn host_memory_is_measured() {
         secrets: None,
         grants: Vec::new(),
         data: None,
+        game_running: None,
+        options: Default::default(),
         random: Opaque("0".repeat(64)),
         app_version: "0.0.0".into(),
         api: "1".into(),

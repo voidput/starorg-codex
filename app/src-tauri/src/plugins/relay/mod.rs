@@ -13,7 +13,8 @@
 //!   neither sharing nor See my team is started, every other state a reason with a fixed text. The relay's words,
 //!   the room, the names and every secret stay out; the address's host and the kinds of data
 //!   are named.
-//! - Without the `relay` feature the plugin is unavailable and reads nothing.
+//! - Without the `relay` feature (every shipped build since 2.3) it is not registered, so the
+//!   Plugins list has no row for it. One built unavailable all the same reads nothing.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -27,6 +28,7 @@ use super::{BackendLink, RELAY_MANIFEST, RELAY_SETUP, backend};
 use crate::contract::relay::RelayBlock;
 use crate::relay::RelayFacts;
 use starorg_relay::Mode;
+use starorg_relay::rooms::{NEW_GRANT_REASON, ROOM_ENDED_REASON};
 
 /// The longest the switch waits for a save. A stop has ended the connection by then; only the
 /// write may still wait behind a keyring prompt, and the plugin host must not wait with it.
@@ -111,6 +113,10 @@ pub fn readiness_of(f: &RelayFacts) -> Readiness {
                  Nothing is sent"
                     .into(),
             );
+        }
+        // The app's own words for a room that is over: checking the password would not help.
+        S::Refused { reason } if reason == ROOM_ENDED_REASON || reason == NEW_GRANT_REASON => {
+            return blocked("error_refused", format!("{reason} Nothing is sent"));
         }
         // The relay's own words stay on the Sharing screen: they may name anyone.
         S::Refused { .. } => {

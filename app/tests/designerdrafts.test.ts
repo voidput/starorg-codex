@@ -191,6 +191,7 @@ test('panels and looks alone: replaced in place, their changes in words', () => 
   p.panels[0].elements.push({ kind: 'button', at: [0, 0, 1, 1], action: 'v_self_destruct', label: 'Lights' });
   p.panels[0].elements[3].action = 'v_invoke_ping';
   p.panels[0].elements.splice(0, 1);
+  p.panels[0].elements.push({ kind: 'app_switch', at: [0, 0, 1, 1], switch: 'relay' });
   const pd = draft(p, { kind: 'panel', replaces: { id: PANEL, rev: 1 } });
   const r = ok(readDraft(pd, l));
   assert.ok(r.parts.some((x) => x.what === 'dangerous_removed'));
@@ -198,6 +199,7 @@ test('panels and looks alone: replaced in place, their changes in words', () => 
   assert.equal(savedId(res), PANEL);
   const [line] = draftChanges(res, l);
   assert.match(line!, /took out/);
+  assert.match(line!, /now turns on and off Relay sharing/);
   assert.match(line!, /now presses/);
   assert.match(line!, /no longer presses/);
   // Kept by hand: it is among the buttons, marked.

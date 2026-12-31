@@ -21,4 +21,4 @@ user_origin = ["ws", "auth"]                          # the one address the user
 sign_in = true                                        # the browser, by a click
 secrets = ["token", "door"]                           # for that address only
 team = true
-memory = "64MiB"
+memory = "32MiB"

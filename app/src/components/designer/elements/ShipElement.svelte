@@ -3,19 +3,20 @@
    * `ship`: the ship from above. An arc per shield face with its level beside it, the hull as the
    * ship's own fill from the bottom up, and warning marks down the sides while they are on.
    */
-  import { LOW } from '@/lib/overlay/items';
-  import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/graphic';
+  import { LOW } from '@/lib/overlay/low';
+  import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/arcs';
   import type { ShipEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { defOf } from '@/lib/designer/pluginValues';
   import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { textWidth, wordPx } from '@/lib/designer/fit';
   import { Glide, Hit } from '@/lib/designer/glide';
+  import { facePart, type Instrument } from '@/lib/designer/instrumentStyle';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
-  let { el, r, wrong = false, values, labelPx = 14, wide = 1 }: { el: ShipEl; r: Reading; wrong?: boolean; values: TelemetrySignals | null; labelPx?: number; wide?: number } = $props();
+  let { el, r, wrong = false, values, labelPx = 14, wide = 1, instrument = 'classic' }: { el: ShipEl; r: Reading; wrong?: boolean; values: TelemetrySignals | null; labelPx?: number; wide?: number; instrument?: Instrument } = $props();
   let w = $state(0);
   let h = $state(0);
   const uid = $props.id();
@@ -67,9 +68,15 @@
       <circle class="cp-gauge-face" cx={c} cy={c} r={Math.max(0, R + S / 2 + 1)} />
       {#each arcs as a (a.label)}
         {@const d = arcPath(c, c, R, a.start, a.end)}
-        <path class="cp-ring-track" {d} stroke-width={S} />
+        {#if instrument !== 'classic'}
+          {@const g = { cx: c, cy: c, r: R + S / 2, t: S, start: a.start, sweep: a.end - a.start }}
+          {@const track = facePart(instrument, g, 1)}
+          {@const lit = facePart(instrument, g, a.v)}
+          <path class="cp-form" data-base={a.tone} data-line={track.w ? '' : undefined} data-round={track.round || undefined} d={track.d} stroke-width={track.w || undefined} />
+          {#if lit.d}<path class="cp-form" data-lit data-tone={a.tone} data-line={lit.w ? '' : undefined} data-round={lit.round || undefined} d={lit.d} stroke-width={lit.w || undefined} />{/if}
+        {:else}<path class="cp-ring-track" {d} stroke-width={S} />{/if}
         {#if a.tone === 'danger'}<path class="cp-ring-wash" d={arcPath(c, c, Math.max(4, R - S * 0.85), a.start, a.end)} stroke-width={Math.max(1.5, S * 0.25)} />{/if}
-        <path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
+        {#if instrument === 'classic'}<path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />{/if}
         {#key a.hit}{#if a.hit > 0}<path class="cp-face-hit" d={arcPath(c, c, R + S / 2 + 0.5, a.start, a.end)} stroke-width={Math.max(1.5, S * 0.3)} />{/if}{/key}
         {#if facePx >= 10 && arcs.length > 1}
           {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}

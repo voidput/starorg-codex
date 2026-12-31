@@ -18,7 +18,7 @@ export interface PacksSamples {
   exportOptions: T.PackExportOptions;
 }
 
-export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null, damaged = false) {
+export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null, damaged = false, plugins: () => T.PackDocument[] = () => []) {
   const listeners = new Set<() => void>();
   /** Every window is told after an install, a remove or a switch, as the app does. */
   const changed = () => setTimeout(() => listeners.forEach((f) => f()), 0);
@@ -27,10 +27,10 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
   /** Where the saved designs use an item (the Rust side reads overlays and pages apart too). */
   const uses = (d: T.PackDoc): string[] =>
     (d.kind === 'mfd' || d.kind === 'overlay' ? [] : (layouts()?.layouts ?? [])).flatMap((l) => {
-      const o = l as { name?: string; hints?: { look?: string }; pages?: { name?: string; look?: string; panels?: { panel?: string }[] }[] };
+      const o = l as { name?: string; hints?: { look?: string }; pages?: { name?: string; look?: string; panels?: { panel?: string; tabs?: string[] }[] }[] };
       const then = d.kind === 'look' ? 'it is drawn in the default look instead' : 'its place shows "missing"';
       const own = d.kind === 'look' && o.hints?.look === d.id ? [`The design "${o.name}" uses the look "${d.name}": ${then}.`] : [];
-      return [...own, ...(o.pages ?? []).filter((p) => (d.kind === 'look' ? p.look === d.id : (p.panels ?? []).some((x) => x.panel === d.id))).map((p) => `The page "${p.name}" of the design "${o.name}" uses the ${d.kind} "${d.name}": ${then}.`)];
+      return [...own, ...(o.pages ?? []).filter((p) => (d.kind === 'look' ? p.look === d.id : (p.panels ?? []).some((x) => x.panel === d.id || x.tabs?.some((t) => t === d.id)))).map((p) => `The page "${p.name}" of the design "${o.name}" uses the ${d.kind} "${d.name}": ${then}.`)];
     });
   let st: T.PacksStatus = structuredClone(demo ? s.demo : s.empty);
   if (damaged) st.index = { state: 'damaged', unread: 0, copies: [] };
@@ -124,7 +124,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
           p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local, plugin: false, license: p.info.license }));
         const token = a?.req?.preview;
         if (token) return of((tokens.get(token) ?? fail('stale', 'That preview is gone; add the pack again.')).pack, false, (d) => d.file);
-        return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? ''))];
+        return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? '')), ...plugins().filter((d) => d.kind === kind)];
       },
       packs_export_options: () => structuredClone(s.exportOptions),
       packs_export: (a?: { req?: T.PackExportRequest }) => {

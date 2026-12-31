@@ -41,7 +41,7 @@
   function install() {
     if (relay.join) relay.keepLink(relay.join.link);
     relay.closeJoin();
-    void pluginPackages.start(RELAY_PLUGIN);
+    void pluginPackages.fromIndex(RELAY_PLUGIN, true);
   }
 
   async function accept() {

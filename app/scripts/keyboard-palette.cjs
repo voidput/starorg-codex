@@ -81,6 +81,29 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
   check('a group holds 5 rows at most', (await page.locator('#palette-list [role=group]').evaluateAll((els) => Math.max(...els.filter((e) => ['Missions', 'Blueprints', 'Items in loot'].includes(e.querySelector('span')?.textContent)).map((e) => e.querySelectorAll('[role=option]').length)))) <= 5);
   await page.keyboard.press('Escape');
 
+  // Setup opens from here: all of it, or straight at one part.
+  for (const [text, name, step] of [
+    ['open setup', 'Change your setup', 'What do you want to use?'],
+    // Two installs in the mock: which one comes first.
+    ['set up game text', 'Setup: Better game text', 'Find your game'],
+    ['set up live telemetry', 'Setup: Live telemetry (cockpit)', 'Live telemetry'],
+    ['set up screens', 'Setup: Extra screens and MFDs', 'Live telemetry'],
+    ['set up overlays: over', 'Setup: Overlay over the game', 'Live telemetry'],
+    ['set up overlays: streaming', 'Setup: Overlay for streaming (OBS)', 'Live telemetry'],
+    ['set up starting', 'Setup: Starting up', 'Starting up'],
+  ]) {
+    await pick(text, 'Commands');
+    const got = async () => `${await page.locator('#wizard-title').textContent()} / ${await page.locator('#wizard-step-title').textContent()}`;
+    for (let i = 0; i < 20 && (await got()) !== `${name} / ${step}`; i++) await settle(100);
+    check(`"${text}" opens setup there`, (await got()) === `${name} / ${step}`, await got());
+    await page.keyboard.press('Escape');
+    await settle();
+    // Nothing was chosen: it closes without asking and keeps no draft.
+    check(`"${text}": closes without a question`, (await page.getByRole('button', { name: 'Leave setup' }).count()) === 0);
+    if (text !== 'open setup') check(`"${text}": no draft is left`, (await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('starorg:setup-draft:')).join())) === '');
+    check(`"${text}": closed, the page has the keyboard`, (await page.locator('#wizard-title').count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === 'main', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60)));
+  }
+
   // Game data not read: said, with the way to read it; typing starts no job.
   await page.goto(`${BASE}&fleet=nodata`);
   await page.getByRole('heading', { name: 'LIVE' }).waitFor();

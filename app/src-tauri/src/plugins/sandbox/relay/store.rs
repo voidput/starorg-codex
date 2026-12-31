@@ -17,7 +17,7 @@ use starorg_relay::{RelayAddress, normalize_label};
 
 use crate::plugins::RELAY_ID;
 use crate::relay::RelayConfigStore;
-use crate::tokens::{DeleteError, KeptIn, Slot, TokenStore};
+use crate::tokens::{DeleteError, KeptIn, Slot, TokenStore, plugin_secret};
 
 /// `[relay_plugin]`. While the gate is closed ([`Self::set_open`]) no save switches sharing or
 /// See my team on, whichever command was on its way.
@@ -163,7 +163,7 @@ impl RelayConfigStore for SlotConfig {
 }
 
 /// The relay's two secrets under hashed names of the plugin, the secret, the address and, for
-/// the door, the room ([`Slot::plugin_secret`]). A read and a delete are about the address and
+/// the door, the room ([`plugin_secret`]). A read and a delete are about the address and
 /// room in the settings, a write about the ones its record names.
 pub struct SlotTokens {
     pub inner: Arc<dyn TokenStore>,
@@ -172,10 +172,14 @@ pub struct SlotTokens {
 
 fn slot_for(slot: Slot, origin: &str, room: &str) -> Option<Slot> {
     match slot {
-        Slot::RelayToken => Some(Slot::plugin_secret(&[RELAY_ID, "token", origin])),
+        Slot::RelayToken => Some(Slot::PluginSecret(plugin_secret(&[
+            RELAY_ID, "token", origin,
+        ]))),
         Slot::RelayDoor => {
             let room = normalize_label(room)?;
-            Some(Slot::plugin_secret(&[RELAY_ID, "door", origin, &room]))
+            Some(Slot::PluginSecret(plugin_secret(&[
+                RELAY_ID, "door", origin, &room,
+            ])))
         }
         // The plugin's own already.
         Slot::PluginSecret(_) => Some(slot),

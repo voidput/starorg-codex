@@ -3,7 +3,7 @@
    * Pick a button's action (docs/plans/specs/v2-panel-designer.md 3.1): the game's own list while
    * it answers, else the actions this app knows; only names that pass the gate's rule. A
    * dangerous action is marked and takes a second, confirming click (ConfirmButton, the app's
-   * two-click pattern); on screen it still asks every time it is pressed, with its real name.
+   * two-click pattern); on screen it still asks every time it is pressed, with its real name (`armed`: it is held for 1 second first).
    * A name typed by hand is checked by the same rule.
    */
   import * as Dialog from '@/components/ui/dialog';
@@ -11,6 +11,7 @@
   import { Button } from '@/components/ui/button';
   import ConfirmButton from '@/components/common/ConfirmButton.svelte';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import '@/lib/designer/wheelMenu';
   import { actionChoices } from '@/lib/designer/catalog';
   import { DANGEROUS_ACTIONS, validActionName } from '@/lib/designer/panel';
   import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
@@ -19,7 +20,7 @@
   import { telemetryApi, type TelemetryActions } from '@/lib/contract/telemetry';
   import { cn } from '@/lib/utils';
 
-  let { open = $bindable(false), current = '', onpick }: { open: boolean; current?: string; onpick: (action: string) => void } = $props();
+  let { open = $bindable(false), current = '', armed = false, onpick }: { open: boolean; current?: string; /** For an indicator's press: a dangerous action is armed by holding there, a key asks. */ armed?: boolean; onpick: (action: string) => void } = $props();
 
   const uid = $props.id();
   let query = $state('');
@@ -56,7 +57,7 @@
     <Dialog.Header>
       <Dialog.Title>Pick an action</Dialog.Title>
       <Dialog.Description>
-        {fromGame ? "The game's own list of actions." : 'The game is not answering now: these are the actions this app knows. Type another by its id below.'} Dangerous actions are marked and always ask before they press.
+        {fromGame ? "The game's own list of actions." : 'The game is not answering now: these are the actions this app knows. Type another by its id below.'} Dangerous actions are marked and {armed ? 'have to be held 1 second before they press' : 'always ask before they press'}.
       </Dialog.Description>
     </Dialog.Header>
     <label for="{uid}-q" class="sr-only">Search actions</label>
@@ -74,7 +75,7 @@
                 </span>
                 {#if a.dangerous}
                   <span class="text-destructive flex items-center gap-1 text-[11.5px] font-semibold"><TriangleAlert class="size-3.5" aria-hidden="true" /> Dangerous</span>
-                  <ConfirmButton size="sm" confirmLabel="Use it: it asks every time" aria-label="Use {a.words} (dangerous: asks every time)" onconfirm={() => pick(a.action)}>Use</ConfirmButton>
+                  <ConfirmButton size="sm" confirmLabel={armed ? 'Use it: held to arm' : 'Use it: it asks every time'} aria-label="Use {a.words} (dangerous: {armed ? 'held 1 second to arm' : 'asks every time'})" onconfirm={() => pick(a.action)}>Use</ConfirmButton>
                 {:else}
                   <Button size="sm" variant="outline" aria-label="Use {a.words}" onclick={() => pick(a.action)}>Use</Button>
                 {/if}

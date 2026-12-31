@@ -19,7 +19,7 @@
 //!   send-only socket at 70 s);
 //! - reconnects with a 1 to 30 s backoff, but never by itself after close 1008 (replaced by
 //!   a newer connection, name taken, wrong room or password...), 4401 (token expired: sign
-//!   in again) or 4403; `retry()` or a new token starts it again.
+//!   in again), 4402, 4403, 4409 or 4410; `retry()` or a new token starts it again.
 //!
 //! The token never leaves this module except inside `hello`; it is not logged and no status
 //! or error text contains it.
@@ -412,8 +412,8 @@ pub struct Publisher {
     status: watch::Receiver<Status>,
     sent: Arc<AtomicU64>,
     /// The code of the relay's last close frame; 0: none ([`Publisher::close_code`]).
-    /// Close 4409 ([`crate::rooms::OTHER_ROOM`]) is [`Status::Refused`] with
-    /// [`crate::rooms::OTHER_ROOM_REASON`] and waits for the user.
+    /// Closes 4402, 4409 and 4410 are [`Status::Refused`] with the app's own words
+    /// ([`crate::rooms::final_reason`]) and wait for the user.
     code: Arc<AtomicU16>,
     task: Option<tokio::task::JoinHandle<()>>,
     gate: Arc<HelloGate>,
@@ -893,7 +893,13 @@ async fn run<L, F, Fut>(
                 Outcome::Idle
                     | Outcome::Unusable(_)
                     | Outcome::Closed {
-                        code: Some(close::POLICY | close::ORIGIN | rooms::OTHER_ROOM),
+                        code: Some(
+                            close::POLICY
+                                | close::ORIGIN
+                                | rooms::OTHER_ROOM
+                                | rooms::ROOM_ENDED
+                                | rooms::NEW_GRANT,
+                        ),
                         ..
                     }
             );
@@ -967,14 +973,14 @@ async fn run<L, F, Fut>(
                 blocked = Some(gens);
                 continue;
             }
-            // Not the room from last time: stop and tell the user, never by itself again (the
-            // backoff is left as it is).
+            // Not the room from last time, a room that ended, or one that needs a new grant:
+            // stop and tell the user, never by itself again (the backoff is left as it is).
             Outcome::Closed {
-                code: Some(rooms::OTHER_ROOM),
+                code: Some(code @ (rooms::OTHER_ROOM | rooms::ROOM_ENDED | rooms::NEW_GRANT)),
                 ..
             } => {
                 status.send_replace(Status::Refused {
-                    reason: rooms::OTHER_ROOM_REASON.into(),
+                    reason: rooms::final_reason(code).unwrap_or_default().into(),
                 });
                 blocked = Some(gens);
                 continue;

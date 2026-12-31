@@ -12,8 +12,14 @@ use std::fmt;
 use starorg_signals::{Family, Selector, SelectorError, Source, Sources};
 use toml::{Table, Value};
 
+mod links;
 mod values;
 
+pub use links::{
+    LinkDecl, LinkParam, LinkParamKind, MAX_LINK_CHOICES, MAX_LINK_LABEL, MAX_LINK_NAME,
+    MAX_LINK_NUMBER, MAX_LINK_PARAMS, MAX_LINK_TEXT, MAX_LINKS, MAX_OPENS, OPEN_SCREENS, OpenDecl,
+    OpenTarget, plain_label, valid_link_name,
+};
 pub use values::{
     MAX_VALUE_CHARS, MAX_VALUE_KEY, MAX_VALUE_KEYS, MAX_VALUE_NAME, ValueDecl, ValueKind,
     valid_value_name,
@@ -99,10 +105,17 @@ pub enum Rule {
     Content,
     /// `memory` is no size of at most [`MAX_PLUGIN_MEMORY`].
     Memory,
+    /// A `[sign_in]` table without the capability, beside `user_origin`, to a host or path that
+    /// `net` does not hold, or with a value outside its grammar.
+    SignIn,
+    /// A `[links.<name>]` table without the capability, too many, or one that breaks a rule.
+    Links,
+    /// The same for an `[opens.<name>]` table.
+    Opens,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 34] = [
+    pub const ALL: [Rule; 37] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -137,6 +150,9 @@ impl Rule {
         Rule::Values,
         Rule::Content,
         Rule::Memory,
+        Rule::SignIn,
+        Rule::Links,
+        Rule::Opens,
     ];
 }
 
@@ -460,13 +476,16 @@ pub enum ContentGrant {
     Panels,
     /// Layouts.
     Mfds,
+    /// Overlay designs: templates the player copies, never shown by themselves.
+    Overlays,
 }
 
 impl ContentGrant {
-    pub const ALL: [ContentGrant; 3] = [
+    pub const ALL: [ContentGrant; 4] = [
         ContentGrant::Looks,
         ContentGrant::Panels,
         ContentGrant::Mfds,
+        ContentGrant::Overlays,
     ];
 
     /// The name in the manifest, which is also the folder below `content/`.
@@ -475,6 +494,7 @@ impl ContentGrant {
             ContentGrant::Looks => "looks",
             ContentGrant::Panels => "panels",
             ContentGrant::Mfds => "mfds",
+            ContentGrant::Overlays => "overlays",
         }
     }
 
@@ -499,6 +519,48 @@ pub struct Depends {
     pub optional: Vec<PluginId>,
     /// Keeps each `requires` plugin's stream running while this plugin runs.
     pub holds: bool,
+}
+
+/// The path the browser comes back to on this PC when `[sign_in]` names none.
+pub const DEFAULT_CALLBACK: &str = "/cb";
+/// The longest one, with its '/'.
+pub const MAX_CALLBACK: usize = 64;
+
+/// How the code is sent for the token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenBody {
+    /// `application/x-www-form-urlencoded`.
+    Form,
+    Json,
+}
+
+impl TokenBody {
+    pub const ALL: [TokenBody; 2] = [TokenBody::Form, TokenBody::Json];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            TokenBody::Form => "form",
+            TokenBody::Json => "json",
+        }
+    }
+
+    fn parse(text: &str) -> Option<TokenBody> {
+        TokenBody::ALL.into_iter().find(|b| b.as_str() == text)
+    }
+}
+
+/// `[sign_in]`: where a plugin without `user_origin` signs in (plugin-sandbox spec 22.15.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignIn {
+    /// One of the hosts in `capabilities.net`.
+    pub host: String,
+    /// Opened in the browser. Under a `net` entry of the host, as is `token`.
+    pub login: String,
+    /// Where the code is traded.
+    pub token: String,
+    /// The path on this PC the browser comes back to.
+    pub callback: String,
+    pub token_body: TokenBody,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -529,7 +591,8 @@ pub struct Capabilities {
     pub shared: Vec<SharedGrant>,
     /// Uses of the address the user typed in the host's field. First-party only; empty: none.
     pub user_origin: Vec<UserOriginGrant>,
-    /// May open the browser sign-in with its loopback callback, on a click. First-party only.
+    /// May open the browser sign-in with its loopback callback, on a click: at the address the
+    /// user typed, or at the named host of the manifest's `[sign_in]` table.
     pub sign_in: bool,
     /// Secrets the host keeps for it. First-party only; empty: none.
     pub secrets: Vec<SecretGrant>,
@@ -548,6 +611,10 @@ pub struct Capabilities {
     pub content: Vec<ContentGrant>,
     /// The memory it would like, in bytes; `None`: the default. First-party only.
     pub memory: Option<u64>,
+    /// Takes the links of its `[links.<name>]` tables, after the user's yes to each.
+    pub links: bool,
+    /// Has the buttons of its `[opens.<name>]` tables on its page.
+    pub opens: bool,
     selector: Selector,
 }
 
@@ -575,6 +642,8 @@ impl Default for Capabilities {
             values: None,
             content: Vec::new(),
             memory: None,
+            links: false,
+            opens: false,
             selector: Selector::of(Vec::new()),
         }
     }
@@ -587,13 +656,15 @@ impl Capabilities {
         &self.selector
     }
 
-    /// Cockpit content and nothing else: the one kind of package that has no code
-    /// (plugin-sandbox spec 22.10).
+    /// Cockpit content, with or without buttons on its page (`opens`), and nothing else: the one
+    /// kind of package that has no code (plugin-sandbox spec 22.10). The app opens a button's
+    /// address itself; a link (`links`) needs code that takes it.
     pub fn is_content_only(&self) -> bool {
         !self.content.is_empty()
             && *self
                 == Capabilities {
                     content: self.content.clone(),
+                    opens: self.opens,
                     ..Capabilities::default()
                 }
     }
@@ -676,6 +747,14 @@ pub struct Manifest {
     /// The live values it declares, in name order. Empty in the app's own manifest, whose
     /// `capabilities.values` is a ceiling.
     pub values: Vec<ValueDecl>,
+    /// Where it signs in, when that is a host it names. `None`: the address the user typed, or
+    /// nowhere.
+    pub sign_in: Option<SignIn>,
+    /// The links it takes, in name order.
+    pub links: Vec<LinkDecl>,
+    /// The buttons on its page, in name order. In the app's own manifest: the addresses a package
+    /// may name.
+    pub opens: Vec<OpenDecl>,
 }
 
 impl Manifest {
@@ -695,6 +774,9 @@ impl Manifest {
                 "settings",
                 "provides",
                 "values",
+                "sign_in",
+                "links",
+                "opens",
             ],
         )?;
 
@@ -775,6 +857,10 @@ impl Manifest {
         let settings = parse_settings(table(&doc, "", "settings")?)?;
         let values = values::parse(table(&doc, "", "values")?, capabilities.values)?;
 
+        let sign_in = parse_sign_in(table(&doc, "", "sign_in")?, &capabilities)?;
+        let links = links::parse_links(&doc, text, capabilities.links)?;
+        let opens = links::parse_opens(&doc, capabilities.opens)?;
+
         if let Some(provides) = table(&doc, "", "provides")?
             && let Some(key) = provides.keys().next()
         {
@@ -800,6 +886,9 @@ impl Manifest {
             capabilities,
             settings,
             values,
+            sign_in,
+            links,
+            opens,
         })
     }
 
@@ -1055,6 +1144,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "values",
             "content",
             "memory",
+            "links",
+            "opens",
         ],
     )?;
 
@@ -1213,7 +1304,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         "content",
         Rule::Content,
         ContentGrant::parse,
-        "looks, panels or mfds",
+        "looks, panels, mfds or overlays",
     )?;
     content.sort();
     let memory = opt_size(t, "memory", Rule::Memory, MAX_PLUGIN_MEMORY)?;
@@ -1240,6 +1331,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         values,
         content,
         memory,
+        links: opt_bool(t, AT, "links")?.unwrap_or(false),
+        opens: opt_bool(t, AT, "opens")?.unwrap_or(false),
         selector,
     })
 }
@@ -1376,6 +1469,88 @@ fn check_net(entry: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Is `path` on `host` within one of the `net` entries?
+fn net_holds(net: &[String], host: &str, path: &str) -> bool {
+    net.iter().any(|entry| {
+        let (h, prefix) = split_net(entry);
+        h == host && prefix.is_none_or(|p| path.starts_with(p))
+    })
+}
+
+/// A path that means the same to every server and is written into a URL as it stands: visible
+/// ASCII without a query, an escape, an empty part or a step up or down.
+fn is_plain_path(path: &str) -> bool {
+    path.len() <= MAX_NET_PREFIX
+        && path.starts_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'%' | b'?' | b'#' | b'\\' | b'"' | b';'))
+        && !path.contains("//")
+        && !path.split('/').any(|part| matches!(part, "." | ".."))
+}
+
+/// The `[sign_in]` table: a sign-in at a host the package names itself.
+fn parse_sign_in(t: Option<&Table>, caps: &Capabilities) -> Result<Option<SignIn>, ManifestError> {
+    const AT: &str = "sign_in";
+    let Some(t) = t else { return Ok(None) };
+    allow_keys(t, AT, &["host", "login", "token", "callback", "token_body"])?;
+    let bad = |key: &str, why: &str| Err(err(path(AT, key), Rule::SignIn, why));
+    if !caps.sign_in {
+        return Err(err(AT, Rule::SignIn, "needs capabilities.sign_in = true"));
+    }
+    if !caps.user_origin.is_empty() {
+        return Err(err(
+            AT,
+            Rule::SignIn,
+            "a plugin with user_origin signs in at the address the user enters",
+        ));
+    }
+    let host = required_str(t, AT, "host")?;
+    if !caps.net.iter().any(|entry| split_net(entry).0 == host) {
+        return bad("host", "is none of the hosts in capabilities.net");
+    }
+    for key in ["login", "token"] {
+        let at = required_str(t, AT, key)?;
+        if !is_plain_path(at) {
+            return bad(
+                key,
+                "give a path: '/' first, visible ASCII, no '%', '?', '#', ';', '\\', '\"', '//' or '..'",
+            );
+        }
+        if !net_holds(&caps.net, host, at) {
+            return bad(
+                key,
+                "is not under the path capabilities.net has for the host",
+            );
+        }
+    }
+    let callback = opt_str(t, AT, "callback")?.unwrap_or(DEFAULT_CALLBACK);
+    if !is_callback(callback) {
+        return bad(
+            "callback",
+            "give '/' and at most 63 characters of visible ASCII without '?' or '#'",
+        );
+    }
+    let Some(token_body) = TokenBody::parse(required_str(t, AT, "token_body")?) else {
+        return bad("token_body", "give \"form\" or \"json\"");
+    };
+    Ok(Some(SignIn {
+        host: host.to_string(),
+        login: required_str(t, AT, "login")?.to_string(),
+        token: required_str(t, AT, "token")?.to_string(),
+        callback: callback.to_string(),
+        token_body,
+    }))
+}
+
+fn is_callback(path: &str) -> bool {
+    path.len() <= MAX_CALLBACK
+        && path.starts_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'?' | b'#'))
 }
 
 /// Is `asked` the same `net` entry as `allowed`, or a longer prefix on the same host? Never the

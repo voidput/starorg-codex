@@ -14,12 +14,13 @@
   import { Button } from '@/components/ui/button';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
+  import { onSwitchAsk } from '@/lib/stores/appSwitches.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { missingScreen, showInView } from '@/lib/designer/show';
   import { groupKey, groupLabel, packGroups } from '@/lib/designer/packItems';
-  import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
+  import { MAX_DESIGNS, SHAPE_LABEL, designPanelRefs, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
@@ -40,7 +41,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { localPad, mainReady } from '@/lib/actionsPad';
@@ -91,6 +92,8 @@
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
   /** Asked for by a card's "This window": at once, as soon as there is something to show. */
   let full = $state(!!next?.full);
+  // An app switch pressed on it asks its question in this window: over the page, not under the full view.
+  onMount(() => onSwitchAsk(() => (full = false)));
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.shown, chosen));
@@ -109,10 +112,10 @@
   const packs = $derived(packGroups(designer.packItems, 'screen'));
   /** The signals of every panel on it (for the log watches it needs). */
   const signalIds = $derived(
-    design ? design.pages.flatMap((p) => p.panels.flatMap((x) => {
-      const panel = panelFor(x.panel, designer.panels);
+    design ? designPanelRefs(design).flatMap((ref) => {
+      const panel = panelFor(ref, designer.panels);
       return panel ? signalsOf(panel) : [];
-    })) : [],
+    }) : [],
   );
   const readyMade = $derived(!!design && !!builtinDesignOf(design.id) && !designer.designs.some((d) => d.id === design.id));
   const noRoom = $derived.by(() => {

@@ -29,6 +29,21 @@ export const DISPLAY_AUTO_TRIGGER_KEY = 'starorg.telemetry.display.autoTrigger';
 /** "Check for the game every", seconds (localStorage): 5, 10, 30 or 60; default 10. */
 export const DISPLAY_AUTO_EVERY_KEY = 'starorg.telemetry.display.autoEvery';
 
+/** What it opens (localStorage): 'last', or 'set:<id>', a display set. Absent: what was opened last. */
+export const DISPLAY_AUTO_WHAT_KEY = 'starorg.telemetry.display.autoWhat';
+
+export type AutoWhatSaved = 'last' | `set:${string}`;
+/** The saved choice; anything that is not a set's id is what was opened last. */
+export const parseAutoWhat = (v: string | null | undefined): AutoWhatSaved => (v && /^set:[a-z0-9-]{1,40}$/.test(v) ? (v as AutoWhatSaved) : 'last');
+
+export type AutoWhat<S> = { kind: 'last' } | { kind: 'set'; set: S } | { kind: 'gone' };
+/** What opens now. `gone`: the set was deleted since, so what was opened last opens. */
+export function autoWhat<S extends { id: string }>(saved: AutoWhatSaved, sets: readonly S[]): AutoWhat<S> {
+  if (saved === 'last') return { kind: 'last' };
+  const set = sets.find((s) => `set:${s.id}` === saved);
+  return set ? { kind: 'set', set } : { kind: 'gone' };
+}
+
 /** A saved switch, or null when none is saved (the `storage` event's value). */
 export const parseAutoSwitch = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 

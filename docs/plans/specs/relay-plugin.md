@@ -25,6 +25,13 @@ the room check, the question before rejoining and the leave clock, squads. It al
 in the migration (section 6, "Going back to 2.1 or 2.2"). A second, independent pass the same
 day is worked in (sandbox spec, header).
 
+**2026-12-30: the default changed ahead of the plugin** (owner). `relay` is out of `default` in
+`app/src-tauri/Cargo.toml`: a shipped build has no relay row, no page and no request, and leaves
+`[relay]`, the keyring entries and the signed-out marks as they are. The code is still there behind
+`--features relay`, and CI tests it. The plugin is not built, and neither is the note at the first
+start (section "At the first start of 2.3"): until then the app does not tell a 2.2 user that
+sharing stopped; the user guide and the release notes do.
+
 ## 1. The cut
 
 Cut at the data and consent boundary.
@@ -40,7 +47,7 @@ Cut at the data and consent boundary.
 | The Need help press, its rate limit and why the key cannot call | Resending a call after a reconnect |
 | The session: "Reconnect to the last room?", "Reconnect by myself", the leave clock after the game closed | - |
 | The room check (`GET /rooms`, `GET /healthz`) and what its answer means | - |
-| Reading the room id off the socket and storing it; the lock after a final close (1008, 4401, 4403, 4409) | Sending the room id it was given in `hello`; not reopening after a final close (the host refuses anyway) |
+| Reading the room id off the socket and storing it; the lock after a final close (1008, 4401, 4402, 4403, 4409, 4410) | Sending the room id it was given in `hello`; not reopening after a final close (the host refuses anyway) |
 | The validated team with its squads, and the five parts | - |
 
 **What stays compiled into the app.** The owner's decision says all relay networking, sign-in and
@@ -407,7 +414,7 @@ Local work only until the owner creates the repositories.
 | Id | Size | Depends on | What | How it is checked |
 |---|---|---|---|---|
 | R1 | M | sandbox S2, S3 | Workspace, `relay-guest` with the four exports, `relay-mock-host`, the fixtures copy and its drift test. First step: the pure files with squads and `rooms.rs` pass `cargo check` for the target | Local tests here; a do-nothing plugin loads in the app's ignored engine test, by hand, through `STARORG_PLUGIN_WASM` |
-| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal; `room_id` from `start` in `hello`, the cap from `welcome`, the final stop on 4409 | The publisher's timing and stop cases, ported to the mock host one by one (33 unit and 13 socket tests today, five of them room-id cases), with the crate's PKCE, protocol and welcome tests (from signin 15, protocol 7) |
+| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal; `room_id` from `start` in `hello`, the cap from `welcome`, the final stop on 4402, 4409 and 4410 | The publisher's timing and stop cases, ported to the mock host one by one (33 unit and 13 socket tests today, five of them room-id cases), with the crate's PKCE, protocol and welcome tests (from signin 15, protocol 7) |
 | R3 | L | R2 | The room picture with squads and the `team` action with its counters | The 21 team tests; a stuffed snapshot with a full squads topic gives a team inside the host's caps and message size; the deadline for large bodies is measured in the app's engine test, not here (sandbox spec, section 7) |
 | R4 | S | R1, sandbox S4 | `xtask pack`, the limits, notices generation | The app's reader (S4) accepts the package, by hand, through `STARORG_RELAY_PLUGIN` |
 | R5 | S | owner | Hardware-key two-factor sign-in on the account; repositories, rules, deploy key, the `release` environment, the key pair and the offline spare | A release from a test tag on a throwaway repository |

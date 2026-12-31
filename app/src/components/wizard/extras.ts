@@ -1,5 +1,5 @@
 /**
- * The setup wizard's Plugins step: which plugins the player wants on, plus the stream overlay
+ * The setup wizard's switches: which plugins the player wants on, plus the stream overlay
  * (OBS) and LAN view, which are app features with their own switch and not plugins yet (the
  * overlay becomes one in P4 of docs/plans/specs/v2-plugin-framework.md). Pure functions, so
  * tests run them with node (tests/setup-plugins.test.ts).
@@ -14,6 +14,15 @@ import type { PluginInfo } from "../../lib/contract/plugins.ts";
 export const TELEMETRY = "tools.starorg.telemetry";
 export const MCP = "tools.starorg.mcp";
 export const RELAY = "tools.starorg.relay";
+/** Plugins under "More" in setup's first step, in this order: the ones that need setting up.
+ *  They are listed although experimental (every built-in plugin is), and say so. */
+export const SETUP_PLUGINS: readonly string[] = [
+  RELAY,
+  "tools.starorg.joysticks",
+  "tools.starorg.virpil",
+  MCP,
+  "tools.starorg.bridge",
+];
 /** Row ids of the two app features listed with the plugins. */
 export const OVERLAY = "overlay";
 export const LAN = "lan";
@@ -28,6 +37,7 @@ export interface ExtraRow {
   on: boolean;
   /** What is left after the switch; null when the switch is all. */
   setup: string | null;
+  experimental?: boolean;
 }
 
 /** Ticks by row id; a row with no entry keeps its current state. */
@@ -46,6 +56,26 @@ export function offered(p: PluginInfo): boolean {
   return !p.experimental && p.state.state !== "unavailable";
 }
 
+/** The rows of "More": {@link SETUP_PLUGINS} this build and PC have, in that order. */
+export function moreRows(plugins: readonly PluginInfo[]): ExtraRow[] {
+  return SETUP_PLUGINS.flatMap((id) =>
+    plugins
+      .filter((p) => p.id === id && p.state.state !== "unavailable")
+      .map((p) => ({ ...pluginRow(p), experimental: p.experimental })),
+  );
+}
+
+function pluginRow(p: PluginInfo): ExtraRow {
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    requires: p.requires.map((r) => r.id),
+    on: p.enabled,
+    setup: SETUP[p.id] ?? null,
+  };
+}
+
 export interface FeatureState {
   available: boolean;
   enabled: boolean;
@@ -60,14 +90,7 @@ export function extraRows(
   overlay: FeatureState | null,
   lan: FeatureState | null,
 ): ExtraRow[] {
-  const rows: ExtraRow[] = plugins.filter(offered).map((p) => ({
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    requires: p.requires.map((r) => r.id),
-    on: p.enabled,
-    setup: SETUP[p.id] ?? null,
-  }));
+  const rows: ExtraRow[] = plugins.filter(offered).map(pluginRow);
   const telemetry = rows.some((r) => r.id === TELEMETRY) ? [TELEMETRY] : [];
   if (overlay?.available) {
     rows.push({
@@ -126,11 +149,6 @@ export function setWish(
   };
   walk(id, new Set());
   return next;
-}
-
-/** Rows that need `id` on: the step indents them under it. */
-export function needers(rows: readonly ExtraRow[], id: string): ExtraRow[] {
-  return rows.filter((r) => r.requires.includes(id));
 }
 
 export interface ExtraChange {

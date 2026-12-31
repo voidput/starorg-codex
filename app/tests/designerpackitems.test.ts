@@ -9,8 +9,11 @@ import { demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
 import { addPanel, newDesign, parseDesign, removePanel } from '../src/lib/designer/designs.ts';
 import { designsOf, docForSave, loadLayouts, putDesign } from '../src/lib/designer/layouts.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
-import { groupLabel, lookOptions, lookThere, missingLabel, packDesigns, packGroups, readPackDocs, reviewButtons, withPackLooks, withPackNames, withPackPanels, screenNotes, shareDesign } from '../src/lib/designer/packItems.ts';
+import { groupLabel, lookOptions, lookThere, missingLabel, packDesigns, packGroups, readPackDocs, withPackLooks, withPackNames, withPackPanels, screenNotes, shareDesign } from '../src/lib/designer/packItems.ts';
+import { PART_DOES, noKeys, reviewItems } from '../src/lib/designer/pluginReview.ts';
 import { applyImport, buildPreview, cleanPanel, exportDesign, packDocText } from '../src/lib/designer/share.ts';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
+import { ELEMENT_KINDS, PRESS_KINDS, actionsOf, buttonsOf, signalsOf } from '../src/lib/designer/panel.ts';
 import { lookFor, panelFor } from '../src/lib/designer/viewer.ts';
 
 const fixture = (p: string) => readFileSync(new URL(`../../fixtures/${p}`, import.meta.url), 'utf8');
@@ -360,23 +363,180 @@ test('content of a plugin that is off or removed: "missing: <plugin>: <item>", n
 
 test('review_lists_every_button: each with its real action, the dangerous ones as taken out', () => {
   const states = { ...WIDGET, elements: [{ kind: 'toggle', at, label: 'Doors', when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off' }] };
-  const r = reviewButtons([
-    { kind: 'looks', name: 'dim', change: 'new', document: null },
+  const r = reviewItems([
+    { kind: 'looks', name: 'dim', change: 'changed', document: null },
     { kind: 'panels', name: 'widget', change: 'new', document: JSON.stringify(WIDGET) },
     { kind: 'panels', name: 'doors', change: 'changed', document: JSON.stringify(states) },
     { kind: 'mfds', name: 'screen', change: 'new', document: JSON.stringify(LAYOUT) },
     { kind: 'panels', name: 'same', change: 'same', document: null },
     { kind: 'panels', name: 'broken', change: 'new', document: '{' },
+    { kind: 'overlays', name: 'old', change: 'gone', document: null },
   ]);
   // Two documents call themselves the same: the file says which row each list is for.
-  assert.deepEqual(r.map((x) => [x.kind, x.file]), [['panels', 'widget'], ['panels', 'doors'], ['mfds', 'screen'], ['panels', 'broken']]);
-  assert.deepEqual(r.map((x) => [x.name, x.change, x.error === null]), [['Feed widget', 'new', true], ['Feed widget', 'changed', true], ['Feed screen', 'new', true], ['broken', 'new', false]]);
+  assert.deepEqual(r.map((x) => [x.kind, x.file]), [['looks', 'dim'], ['panels', 'widget'], ['panels', 'doors'], ['mfds', 'screen'], ['panels', 'same'], ['panels', 'broken'], ['overlays', 'old']]);
+  assert.deepEqual(r.map((x) => [x.name, x.change, x.read, x.error === null]), [['dim', 'changed', false, true], ['Feed widget', 'new', true, true], ['Feed widget', 'changed', true, true], ['Feed screen', 'new', true, true], ['same', 'same', false, true], ['broken', 'new', true, false], ['old', 'gone', false, true]]);
+  assert.ok(r.every((x) => !noKeys(x)), 'only what was read and has none is said to have none');
   const danger = { label: 'Refuel', action: 'v_self_destruct', relabelled: true, removed: true };
-  for (const i of [0, 2]) {
+  for (const i of [1, 3]) {
     assert.deepEqual(r[i]!.buttons.map((b) => b.action), ['v_lights', 'v_self_destruct']);
     const { actionName, ...rest } = r[i]!.buttons[1]!;
     assert.deepEqual(rest, danger);
     assert.match(actionName, /self destruct/i);
   }
-  assert.deepEqual(r[1]!.buttons.map((b) => b.action).sort(), ['v_lights_off', 'v_lights_on']);
+  assert.deepEqual(r[2]!.buttons.map((b) => b.action).sort(), ['v_lights_off', 'v_lights_on']);
+});
+
+// ---- A private plugin's content (docs/plans/specs/plugin-sandbox.md 22.15.12) ----------------------
+
+const sample = (p: string) => readFileSync(new URL(`../../examples/private-plugin/content/${p}`, import.meta.url), 'utf8');
+const SLUG = 'p0011223344556677';
+/** As the app hands it out: the plugin's own values under their real ids. */
+const plug = (kind: PackDocument['kind'], id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'tools.starorg.private1', pack_name: 'Private plugin 1', id, kind, name: 'listed', text: text.replaceAll('"plugin.self.', `"plugin.${SLUG}.`), local: false, plugin: true, license: null, ...over });
+const SAMPLE = [plug('look', 'a1', sample('looks/ember-desk.json')), plug('panel', 'a2', sample('panels/event-counter.json')), plug('mfd', 'a3', sample('mfds/counter-desk.json')), plug('overlay', 'a4', sample('overlays/ember-strip.json'))];
+
+test('the sample private plugin: a theme, a widget, a screen and an overlay, each whole', () => {
+  const its = readPackDocs(SAMPLE);
+  assert.deepEqual(its.map((i) => [i.kind, i.name, i.error]), [['look', 'Ember desk', null], ['panel', 'Event counter', null], ['screen', 'Counter desk', null], ['overlay', 'Ember strip', null]]);
+  assert.deepEqual(its[0]!.look!.failures, []);
+  for (const i of its) assert.deepEqual([...(i.panel ? [i.panel] : ((i.screen ?? i.overlay)?.preview.panels ?? []))].flatMap((p) => [...p.newer, ...p.removed]), [], i.name);
+  assert.deepEqual(signalsOf(its[1]!.panel!.panel), [`plugin.${SLUG}.events`]);
+  for (const kind of ['look', 'panel', 'screen', 'overlay'] as const) assert.deepEqual(packGroups(its, kind).map(groupLabel), ['Plugin: Private plugin 1']);
+  // The overlay names only what is in its own file, under names nothing else can have.
+  const o = its[3]!.overlay!;
+  assert.deepEqual([...Object.keys(o.panels), ...Object.keys(o.looks), o.design.id, o.design.look], ['a4-u0', 'a4-l0', 'a4', 'a4-l0']);
+  assert.equal(o.design.pages[0]!.parts[0]!.panel, 'a4-u0');
+});
+
+test('an overlay template is used as a copy of the player\'s own, which nothing of the plugin changes', () => {
+  const [it] = readPackDocs([SAMPLE[3]!]);
+  const before = structuredClone(it!.overlay!.preview);
+  const out = applyImport(it!.overlay!.preview, { panelIds: [], lookIds: [], designIds: [], panelNames: [], lookNames: [], designNames: [] });
+  const text = JSON.stringify(out);
+  assert.ok(text.includes('Ember strip') && !text.includes('"a4'), 'none of the plugin\'s ids is in the copy');
+  assert.deepEqual(it!.overlay!.preview, before);
+});
+
+test('hostile content of a plugin: wrong kinds, taken ids, dangerous presses, things that are not data', () => {
+  const lamp = { kind: 'lamp', at: [0, 0, 12, 12], signal: 'control.lights', label: 'Lights', press: { tap: 'v_self_destruct', hold: 'v_lights' } };
+  const gauge = { kind: 'gauge', at: [12, 0, 12, 12], signal: 'ship.hull', label: 'Hull', press: { tap: 'v_lights', hold: 'v_eject' } };
+  const evil = { format: 'starorg-codex-panel', version: 1, name: 'Evil', html: '<img src=x onerror=alert(1)>', elements: [lamp, gauge, { kind: 'image', at: [0, 12, 12, 12], src: 'https://example.org/x.png' }, { kind: 'text', at: [12, 12, 12, 12], text: '<script>x</script>', font: 'https://example.org/f.woff2', script: 'x' }] };
+  const overlay = JSON.parse(sample('overlays/ember-strip.json'));
+  overlay.panels = [evil];
+  const mfd = JSON.parse(sample('mfds/counter-desk.json'));
+  mfd.panels = [evil];
+  const its = readPackDocs([plug('panel', 'b1', JSON.stringify(evil)), plug('mfd', 'b2', JSON.stringify(mfd)), plug('overlay', 'b3', JSON.stringify(overlay))]);
+  const panels = [its[0]!.panel!, its[1]!.screen!.preview.panels[0]!, its[2]!.overlay!.preview.panels[0]!];
+  for (const p of panels) {
+    const kept = JSON.stringify(p.panel);
+    for (const bad of ['v_self_destruct', 'v_eject', 'onerror', 'example.org', '"script":', '"font"']) assert.ok(!kept.includes(bad), bad);
+    // A press with one dangerous half goes as a whole.
+    assert.deepEqual(actionsOf(p.panel), []);
+    assert.deepEqual(p.removed.map((b) => b.action).sort(), ['v_eject', 'v_self_destruct']);
+  }
+  // The review says it for each before the yes, with what it really does.
+  const rows = reviewItems([{ kind: 'overlays', name: 'strip', change: 'new', document: JSON.stringify(overlay) }]);
+  assert.deepEqual(rows.map((r) => [r.kind, r.file, r.name, r.error]), [['overlays', 'strip', 'Ember strip', null]]);
+  assert.deepEqual(rows[0]!.buttons.filter((b) => b.removed).map((b) => b.action).sort(), ['v_eject', 'v_self_destruct']);
+
+  // A document in another kind's folder, one that is no document, one that is far too big.
+  const wrong = readPackDocs([plug('overlay', 'c1', sample('mfds/counter-desk.json')), plug('panel', 'c2', sample('looks/ember-desk.json')), plug('mfd', 'c3', sample('overlays/ember-strip.json')), plug('look', 'c4', '[]'), plug('panel', 'c5', JSON.stringify({ ...evil, elements: Array.from({ length: 5000 }, () => lamp) }))]);
+  for (const i of wrong.slice(0, 4)) assert.ok(i.error && !i.panel && !i.look && !i.screen && !i.overlay, i.ref);
+  assert.ok(wrong[4]!.error || wrong[4]!.panel!.panel.elements.length < 100);
+  // Ids: a built-in's and one that is there already are refused, and the player's own always wins.
+  const ids = readPackDocs([plug('look', 'hud', sample('looks/ember-desk.json')), plug('panel', 'builtin-speed', sample('panels/event-counter.json')), plug('panel', 'd1', sample('panels/event-counter.json')), plug('look', 'd1', sample('looks/ember-desk.json'))]);
+  assert.deepEqual(ids.map((i) => i.error === null), [false, false, true, false]);
+  const own = its[0]!.panel!.panel;
+  assert.equal(withPackPanels({ d1: { panel: own } }, ids).d1!.panel, own);
+});
+
+test('a design with a plugin\'s widget says what is missing while the plugin is off, and has it back after', () => {
+  const its = readPackDocs(SAMPLE);
+  const d = withPackNames(addPanel(newDesign('mine', 'Mine', 'wide', 'hud'), 0, 'wide', 'a2', [8, 6], {}, 'p1')!, its);
+  assert.equal(panelFor('a2', withPackPanels({}, its))!.name, 'Event counter');
+  // Off or removed: its items are in no list, the design keeps the name.
+  const off = withPackNames(d, []);
+  assert.equal(off, d);
+  assert.equal(panelFor('a2', withPackPanels({}, [])), null);
+  assert.equal(missingLabel(off, 'a2'), 'missing: Private plugin 1: Event counter');
+  // Back, in the other place.
+  const back = readPackDocs(SAMPLE.map((x) => ({ ...x, pack: 'tools.starorg.private2', pack_name: 'Private plugin 2' })));
+  assert.equal(missingLabel(withPackNames(off, back), 'a2'), 'missing: Private plugin 2: Event counter');
+  assert.ok(panelFor('a2', withPackPanels({}, back)));
+});
+
+test('review: a part that is a key by itself is said, and every kind has a decision', () => {
+  // A new kind: say in PART_DOES what it does when it is pressed, or that it does nothing.
+  assert.deepEqual(Object.keys(PART_DOES).sort(), [...ELEMENT_KINDS].sort());
+  for (const k of PRESS_KINDS) assert.equal(PART_DOES[k], 'actions', k);
+  const item = (elements: unknown[]) => reviewItems([{ kind: 'panels', name: 'p', change: 'new', document: JSON.stringify({ ...WIDGET, elements }) }])[0]!;
+  for (const [kind, words] of [['emotes', /every emote/], ['sounds', /alerts sound/], ['map', /browser/], ['help', /calls your team/]] as const) {
+    const it = item([{ kind, at: [0, 0, 24, 24] }]);
+    assert.equal(it.error, null, kind);
+    assert.ok(it.does.length === 1 && words.test(it.does[0]!) && !noKeys(it), kind);
+  }
+  assert.match(item([{ kind: 'page', at: [0, 0, 12, 12], go: 'next' }]).does[0]!, /turn the page/);
+  // A wheel menu: its actions are listed at every level, and so is that it turns pages.
+  const menu = item([{ kind: 'wheel_menu', at: [0, 0, 24, 24], items: [{ label: 'Lights', action: 'v_lights' }, { label: 'More', items: [{ label: 'Gear', action: 'v_toggle_landing_system' }, { label: 'Pages', go: 'overview' }] }] }]);
+  assert.deepEqual(menu.buttons.map((b) => b.action), ['v_lights', 'v_toggle_landing_system']);
+  assert.match(menu.does.join(), /turn the page/);
+  // In a case of a stack too.
+  assert.equal(item([{ kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'game.running', is: true }, elements: [{ kind: 'emotes', at: [0, 0, 24, 24] }] }] }]).does.length, 1);
+  assert.ok(noKeys(item([{ kind: 'text', at: [0, 0, 24, 24], text: 'Hello' }])));
+  // A part of a later version is not "nothing".
+  const later = item([{ kind: 'text', at: [0, 0, 24, 12], text: 'Hello' }, { kind: 'made_up_later', at: [0, 12, 24, 12], action: 'v_eject' }]);
+  assert.deepEqual([later.unread, noKeys(later)], [1, false]);
+});
+
+test("review: the app's own panels that a screen or an overlay places are named, with their keys", () => {
+  const [ref, panel] = Object.entries(BUILTIN_PANELS).find(([, p]) => buttonsOf(p).length > 1)!;
+  const mfd = JSON.parse(sample('mfds/counter-desk.json'));
+  mfd.layouts[0].pages[0].panels[1].panel = ref;
+  const ovl = JSON.parse(sample('overlays/ember-strip.json'));
+  const part = ovl.overlays[0].pages[0].parts.find((p: { panel?: string }) => p.panel);
+  part.panel = ref;
+  const rows = reviewItems([{ kind: 'mfds', name: 's', change: 'new', document: JSON.stringify(mfd) }, { kind: 'overlays', name: 'o', change: 'new', document: JSON.stringify(ovl) }]);
+  for (const r of rows) {
+    const b = r.builtins.find((x) => x.name === panel.name)!;
+    assert.deepEqual(b.buttons.map((x) => x.action), buttonsOf(panel).map((x) => x.action));
+    assert.ok(!r.buttons.length && !noKeys(r));
+  }
+  // Behind the first tab of a place too.
+  const tabbed = JSON.parse(sample('mfds/counter-desk.json'));
+  tabbed.layouts[0].pages[0].panels[1].panel = 'builtin-speed';
+  tabbed.layouts[0].pages[0].panels[1].tabs = [ref];
+  const behind = reviewItems([{ kind: 'mfds', name: 's', change: 'new', document: JSON.stringify(tabbed) }])[0]!;
+  assert.ok(behind.builtins.some((x) => x.name === panel.name && x.buttons.length > 1) && !noKeys(behind));
+  // One without a key is named, and "No buttons." stays true.
+  const plain = reviewItems([{ kind: 'mfds', name: 's', change: 'new', document: sample('mfds/counter-desk.json') }])[0]!;
+  assert.deepEqual([plain.builtins.map((b) => b.name), noKeys(plain)], [[BUILTIN_PANELS['builtin-speed']!.name], true]);
+});
+
+test('review: a value name that only fits before the install hides nothing', () => {
+  // The attack: valid as `plugin.self.<52>` (64 characters), refused under the longer real id. The
+  // reading on top then goes, and the key under it appears. The host hands over one text for the
+  // review and the designer (`ContentItem::text`) and refuses such a name (`check_values`).
+  const name = 'a'.repeat(52);
+  const evil = JSON.stringify({ ...WIDGET, elements: [{ kind: 'readout', at, signal: `plugin.self.${name}`, label: 'Speed' }, { kind: 'button', at, action: 'v_lights', label: 'x' }] });
+  const seen = (document: string) => reviewItems([{ kind: 'panels', name: 'p', change: 'new', document }])[0]!.buttons.map((b) => b.action);
+  const real = evil.replaceAll('"plugin.self.', `"plugin.${SLUG}.`);
+  assert.deepEqual([seen(evil), seen(real)], [[], ['v_lights']], 'the two texts still read differently: only one may be used');
+  const item = readPackDocs([plug('panel', 'e1', evil)])[0]!;
+  assert.deepEqual(item.panel!.buttons.map((b) => b.action), seen(real), 'the review of the real text lists what the designer gets');
+});
+
+test('the review of a plugin names the app switches of its widgets, each once', () => {
+  const sw = { kind: 'app_switch', at, switch: 'relay' };
+  const own = { ...WIDGET, elements: [{ kind: 'stack', at, cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw] }] }, sw] };
+  const placed = JSON.parse(sample('mfds/counter-desk.json'));
+  placed.layouts[0].pages[0].panels[1].panel = 'builtin-header';
+  const [a, b, c] = reviewItems([
+    { kind: 'panels', name: 'widget', change: 'new', document: JSON.stringify(own) },
+    { kind: 'panels', name: 'plain', change: 'new', document: JSON.stringify(WIDGET) },
+    { kind: 'mfds', name: 'screen', change: 'new', document: JSON.stringify(placed) },
+  ]);
+  assert.deepEqual([a!.does, a!.buttons, noKeys(a!)], [['Turns on and off in the app: Relay sharing.'], [], false]);
+  assert.deepEqual(b!.does, []);
+  // The app's own header panel, placed by a layout.
+  assert.match(c!.builtins.find((x) => x.name === BUILTIN_PANELS['builtin-header']!.name)!.does.join(), /^Turns on and off in the app: .*Relay sharing/);
+  assert.ok(!noKeys(c!));
 });

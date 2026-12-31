@@ -401,6 +401,17 @@ impl Check<'_> {
             }
             "bool" if !v.is_boolean() => bad(self, "true or false".into()),
             "signal" => self.signal(path, v, f["use"].as_str()),
+            // A press's hold: the parser drops a dangerous one, whatever the player ticks.
+            "action"
+                if f["mild"] == true
+                    && part("dangerous").as_array().is_some_and(|a| a.contains(v)) =>
+            {
+                self.say(
+                    path,
+                    "dangerous_action",
+                    format!("{}: dropped, also when the player keeps dangerous ones; only the tap may be dangerous", shown(v)),
+                );
+            }
             "action" => self.action(path, v),
             "icon" => {
                 if !part("icons").as_array().is_some_and(|a| a.contains(v)) {
@@ -451,10 +462,39 @@ impl Check<'_> {
             "id" if !v.as_str().is_some_and(valid_id) => {
                 bad(self, "an id (letters, digits, - and _)".into());
             }
+            "ids" => match v.as_array() {
+                None => bad(self, "a list of ids".into()),
+                Some(a) => {
+                    if f["max"].as_u64().is_some_and(|m| a.len() as u64 > m) {
+                        self.say(path, "too_many", format!("at most {}", f["max"]));
+                    }
+                    if !a.iter().all(|x| x.as_str().is_some_and(valid_id)) {
+                        self.say(path, "bad_value", "ids (letters, digits, - and _)");
+                    }
+                }
+            },
             // Said by `elements`, which knows what it has to be inside of.
             "at" => {}
-            "object" if f["fields"].is_object() => self.object(path, v, table(&f["fields"])),
+            "object" if f["fields"].is_object() => {
+                self.object(path, v, table(&f["fields"]));
+                let some = f["some"].as_array().map_or(&[][..], Vec::as_slice);
+                if let Some(o) = v.as_object()
+                    && !some.is_empty()
+                    && !some
+                        .iter()
+                        .any(|k| k.as_str().is_some_and(|k| o.contains_key(k)))
+                {
+                    let names: Vec<&str> = some.iter().filter_map(Value::as_str).collect();
+                    self.say(
+                        path,
+                        "missing",
+                        format!("at least one of {}: dropped without", names.join(", ")),
+                    );
+                }
+            }
             "list" => self.list(path, v, f),
+            // A group's own (`fields` left out) is walked by the ring above it.
+            "slices" if f["fields"].is_object() => self.slices(path, v, f, 0, &mut 0),
             "elements" => self.elements(path, v, 0, [0, 0, 24, 24]),
             _ => {}
         }
@@ -479,6 +519,52 @@ impl Check<'_> {
                 }
             } else {
                 self.object(&path, x, table(&f["fields"]));
+            }
+        }
+    }
+
+    /// The slices of a wheel menu's ring and of every ring below it (wheelMenu.ts in the app).
+    fn slices(&mut self, path: &str, v: &Value, f: &'static Value, depth: u64, all: &mut u64) {
+        let Some(a) = v.as_array() else {
+            return self.say(path, "bad_value", "a list of slices");
+        };
+        let len = a.len() as u64;
+        if f["max"].as_u64().is_some_and(|m| len > m) {
+            self.say(path, "too_many", format!("at most {} in a ring", f["max"]));
+        }
+        let least = if depth == 0 {
+            f["min"].as_u64().unwrap_or(1)
+        } else {
+            1
+        };
+        if len < least {
+            self.say(path, "too_few", format!("at least {least}"));
+        }
+        for (i, x) in a.iter().enumerate() {
+            let path = format!("{path}.{i}");
+            *all += 1;
+            if f["all"].as_u64().is_some_and(|m| *all == m + 1) {
+                self.say(
+                    &path,
+                    "too_many",
+                    format!("at most {} slices in all rings", f["all"]),
+                );
+            }
+            self.object(&path, x, table(&f["fields"]));
+            if !x["when"].is_null() && x["action"].is_null() {
+                self.say(&join(&path, "when"), "bad_value", "only beside an action");
+            }
+            let Some(items) = x.get("items") else {
+                continue;
+            };
+            if f["deep"].as_u64().is_some_and(|m| depth >= m) {
+                self.say(
+                    &path,
+                    "too_deep",
+                    format!("at most {} rings below the first", f["deep"]),
+                );
+            } else {
+                self.slices(&join(&path, "items"), items, f, depth + 1, all);
             }
         }
     }
@@ -753,6 +839,19 @@ impl Check<'_> {
             let panels = p["panels"].as_array().map_or(&[][..], Vec::as_slice);
             for (k, x) in panels.iter().enumerate() {
                 self.panel_ref(&format!("{path}.panels.{k}.panel"), &x["panel"]);
+                let tabs = x["tabs"].as_array().map_or(&[][..], Vec::as_slice);
+                for (n, t) in tabs.iter().enumerate() {
+                    let path = format!("{path}.panels.{k}.tabs.{n}");
+                    self.panel_ref(&path, t);
+                    let why = if t.is_string() && *t == x["panel"] {
+                        "the place's own `panel`, which is its first tab: dropped"
+                    } else if t.is_string() && tabs[..n].contains(t) {
+                        "in this place already: dropped"
+                    } else {
+                        continue;
+                    };
+                    self.say(&path, "twice", format!("{}: {why}", shown(t)));
+                }
             }
             for (s, items) in p["forms"].as_object().into_iter().flatten() {
                 let mut taken: Vec<Rect> = Vec::new();
@@ -784,6 +883,32 @@ impl Check<'_> {
                         );
                     }
                 }
+            }
+        }
+        let all = l["pages"].as_array().map_or(&[][..], Vec::as_slice);
+        for (i, p) in all.iter().enumerate() {
+            // One that is there, is not this one, and is under none itself.
+            if !p["parent"].is_string() {
+                continue;
+            }
+            let there = all
+                .iter()
+                .enumerate()
+                .any(|(k, x)| k != i && x["id"] == p["parent"] && !x["parent"].is_string());
+            if there {
+                if p["shared"] == true {
+                    self.say(
+                        &format!("layouts.0.pages.{i}.shared"),
+                        "not_read",
+                        "only for a page of the top level: dropped beside `parent`",
+                    );
+                }
+            } else {
+                self.say(
+                    &format!("layouts.0.pages.{i}.parent"),
+                    "unknown_page",
+                    format!("{}: not another page of the top level", shown(&p["parent"])),
+                );
             }
         }
         self.page_refs("layouts.0", &l["logic"], &pages);

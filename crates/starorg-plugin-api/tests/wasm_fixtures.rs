@@ -21,7 +21,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use starorg_plugin_api::wasm::{Action, Event, StatusAction, parse_answer};
 
-const EVENTS: [&str; 22] = [
+const EVENTS: [&str; 24] = [
     "start",
     "stop",
     "timer",
@@ -38,12 +38,14 @@ const EVENTS: [&str; 22] = [
     "sign_in_result",
     "log_events",
     "log_lines",
+    "game",
     "store_value",
     "store_keys",
     "store_failed",
     "sql_rows",
     "sql_done",
     "sql_failed",
+    "link",
 ];
 const ACTIONS: [&str; 21] = [
     "ws_open",

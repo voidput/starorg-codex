@@ -35,7 +35,10 @@ refuters with a fresh context, 36 findings, none refuted) is worked in as well: 
 sharing, the lock after a final close, who reads the room id, the gate on the session, and the
 phases. Research items were not repeated. **Amended on 2026-12-29** (section 22): several
 plugins, grants for the log stream, named hosts, storage and signals, and install from a file;
-the older rules it replaces are listed in 22.1. Not yet on `main`:
+the older rules it replaces are listed in 22.1. **Amended on 2026-12-30** (22.15): private
+plugins, signed with a key the user added, and two additions to api `"1"`; 22.15.12: overlay
+templates, and content, live values and options for private plugins; and 22.16: links into a plugin
+and buttons on its page. 22.17 says how the relay's slot was built (2026-12-31). Not yet on `main`:
 the Need help key's reasons (`local/2.3`: `8a4652ab`, `fb990152`, `dce96ed4`), which add a closed
 list of seven host-worded reasons and are host code in the slot.
 
@@ -196,7 +199,7 @@ team, then starts a fresh instance (if the plugin may still run):
 - **(12-28)** a stop or start the host makes itself: the leave clock running out after the game
   closed, the launch settle, the rejoin when the game comes back, the answer to "Reconnect to the
   last room?" (section 11);
-- **(12-28)** a final close (1008, 4401, 4403, 4409): the fresh instance may sign in and renew,
+- **(12-28)** a final close (1008, 4401, 4402, 4403, 4409, 4410): the fresh instance may sign in and renew,
   and its `ws_open` is refused while the lock of section 9 holds;
 - any group turned off;
 - a changed address, room, name in the room or room password;
@@ -221,6 +224,7 @@ in `sc-tel-relay`, line 145), so nothing of a group turned off stays there.
 | `ws_open`, `ws_text`, `ws_closed` | `user_origin` with `ws` | text; close code and a cleaned reason of at most 120 characters |
 | `http`, `http_failed` | `user_origin` with `auth` | the request's number, status, body; or a failure class |
 | `sign_in`, `sign_in_result` | `sign_in` | 32 random bytes on the user's click; then "done" or an error class. The host keeps the code |
+| **(12-30)** `link` | `links` | the user said yes to a link of the plugin: its name and checked values (22.16.3) |
 
 **Actions (plugin to host).** An action without its capability is dropped and counted in the
 audit list as a denial.
@@ -230,7 +234,7 @@ audit list as a denial.
 | `ws_open` | `user_origin` with `ws` | no argument: the host uses the saved address and the path `/ws`; refused in mode `idle`; held back until the reconnect floor (section 7); **(12-28)** refused while the final-close lock holds (section 9) |
 | `ws_send {text}` | same | text only, size and rate caps; in mode `view` one a connection |
 | `ws_close` | same | - |
-| `http_post {id, route: "exchange", verifier}` | `user_origin` with `auth` | only while a sign-in waits for its exchange, once; `verifier` is 43 to 128 characters of `A-Za-z0-9-._~` and its S256 equals the challenge of this sign-in. The host adds the code and posts to `/auth/exchange` |
+| `http_post {id, route: "exchange", verifier}` | `user_origin` with `auth`; **(12-30)** or `sign_in` with a named host (22.15.8) | only while a sign-in waits for its exchange, once; `verifier` is 43 to 128 characters of `A-Za-z0-9-._~` and its S256 equals the challenge of this sign-in. The host adds the code and posts to `/auth/exchange` |
 | `http_post {id, route: "refresh"}` | same | only with a stored token, which the host puts in the header; no body; posts to `/auth/refresh` |
 | `sign_in_open {challenge}` | `sign_in` | once per `sign_in` event, within 120 s of it; `challenge` is exactly 43 base64url characters; the host adds the port and the state and opens `<address>/auth/login?...` itself |
 | `secret_set {name: "token", value}` | `secrets` | the shape of a client token (three base64url parts, at most 4096 bytes, `crates/starorg-relay/src/secret.rs:112-140`), **and** the value stands in the last 200 answer to this instance's own `http_post` |
@@ -259,7 +263,7 @@ The fields:
 
 | Event | Fields |
 |---|---|
-| `start` | `mode` (`publish`, `publish_receive`, `view`, `idle`), `settings {room, name?, room_id?}`, `secrets {token?, pass?, invite?}` (not both `pass` and `invite`), `random` (64 lowercase hex), `app_version`, `api` (`"1"`) |
+| `start` | `mode` (`publish`, `publish_receive`, `view`, `idle`), `settings {room, name?, room_id?}`, `secrets {token?, pass?, invite?}` (not both `pass` and `invite`), `random` (64 lowercase hex), `app_version`, `api` (`"1"`). **(12-30)** `game_running?` and `options`: 22.15.6 |
 | `stop` | `reason` |
 | `timer` | `slot` (0 to 7) |
 | `frame` | none; the filtered frame is the body, empty when the group is off |
@@ -294,8 +298,8 @@ The fields:
 | `mode_change` | Start or Stop sharing, See my team on or off, the last group off, the game stream starting or ending |
 | `group_off` | a group turned off while another stays on |
 | `host_session` | the leave clock, the launch settle, the rejoin when the game comes back, the answer to "Reconnect to the last room?" |
-| `final_close` | the relay closed with 1008, 4401, 4403 or 4409 |
-| `settings_change` | a changed address, room, name in the room or room password |
+| `final_close` | the relay closed with 1008, 4401, 4402, 4403, 4409 or 4410 |
+| `settings_change` | a changed address, room, name in the room or room password. **(12-30)** One of the plugin's own switches (22.15.6) |
 | `sign_in_change` | a pasted token, a new browser sign-in while connected, Sign out, Remove saved sign-in |
 | `try_again` | Try again |
 | `switched_off` | the plugin's switch off |
@@ -612,15 +616,16 @@ third-party crate comes in.
   host: it decides a question of consent, and an answer handed to the plugin would be a GET
   whose body reaches installed code (section 6). The cost is two more relay-shaped paths and one
   parser compiled in (section 18, Open 8).
-- **Final closes and their lock**: the host reads the close code itself. 1008, 4401, 4403 and
-  4409 set a lock that is host state, keyed by address and room, outside any instance. While it
+- **Final closes and their lock**: the host reads the close code itself. 1008, 4401, 4402, 4403,
+  4409 and 4410 set a lock that is host state, keyed by address and room, outside any instance. While it
   holds, every `ws_open` is refused. It is lifted only by: Try again; a save that changes
   address, room, name or room password; a new browser sign-in or a pasted token; Start sharing
   or See my team switched on by a click; the answer to the reconnect question; "Join the new
   room". For 4401 alone also by an accepted `secret_set` of a newly issued token (the renewal,
   as today). Never by a mode change the host made (the stream starting or ending, the leave
-  clock, the launch settle, the game coming back), a new instance, or, for 1008, 4403 and 4409,
-  a `secret_set`. 4409 shows the host's fixed text (`OTHER_ROOM_REASON`), never the relay's.
+  clock, the launch settle, the game coming back), a new instance, or, for every other one,
+  a `secret_set`. 4402, 4409 and 4410 show the host's fixed text (`NEW_GRANT_REASON`,
+  `OTHER_ROOM_REASON`, `ROOM_ENDED_REASON`), never the relay's.
   The "wrong room" answer after a reconnect is matched by the host on its own cleaned close
   reason, as today (`session.rs:665`); the plugin is not asked.
 - **The room id** is read by the host, not handed over by the plugin: from the first text
@@ -744,7 +749,7 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
   ending, app exit ([party and fleet](relay-party-fleet.md) section 14, `stops_empty_the_team`),
   and also on: a changed room, name in the room or room password, any group turned off, Remove
   saved sign-in, a trap or failure, a block, removal, an approved update, and **(12-28)** the leave clock
-  running out after the game closed and a final close (1008, 4401, 4403, 4409). After Stop sharing with See my team
+  running out after the game closed and a final close (1008, 4401, 4402, 4403, 4409, 4410). After Stop sharing with See my team
   still on, the new `view` instance fills it again.
 - A team that was not refreshed for 20 s (p) by the host's clock, from arrival, is dropped. The
   message has no say in that.
@@ -813,7 +818,7 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 - **The relay's own words** are taken from the socket, not from the plugin: for `refused` the page
   shows the close reason after the host's cleaning (control and hidden format characters out, 120
   characters; `clean_reason`, `publisher.rs:757-768`, moves to `starorg-share`), as text, marked
-  "The relay says:". Not for 4409, which has the host's fixed words. On the plugin's page only, never in the Plugins row, Activity or
+  "The relay says:". Not for 4402, 4409 and 4410, which have the host's fixed words. On the plugin's page only, never in the Plugins row, Activity or
   diagnostics.
 - The member name passes the host's label rule (`display_label`,
   `crates/starorg-relay/src/lib.rs:78`) or is left out.
@@ -1113,7 +1118,7 @@ Hostile plugins (WebAssembly text in the test, built with a dev-only assembler)
 | `a_view_socket_carries_one_message` | in `view` a second `ws_send` and one above 8 KiB are refused; no `shared` event arrives in `view` or `idle` |
 | `group_off_restarts_the_instance` | a guest that saved a planted location in its memory: after the group is off, after Stop sharing and after a room change the new instance has none of it and the old one sends nothing |
 | `every_restart_cause` | one case per line of "Restart instead of trust", the leave clock and the launch settle among them: old socket closed, instance dropped, team empty; group on and renewal do not restart |
-| `no_reopen_after_a_final_close` | after 1008, 4401, 4403 and 4409 every `ws_open` is refused, also from a new instance and after each host-made mode change; one case per way to lift the lock in section 9; a renewal lifts 4401 only and never resets the floor; 4409 shows the fixed text whatever reason the relay sent |
+| `no_reopen_after_a_final_close` | after 1008, 4401, 4402, 4403, 4409 and 4410 every `ws_open` is refused, also from a new instance and after each host-made mode change; one case per way to lift the lock in section 9; a renewal lifts 4401 only and never resets the floor; 4402, 4409 and 4410 show the fixed text whatever reason the relay sent |
 | `room_id_is_read_by_the_host` | a `room` action is an unknown action; a welcome with 31 or 33 characters, upper case or a line break stores nothing; a welcome without an id clears nothing; the id of one address and room is never in another's `start`; "Join the new room" and a dismissed room drop it |
 | `update_block_and_uninstall_end_sharing` | after an approved update, a block and its lift, a changed file at load, and uninstall then install, each while sharing with See my team on and `on_start = "reconnect"`: sharing off, consent 0, team off, `resume` empty; the next launch starts nothing and asks nothing |
 | `session_is_gated` | with the plugin blocked, past the 7 days, failed and switched off: no question, no GET, no keyring read at launch, at game start and on Try again |
@@ -1723,6 +1728,7 @@ of them.
 |---|---|---|
 | `log_events` | `seq`, `dropped`, `items[]` of `{kind, t_ms?, data?}` (at most 64 an event) | none |
 | `log_lines` | `level` (`redacted` or `raw`), `seq`, `lines`, `dropped`, `cut`, `held_back` | the lines, joined by a line feed, UTF-8 |
+| **(12-30)** `game` | `running`: the game was started or closed (22.15.6) | none |
 
 - A batch is at most 256 lines and 256 KiB (so the 250 ms deadline of section 7 holds); at most
   4 batches a second; at most 8 batches wait for a plugin. Over that the oldest waiting batch is
@@ -1895,7 +1901,7 @@ then, in Rust, before anything is written:
 `install` has no argument that says "confirmed". The window shows the same words in its review,
 but nothing its script sends can stand for a yes. Cancel in either dialog installs nothing.
 
-**Stored.** `installed.toml`, **format 2**. Per plugin: `version`, `sha256`, `capabilities`
+**Stored.** `installed.toml`, **format 2** (**(12-30)** now 3, with one more origin: 22.15.3). Per plugin: `version`, `sha256`, `capabilities`
 (the grants given, as strings: `log:redacted`, `net:api.example.org`,
 `net:hooks.example.com/in/abc/`, `storage:65536`, and today's `shared:frame` and so on), and
 new: `off` (grants given and switched off), `origin` (`index` or `file`), `listed` (false for
@@ -2267,7 +2273,7 @@ S9b)** One ignored test, `real_logs`, reads the newest logs of the folder in
 | `update_compares_with_what_was_given`, `declined_level_is_not_raised_by_update` | each kind of "more"; less asks nothing; off carries over; a manifest that still asks `raw` leaves `log:events` as it is and shows no `raw` dialog |
 | `update_asks_again_for_player_data_with_a_way_out` | an update with the same grants shows the louder dialog with the new-code sentence, and the `raw` dialog when `raw` is on; cancel keeps the old version |
 | `log_level_switch` | off and down at once; up only through the dialogs; the instance restarts; the service refuses the old level |
-| `installed_toml_format_2`, `a_damaged_installed_list_stops_all_and_is_kept` | the new fields round-trip; format 1 and an unknown key are `Corrupt`; the file is not overwritten |
+| `installed_toml_format_3`, `a_damaged_installed_list_stops_all_and_is_kept` | the new fields round-trip; formats 1 and 2 and an unknown key are `Corrupt`; the file is not overwritten |
 | `uninstall_removes_one_id` | package, grants and secrets of that id; another plugin untouched; the day count stays. **(12-29, second)** Its saved data follows the answer: `uninstall_keeps_or_deletes_data_as_answered` (the command has no default; keep leaves the key-value file and the database and lists them; delete removes both; a reinstall finds kept data and applies the schema rule) |
 | **(12-29, second)** `data_limit_is_the_users` | install gives min(asked, 50 MiB); an update that asks more leaves it; the command clamps to used..row ceiling..10 GiB; nothing else writes it |
 | **(12-29, second)** `lines_for_data_values_content_memory` | each has its line in the words of 22.9.2, 22.10, 22.11, 22.12; memory only above 16 MiB |
@@ -2717,11 +2723,11 @@ format, no new reader in the window, no drawing language.** A layout is a `mfd` 
 
 | What | Rule |
 |---|---|
-| In the package | `content/looks/<name>.json`, `content/panels/<name>.json`, `content/mfds/<name>.json`. `<name>`: `a-z 0-9 -`, 1 to 40, starts with a letter or digit, no Windows device name. At most 24 documents (p), each UTF-8 JSON holding one object of at most 256 KiB (the packs' cap), 2 MiB together (p). Anything else under `content/` refuses the package. Not accepted: overlays, sounds, bars, icons, fonts, images, markup, script, a URL |
+| In the package | `content/looks/<name>.json`, `content/panels/<name>.json`, `content/mfds/<name>.json`, and since 22.15.12 `content/overlays/<name>.json`. `<name>`: `a-z 0-9 -`, 1 to 40, starts with a letter or digit, no Windows device name. At most 24 documents (p), each UTF-8 JSON holding one object of at most 256 KiB (the packs' cap), 2 MiB together (p). Anything else under `content/` refuses the package. Not accepted: sounds, bars, icons, fonts, images, markup, script, a URL |
 | Package limits | `MAX_FILES` 16 becomes 32; `MAX_UNPACKED` 5 MiB becomes 8 MiB; `MAX_PACKED` stays 8 MiB |
 | Manifest | `[capabilities] content = ["looks", "panels", "mfds"]`: the kinds the package brings. A folder without its kind, or a kind without a file, refuses the package. The ceiling of the row says which kinds the id may bring |
 | Signed | the documents are members of the signed package, so they change only with a version, through the update review |
-| A package with only content | has no `plugin.wasm` and no other capability. Nothing runs: no runner, no memory, no queue. `plugin.wasm` becomes optional in the reader **only** when `content` is the manifest's only capability; in every other case it stays required |
+| A package with only content | has no `plugin.wasm` and no other capability, except `opens` (22.16). Nothing runs: no runner, no memory, no queue. `plugin.wasm` becomes optional in the reader **only** when `content`, with or without `opens`, is the manifest's only capability; in every other case it stays required |
 | Listed | through the designer's existing hand-off: `packs_documents` also returns the documents of every sandboxed plugin that is installed, on, not blocked, not held (22.6) and whose hash checks. `pack` is the plugin id, `pack_name` the **stub's** name (compiled in, never a word from the package), and a new field `plugin = true` makes the group read "Plugin: <name>" |
 | Ids | fixed by the host: the first 16 hex digits of SHA-256 over plugin id, kind and file name. So a design keeps pointing at an item across updates and a reinstall, and two plugins cannot take one id. An id that is a built-in's or another item's is refused as for packs |
 | Buttons and keys | exactly an import's: dangerous actions are removed (there is no "keep" for a plugin's item), every remaining button is listed as "label: real action name" in the install and update review, and a press goes through the gates a press of the player's own panel goes through. **Nothing in content presses anything by itself**: a panel document has no timer, no rule that acts, and no binding |
@@ -2985,7 +2991,580 @@ keeps a deleted file in its folder until the last reader closes it. **Only a Win
 MSVC build, real scanner locks, the file and question dialogs, the app window, and downloads with
 Windows' own certificates.
 
-### 22.15 As built: the relay in its slot (S9c, S10r, S11 to S14, S18, S19, 2026-12-30)
+### 22.15 Private plugins (amendment of 2026-12-30)
+
+A plugin that is not published and that StarOrg never sees: its author makes a signing key, adds
+the public half to the app on their own PC, and installs the signed file there. For somebody who
+connects the app to a server of their own. Built behind the feature `sandbox`, like all of this
+section; sign-in is in 22.15.8, the page and the tools in 22.15.11.
+
+**What stays as it was.** A file without a signature is refused. No repository can be added: a
+file the user picks is the only source. No package draws anything or calls the system. The id
+prefix `tools.starorg.` belongs to this app's own plugins.
+
+**Owner's decisions (2026-12-30).**
+
+| Question | Decision |
+|---|---|
+| Who sees it | Only with Developer tools on |
+| How many | Two slots |
+| `log = "raw"` | Never for a private plugin; `redacted` at most |
+| A PC without a system keyring | No private plugins there |
+| Removing a key | Uninstalls what it signed; whether the saved data stays is asked |
+| Words from the package | None are shown as the app's. The user's name for the key and the package's own id are; since 22.15.12 also the names of its content and the words of its options, marked as its own; **(22.16)** and the labels of its links and buttons, in quotes |
+| Cockpit content and live values | Yes: themes, widgets, screen and overlay templates, and widgets with the plugin's own data (22.15.12) |
+| The same version with other bytes | Allowed, as an update with a full review |
+| The way back from a sign-in, and the form of the exchange | Declared in the manifest (22.15.8) |
+| Microsoft Store build | Off, by a constant |
+| Blocking a key id from StarOrg's list | Not in this work (22.15.9) |
+
+#### 22.15.1 Two slots, and the slot's id as an alias
+
+The registry is closed at the start (22.2), so a private plugin gets a place that was there
+already: the rows `tools.starorg.private1` and `tools.starorg.private2`, the same in every build.
+A row has a stub manifest, no keys and no repository. It counts as a third party's.
+
+**Everything in the app knows the slot's id only**: the registry, `installed.toml`, the folders of
+packages and data, day counts, the audit list, Activity, the diagnostics report, `PluginInfo`, the
+switches in `config.toml`. The package's own id (`com.example.bridge`) is in the signed file and in
+`private.toml`, and is shown by a review, the system dialogs and the command `private_keys`, which
+only the main window may call. So it is in no log, report, stream or request, because nothing that
+writes one has it. Test `private_id_is_in_no_output` plants a made-up id, key name and text and
+looks for them.
+
+A slot is taken while a plugin is installed in it **or saved data of one is kept in it**. Kept data
+is never handed to another plugin and never deleted for one. A new plugin in a freed slot starts
+with every switch off and nothing saved.
+
+#### 22.15.2 The keys: `plugins/private.toml`
+
+```toml
+mac = "<64 hex>"                    # HMAC-SHA-256 of every byte after this line
+format = 1
+counter = 7                         # one more at every write
+
+[[key]]
+id = "0123456789ABCDEF"
+key = "RW..."                       # the public key line of minisign
+label = "my key"                    # the user's words
+added = "2026-12-30T12:00:00Z"
+
+[[plugin]]                          # one for each id that was ever installed
+slot = "tools.starorg.private1"     # only while it is installed or its data is kept
+own_id = "com.example.bridge"
+key = "0123456789ABCDEF"            # the first key that installed this id
+key_sha256 = "<64 hex>"             # of that whole public key
+floor = "0.3.1"                     # the highest version that was installed
+floor_sha256 = "<64 hex>"
+unverified = true                   # only after "start anew", see below
+```
+
+- The key of the MAC and the last counter are in the system's keyring (one entry). A file that
+  does not fit them, does not parse, is an older copy, or is gone while the keyring has an entry,
+  counts as **no keys**: every private plugin stops (`private_keys_unreadable`) and nothing is
+  written over by itself. "Start the list of keys anew" is the user's answer to it: a system
+  dialog, all keys removed, all private plugins uninstalled, the data kept or deleted as answered.
+  The rows that still read stay, as `unverified`: nobody vouches for them, so one that names
+  another key or a higher floor does not refuse an install for good. The review says it in a box of
+  its own, and the user's yes replaces the row. Saved data whose slot no row names any more goes to
+  no plugin; the dialog and the page say that instead of "it is there again".
+- **The keyring may ask the user for a password**, for as long as they take. It is read on a thread
+  of its own; whoever asks waits 2 s at most, once, and gets `needs_keyring`. When the answer comes
+  the plugin host looks again and the plugins start. A keyring that said no is asked again only by
+  something the user does: **Try again** (`private_keys_retry`), adding a key, an install. Reading
+  the page never brings the prompt back.
+- At most 4 keys. The app updater's key and every key of a compiled-in row are refused.
+- **An id belongs to the first key that installed it**, also after an uninstall and after the key
+  was removed. Another key's package with that id is refused. The 8 bytes of a key id can be chosen
+  by whoever makes a key, so the whole key counts (`key_sha256`): one with the id of a known key is
+  not added, and the dialog that adds a key shows its fingerprint.
+- **No version below `floor`** comes back, also after an uninstall. The same version with other
+  bytes is an update and its review says so: an author rebuilds without a new number, and there is
+  no published list that could tie a version to one file.
+- An id is refused when it is under a reserved prefix or is the id of any plugin of this app.
+- A key can be removed, and the list started anew, also when `installed.toml` does not read. What
+  could not be uninstalled then is said, and does not run without its key.
+
+**Adding a key** needs Developer tools and a yes in a system dialog that the backend opens; the
+command has no field for a yes. The dialog names the key and says whose code it lets in, that
+StarOrg has not checked it and cannot stop it, and that a key somebody else sent is not to be
+added. **Removing one** asks the same way and uninstalls what it signed. The dialog is a yes or a
+no; whether the saved data stays is an argument the command cannot do without, and the dialog's
+button names it.
+
+#### 22.15.3 The package
+
+One path in: the bundle reader, the package reader, the limits and the engine of every package
+(22.6). The signature is checked with the user's keys only for a file whose key id is no
+compiled-in row's, and a file from a key that is not on this PC is refused before its manifest is
+read. Then the **private maximum** stands where a slot's ceiling stands
+(`within_private_maximum`):
+
+| Capability | A private plugin |
+|---|---|
+| `kind` | `sink` |
+| `depends` | nothing, or Live telemetry as `requires` |
+| `log` | up to `redacted` |
+| `net` | up to 2 entries; a host where anybody can have a place needs a path of its own |
+| `storage`, `data` | up to 1 MiB; up to 10 GiB, with 50 MiB until the user raises it |
+| `sign_in`, `secrets` | yes, at one of its own hosts (22.15.8), or it is not installed; `token` only |
+| `links`, `opens` | yes (22.16); an address on a shared host needs a path |
+| memory, module | 16 MiB, 1 MiB |
+| bytes sent a day | 16 MiB (proposal: no use is measured) |
+| `content`, `values` | every kind; up to 32; the limits of 22.10 and 22.11 (22.15.12) |
+| `[settings]` | up to 8 `bool`, default off (22.15.12) |
+| everything else | never: `raw`, `user_origin`, `shared`, `team`, more `memory`, `signals`, `actions`, `hid`, `publish`, `screen`, `frames`, `trusted`, another signal source |
+
+A new capability is refused until somebody adds it here: the function names every field.
+
+`installed.toml` is **format 3**: `origin` can be `private`, and the signer is then a key of the
+user's. The entry must agree with `private.toml` in version, bytes, key and slot, or the plugin does
+not start (`not_the_installed`): the grants of an entry are as open to other programs as those of
+every plugin (22.5), but what code runs is not. The package is held to the maximum again at every
+start.
+
+#### 22.15.4 The review
+
+As for every package (22.5), with these differences:
+
+- First, in a box: "Private plugin. StarOrg has not seen or checked this file. It is signed with
+  your key "my key" (0123456789ABCDEF)." Then its own id, version and the start of its hash.
+- **Every** install and update ends in a system dialog, also without the pair of player data and a
+  way out. With the pair the louder dialog comes as well.
+- The row's name is "Private plugin 1".
+
+#### 22.15.5 States, and the official list
+
+The official list has no say: it is not read for a private slot, no request names one, and no
+block, withdrawal, minimum or age of the list stops one. `min_app` holds, at the install and at
+every start. A damaged `installed.toml` stops private plugins like all. So does a damaged
+`index-state.json` in an app with a row for the official list's plugins; an app without one does
+not read that file, because it could not repair it either (the fresh list would have nothing to
+answer for).
+
+| State | When |
+|---|---|
+| `needs_developer_tools` | Developer tools was turned off: stopped at once, and nothing is deleted. On again, it goes on without a question |
+| `needs_keyring` | the keyring does not answer |
+| `private_keys_unreadable`, `private_keys_not_opened` | see 22.15.2; the second is a file that another program holds |
+| `private_key_gone` | its key is not on the list |
+| `not_the_installed` | the entry and the list of keys do not agree |
+
+`plugins_list` leaves an empty private row out while Developer tools is off, and says nothing of
+sandboxed plugins at all when no other row is there, no list of keys and no kept data: a key and
+saved data can always be taken away. While it is off and there is no list the keyring is not asked.
+What a row "is used by" names a private plugin only while one is installed there and shown.
+
+In the Microsoft Store build (`PRIVATE_IN_STORE`, a constant) the rows are `Unavailable`, the
+commands refuse, and neither `private.toml` nor the keyring is read.
+
+#### 22.15.6 Two additions to api `"1"`, for every sandboxed plugin
+
+- **The game.** `start.game_running` and the event `game {running}`, both only with `log` at any
+  level. The log cannot say it: a crash writes no line. The log service asks the process list at
+  its 5 s look, on a thread of its own, and tells a change once. `game_running` is absent when it is
+  not known (no folder of the game is set).
+- **Its switches.** `start.options`: every bool setting of the row's stub (at most 16) and its
+  value now, and since 22.15.12 those a private package declares. A change ends the instance with `stop
+  settings_change` and a fresh one gets the new values. The private rows have one: **Sharing**,
+  off at first. It tells the plugin what the user wants; what holds a plugin back is its grants
+  and its own switch.
+
+#### 22.15.7 Threats
+
+| Threat | What stands against it |
+|---|---|
+| Somebody is talked into adding a stranger's key | The private maximum: the redacted log, never the raw one, to two named hosts, with a day's cap. Developer tools, and a system dialog whose last line names this case |
+| A private key is stolen | Nothing installs or updates by itself. The user removes the key, which uninstalls, and signs again with a new one |
+| A package made to do harm | The same reader, limits and engine as every package; no signature by a known key, no look at the manifest |
+| Another program, or a restored backup, plants a key or brings an old file back | The MAC and the counter, whose key is in the keyring. **Not covered:** a program that runs as the user and may read the keyring can do what the app can |
+| A plugin starts a sign-in, or keeps something else as one | One press of Connect opens the browser once, within 2 minutes; `secret_set` takes only what stands in the answer of this sign-in |
+| Another program on the PC takes the way back from the browser | The port is random and closed after one answer; path and state must be right; the code is worth nothing without the verifier, which only the plugin has |
+| A private id, host or key name gets out | The alias of 22.15.1; no request for the official list names a slot |
+| A private plugin passes as StarOrg's | No word of the package is shown as the app's (content and options are under its place's name, 22.15.12); third party; its id cannot begin with `tools.starorg.` |
+| One private plugin reads another's data | Files, counts and secrets hang on the slot's id; a slot with kept data is not free |
+| A damaged list is used to get rid of the floor | Starting anew keeps the rows it can still read. A list that is truly gone takes its floors with it; its plugins are uninstalled then |
+
+#### 22.15.8 Sign-in at a named host, and what is kept
+
+A plugin without `user_origin` signs in at a host it names. The table is in the manifest
+(`Rule::SignIn`):
+
+```toml
+[capabilities]
+net     = ["api.example.org"]
+sign_in = true
+secrets = ["token"]
+
+[sign_in]
+host       = "api.example.org"     # one of `net`
+login      = "/auth/login"         # opened in the browser
+token      = "/auth/token"         # the one POST that turns the code into a sign-in
+callback   = "/api/demo/callback"  # the way back on this PC; left out: "/cb"
+token_body = "form"                # or "json": code and verifier
+```
+
+Login and exchange must be under the host's path in `net`, when it has one. The table without
+`sign_in = true`, or beside `user_origin`, is refused. `sign_in` or `secrets` without the table
+parses (the relay signs in at the user's address), but a private package like that is refused at the
+review and at the start.
+
+**The way through.**
+
+1. The user presses **Connect** (`plugin_sign_in`). The plugin gets `sign_in` with 32 random bytes.
+   Nothing else makes that event.
+2. `sign_in_open {challenge}` counts once for a press, within 120 s. The host makes the state,
+   listens on `127.0.0.1` at a random port and opens `https://<host><login>?port=..&state=..&challenge=..`.
+   Without a press it is refused and counted (`sign_in:no_click`, `sign_in:click_too_old`).
+3. The host takes one request at the declared path with the right state. It keeps the code; the
+   plugin hears `sign_in_result`.
+4. `http_post {route: "exchange", verifier}` goes out once. The verifier must fit the challenge; a
+   wrong one uses the sign-in up. The host adds the code. Address check, day's cap and size caps are
+   those of `http_send` (22.4.2). `refresh` is `refused`: the table names no path for it.
+5. `secret_set` is taken only if the value stands in the 200 answer of this instance's exchange.
+   What is refused is counted (`secrets:not_from_the_exchange`), at most 6 a minute are looked at.
+
+**What the plugin sees:** the answer, so its token, because it must send it. Never the code, the
+state, the port or the address.
+
+**What is kept** is one keyring entry for each slot, name and host, named by a hash
+(`plugin-secret-<32 hex digits>`). There is no file in its place. `plugins/secrets/<slot>.json`
+lists those hashes, so that every entry can be found again and deleted; it says nothing of a host.
+`start.secrets.token` is there only with `secrets`, for the host the table names and `net` still
+covers. A new version that signs in elsewhere gets nothing, and the old entry is deleted.
+
+**Disconnect** (`plugin_sign_out`) is the app's. It works with the plugin off, blocked or failed,
+ends a sign-in that is under way, and starts a running plugin afresh (`stop sign_in_change`).
+Uninstall and key removal delete the entries too, also when the saved data stays. Each does all of
+its steps, also after one failed, and says what failed. A keyring that does not delete is said in
+an error. The list of hashes then has a mark, written before the first deletion: until a new
+sign-in is kept, the plugin gets nothing, also after a restart, and each start of it tries the
+deletion again.
+
+`plugins_list` says `signed_in`, never of whom or where, and `sign_in_phase`: `none`, `waiting`,
+`refused` or `failed` (over 150 s in one step counts as that). It is the host's own view, and a new
+list goes to the windows when either changes, or when the first value is saved. A browser that does not open is told to the
+plugin as `listen`: api `"1"` has no code of its own for it.
+
+The two services (`services/signin.rs`, `services/secrets.rs`) know nothing of private plugins; the
+relay adapter (S9c) can use them with its own address.
+
+#### 22.15.9 Open (recommended answer first)
+
+1. **StarOrg can block a key id:** yes, after the first use. The list is read whole and compared on
+   the PC, so nothing is sent; the 7-day rule would then hold for private plugins with a way out.
+2. **Bytes a day:** 16 MiB until a real use is measured.
+3. **The process look on Windows:** what it costs every 5 s is not measured on a real PC.
+
+#### 22.15.10 Tests
+
+| Test | Shows |
+|---|---|
+| `private_keys_round_trip`, `a_changed_key_file_counts_as_no_keys`, `an_older_key_file_is_refused` | the file, its MAC and its counter |
+| `an_id_is_pinned_to_its_first_key`, `a_reserved_or_compiled_in_id_is_refused`, `the_updater_key_and_slot_keys_cannot_be_added`, `every_id_of_this_app_is_reserved` | whose id it is |
+| `floor_survives_uninstall_and_key_removal`, `lower_version_is_refused_same_version_is_reviewed` | no way back to an older version |
+| `private_maximum_table`, `raw_is_never_private`, `no_user_origin_shared_team_in_private`, `net_count_and_shared_host_rules` | each key: allowed, above, never |
+| `private_install_needs_developer_tools_key_and_dialog` | in the host and through the app's commands |
+| `developer_tools_off_stops_private_plugins`, `removing_a_key_uninstalls_what_it_signed` | |
+| `no_request_names_a_private_slot`, `a_private_slot_is_never_listed_or_held` | the official list has no say and hears nothing |
+| `private_id_is_in_no_output` | lists, `Debug`, errors, audit, Activity, the report, file names; `nothing_that_sends_names_the_plugin_values` for the code that serves or sends |
+| `two_private_plugins_share_nothing`, `a_freed_slot_hands_nothing_to_the_next_plugin` | |
+| `an_id_is_pinned_to_the_whole_key`, `a_row_nobody_vouches_for_can_be_overruled`, `a_false_row_of_a_damaged_key_list_can_be_overruled`, `data_without_an_owner_is_not_promised_back` | twin key ids, and starting anew |
+| `a_keyring_that_waits_for_the_user_holds_nobody_up`, `a_keyring_that_waits_for_the_user_holds_up_no_other_plugin`, `try_again_asks_the_keyring_and_starts_what_waits` | the keyring's prompt |
+| `a_key_goes_also_when_the_installed_list_does_not_read`, `a_removal_does_every_step`, `a_sign_out_outlasts_a_restart` | what is taken away is gone |
+| `what_can_be_taken_away_is_never_hidden`, `an_empty_slot_uses_nothing`, `without_listed_slots_the_stop_list_is_not_read` | 22.15.5 |
+| `the_window_is_told_what_only_the_page_shows`, `the_page_is_told_how_a_sign_in_ends` | the page follows by itself |
+| `private_slots_fit_the_totals`, `private_is_off_in_the_store_build` | |
+| `sign_in_only_by_the_users_click`, `connect_opens_the_browser_and_nothing_else_does` | 22.15.8, step 1 and 2; the second over the real engine |
+| `sign_in_goes_only_to_a_granted_host`, `callback_takes_only_the_declared_path_and_state` | |
+| `exchange_is_once_and_checks_the_verifier`, `exchange_body_form_and_json` | |
+| `secret_set_only_from_the_exchange_answer`, `secrets_are_per_slot_and_host`, `no_secret_in_debug_or_audit` | |
+| `sign_out_works_with_the_plugin_stopped`, `disconnect_deletes_the_sign_in_whatever_the_plugin_does`, `uninstall_and_key_removal_delete_secrets` | with a keyring that refuses, too |
+| `a_sign_in_without_a_host_is_not_installed`, `a_named_sign_in_is_said_with_its_host` | the review |
+| `private_content_values_and_options`, `a_private_package_brings_content_values_and_options`, `a_private_package_of_content_alone`, `ids_of_private_content_and_values_are_the_plugins_own`, `options_of_a_private_plugin`, `overlay_templates_of_an_official_plugin`, `a_value_says_how_long_it_counts`, `age_goes_on_asleep_and_never_back`, `a_private_package_brings_content_values_and_options` (names a document may not have); `designerpackitems.test.ts`, `designerpluginvalues.test.ts`, `designerpicture.test.ts` | 22.15.12 |
+| `game_stop_is_told_once`, `start_says_whether_the_game_runs`, `an_option_change_restarts_with_the_new_value`, `options_hold_only_declared_keys` | 22.15.6 |
+
+#### 22.15.11 The page, the tools and the sample
+
+**The page** (Settings > Add-ons > Plugins). Every word on it is the app's own.
+
+- `PrivatePlugins.svelte`: the keys, the form that adds one, and Install from a file; under it the
+  rows of what is installed. It is there when a private row is, or a key to take away (22.15.5). A
+  name for a key has 40 characters, there as in the host. The form refuses the
+  private half of a key before it is sent to the backend.
+- `PluginReviewDialog.svelte`: the boxed standing, the louder line of the picked log level, one line
+  for each grant ("New" at an update), the buttons of widgets with their real actions, the own id,
+  the key and the first 12 digits of the hash, as the system's dialog shows them. No log level is
+  picked for the user. Closing it is `plugin_review_cancel`.
+- `PackagePluginPage.svelte`: the page of any sandboxed plugin, the same with the switch off.
+  `lib/pluginPackages.ts` says for each state code what the user can do; a test holds its codes to
+  `PackageState::code`. The sign-in's text is `sign_in_phase`; the page has no clock of its own. It
+  reads the list again when it opens and before Uninstall asks. "What it may do" reads the installed package's grants, not the row's.
+- `PackageNotices.svelte`: Repair and Remove all. `SavedDialog.svelte`: keep or delete, with neither
+  picked. `KeptData.svelte`: the data of removed plugins.
+- A "Cancel" in a system dialog (`cancelled`) is said as "Nothing was changed", never as an error.
+- Mock: `&plugins=private&private=<scenario>` (`mock-private-plugins.ts`), rendered in every state
+  by `app/scripts/render-private-plugins.cjs`.
+
+**The tools** ([the guide](../../private-plugins.md)). `scripts/private-plugin.mjs` makes a key,
+packs and signs a folder, and checks a zip. Keys and signatures come from the Tauri CLI that signs
+the app's releases; its `.pub` file is the key text once more in base64, which `PublicKeyLine::parse`
+takes. Packing and checking is `app/src-tauri/examples/private-plugin.rs`: the app's own
+`read_bundle`, `read_private_package`, `private::LIMITS` and `Module::load_capped`, with no network,
+no keyring and no settings.
+
+**The sample**, `examples/private-plugin`: WebAssembly text with `log = "events"` and 4 KiB of
+storage. It counts what happens in the game and shows the count as a live value (`events`) in its own
+widget. It brings one theme, one widget, one screen, one overlay template and one option (22.15.12),
+takes two links and has one button (22.16).
+
+| Test | Shows |
+|---|---|
+| `the_sample_plugin_installs_and_counts` | key, review, install, switch, option, events of a real log reader, storage across a restart |
+| `the_packed_sample_installs_and_counts` (needs `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_NEWER`, `STARORG_SAMPLE_PUB`) | the same for a zip of the packer, so for a signature of the Tauri CLI |
+| `app/tests/pluginpackages.test.ts` | words for every state and grant, the groups, the mock |
+
+#### 22.15.12 Content, live values and options (amendment of 2026-12-30, second)
+
+The owner: a private plugin must be able to bring widgets, themes and templates for screens and
+overlays, and widgets that show the plugin's own data.
+
+- **Content** is 22.10 unchanged, with a fourth kind for every sandboxed plugin: `overlays`. The
+  document is an overlay's share file with its own panels and look inside. It is read by the same
+  importer with `keepDangerous: false`, listed in the overlay designer under "Plugin: <name>", and used
+  only as a copy. Nothing serves a plugin's document to a stream or the game overlay: both read the
+  player's own designs. A package of content alone has no code, for private plugins too.
+- **Ids of a private package** (documents, values) are made from its own id, not from its slot: they
+  are the same in the other slot and after a reinstall, and two plugins cannot have the same. The own
+  id itself is in none of them.
+- **Its values** have the slug `p` + 16 hex digits of SHA-256 over the own id. An author cannot know
+  that easily, so a document says `plugin.self.<name>`, and the host writes the real name while it
+  hands the document out. `self` is no slug. This holds for official packages as well.
+- **One text of a document.** The review and the designer read the same text, with the real names in
+  it (`ContentItem::text`, the only way from a package to a reader): a name that fits in one text and
+  is too long in the other would make a part drop out and a button under it show. The package reader
+  refuses a document in which any string, a key too, starts with `plugin.` and is not
+  `plugin.self.<name>` with a declared name, or is written with an escape (`content::check_values`).
+- **`stale_after`** (1 to 86400 s, optional, api `"1"`): older than that, a value is not in the
+  answer, and the window is told so. Time counts while the PC sleeps, and setting the clock back
+  makes no value younger; setting it forward makes one too old early.
+- **In words.** Off, stopped or held: "Plugin is off". Too old: "Value is too old". These two replace
+  the N/A of 22.11. The rest stays: "Not shown here", "Plugin not installed", no data yet.
+- **Options.** A private manifest may have up to 8 `[settings.<key>]` of type `bool`, default `false`,
+  with a label and a help text by the rule of a link's label (22.16.1). `enabled` and `sharing` are taken. They
+  are beside Sharing, marked as the plugin's own words; `start.options` has them; a change restarts
+  the plugin. An update keeps those with the same key, label and help. A new one, one whose words
+  changed and one that is gone are switched off before the new code is there; if that cannot be
+  written down, nothing is installed. An uninstall turns all off. A package without code has none. A private package's option is never "experimental"
+  or a choice.
+- **Mock:** `&plugins=private&private=content` with the sample's files put in by
+  `app/scripts/render-plugin-content.cjs`, which renders and checks the page, the review and the lists.
+- **The review** has a line for each: how many of each kind of content, how many values, how many
+  options. It lists every option in its maker's words, as new, changed, as before or going away, and
+  a row for every item, themes and those that go away too. Under a new or changed widget, screen or
+  template it says what every button does, what a part that is a key by itself does (emotes, alert
+  sounds, map, call for help, page keys: `PART_DOES` has a decision for every kind of part), the
+  app's own panels it places with their buttons, and how many parts only a newer app can read. "No
+  buttons." is there only when there is none of these.
+- **Pictures for an assistant** (`design_picture`) have no plugin's values and none of its words.
+
+| Threat | What stands against it |
+|---|---|
+| A template's button does something dangerous under a harmless label | Taken out by the importer, also in `press` of an indicator, on tap and on hold; the review lists what each button really does; the gate asks again at the press |
+| A document reads otherwise in the review than in the designer, and a button shows only later | One text for both; undeclared, foreign and escaped value names refuse the package. A part for a newer app is counted in the review. **Not covered:** what it does after an update of the app |
+| An update gives a switch that is on another meaning | It is off again, and the review says so |
+| A template goes on air by itself | Only the player's own designs are served; a template must be copied first |
+| A value carries a player's name to a stream, a phone or another program | A plugin's values are in one answer only, for this PC's own windows (`nothing_that_sends_names_the_plugin_values`, `plugin_values_are_on_no_bus_and_in_no_other_answer`). **Not covered:** the user captures the app's own window |
+| A value passes as a reading of the game, or acts | 22.11: its own names, "from Private plugin 1" on the panel, refused in every rule |
+| An old or missing number is taken as true | The four texts above; never 0 and never the last value |
+| A text value or a name hides or forges something | Cleaned and cut by the packs' rule, drawn as text; no markup |
+| An item takes the id of a built-in, a pack, another plugin or the player's | Ids are the host's; a taken one is left out there and refused again in the designer; the player's own wins |
+| An option's label talks the user into something, or looks like the app's words | The signs of a link's label only (22.16.1), in quotes and in a direction of its own in the review. Under "The plugin's own switches. The words are its maker's."; it gives the plugin no grant |
+| The own id leaks through a shared design | A shared design has the hash only. **Not covered:** who guesses the id can check the guess |
+
+### 22.16 Links into a plugin, and buttons on its page (2026-12-30)
+
+A website or another program can hand something to a plugin, and a plugin's page can lead
+somewhere. Both are declared in the manifest, and both do nothing without the user's press. For
+every sandboxed plugin, published or private; built behind the feature `sandbox`.
+
+#### 22.16.1 The manifest
+
+```toml
+[capabilities]
+links = true
+opens = true
+
+[links.show]
+label      = "Show the notes"
+opens_page = true
+
+[links.add_note]
+label = "Add a note"
+[links.add_note.params.note]
+type       = "text"        # text, number, bool, choice
+max_length = 80            # characters, 1 to 200
+required   = true
+[links.add_note.params.count]
+type = "number"
+min  = 0
+max  = 99
+
+[opens.manual]
+label = "Read the manual"
+url   = "https://docs.example.org/notes"
+
+[opens.mining]
+label  = "Where to mine"
+screen = "mining"          # one of the screens of an open link
+```
+
+- At most 8 links with 8 parameters each, and 8 buttons. A name is a letter and then `a-z`, `0-9`
+  and `_`, at most 24. A label is one line of at most 60 characters. It stands in quotes,
+  so it has only letters and digits of any script, spaces, and `. , ' ( ) - / & : ! ? + %`: no
+  quote or anything that looks like one (primes, modifier letters, `''`), no blank filler, no
+  separate accent, and at least one letter or digit.
+- The parameters keep the order they are written in. The question shows the values in it.
+- `number` needs `min` and `max`. `choice` has 1 to 16 `choices` of letters, digits, `-` and `_`.
+- A link with `opens_page = true` takes no parameter.
+- An address is `https`, with a host by the rules of `net` and a plain path: no port, user, query,
+  fragment or escape. No value of the plugin is ever put into it.
+- A capability without a table, or a table without its capability, is refused.
+- A package of cockpit content only (22.10) may have `opens`, which the app carries out itself, and no
+  `links`, `values` or options: nothing in it could take, set or read one.
+- **Ceiling.** A published plugin's row must have `links` or `opens` and name each address (or a
+  path above it). A private plugin may have both; an address on a host where anybody can have a
+  place needs a path.
+
+#### 22.16.2 The link
+
+```text
+starorg-codex://plugin/<plugin id>/<link name>[?<name>=<value>[&...]]
+```
+
+`app/src-tauri/src/pluginlink.rs` reads the text as it was sent, before any URL parser repairs it.
+One spelling is right: lower case, no port, user, fragment, trailing slash or escape in front of
+the `?`; at most 2048 characters; every name once. Values are percent-encoded UTF-8, a space is
+`+` or `%20`. Control, invisible and blank filler characters are refused, by the rules of the open
+and ship list links. Then the declaration: a name it does not have, a missing required one, a
+value of another type or outside its limits, and the link is dropped whole. A number is
+`-12.5`: no plus, exponent or leading zero.
+
+**The id is the package's own.** A published plugin's is its row's id. A private plugin is found by
+the id inside its package, in the signed list of 22.15.2; `tools.starorg.private1` is no plugin's
+id and finds nothing. An own id cannot begin with `tools.starorg.` or be one of the app's
+(22.15.2), and one id is in one row, so no link can reach a plugin under another's name. With
+Developer tools off, or no private plugin installed, the list is not read, so a link shows no
+prompt of the password store then.
+
+#### 22.16.3 What happens
+
+1. The link is counted: 6 a minute and 15 in 10 minutes, whoever they are for. One more does nothing
+   at all, and Activity says so once.
+2. A link that does not read (22.16.2, before the declaration) is dropped with a line in Activity.
+   Then the window comes forward. Both are before anything about a plugin is looked up.
+3. On another thread the plugin is looked for and the link checked. One question waits at a time,
+   10 minutes at most; a link that comes meanwhile is dropped and never takes its place.
+4. The window shows one of these:
+
+| Found | Shown |
+|---|---|
+| The plugin runs, was given `links`, and the link is right | the question: the app's name of the plugin, the label in quotes, how many values there are, and each as plain text in the manifest's order. For a private plugin its own id too, because the app calls it "Private plugin 1". **Cancel** has the focus |
+| The plugin is off or may not run | that it is, and that nothing was done. **Show it in Plugins** is a press of the user's |
+| Anything else | one quiet line, the same for all: "A plugin link was ignored" |
+
+   The box scrolls as a whole, from the first line on, with the buttons after the last value. The
+   button that says yes takes no press until the window was in front for 0.7 s: coming to the front,
+   showing again, and every press before that start the time anew.
+5. After a yes everything is checked once more: switched on, may run, still given `links`, and the
+   same file as when it was asked. While that goes on the question keeps its place: no other link
+   takes it, and it is not shown or answered again. It goes when the yes worked, and stays with the
+   reason when it did not. The window ties an answer and its error to the question's number. Then
+   the plugin gets one event:
+
+```json
+{"v":1,"t":"link","now_ms":0,"mono_ms":0,"name":"add_note","values":{"count":2.0,"note":"text"}}
+```
+
+Never the text of the link, and nothing of a refused or declined one. A parameter that was left out
+is absent.
+
+**`opens_page` links** show the plugin's page, and the plugin is not told. So "Always allow this
+link", which only these offer, can never make a plugin do something without a question. It is kept
+in `<data>/plugins/links.json` with the SHA-256 of the package the question was about, and refused when another one is
+installed by then: an update or an
+uninstall takes it back, and so does **Ask me again** on the plugin's page.
+
+A link never installs, updates, switches on or signs in a plugin, changes a setting, starts sharing
+or sends a game action.
+
+**Activity** has the app's name of the plugin and the link's name once that is a declared one,
+never a value, and nothing out of the text of a refused link. These lines begin with "Plugin link: "
+or "Plugin button: ", and the diagnostics report has only that beginning of each.
+
+**The plugin's queue** counts the text of a link's name and values like every other text.
+
+#### 22.16.4 Buttons
+
+A plugin's page shows a button for each `[opens]` table, with the address or the screen beside it.
+The press goes to the app with the names of the plugin and the button and the SHA-256 of the package
+the page was drawn from. When another package is installed by then, nothing is opened and the page
+shows the new buttons. Else the app takes the address from the checked package and opens it in the system's browser. A plugin has no action for this. A
+plugin that may not run has no buttons.
+
+**In widgets: not built.** A cockpit panel is drawn from a closed list of elements, none of which
+can be pressed to open something, so it needs a new kind. What that takes: an element `open` whose
+only own field is the name of an `[opens]` table of the same package; the host shown in the element
+by the app, not by the package; pressing it only in the app's own window, never on a LAN device,
+the stream overlay or the game overlay, where it is drawn as plain text; a check in the package
+reader that the name is declared; and the same command as the page's button.
+
+#### 22.16.5 Review
+
+One line for each link and button, in the app's words, with the label in quotes (in a text direction of its
+own, U+2068 to U+2069) and the address in full. A link's line has each parameter with its type,
+limits or choices, and whether it may be left out. In an update a line is marked as new when its link or button was not in the old package in
+exactly this form: a new name, another label, parameter, limit, host, path or screen.
+
+#### 22.16.6 Threats
+
+| Threat | What stands against it |
+|---|---|
+| A website makes a plugin do something | The question each time, with every value and their number, the buttons below the last one; Cancel has the focus; no "always" for a link the plugin hears of |
+| A website finds out whether a plugin is installed | The window comes forward for every counted link that reads, before the plugin is looked for, in every build. No answer goes back to the browser. **Not covered:** whether StarOrg Codex itself is installed, which any link of an app shows |
+| A flood of questions, or one that swaps under the pointer | One at a time, also while an answer is carried out; 6 links a minute and 15 in 10 minutes; no replacing; 0.7 s in front before a yes counts |
+| Long or many values push one out of sight | The manifest's order, not the link's; no list that scrolls by itself |
+| A link is read differently by two parsers | The text as sent is read by one strict reader; the URL parser's form is not used |
+| A value looks like the app's words, or hides something | Control, invisible and blank filler characters are refused; values stand apart from the text, as text only, each in its own direction |
+| A label says something false ("Update StarOrg Codex") | In quotes, after "The plugin calls this link"; only letters, digits and a few signs, isolated from the text around it. **Not covered:** a label can still lie, which is why the plugin is named first |
+| An id poses as another plugin's | 22.16.2 |
+| An update changes what a link or a button does | The question, "always" and a press on a button hold for one file; the review marks the change and says what the link takes |
+| A plugin sends the user to a bad site, or data out through an address | A fixed address from the signed package, shown in the review and beside the button; only a press opens it; no value goes into it |
+| The link's text ends up in a log | Only counts, the app's name and declared names are written; the diagnostics report leaves the names out |
+
+#### 22.16.7 Tests
+
+| Test | Shows |
+|---|---|
+| `links_and_what_they_carry`, `a_link_table_outside_the_rules_is_refused`, `an_open_is_a_fixed_https_address_or_a_screen`, `links_and_opens_have_a_ceiling`, `parameters_keep_the_order_they_are_written_in`, `a_label_is_made_of_letters_digits_and_a_few_signs` | the manifest and its ceilings |
+| `links_and_buttons_are_said_and_asked_again_when_they_change`, `an_update_marks_each_kind_by_itself` (beside values, content and options) | the review |
+| `only_one_spelling_is_a_plugin_link`, `a_link_is_held_to_its_declaration`, `a_link_gives_checked_values` | hostile links |
+| `nothing_goes_to_the_plugin_before_the_yes`, `one_question_at_a_time_for_ten_minutes`, `a_plugin_changed_since_the_question_gets_nothing`, `six_a_minute_are_looked_at`, `fifteen_in_ten_minutes_are_looked_at`, `an_answer_being_carried_out_keeps_its_place`, `always_is_not_saved_for_another_copy`, `the_diagnostics_report_has_no_name_of_a_link`, `the_lines_say_nothing_of_the_link` | the question |
+| `a_plugin_link_is_one_arrival_and_leaves_one_quiet_line`, `a_plugin_link_is_read_as_it_was_sent` | the way through the app, in a build without sandboxed plugins too |
+| `a_link_reaches_the_running_plugin_after_the_yes`, `no_link_finds_a_plugin_by_another_id`, `always_allow_ends_with_the_copy_it_was_said_for`, `a_button_opens_its_fixed_address_or_screen` | over the real store and engine |
+| `event_without_its_grant_is_never_sent`, `a_queue_of_big_heads_is_full_by_size`, the fixtures `link*.json` | the event |
+| `a_package_of_content_runs_nothing` | buttons without code |
+| `app/tests/pluginlinks.test.ts` | the example link, the watcher, the answer by number, the 0.7 s, the mock |
+| `app/scripts/render-private-plugins.cjs link` | the box with eight long values, and when a yes counts |
+
+#### 22.16.8 Open (recommended answer first)
+
+1. **A link the plugin hears of is asked about each time.** "Always" for one of those would need a
+   list of what it may carry; not before somebody needs it.
+2. **`opens_page` links take no parameter and are not told to the plugin.** A page that opens at a
+   place of its own would need both.
+
+### 22.17 As built: the relay in its slot (S9c, S10r, S11 to S14, S18, S19, 2026-12-30)
 
 Where this and a row of section 17 or 22.7 differ, this is what the code does.
 
@@ -2994,7 +3573,7 @@ Where this and a row of section 17 or 22.7 differ, this is what the code does.
   `app/src-tauri/src/relay/slot.rs`. There is no `plugins/relay_slot/`: the relay host and its
   session (`relay.rs`, `relay/session.rs`) are used in both builds, with a port to the plugin in
   place of the publisher. So **S16 removes the built-in parts of `relay.rs`, not the file**.
-- **S18a and S18b.** 146 old tests. 116 of them run unchanged and under their own names on the
+- **S18a and S18b.** 149 old tests. 119 of them run unchanged and under their own names on the
   slot's host in a `relay-plugin` build. The other 30, 11 about the app's own renewals and 19 about the
   built-in row, have new tests. The table is `plugins/sandbox/relay/ported.rs`; two tests there
   hold it against the files.
@@ -3040,4 +3619,19 @@ Where this and a row of section 17 or 22.7 differ, this is what the code does.
     (`a_flood_of_small_messages_is_measured`, release build). A renewed sign-in that ends no
     later keeps the connection and is not renewed again. Everything of S13 passed again on Linux
     with that package; under Wine it was not run again.
-  - Open, for the owner: closes 4402 and 4410 still reconnect with the backoff.
+- **Joined with the private plugins, the content and the links (2026-12-31):**
+  - Closes 4402 (`NEW_GRANT`) and 4410 (`ROOM_ENDED`) are final like 4409, in the plugin, in the
+    host's lock and in the built-in relay, each with the host's fixed words: "The relay needs a new
+    permission for this room. Ask who runs it." and "The room has ended.".
+  - One way to install, review, update and remove for the official relay and for private plugins:
+    `PluginReviewDialog.svelte`, `PackagePluginPage.svelte` and the `pluginPackages` store. The
+    relay adds its own lines: an update ends sharing, the app asks GitHub for the stop list, and the
+    sign-in and the room password always go with the plugin.
+  - `Side::consent_ended` is called before **every** install, a first one and a private one too: a
+    lost or damaged `installed.toml` must not hide a consent that stands. A plugin without such a
+    consent answers yes.
+  - The relay's row may use 32 MiB of memory, not 64: the package asks for no more than the default
+    16 MiB, and with the two private rows the table has to stay in 256 MiB (22.15.1).
+  - The relay's switch on a display: with the plugin not installed, off or held it reads as off
+    with the reason and starts nothing. Off works in every one of these, ends sharing and what
+    would reconnect, and keeps the sign-in.

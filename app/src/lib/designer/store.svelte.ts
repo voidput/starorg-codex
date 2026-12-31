@@ -108,6 +108,13 @@ class DesignerStore {
     });
   }
 
+  /** Loaded once, or after five seconds without it: a draft is read against what is there. */
+  async ready(): Promise<void> {
+    if (this.loaded) return;
+    this.ensure();
+    for (let i = 0; i < 100 && !this.loaded; i++) await new Promise((r) => setTimeout(r, 50));
+  }
+
   /**
    * Save `next` (built from what was loaded). Throws the contract error; on `stale` the file is
    * read again first. `send`: another command that saves the same (an assistant's draft).
@@ -115,7 +122,7 @@ class DesignerStore {
   async save(next: LayoutsParts, send: (req: CockpitLayoutsSave) => Promise<CockpitLayoutsView> = cockpitApi.saveLayouts): Promise<void> {
     const base = this.data.rev;
     try {
-      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, overlayDesigns: next.overlayDesigns ?? this.data.overlayDesigns, before: next.before === undefined ? this.data.before : next.before, rev: base }), base_rev: base });
+      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, overlayDesigns: next.overlayDesigns ?? this.data.overlayDesigns, before: next.before === undefined ? this.data.before : next.before, headers: next.headers === undefined ? this.data.headers : next.headers, rev: base }), base_rev: base });
       this.#loads++;
       this.data = loadLayouts(v);
     } catch (e) {

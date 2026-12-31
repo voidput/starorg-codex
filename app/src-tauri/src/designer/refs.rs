@@ -36,6 +36,12 @@ fn name(v: Option<&Json>, fallback: String) -> String {
 /// overlay designs by slot.
 pub fn uses(doc: &CockpitDoc, item: Item, id: &str) -> Vec<Place> {
     let is = |v: Option<&Json>| v.and_then(Json::as_str) == Some(id);
+    // The other panels of a place with tabs.
+    let tab = |x: &Json| {
+        x.get("tabs")
+            .and_then(Json::as_array)
+            .is_some_and(|a| a.iter().any(|t| is(Some(t))))
+    };
     let mut out = Vec::new();
     for l in &doc.layouts {
         if l.get("kind").and_then(Json::as_str) != Some("design") {
@@ -54,7 +60,7 @@ pub fn uses(doc: &CockpitDoc, item: Item, id: &str) -> Vec<Place> {
                 Item::Panel => p
                     .get("panels")
                     .and_then(Json::as_array)
-                    .is_some_and(|a| a.iter().any(|x| is(x.get("panel")))),
+                    .is_some_and(|a| a.iter().any(|x| is(x.get("panel")) || tab(x))),
             };
             if used {
                 out.push(Place::Page {
@@ -161,5 +167,24 @@ mod tests {
         );
         assert!(uses(&d, Item::Panel, "00000000000000ab").is_empty());
         assert!(uses(&CockpitDoc::empty(), Item::Look, ID).is_empty());
+    }
+
+    #[test]
+    fn a_panel_behind_a_tab_is_used() {
+        let d: CockpitDoc = serde_json::from_value(json!({
+            "v": 1, "rev": 1,
+            "layouts": [{ "kind": "design", "id": "d1", "name": "Deck", "pages": [
+                { "id": "a", "name": "Main", "panels": [{ "id": "p1", "panel": "builtin-speed", "tabs": ["panel-1a", ID] }] },
+                { "id": "b", "name": "Text", "panels": [{ "id": "p1", "panel": "builtin-speed", "tabs": ID }] }
+            ] }]
+        }))
+        .unwrap();
+        assert_eq!(
+            uses(&d, Item::Panel, ID),
+            [Place::Page {
+                design: "Deck".into(),
+                page: "Main".into()
+            }]
+        );
     }
 }

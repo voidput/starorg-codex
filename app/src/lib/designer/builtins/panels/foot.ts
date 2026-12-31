@@ -154,6 +154,20 @@ const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 4, 24]), hold
 /** One above the other, Point first, Wait in the middle. */
 const SIGNALS_COLUMN: ButtonEl[] = [point([0, 0, 24, 5]), come([0, 5, 24, 5]), hold([0, 10, 24, 4]), agree([0, 14, 24, 5]), disagree([0, 19, 24, 5])];
 
+/** You and what is around you in one row, for a touch strip: the figures of Vitals and Air around you. */
+const smallHealth = { kind: 'readout', signal: 'actor.health', label: 'Health', format: 'percent', tones: HEALTH } satisfies Omit<ReadoutEl, 'at'>;
+const smallOxygen = { kind: 'readout', signal: 'actor.oxygen', label: 'Oxygen', format: 'percent', tones: AIR } satisfies Omit<ReadoutEl, 'at'>;
+const FOOT_LINE_DOWN: { elements: Element[] } = {
+  elements: [
+    { ...smallHealth, size: 'l', at: [0, 0, 12, 8] },
+    { ...smallOxygen, size: 'l', at: [12, 0, 12, 8] },
+    { ...body, size: 'l', at: [0, 8, 12, 8] },
+    { ...air, size: 'l', at: [12, 8, 12, 8] },
+    { ...outside, size: 'l', at: [0, 16, 12, 8] },
+    { ...radiation, size: 'l', at: [12, 16, 12, 8] },
+  ],
+};
+
 export default panels({
   id: 'foot',
   label: 'On foot',
@@ -364,6 +378,35 @@ export default panels({
             { ...drink, at: [13, 4, 11, 16] },
           ],
         },
+      },
+    },
+    'builtin-foot-line': {
+      name: 'On foot, one row',
+      title: 'On foot',
+      size: { default: [24, 3], min: [20, 2], max: [24, 4] },
+      elements: [
+        { ...smallHealth, size: 'l', at: [0, 0, 4, 24] },
+        { ...smallOxygen, size: 'l', at: [4, 0, 4, 24] },
+        { ...body, size: 'l', at: [8, 0, 4, 24] },
+        { ...air, size: 'l', at: [12, 0, 4, 24] },
+        { ...outside, size: 'l', at: [16, 0, 4, 24] },
+        { ...radiation, size: 'l', at: [20, 0, 4, 24] },
+      ],
+      shapes: {
+        // Two rows of three on a phone's width, where six names in a row have no room.
+        wide: {
+          elements: [
+            { ...smallHealth, size: 'l', at: [0, 0, 8, 12] },
+            { ...smallOxygen, size: 'l', at: [8, 0, 8, 12] },
+            { ...body, size: 'l', at: [16, 0, 8, 12] },
+            { ...air, size: 'l', at: [0, 12, 8, 12] },
+            { ...outside, size: 'l', at: [8, 12, 8, 12] },
+            { ...radiation, size: 'l', at: [16, 12, 8, 12] },
+          ],
+        },
+        desk: FOOT_LINE_DOWN,
+        tall: FOOT_LINE_DOWN,
+        column: FOOT_LINE_DOWN,
       },
     },
     'builtin-air': {

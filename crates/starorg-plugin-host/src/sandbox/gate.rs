@@ -18,7 +18,9 @@ pub enum Need {
 }
 
 const WS: Need = Need::AnyOf(&[("user_origin", Some("ws"))]);
-const AUTH: Need = Need::AnyOf(&[("user_origin", Some("auth"))]);
+/// At the user's address, or the exchange of a sign-in at a host the package names; the service
+/// holds it to that host's own grant.
+const POST: Need = Need::AnyOf(&[("user_origin", Some("auth")), ("sign_in", None)]);
 const SIGN_IN: Need = Need::AnyOf(&[("sign_in", None)]);
 const TOKEN: Need = Need::AnyOf(&[("secrets", Some("token"))]);
 const TEAM: Need = Need::AnyOf(&[("team", None)]);
@@ -26,12 +28,13 @@ const NET: Need = Need::AnyOf(&[("net", None)]);
 const STORAGE: Need = Need::AnyOf(&[("storage", None)]);
 const DATA: Need = Need::AnyOf(&[("data", None)]);
 const VALUES: Need = Need::AnyOf(&[("values", None)]);
+const LINKS: Need = Need::AnyOf(&[("links", None)]);
 const HELP: Need = Need::AnyOf(&[("shared", Some("help"))]);
 
 pub fn action(a: &Action) -> Need {
     match a {
         Action::WsOpen {} | Action::WsSend { .. } | Action::WsClose {} => WS,
-        Action::HttpPost { .. } => AUTH,
+        Action::HttpPost { .. } => POST,
         Action::SignInOpen { .. } => SIGN_IN,
         Action::SecretSet { .. } | Action::SecretDelete { .. } => TOKEN,
         Action::TimerSet { .. } | Action::TimerClear { .. } | Action::Status(_) => Need::Nothing,
@@ -62,7 +65,7 @@ pub fn event(e: &EventKind) -> Need {
             Need::AnyOf(&[("user_origin", Some("auth")), ("net", None)])
         }
         EventKind::SignIn { .. } | EventKind::SignInResult { .. } => SIGN_IN,
-        EventKind::LogEvents { .. } => Need::AnyOf(&[("log", None)]),
+        EventKind::LogEvents { .. } | EventKind::Game { .. } => Need::AnyOf(&[("log", None)]),
         // By level: `raw` lines need `log:raw` itself.
         EventKind::LogLines {
             level: LogLevel::Redacted,
@@ -76,6 +79,7 @@ pub fn event(e: &EventKind) -> Need {
         | EventKind::StoreKeys { .. }
         | EventKind::StoreFailed { .. } => STORAGE,
         EventKind::SqlRows { .. } | EventKind::SqlDone { .. } | EventKind::SqlFailed { .. } => DATA,
+        EventKind::Link { .. } => LINKS,
     }
 }
 

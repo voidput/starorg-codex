@@ -341,10 +341,10 @@ fn lower_after_removal() {
 
 /// Spec 22.5.
 #[test]
-fn installed_toml_format_2() {
+fn installed_toml_format_3() {
     let hash = "ab".repeat(32);
     let good = format!(
-        "format = 2\n\n[plugin.\"com.example.lights\"]\nversion = \"1.2.0\"\n\
+        "format = 3\n\n[plugin.\"com.example.lights\"]\nversion = \"1.2.0\"\n\
          sha256 = \"{hash}\"\nsigner = \"00112233445566FF\"\norigin = \"file\"\n\
          listed = false\ninstalled_at = \"2026-12-29T18:04:05Z\"\n\
          capabilities = [\"data:1024\", \"log:events\"]\noff = [\"log:events\"]\n\
@@ -370,14 +370,15 @@ fn installed_toml_format_2() {
     };
     let bad = [
         String::new(),
-        "format = 3\n".to_string(),
-        // Format 1 has no reader: no shipped build wrote it.
+        "format = 4\n".to_string(),
+        // Formats 1 and 2 have no reader: no shipped build wrote them.
+        swap("format = 3", "format = 2"),
         "format = 1\n".to_string(),
         format!(
             "format = 1\n[plugin.\"com.example.lights\"]\nversion = \"1.2.0\"\n\
              sha256 = \"{hash}\"\ncapabilities = []\n[seen]\n\"com.example.lights\" = \"1.2.0\"\n"
         ),
-        swap("format = 2", "format = 2\nextra = 1"),
+        swap("format = 3", "format = 3\nextra = 1"),
         swap("origin", "from"),
         swap("listed = false\ninstalled_at", "installed_at"),
         swap("listed = false", "listed = \"no\""),
@@ -413,6 +414,36 @@ fn installed_toml_format_2() {
             InstalledError::Corrupt,
             "{text}"
         );
+    }
+}
+
+/// Spec 22.15: under its slot's id, with who signed it, and without a floor of its own.
+#[test]
+fn a_private_entry_round_trips() {
+    let good = format!(
+        "format = 3\n\n[plugin.\"tools.starorg.private1\"]\nversion = \"1.2.0\"\n\
+         sha256 = \"{}\"\nsigner = \"private:00112233445566FF\"\norigin = \"private\"\n\
+         listed = false\ninstalled_at = \"2026-12-29T18:04:05Z\"\ncapabilities = []\noff = []\n",
+        "ab".repeat(32)
+    );
+    let parsed = Installed::parse(&good).unwrap();
+    assert_eq!(parsed.to_toml(), good);
+    let slot = PluginId::parse("tools.starorg.private1").unwrap();
+    let key_id = KeyId::parse("00112233445566FF").unwrap();
+    assert_eq!(
+        parsed.get(&slot).unwrap().signer,
+        Signer::Private { key_id }
+    );
+    assert_eq!(parsed.floor(&slot), None);
+    for (from, to) in [
+        ("private:0011", "0011"),
+        ("private:0011", "other:0011"),
+        ("origin = \"private\"", "origin = \"file\""),
+        ("listed = false", "listed = true"),
+    ] {
+        let bad = good.replace(from, to);
+        assert_ne!(bad, good);
+        assert_eq!(Installed::parse(&bad), Err(InstalledError::Corrupt), "{to}");
     }
 }
 

@@ -4,6 +4,8 @@
  * asked again while it is open.
  */
 import type { NavDaylight, NavRow } from './contract/nav';
+import { span } from './spans.ts';
+export { span } from './spans.ts';
 
 export const TEXT = {
   about: 'Which places are in light now, how long it lasts, and when night ends.',
@@ -44,14 +46,6 @@ export function groups(v: NavDaylight | null, now: number): { light: Spot[]; dar
     light: all.filter((s) => s.light).sort((a, b) => far(b) - far(a) || a.name.localeCompare(b.name)),
     dark: all.filter((s) => !s.light).sort((a, b) => far(a) - far(b) || a.name.localeCompare(b.name)),
   };
-}
-
-/** "under 1 min", "36 min", "2 h 5 min": rounded down, so there is never less than it says. */
-export function span(ms: number): string {
-  const min = Math.floor(ms / 60_000);
-  if (min < 1) return 'under 1 min';
-  if (min < 60) return `${min} min`;
-  return min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
 }
 
 export const leftText = (s: Spot): string => (s.left === null ? (s.light ? 'Always light' : 'Always dark') : s.light ? `${span(s.left)} of light left` : `Light in ${span(s.left)}`);

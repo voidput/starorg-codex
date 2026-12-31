@@ -1,6 +1,8 @@
 //! Events, host to plugin: `{"v":1,"t":"<type>","now_ms":..,"mono_ms":.., ...}` and, for
 //! `ws_text`, `http`, `frame`, `log_lines` and `sql_rows`, a raw UTF-8 body beside the head.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -10,12 +12,13 @@ use super::lists::{
 };
 use super::{
     HELP_LEFT_MAX_S, MAX_CLOSE_REASON, MAX_INBOUND_ROOM, MAX_LOG_BODY, MAX_LOG_ITEMS,
-    MAX_LOG_LINES, MAX_NET_ANSWER, MAX_PASSWORD, MAX_PLACE, MAX_SQL_BODY, MAX_SQL_COLUMNS,
-    MAX_SQL_INTEGER, MAX_SQL_ROWS, Opaque, WIRE_VERSION, WasmError, check, check_shape, plain_text,
-    strict_json, valid_grant_list, valid_invite, valid_label, valid_random, valid_room_id,
-    valid_token_shape,
+    MAX_LOG_LINES, MAX_NET_ANSWER, MAX_OPTIONS, MAX_PASSWORD, MAX_PLACE, MAX_SQL_BODY,
+    MAX_SQL_COLUMNS, MAX_SQL_INTEGER, MAX_SQL_ROWS, Opaque, WIRE_VERSION, WasmError, check,
+    check_shape, is_hidden_format, plain_text, strict_json, valid_grant_list, valid_invite,
+    valid_label, valid_random, valid_room_id, valid_token_shape,
 };
 use crate::API_MAJOR;
+use crate::manifest::{MAX_LINK_NUMBER, MAX_LINK_PARAMS, MAX_LINK_TEXT, valid_link_name};
 
 /// One event: the head's clocks and what it carries.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +86,28 @@ pub struct LogItem {
     pub data: Option<Opaque<Value>>,
 }
 
+/// One checked value of a link: a text or one of the choices, a finite number, or a switch.
+/// `Debug` prints none, being inside an [`Opaque`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LinkValue {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+impl LinkValue {
+    fn is_plain(&self) -> bool {
+        match self {
+            LinkValue::Bool(_) => true,
+            LinkValue::Number(n) => n.is_finite() && n.abs() <= MAX_LINK_NUMBER,
+            LinkValue::Text(t) => {
+                plain_text(t, MAX_LINK_TEXT.into()) && !t.chars().any(is_hidden_format)
+            }
+        }
+    }
+}
+
 /// What an event carries. A plugin receives only the events of the capabilities it holds.
 /// `Debug` prints no player data, secret or relay text: those fields are [`Opaque`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,7 +119,7 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<Mode>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        settings: Option<StartSettings>,
+        settings: Option<Box<StartSettings>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secrets: Option<Secrets>,
         /// The grants that are given and on, as `installed.toml` writes them (`log:events`).
@@ -105,6 +130,15 @@ pub enum EventKind {
         /// Only with the grant `data`; absent with it: the file cannot be opened now.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         data: Option<StartData>,
+        /// Does the game run? Only with the grant `log`; absent with it: the host does not know
+        /// yet, and a `game` follows when it does.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        game_running: Option<bool>,
+        /// The plugin's own switches: every one the host has for it, with the value the user
+        /// chose or the default. Fixed for the life of the instance; a change is a `stop` with
+        /// `settings_change` and a fresh start.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        options: BTreeMap<String, bool>,
         /// 32 random bytes, 64 lowercase hex characters.
         random: Opaque<String>,
         app_version: String,
@@ -198,6 +232,8 @@ pub enum EventKind {
         #[serde(skip)]
         body: Opaque<String>,
     },
+    /// The game started or stopped since the start or the last one. Capability `log`, any level.
+    Game { running: bool },
     /// The answer to `store_get`; `value` absent: nothing is kept under the key.
     StoreValue {
         id: u32,
@@ -241,6 +277,14 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<u32>,
     },
+    /// The user said yes to a link of the plugin's `[links.<name>]` tables: its name and the
+    /// checked values, never its text. A parameter the link left out is absent. Capability
+    /// `links`.
+    Link {
+        name: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        values: BTreeMap<String, Opaque<LinkValue>>,
+    },
 }
 
 /// `qt_arrived`: 1 to 40 characters of `a-z`, `0-9` and `_`.
@@ -248,6 +292,13 @@ fn valid_log_kind(s: &str) -> bool {
     (1..=40).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// The key of a switch, as a manifest's `[settings]` takes it.
+fn valid_option(s: &str) -> bool {
+    s.len() <= crate::manifest::MAX_SETTING_KEY_CHARS
+        && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && valid_log_kind(s)
 }
 
 #[derive(Serialize)]
@@ -381,12 +432,14 @@ impl EventKind {
             EventKind::SignInResult { .. } => "sign_in_result",
             EventKind::LogEvents { .. } => "log_events",
             EventKind::LogLines { .. } => "log_lines",
+            EventKind::Game { .. } => "game",
             EventKind::StoreValue { .. } => "store_value",
             EventKind::StoreKeys { .. } => "store_keys",
             EventKind::StoreFailed { .. } => "store_failed",
             EventKind::SqlRows { .. } => "sql_rows",
             EventKind::SqlDone { .. } => "sql_done",
             EventKind::SqlFailed { .. } => "sql_failed",
+            EventKind::Link { .. } => "link",
         }
     }
 
@@ -428,6 +481,7 @@ impl EventKind {
                 settings,
                 secrets,
                 grants,
+                options,
                 random,
                 app_version,
                 api,
@@ -458,6 +512,10 @@ impl EventKind {
                     )?;
                 }
                 check(valid_grant_list(grants), "grants")?;
+                check(
+                    options.len() <= MAX_OPTIONS && options.keys().all(|k| valid_option(k)),
+                    "options",
+                )?;
                 check(valid_random(&random.0), "random")?;
                 check(
                     !app_version.is_empty()
@@ -514,7 +572,18 @@ impl EventKind {
                 last_id.is_none_or(|n| n.unsigned_abs() <= MAX_SQL_INTEGER.unsigned_abs()),
                 "last_id",
             ),
-            EventKind::StoreValue { .. }
+            EventKind::Link { name, values } => {
+                check(valid_link_name(name), "name")?;
+                check(
+                    values.len() <= MAX_LINK_PARAMS
+                        && values
+                            .iter()
+                            .all(|(k, v)| valid_link_name(k) && v.0.is_plain()),
+                    "values",
+                )
+            }
+            EventKind::Game { .. }
+            | EventKind::StoreValue { .. }
             | EventKind::SqlFailed { .. }
             | EventKind::StoreKeys { .. }
             | EventKind::StoreFailed { .. }

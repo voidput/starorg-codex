@@ -2,14 +2,14 @@
   /**
    * The controls built on the same key as `button`: `toggle` (a switch), `selector` (up to eight
    * choices, the one in force lit), `stepper` (minus and plus round a value) and `page` (moves
-   * between the pages of the design; nothing goes to the game, so it works on a view-only screen
-   * too). Every game press is ControlKey's: one press, one action, through the app's gate.
+   * between the pages of the design) with `pages` (the overview of all, or Back): nothing goes to
+   * the game, so they work on a view-only screen too. Every game press is ControlKey's: one press, one action, through the app's gate.
    */
   import { getContext } from 'svelte';
-  import type { PageEl, SelectorEl, StepperEl, ToggleEl, WheelEl } from '@/lib/designer/panel';
+  import type { PageEl, PagesEl, SelectorEl, StepperEl, ToggleEl, WheelEl } from '@/lib/designer/panel';
   import { WHEEL_CORNERS, wheelFace, wheelForm, wheelStep, wheelWord, type WheelSector } from '@/lib/designer/wheel';
   import { FACE_STACK } from '@/lib/designer/look';
-  import { aboutAction, blockedBy, gridFor, keyName, pageTarget, pressLine, sliceName, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
+  import { aboutAction, blockedBy, gridFor, keyName, pageTarget, pagesTarget, pressLine, sliceName, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
   import { defOf } from '@/lib/designer/pluginValues';
   import { isMissing, keyWord, readSignal, readingText, unitOf, whyMissing } from '@/lib/designer/values';
@@ -24,7 +24,7 @@
   import FigureText from './FigureText.svelte';
   import '../controls.css';
 
-  type El = ToggleEl | SelectorEl | StepperEl | PageEl | WheelEl;
+  type El = ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | WheelEl;
   let { el, values, rule, now, pressable, preview = false, px = 15, wide = 1 }: { el: El; values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview?: boolean; px?: number; wide?: number } = $props();
   const utc = inUtc();
 
@@ -33,7 +33,7 @@
   const live = $derived(pressable && !preview);
   const nav = getContext<(() => PageNav) | undefined>('cockpit-pages');
 
-  const shut = $derived(el.kind === 'page' ? null : blockedBy(el.enabled, rule));
+  const shut = $derived(el.kind === 'page' || el.kind === 'pages' ? null : blockedBy(el.enabled, rule));
   const rules = $derived(el.kind === 'toggle' ? [el.when] : el.kind === 'selector' || el.kind === 'wheel' ? el.items.flatMap((c) => (c.when ? [c.when] : [])) : []);
   const lost = $derived(unreadable(rules, values));
   const lostWords = $derived(lost ? whyMissing(lost) : null);
@@ -159,14 +159,15 @@
   const valueFit = $derived(readoutFit({ w: mid.w, h: mid.h, label: el.kind === 'stepper' ? (el.label ?? '') : '', value: value || '\u2013', unit, toneWord: '', labelPx: px, valuePx: px * 2.4, row: false, wide }));
 
   // page
-  const target = $derived(el.kind === 'page' ? pageTarget(el, nav?.() ?? null) : null);
+  const target = $derived(el.kind === 'page' ? pageTarget(el, nav?.() ?? null) : el.kind === 'pages' ? pagesTarget(el, nav?.() ?? null) : null);
   function turn() {
     const n = nav?.();
     if (!n || !target || target.reason !== null || preview) return;
-    if (target.index === null) n.follow();
+    if (el.kind === 'pages') (el.go === 'back' ? n.back : n.overview)?.();
+    else if (target.index === null) n.follow();
     else n.go(target.index);
   }
-  const ICON = { next: 'chevron-right', previous: 'chevron-left', follow: 'locate-fixed', named: undefined } as const;
+  const ICON = { next: 'chevron-right', previous: 'chevron-left', follow: 'locate-fixed', named: undefined, overview: 'layers', back: 'arrow-left' } as const;
 </script>
 
 {#snippet key(action: string, face: KeyFaceView, name: string | null, knob: 'on' | 'off' | null = null, blocked: string | null = null, why = true, like: string | undefined = undefined, hint = '')}
@@ -239,14 +240,14 @@
     </span>
     {@render key(el.plus, { look: 'plain', tone: null, label: '', word: '', icon: 'plus' }, `${el.label ?? ''} more`.trim(), null, null, false)}
   </div>
-{:else if target}
+{:else if target && (el.kind === 'page' || el.kind === 'pages')}
   <div class="cp-button">
     <span class="cp-key" data-page data-look={target.on ? 'on' : 'off'} data-dim={(target.reason !== null && !(preview && !nav)) || undefined}>
       {#if preview}
         <span class="cp-ab"><span class="ab-btn"><KeyFace face={{ look: target.on ? 'on' : 'off', tone: null, label: target.label, word: '', icon: el.icon ?? ICON[el.go] }} {px} {wide} /></span></span>
       {:else}
-        <button type="button" class="cp-ab ab-btn" aria-disabled={target.reason !== null ? 'true' : undefined} aria-current={target.on && el.go === 'named' ? 'page' : undefined} onclick={turn}>
-          <KeyFace face={{ look: target.on ? 'on' : 'off', tone: null, label: target.label, word: target.on ? (el.go === 'follow' ? 'ON' : 'HERE') : '', icon: el.icon ?? ICON[el.go] }} note={target.reason ?? ''} {px} {wide} />
+        <button type="button" class="cp-ab ab-btn" aria-disabled={target.reason !== null ? 'true' : undefined} aria-current={target.on && el.go === 'named' ? 'page' : undefined} aria-haspopup={el.go === 'overview' ? 'dialog' : undefined} aria-expanded={el.go === 'overview' ? target.on : undefined} onclick={turn}>
+          <KeyFace face={{ look: target.on ? 'on' : 'off', tone: null, label: target.label, word: target.on ? (el.go === 'follow' ? 'ON' : el.go === 'overview' ? 'OPEN' : 'HERE') : '', icon: el.icon ?? ICON[el.go] }} note={target.reason ?? ''} {px} {wide} />
         </button>
       {/if}
     </span>

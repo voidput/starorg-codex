@@ -7,7 +7,7 @@
 import type { PluginGrant, PluginInfo, PluginList, PluginParty, PluginRef } from './contract/plugins';
 import type { StatusTone } from './format';
 
-/** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
+/** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). No row in a build without it. */
 export const RELAY_PLUGIN = 'tools.starorg.relay';
 
 /** The local MCP server's plugin id: its page holds the connection details (McpPluginRow.svelte). */
@@ -62,6 +62,9 @@ export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
 export const SETTINGS_BACKUP_PLUGIN = 'tools.starorg.settingsbackup';
 
+/** The Trade log's plugin id. */
+export const TRADE_LOG_PLUGIN = 'tools.starorg.tradelog';
+
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
 
@@ -96,6 +99,16 @@ export function pluginPhase(list: PluginList | null, id: string, failed = false)
   return p.enabled ? 'on' : 'off';
 }
 
+/**
+ * The plugin is not in this version: the list was read and has no row for it (the relay since 2.3),
+ * or its row says so. A host that could not build its list says nothing about it.
+ */
+export function pluginAbsent(list: PluginList | null, id: string): boolean {
+  if (!list || !Array.isArray(list.plugins)) return false;
+  const p = list.plugins.find((x) => x.id === id);
+  return p ? p.state.state === 'unavailable' : !list.error;
+}
+
 /** The plugins as a tree: each under the first plugin it needs, in the host's order. */
 export interface PluginNode {
   plugin: PluginInfo;
@@ -128,14 +141,29 @@ export function partyOf(p: PluginInfo): PluginParty {
   return p.party === 'third' ? 'third' : 'first';
 }
 
+/** A row for a plugin the user signed with a key of their own; no shipped build has one. */
+export function isPrivateSlot(p: PluginInfo): boolean {
+  return !!p.package && /^tools\.starorg\.private\d+$/.test(p.id);
+}
+
+/** A private row with nothing installed in it: room for a plugin, not a plugin. */
+export function isEmptySlot(p: PluginInfo): boolean {
+  return isPrivateSlot(p) && !p.package?.installed;
+}
+
+/** A sandboxed plugin that is not installed has nothing a switch could turn on. */
+export const isInstalled = (p: PluginInfo): boolean => !p.package || !!p.package.installed;
+
 /** The Plugins list's groups, in this order; the headings are the list's and the rail's. */
-export const PARTY_TITLES: Record<PluginParty, string> = {
+export type PluginGroupId = PluginParty | 'private';
+export const PARTY_TITLES: Record<PluginGroupId, string> = {
   first: 'StarOrg',
   third: 'Other services and makers',
+  private: 'Private plugins',
 };
 
 export interface PluginGroup {
-  party: PluginParty;
+  party: PluginGroupId;
   title: string;
   rows: PluginInfo[];
   /** Each group's own tree: a plugin under one it needs only when both are in the group. */
@@ -144,9 +172,10 @@ export interface PluginGroup {
 
 /** The rows in their groups, the host's order kept inside each; an empty group is left out. */
 export function pluginGroups(rows: readonly PluginInfo[]): PluginGroup[] {
-  return (['first', 'third'] as const)
+  const groupOf = (p: PluginInfo): PluginGroupId => (isPrivateSlot(p) ? 'private' : partyOf(p));
+  return (['first', 'third', 'private'] as const)
     .map((party) => {
-      const mine = rows.filter((p) => partyOf(p) === party);
+      const mine = rows.filter((p) => groupOf(p) === party && !isEmptySlot(p));
       return { party, title: PARTY_TITLES[party], rows: mine, tree: pluginTree(mine) };
     })
     .filter((g) => g.rows.length > 0);
@@ -187,7 +216,7 @@ const BY_ITSELF = new Set(['connecting', 'waiting_for_game', 'in_lobby']);
 
 export function pluginMark(p: PluginInfo, rows: readonly PluginInfo[]): PluginMark {
   if (p.state.state === 'unavailable') return { mark: 'off', words: 'not in this version' };
-  if (p.package && !p.package.installed) return { mark: 'off', words: 'not installed' };
+  if (!isInstalled(p)) return { mark: 'off', words: 'not installed' };
   if (p.package && !['ready', 'changing'].includes(p.package.state)) return { mark: 'attention', words: 'needs attention' };
   if (!p.enabled) return { mark: 'off', words: 'off' };
   const needs = missingProvider(p, rows);
@@ -199,8 +228,7 @@ export function pluginMark(p: PluginInfo, rows: readonly PluginInfo[]): PluginMa
 
 /** "3 of 5 plugins on" */
 export function pluginsSummary(rows: readonly PluginInfo[]): string {
-  // One that is not installed is not there to be on.
-  const here = rows.filter((p) => p.state.state !== 'unavailable' && (!p.package || p.package.installed));
+  const here = rows.filter((p) => p.state.state !== 'unavailable' && isInstalled(p));
   return `${here.filter((p) => p.enabled).length} of ${here.length} plugins on`;
 }
 

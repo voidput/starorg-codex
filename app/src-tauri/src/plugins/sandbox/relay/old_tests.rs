@@ -18,7 +18,7 @@ use crate::contract::relay_slot::RelaySlotAnswer as Answer;
 use crate::plugins::RELAY_ID;
 use crate::relay::RelayHost;
 use crate::relay::fake::TOKEN;
-use crate::tokens::{Keyring, KeyringOrFile, Slot, StandIn, TokenStore};
+use crate::tokens::{Keyring, KeyringOrFile, Slot, StandIn, TokenStore, plugin_secret};
 
 const HERE: &str = "https://relay.example";
 const ELSEWHERE: &str = "https://other.example";
@@ -123,7 +123,7 @@ impl Pc {
     }
 
     fn of_plugin(&self, parts: &[&str]) -> bool {
-        self.old(Slot::plugin_secret(parts))
+        self.old(Slot::PluginSecret(plugin_secret(parts)))
     }
 
     fn marks(&self, name: &str) -> [Option<String>; 2] {

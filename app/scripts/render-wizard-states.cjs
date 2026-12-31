@@ -94,9 +94,12 @@ const cases = [
       // Read from Enhancements, then go on to Review while it runs: Review waits and uses it.
       await p.getByRole('button', { name: 'Read game data now' }).click();
       await p.getByTestId('working').waitFor();
-      await p.getByRole('button', { name: /^Next/ }).click();
-      await p.getByRole('button', { name: /^Next/ }).click();
-      await p.getByRole('heading', { name: 'Review' }).waitFor();
+      // Whatever steps lie between (Preferences, Starting up), on to Review.
+      for (let i = 0; i < 5 && (await p.locator('#wizard-step-title').textContent()) !== 'Review'; i++) {
+        await p.getByRole('button', { name: /^Next/ }).click();
+        await p.waitForTimeout(100);
+      }
+      await p.getByRole('heading', { name: 'Review', exact: true }).waitFor();
       await p.getByText('strings changed').first().waitFor({ timeout: 10000 });
       if (await p.getByText('Game data not read').count()) throw new Error('review shows unread data');
     },
@@ -139,10 +142,39 @@ const cases = [
     },
   ],
   [
+    '5-telemetry-no-channel',
+    '?wizard=telemetry&want=telemetry&plugins=off&telemetry=old',
+    async (p) => {
+      await p.getByText('Live telemetry needs game version 5.0 or newer').first().waitFor();
+      await p.getByRole('button', { name: 'Look again' }).waitFor();
+      await p.getByRole('button', { name: /^Next/ }).click();
+      await p.locator('#wizard-block').waitFor();
+    },
+  ],
+  [
+    '1-features-untick-notes',
+    '?wizard=features&want=&state=ready&telemetry=on',
+    async (p) => {
+      await p.locator('#want-strings').click();
+      await p.getByText('Applied game text stays.').waitFor();
+      await p.locator('#want-telemetry').click();
+      await p.getByText('Turns Live telemetry off and takes its line out of USER.cfg.').waitFor();
+    },
+  ],
+  [
+    '7-result-one-failed',
+    '?wizard=apply&want=telemetry,streamOverlay&plugins=off&fail=telemetry_configure',
+    async (p) => {
+      await p.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 15000 });
+      if (await p.getByRole('button', { name: 'Open StarOrg Codex' }).count()) throw new Error('a failed setup says it is done');
+      await p.getByRole('button', { name: 'Back to review' }).waitFor();
+    },
+  ],
+  [
     'home-foreign-confirm',
     '?state=ready&foreign=LIVE',
     async (p) => {
-      await p.getByTestId('foreign-home').waitFor();
+      await p.locator('[data-testid=home-action][data-kind=foreign]').waitFor();
       await p.getByRole('button', { name: /Replace Smart Citizen's file with ours/ }).click();
       await p.getByRole('dialog').getByText('Back up and replace').waitFor();
     },

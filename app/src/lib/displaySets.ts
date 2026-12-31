@@ -1,6 +1,6 @@
 /**
- * Display sets (docs/plans/specs/telemetry-interactive-cockpit.md section 7): a named list of up
- * to three displays, each with the cockpit screen it shows, the monitor it goes to and its mode,
+ * Display sets (docs/plans/specs/telemetry-interactive-cockpit.md section 7): a named list of
+ * displays (up to `DISPLAY_SLOTS`), each with the cockpit screen it shows, the monitor it goes to and its mode,
  * and of up to eight paired phones and tablets, each with its screen, so one click opens a whole
  * setup. Pure rules, unit-tested in
  * tests/displaysets.test.ts; lib/stores/displays.svelte.ts carries them out.
@@ -17,7 +17,7 @@
  */
 import type { LanDevice, LanStatus } from './contract/lan';
 import type { DisplayOpenRequest, DisplayWindow } from './contract/telemetry';
-import { DISPLAY_MODES, DISPLAY_SLOTS, displayKeys, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
+import { DISPLAY_MODES, DISPLAY_SLOTS, displayKeys, monitorName, monitorOf, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
 import { lanStateText } from './lanView.ts';
 
 export const DISPLAY_SETS_KEY = 'starorg.telemetry.displaySets';
@@ -32,8 +32,10 @@ const MAX_REF = 200;
 
 /** A monitor by name and place (physical px): two of one model differ by their place. */
 export interface MonitorRef {
-  /** On Linux the model; null when it has none. */
+  /** As the system names it (display.ts `MonitorInfo`); null when it has none. */
   name: string | null;
+  /** Its model where the name does not say it (Windows): what is said once it is not connected. */
+  model?: string;
   x: number;
   y: number;
   width: number;
@@ -114,7 +116,8 @@ function parseMonitor(v: unknown): MonitorRef | null {
   if (n.some((x) => x === null) || n[2]! <= 0 || n[3]! <= 0) return null;
   // As the system gives it (it is compared, not shown as markup); only its length is bounded.
   const name = typeof o.name === 'string' && o.name.length > 0 && o.name.length <= 256 ? o.name : null;
-  return { name, x: n[0]!, y: n[1]!, width: n[2]!, height: n[3]! };
+  const model = text(o.model, 64);
+  return { name, ...(model ? { model } : {}), x: n[0]!, y: n[1]!, width: n[2]!, height: n[3]! };
 }
 
 /** An id as LAN view takes them (`lan/screens.rs` `valid_ref`). */
@@ -188,7 +191,7 @@ export function putSet(sets: readonly DisplaySet[], set: DisplaySet): DisplaySet
   return sets.some((x) => x.id === s.id) ? sets.map((x) => (x.id === s.id ? s : x)) : [...sets, s];
 }
 
-export const refOf = (m: MonitorInfo): MonitorRef => ({ name: m.name, x: m.x, y: m.y, width: m.width, height: m.height });
+export const refOf = (m: MonitorInfo): MonitorRef => ({ name: m.name, ...(m.model && m.model !== m.name ? { model: m.model } : {}), x: m.x, y: m.y, width: m.width, height: m.height });
 
 /**
  * The monitor a line means, among the ones there are now (display.rs `named_monitor`): its name at
@@ -392,3 +395,79 @@ export const devicesFor = (id: string, lan: LanNow | null, screens: ScreensNow):
 
 /** The display a new screen opens in: the lowest closed one; null with all of them open. */
 export const freeSlot = (open: readonly DisplaySlot[]): DisplaySlot | null => DISPLAY_SLOTS.find((s) => !open.includes(s)) ?? null;
+
+// ---- "Open on…": which monitor -------------------------------------------------------------------
+
+/** One line of the menu. */
+export interface OpenTarget {
+  /** The monitor it opens on, by its place in the list; null: a further window, or a display whose monitor is not known. */
+  monitor: number | null;
+  /** The display used; null: every one is open and none is there. */
+  slot: DisplaySlot | null;
+  /**
+   * `opens`: a closed display opens there. `moves`: the same, and it had its own place on another
+   * monitor, which it gives up. `shows`: the display there has this cockpit already. `replaces`: it
+   * has another one, which goes. `full`: nothing can open there.
+   */
+  does: 'opens' | 'moves' | 'shows' | 'replaces' | 'full';
+}
+
+/** The remembered monitor of a display. Wayland tells no place, only which monitor it was. */
+const homeOf = (g: DisplayGeometry | null, list: readonly MonitorInfo[], canPlace: boolean): number | null => monitorOf(g && !canPlace ? { ...g, x: null, y: null } : g, list);
+
+/**
+ * The menu's lines: for each monitor (the main one first) the displays open there, else the closed
+ * display that would open there; then the open displays whose monitor is not known; then a further
+ * window, where that is not what the lines above give already. A closed display is picked so that
+ * the others keep their places: the one that was last on that monitor, else one that never had a
+ * place, else the first closed one. An open display is only ever used on the monitor it is on.
+ */
+export function openTargets(o: { monitors: readonly MonitorInfo[]; windows: readonly Pick<DisplayWindow, 'slot' | 'monitor'>[]; open: readonly DisplaySlot[]; saved: (slot: DisplaySlot) => DisplayGeometry | null; canPlace: boolean; shows: (slot: DisplaySlot) => boolean }): OpenTarget[] {
+  const closed = DISPLAY_SLOTS.filter((s) => !o.open.includes(s));
+  const home = new Map(closed.map((s) => [s, homeOf(o.saved(s), o.monitors, o.canPlace)]));
+  const placed = (s: DisplaySlot) => {
+    const g = o.saved(s);
+    return !!g && (g.monitor !== null || (o.canPlace && g.x !== null));
+  };
+  const on = new Map(o.open.map((s) => {
+    const m = o.windows.find((w) => w.slot === s)?.monitor;
+    const i = m ? o.monitors.findIndex((x) => x.name === m.name && x.x === m.x && x.y === m.y) : -1;
+    return [s, i < 0 ? null : i];
+  }));
+  const used = (monitor: number | null): OpenTarget[] => o.open.filter((s) => on.get(s) === monitor).map((slot) => ({ monitor, slot, does: o.shows(slot) ? 'shows' : 'replaces' }));
+  const order = o.monitors.map((_, i) => i).sort((a, b) => Number(o.monitors[b]!.primary) - Number(o.monitors[a]!.primary) || a - b);
+  const lines = order.flatMap((monitor): OpenTarget[] => {
+    const there = used(monitor);
+    if (there.length) return there;
+    const own = closed.find((s) => home.get(s) === monitor);
+    const slot = own ?? closed.find((s) => !placed(s)) ?? closed[0] ?? null;
+    return [{ monitor, slot, does: slot === null ? 'full' : own === undefined && placed(slot) ? 'moves' : 'opens' }];
+  });
+  const further = closed[0] !== undefined && (o.open.length > 0 || !o.canPlace || !o.monitors.length);
+  return [...lines, ...used(null), ...(further ? [{ monitor: null, slot: closed[0]!, does: 'opens' } as const] : [])];
+}
+
+/**
+ * How a closed display opens on the monitor picked for it: at its own last place if that is there,
+ * else centred, at its last size and in its last mode. Where the app cannot place windows (Wayland)
+ * only fullscreen can name its monitor, so it opens fullscreen.
+ */
+export function placeOnPick(m: MonitorInfo, saved: DisplayGeometry | null, frame: DisplayFrame, list: readonly MonitorInfo[], canPlace: boolean): Placed {
+  const p = placeEntry({ ...newEntry(), monitor: refOf(m), mode: !canPlace || saved?.fullscreen ? 'fullscreen' : frame }, saved, frame, list);
+  if (!canPlace || !saved || saved.x === null || saved.y === null || list[monitorOf(saved, list) ?? -1] !== m) return p;
+  const { width, height, x, y } = saved;
+  return { ...p, geometry: { ...saved, monitor: m.name }, req: { ...p.req, width, height, x, y } };
+}
+
+/** What a line of the menu does, in words. `shown`: the cockpit that display has now. `home`: where a further window goes, if that is known. */
+export function targetText(t: OpenTarget, o: { shown: string; canPlace: boolean; home?: string | null }): string {
+  if (t.slot === null) return `All ${DISPLAY_SLOTS.length} displays are open: close one first`;
+  const d = `Display ${t.slot}`;
+  if (t.does === 'shows') return `Shows it now, on ${d}`;
+  if (t.does === 'replaces') return `Replaces ${o.shown} on ${d}`;
+  if (t.monitor === null) return o.home ? `Opens as ${d} where that was last: ${o.home}` : `Opens as ${d}, where the desktop puts it`;
+  return `Opens here as ${d}${o.canPlace ? '' : ', fullscreen'}${t.does === 'moves' ? ', which forgets its old place' : ''}`;
+}
+
+/** The displays Display settings lists: three, more with more monitors, and every one that is or was in use. */
+export const slotsShown = (monitors: number, used: readonly DisplaySlot[]): DisplaySlot[] => DISPLAY_SLOTS.filter((s) => s <= Math.max(3, monitors, ...used));

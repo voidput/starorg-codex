@@ -28,6 +28,7 @@ export function envelopeProblem(d: C.CockpitDoc): string | null {
   for (const [k, v] of Object.entries(d.overlays ?? {})) if (!/^panel-[1-8]$/.test(k) || !isObj(v)) return `Not a panel overlay slot: ${k.slice(0, 24)}`;
   for (const [k, v] of Object.entries(d.overlay_designs ?? {})) if (!/^overlay-[1-8]$/.test(k) || !isObj(v)) return `Not an overlay design slot: ${k.slice(0, 24)}`;
   if (d.before !== undefined && !isObj(d.before)) return 'before is not an object.';
+  if (d.headers !== undefined && !isObj(d.headers)) return 'headers is not an object.';
   return null;
 }
 
@@ -64,6 +65,42 @@ export function demoCockpitDoc(): C.CockpitDoc {
   return { v: 1, rev: 1, panels: { 'panel-demo0001': landing as never }, looks: { 'look-demo0001': night }, layouts: [JSON.parse(JSON.stringify(d))] };
 }
 
+/** A seed with a header row for all displays (`&header=`). */
+export const withHeaderRow = (seed: C.CockpitDoc | null, id: string | null): C.CockpitDoc | null => (id ? { ...(seed ?? { v: 1, rev: 1, panels: {}, looks: {}, layouts: [], overlays: {} }), headers: { default: id } } : seed);
+
+/**
+ * `&designer=groups`: the same with one design of eleven pages (scripts/check-page-groups.cjs):
+ * pages under Flight, two always one press away, a place with three tabs, a key to all pages.
+ * `&instrument=` draws it in that style.
+ */
+export function groupsCockpitDoc(instrument: string | null = null): C.CockpitDoc {
+  const doc = demoCockpitDoc();
+  const keys = { format: 'starorg-codex-panel', version: 1, name: 'Page keys', size: { default: [8, 4], min: [4, 2], max: [24, 12] }, elements: [{ kind: 'pages', at: [0, 0, 12, 24], go: 'overview' }, { kind: 'pages', at: [12, 0, 12, 24], go: 'back' }] };
+  // Always at a caution, for the mark on a tab that is not open.
+  const watch = { format: 'starorg-codex-panel', version: 1, name: 'Fast', size: { default: [8, 6], min: [4, 2], max: [24, 12] }, elements: [{ kind: 'readout', at: [0, 0, 24, 24], signal: 'ship.speed', label: 'Speed', tones: [{ above: 1, tone: 'warn' }] }] };
+  let d = newDesign('design-groups01', 'Whole cockpit', 'wide', 'hud', 'touch');
+  const fill = (pi: number, parts: readonly (readonly [string, [number, number]])[]) => {
+    for (const [ref, size] of parts) d = addPanel(d, pi, 'wide', ref, size, {}, nextPanelId(d.pages[pi]!)) ?? d;
+  };
+  d.pages[0]!.name = 'Flight';
+  fill(0, [['builtin-speed', [8, 6]], ['builtin-fuel', [8, 6]], ['builtin-shields', [8, 6]], ['builtin-g', [8, 6]], ['panel-keys0001', [8, 6]]]);
+  d.pages[0]!.panels[1]!.tabs = ['builtin-power', 'panel-watch001'];
+  const more: [string, { parent?: string; shared?: true }, string][] = [
+    ['Targets', { parent: 'page-1' }, 'builtin-threats'], ['Power', { parent: 'page-1' }, 'builtin-power'], ['Landing', { parent: 'page-1' }, 'panel-demo0001'],
+    ['Turret', {}, 'builtin-guns'], ['Ground vehicle', {}, 'builtin-speed'], ['On foot', {}, 'builtin-vitals'], ['Mining', {}, 'builtin-fuel'],
+    ['Missions', { shared: true }, 'builtin-lamps'], ['Stats', { shared: true }, 'builtin-g'], ['This session', { parent: 'page-9' }, 'builtin-heading'],
+  ];
+  for (const [name, group, ref] of more) {
+    d = addPage(d, name) ?? d;
+    Object.assign(d.pages.at(-1)!, group);
+    fill(d.pages.length - 1, [[ref, [12, 8]], ['panel-keys0001', [8, 4]]]);
+  }
+  const page = (n: string) => d.pages.find((p) => p.name === n)!.id;
+  if (instrument) d.hints = { ...d.hints, instrument: instrument as never };
+  d.logic = { on: true, rules: [{ when: { signal: 'game.on_foot', is: true }, page: page('On foot') }], default: 'page-1', wait_ms: 0 };
+  return { ...doc, panels: { ...doc.panels, 'panel-keys0001': keys as never, 'panel-watch001': watch as never }, layouts: [JSON.parse(JSON.stringify(d))] };
+}
+
 /** `fileState`: how the file reads before the first save (`damaged`, `newer`: renders of the notices). */
 export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null, fileState: 'damaged' | 'newer' | null = null) {
   let stored: C.CockpitDoc | null = seed;
@@ -81,7 +118,7 @@ export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null, 
       if (req.base_rev !== rev) fail('stale', `The cockpit layouts changed in another window (now revision ${rev}, this edit started from ${req.base_rev}).`);
       const p = envelopeProblem(req.doc);
       if (p) fail('invalid', p);
-      const doc: C.CockpitDoc = { v: 1, rev: rev + 1, panels: structuredClone(req.doc.panels), looks: structuredClone(req.doc.looks), layouts: structuredClone(req.doc.layouts), overlays: structuredClone(req.doc.overlays ?? {}), ...(Object.keys(req.doc.overlay_designs ?? {}).length ? { overlay_designs: structuredClone(req.doc.overlay_designs) } : {}), ...(req.doc.before ? { before: structuredClone(req.doc.before) } : {}) };
+      const doc: C.CockpitDoc = { v: 1, rev: rev + 1, panels: structuredClone(req.doc.panels), looks: structuredClone(req.doc.looks), layouts: structuredClone(req.doc.layouts), overlays: structuredClone(req.doc.overlays ?? {}), ...(Object.keys(req.doc.overlay_designs ?? {}).length ? { overlay_designs: structuredClone(req.doc.overlay_designs) } : {}), ...(req.doc.before ? { before: structuredClone(req.doc.before) } : {}), ...(req.doc.headers ? { headers: structuredClone(req.doc.headers) } : {}) };
       if (JSON.stringify(doc, null, 2).length > 1048576) fail('invalid', 'The cockpit layouts are over the 1 MiB cap.');
       stored = doc;
       return { doc: structuredClone(doc), state: 'ok' };

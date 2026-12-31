@@ -18,13 +18,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 8] = [
     "design_guide",
     "designs_list",
     "design_read",
     "design_draft",
     "design_picture",
     "design_draft_status",
+    "design_draft_wait",
+    "design_comment_answer",
 ];
 
 struct NoExtract;
@@ -203,12 +205,14 @@ fn off_the_tools_are_neither_listed_nor_callable_and_the_switch_is_read_each_tim
 }
 
 #[test]
-fn only_design_draft_writes_and_it_says_so() {
+fn only_drafts_and_answers_write_and_they_say_so() {
     let p = Player::new(true);
     let a = stdio(&p)(&request("tools/list", json!({})));
     for t in &a["result"]["tools"].as_array().unwrap()[30..] {
         let an = &t["annotations"];
-        assert_eq!(an["readOnlyHint"], t["name"] != "design_draft", "{t}");
+        let writes =
+            ["design_draft", "design_comment_answer"].contains(&t["name"].as_str().unwrap());
+        assert_eq!(an["readOnlyHint"], !writes, "{t}");
         assert_eq!(an["destructiveHint"], false);
         assert_eq!(an["openWorldHint"], false);
         assert_eq!(t["inputSchema"]["additionalProperties"], false);
@@ -233,7 +237,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 44);
+    assert_eq!(kinds.len(), 48);
     for k in kinds.keys() {
         let v = call(
             &ask,
@@ -683,6 +687,49 @@ fn a_value_of_this_pc_is_drawn_and_in_no_rule() {
     assert_eq!(f["path"], "panels.0.elements.0.show.signal");
 }
 
+/// The server the player is on: a draft may show the values for it, in no rule, and the identity
+/// signals of the same thing are still refused by name.
+#[test]
+fn the_server_parts_are_accepted_and_the_identity_ones_are_not() {
+    let mut doc = guide::ready_made(Kind::Panel)["builtin-place"]["document"].clone();
+    let found = |doc: &Value| {
+        // One player each: only so many drafts may wait.
+        let p = Player::new(true);
+        let ask = stdio(&p);
+        let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+        let f = a["found"].as_array().unwrap().iter();
+        f.map(|f| {
+            let s = |k: &str| f[k].as_str().unwrap().to_owned();
+            (s("path"), s("what"))
+        })
+        .collect::<Vec<_>>()
+    };
+    let part = |id: &str| json!([{"kind": "readout", "at": [0, 0, 24, 12], "signal": id}]);
+    let at = |path: &str, what: &str| vec![(path.to_owned(), what.to_owned())];
+    for id in [
+        "pc.shard",
+        "pc.region",
+        "pc.server",
+        "pc.region.code",
+        "pc.shard.number",
+        "pc.shard.id",
+        "pc.channel",
+        "pc.server.time",
+        "pc.queue.eta",
+    ] {
+        doc["panels"][0]["elements"] = part(id);
+        assert_eq!(found(&doc), [], "{id}");
+        doc["panels"][0]["elements"][0]["show"] = json!({"signal": id, "is": "Mock"});
+        let want = at("panels.0.elements.0.show.signal", "bad_rule");
+        assert_eq!(found(&doc), want, "{id}");
+    }
+    for id in ["identity.shard", "identity.shard_id"] {
+        doc["panels"][0]["elements"] = part(id);
+        let want = at("panels.0.elements.0.signal", "identity_signal");
+        assert_eq!(found(&doc), want, "{id}");
+    }
+}
+
 #[test]
 fn dangerous_actions_identity_signals_and_unknown_parts_are_told_by_place() {
     let p = Player::new(true);
@@ -741,6 +788,46 @@ fn dangerous_actions_identity_signals_and_unknown_parts_are_told_by_place() {
         .unwrap()
         .unwrap();
     assert_eq!(stored.document, d);
+
+    // An indicator's press: one of its two actions at least, and a hold is never a dangerous one.
+    d["panels"][0]["elements"] = json!([
+        {"kind": "lamp", "at": [0, 0, 4, 4], "signal": "control.gear", "press": {}},
+        {"kind": "lamps", "at": [4, 0, 4, 4], "items": [
+            {"signal": "control.gear", "press": {"tap": "v_lights", "hold": "v_self_destruct"}},
+            {"signal": "control.gear", "press": {"tap": "v_self_destruct"}},
+            {"signal": "control.gear", "press": {"hold": "v_lights"}},
+        ]},
+    ]);
+    let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+    let press: Vec<(&str, &str, bool)> = a["found"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["path"].as_str().unwrap().contains(".press"))
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap(),
+                f["what"].as_str().unwrap(),
+                f["detail"].as_str().unwrap().contains("dropped"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        press,
+        [
+            ("panels.0.elements.0.press", "missing", true),
+            (
+                "panels.0.elements.1.items.0.press.hold",
+                "dangerous_action",
+                true
+            ),
+            (
+                "panels.0.elements.1.items.1.press.tap",
+                "dangerous_action",
+                false
+            ),
+        ]
+    );
 
     // A flood of faults stays a short answer.
     d["panels"][0]["elements"] = (0..2000).map(|_| json!({"kind": "x"})).collect();
@@ -915,6 +1002,7 @@ fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
         let id = call(&ask, "design_draft", json!({ "document": doc })).unwrap()["draft"].clone();
         for (args, shape, page, width) in [
             (json!({"draft": id}), Value::Null, 1, 960),
+            (json!({"draft": id, "tab": 3}), Value::Null, 1, 960),
             (
                 json!({"kind": "design", "id": "design-1a2b", "shape": "tall", "page": 2, "width": 400}),
                 "tall".into(),
@@ -934,6 +1022,7 @@ fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
             assert_eq!(asked["shape"], shape, "{what}");
             assert_eq!(asked["page"], page);
             assert_eq!(asked["width"], width);
+            assert_eq!(asked["tab"], args["tab"], "only when it is not the first");
             assert_eq!(asked["document"]["format"], "starorg-codex-layout");
             let c = a["result"]["content"].as_array().unwrap();
             assert_eq!(
@@ -988,7 +1077,7 @@ fn picture_requests_and_answers_are_checked() {
     assert!(!d.dir().exists(), "refused before anything is written");
 
     let doc = example(&ask);
-    let new = || d.ask_picture(doc.clone(), None, 1, 960);
+    let new = || d.ask_picture(doc.clone(), None, 1, None, 960);
     let id = new().unwrap();
     for bad in [
         "",
@@ -1163,6 +1252,80 @@ fn every_shared_bad_example_is_found() {
 }
 
 #[test]
+fn page_groups_and_tabs_are_checked_like_every_other_name() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let good = example(&ask);
+    let page = |id: &str, more: Value| {
+        let mut v = json!({"id": id, "name": id, "panels": [], "forms": {}});
+        for (k, x) in more.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let found = |pages: Value| {
+        let mut d = good.clone();
+        d["layouts"][0]["pages"] = pages;
+        d["layouts"][0].as_object_mut().unwrap().remove("logic");
+        let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+        p.drafts().remove(a["draft"].as_str().unwrap()).unwrap();
+        whats(&a["found"])
+    };
+    let tabs = |refs: Value| json!({"panels": [{"id": "p1", "panel": "u0", "tabs": refs}]});
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["builtin-speed"]))),
+            page("b", json!({"parent": "a"})),
+            page("c", json!({"shared": true}))
+        ])),
+        []
+    );
+    let at = |path: &str, what: &str| (format!("layouts.0.pages.{path}"), what.to_owned());
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["nowhere"]))),
+            page("b", json!({"parent": "a"})),
+            page("c", json!({"parent": "b"})),
+            page("d", json!({"parent": "gone"})),
+            page("e", json!({"parent": "e"}))
+        ])),
+        [
+            at("0.panels.0.tabs.0", "unknown_panel"),
+            at("2.parent", "unknown_page"),
+            at("3.parent", "unknown_page"),
+            at("4.parent", "unknown_page")
+        ]
+    );
+    assert_eq!(
+        found(json!([page(
+            "a",
+            tabs(json!(["builtin-speed", "u0", "u0", "u0", "u0", "u0"]))
+        )])),
+        [
+            at("0.panels.0.tabs", "too_many"),
+            at("0.panels.0.tabs.1", "twice"),
+            at("0.panels.0.tabs.2", "twice"),
+            at("0.panels.0.tabs.3", "twice"),
+            at("0.panels.0.tabs.4", "twice"),
+            at("0.panels.0.tabs.5", "twice")
+        ]
+    );
+    // Twice in one place, and always at hand beside a page above: the app drops these.
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["builtin-speed", "builtin-speed"]))),
+            page("b", json!({"parent": "a", "shared": true})),
+            page("c", json!({"parent": "gone", "shared": true}))
+        ])),
+        [
+            at("0.panels.0.tabs.1", "twice"),
+            at("1.shared", "not_read"),
+            at("2.parent", "unknown_page")
+        ]
+    );
+}
+
+#[test]
 fn a_stream_overlay_is_drafted_changed_and_checked() {
     let p = Player::new(true);
     let ask = stdio(&p);
@@ -1330,7 +1493,14 @@ fn two_assistants_on_one_draft_do_not_write_over_each_other() {
         };
         assert_eq!(next(1).unwrap()["round"], 2, "{what}");
         let e = next(1).unwrap_err();
-        assert!(e.contains("round 2 now"), "{e}");
+        assert!(
+            e.contains("round 2 now: another round was handed in"),
+            "{e}"
+        );
+        assert!(
+            e.contains("with_document true") && !e.contains("without"),
+            "{e}"
+        );
         assert_eq!(next(2).unwrap()["round"], 3);
     }
 }
@@ -1400,10 +1570,10 @@ fn a_design_that_cannot_come_back_says_so() {
     let p = Player::new(true);
     let ask = stdio(&p);
     let mut doc = fixture()["layouts"].clone();
-    // 72 panels of the player's own on three pages.
+    // 120 panels of the player's own on five pages.
     let panel = doc["panels"]["panel-b2"].clone();
     let mut pages = Vec::new();
-    for page in 0..3 {
+    for page in 0..5 {
         let mut panels = Vec::new();
         for i in 0..24 {
             let id = format!("own-{page}-{i}");
@@ -1424,7 +1594,7 @@ fn a_design_that_cannot_come_back_says_so() {
     let a = read("design", "design-1a2b");
     assert_eq!(a["too_large"], true);
     assert!(
-        a["note"].as_str().unwrap().contains("at most 64"),
+        a["note"].as_str().unwrap().contains("at most 96"),
         "{}",
         a["note"]
     );

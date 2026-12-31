@@ -3,42 +3,59 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STEPS, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, keptChannels, keptNote, loadDraft, placementSummary, prefsFrom, prefsSummary, request, withPrefs } from '../src/components/wizard/draft.svelte.ts';
+import type { Facts } from '../src/components/wizard/features.ts';
+import { STEP_META, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, keptChannels, keptNote, loadDraft, placementSummary, prefsFrom, prefsSummary, request, stepsFor, withPrefs } from '../src/components/wizard/draft.svelte.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const settings = samples.get_settings;
 
-test('Preferences sits after Enhancements and before Plugins, and never blocks', () => {
-  const ids = STEPS.map((s) => s.id);
-  assert.deepEqual(ids.slice(ids.indexOf('enhancements'), ids.indexOf('enhancements') + 3), ['enhancements', 'prefs', 'plugins']);
+// What is there on a first run with one install: nothing.
+const none = { strings: false, telemetry: false, screens: false, gameOverlay: false, streamOverlay: false, phone: false };
+const facts = { firstRun: true, on: none, has: { ...none, strings: true, telemetry: true }, more: [], installSaved: false, installs: [], tele: null, mainCockpit: null, nameOf: () => null, monitors: [], sets: [], setsLocked: false, auto: { open: false, close: false, trigger: 'server', what: 'last' }, gameOverlay: null, window: null, autostart: null } as Facts;
+const forText = () => ({ ...emptyDraft(), want: { strings: true } });
+
+test('Preferences sits after Enhancements, and never blocks', () => {
+  const ids = stepsFor(forText(), facts);
+  assert.deepEqual(ids.slice(ids.indexOf('enhancements'), ids.indexOf('enhancements') + 3), ['enhancements', 'prefs', 'startup']);
   assert.equal(blocker('prefs', emptyDraft(), null), null);
   assert.equal(emptyDraft().prefs, null, 'seeded from Settings, not guessed');
 });
 
 test('no "Game data source" step: game data is always read on this computer', () => {
-  assert.deepEqual(
-    STEPS.map((s) => s.id),
-    ['install', 'channels', 'enhancements', 'prefs', 'plugins', 'review', 'apply'],
-  );
+  assert.deepEqual(stepsFor(forText(), facts), ['features', 'install', 'channels', 'enhancements', 'prefs', 'startup', 'review', 'apply']);
+  assert.ok(!STEP_META.some((s) => /source/i.test(s.id + s.title)));
   assert.ok(!('data_source' in emptyDraft()));
 });
 
-test('a draft saved with the old source step resumes at the same step', () => {
+test('a draft from before 2.3 keeps its choices and goes on at the first step, for the game text', () => {
   const store = new Map<string, string>();
   const g = globalThis as { localStorage?: unknown };
   const before = g.localStorage;
   g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  const v1 = { install: 'main', channels: { LIVE: { consent: true, switch_language: null } }, preset: 'minimal', fix_known_bugs: false, component_tag_placement: 'prefix', prefs: null };
+  const load = (more: object) => {
+    store.set('starorg:setup-draft', JSON.stringify({ ...v1, ...more }));
+    return loadDraft()!;
+  };
   try {
-    // Old order: install, channels, source, enhancements (3), prefs, review.
-    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), data_source: 'published-dumps', reached: 3 }));
-    const d = loadDraft()!;
-    assert.equal(STEPS[d.reached]!.id, 'enhancements');
-    assert.ok(!('data_source' in d));
-    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), data_source: 'local', reached: 1 }));
-    assert.equal(STEPS[loadDraft()!.reached]!.id, 'channels');
+    // With the old source step: install, channels, source, enhancements (3), prefs, review.
+    const d = load({ data_source: 'published-dumps', reached: 3 });
+    assert.equal(d.v, 2);
+    assert.deepEqual(d.want, { strings: true });
+    assert.equal(d.at, 'features');
+    assert.deepEqual(d.visited, ['features', 'install', 'channels', 'enhancements']);
+    assert.equal(d.preset, 'minimal');
+    assert.deepEqual(d.channels, v1.channels);
+    assert.ok(!('data_source' in d) && !('reached' in d));
+    assert.deepEqual(load({ data_source: 'local', reached: 1 }).visited, ['features', 'install', 'channels']);
+    // Before the Plugins step: Review was at 4. With it, at 5.
+    assert.equal(load({ reached: 4 }).visited.at(-1), 'review');
+    const p = load({ reached: 5, extras: { 'tools.starorg.relay': true } });
+    assert.equal(p.visited.at(-1), 'review');
+    assert.deepEqual(p.extras, { 'tools.starorg.relay': true });
     // A current draft is left as saved.
-    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), reached: 3 }));
-    assert.equal(loadDraft()!.reached, 3);
+    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), at: 'cockpit', visited: ['features', 'telemetry', 'cockpit'] }));
+    assert.equal(loadDraft()!.at, 'cockpit');
   } finally {
     g.localStorage = before;
   }

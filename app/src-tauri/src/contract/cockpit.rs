@@ -75,6 +75,20 @@ pub struct CockpitDoc {
     /// (docs/plans/specs/mcp-cockpit-designs.md). In this file, so one write does both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<Json>,
+    /// The header row above every page (docs/plans/specs/cockpit-controls.md, 2):
+    /// `{ default?: panel id, by_window?: { [window]: panel id | null } }`. One panel for all
+    /// displays; a window named in `by_window` has its own, or none (`null`). Absent: no header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<Json>,
+}
+
+/// The panel a window's header names (`"device"`: a paired device), whether or not it is there.
+pub fn header_ref<'a>(doc: &'a CockpitDoc, window: &str) -> Option<&'a str> {
+    let h = doc.headers.as_ref()?;
+    match h.get("by_window").and_then(|w| w.get(window)) {
+        Some(own) => own.as_str(),
+        None => h.get("default").and_then(Json::as_str),
+    }
 }
 
 impl CockpitDoc {
@@ -88,6 +102,7 @@ impl CockpitDoc {
             overlays: BTreeMap::new(),
             overlay_designs: BTreeMap::new(),
             before: None,
+            headers: None,
         }
     }
 }
@@ -206,6 +221,9 @@ pub fn check_envelope(doc: &CockpitDoc) -> Result<(), AppError> {
     }
     if doc.before.as_ref().is_some_and(|b| !b.is_object()) {
         return Err(invalid("before is not an object."));
+    }
+    if doc.headers.as_ref().is_some_and(|h| !h.is_object()) {
+        return Err(invalid("headers is not an object."));
     }
     for (id, body) in &doc.overlays {
         if !crate::designer::panel_overlay::is_panel_slot(id) {
@@ -637,6 +655,25 @@ pub(crate) mod tests {
 
     /// `samples.gen.json`: the mock's empty document, then one save of one synthetic panel and
     /// look.
+    #[test]
+    fn the_header_choice_is_kept_and_an_old_file_has_none() {
+        let b = MockBackend::default();
+        let mut doc = doc_with(1);
+        let old = json!(doc);
+        assert!(old.get("headers").is_none(), "nothing new in an old file");
+        assert_eq!(serde_json::from_value::<CockpitDoc>(old).unwrap(), doc);
+        doc.headers = Some(json!({"default": "p0", "by_window": {"display-2": null, "main": "x"}}));
+        let v = b.cockpit_layouts_save(save_req(doc, 0)).unwrap();
+        let d = b.cockpit_layouts_get().unwrap().doc;
+        assert_eq!(d.headers, v.doc.headers);
+        assert_eq!(header_ref(&d, "display"), Some("p0"));
+        assert_eq!(header_ref(&d, "display-2"), None);
+        assert_eq!(header_ref(&d, "main"), Some("x"));
+        let mut bad = d;
+        bad.headers = Some(json!("p0"));
+        assert!(b.cockpit_layouts_save(save_req(bad, 1)).is_err());
+    }
+
     pub(crate) fn cockpit_samples() -> Vec<(&'static str, Json)> {
         let b = MockBackend::default();
         let empty = b.cockpit_layouts_get().unwrap();

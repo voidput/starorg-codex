@@ -7,6 +7,7 @@ use common::Fake;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 fn session(f: &Fake, extra: &[&str], messages: &[Value]) -> Vec<Value> {
     let mut args = vec!["mcp"];
@@ -391,7 +392,7 @@ fn design_tools_follow_the_players_switch() {
         &[],
         &[list, draft(doc), call(3, "designs_list", json!({}))],
     );
-    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 36);
+    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 38);
     let id = text(&on[1])["draft"].as_str().unwrap().to_string();
     assert!(
         dir("data")
@@ -404,4 +405,152 @@ fn design_tools_follow_the_players_switch() {
         std::fs::read_to_string(&mine).unwrap(),
         r#"{"v":1,"rev":4,"panels":{},"looks":{}}"#
     );
+}
+
+/// A server that runs while the test goes on: its answers come by id, whatever their order.
+struct Live {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    lines: std::sync::mpsc::Receiver<Value>,
+}
+
+impl Live {
+    fn start(f: &Fake) -> Self {
+        let mut child = f
+            .cmd(&["mcp"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let out = BufReader::new(child.stdout.take().unwrap());
+        let (tx, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for l in out.lines().map_while(Result::ok) {
+                let _ = tx.send(serde_json::from_str(&l).unwrap());
+            }
+        });
+        let stdin = child.stdin.take().unwrap();
+        Self {
+            child,
+            stdin,
+            lines,
+        }
+    }
+
+    fn send(&mut self, m: &Value) {
+        writeln!(self.stdin, "{m}").unwrap();
+        self.stdin.flush().unwrap();
+    }
+
+    fn next(&self, id: u64) -> Value {
+        let a = self
+            .lines
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer");
+        assert_eq!(a["id"], id, "{a}");
+        a
+    }
+}
+
+/// Steering from end to end, with the real server and no app: a draft, a comment written as the app
+/// writes it, the wait that returns it, a new round, the answer, the save. The player's designs are
+/// the app's to change: the server leaves them as they are.
+#[test]
+fn the_player_steers_a_draft_over_stdio() {
+    use starorg_mcp::designs::comments::{CommentState, NewComment, On};
+    use starorg_mcp::designs::drafts::{Drafts, Finished, Kind};
+    use starorg_mcp::store::ToolError;
+    let f = Fake::new();
+    allow_design_drafts(&f);
+    let home = f.base.join("home");
+    let mine = home
+        .join("config/starorg-codex")
+        .join(starorg_mcp::designs::layouts::FILE);
+    let before = r#"{"v":1,"rev":4,"panels":{},"looks":{}}"#;
+    std::fs::write(&mine, before).unwrap();
+    let dirs = starorg_core::appdirs::AppDirs {
+        config: home.join("config/starorg-codex"),
+        data: home.join("data/starorg-codex"),
+        cache: home.join("cache/starorg-codex"),
+    };
+    let store = Drafts::new(&dirs);
+    let ready = starorg_mcp::designs::guide::ready_made(Kind::Look);
+    let doc = &ready.values().next().unwrap()["document"];
+
+    let mut s = Live::start(&f);
+    s.send(&call(1, "design_draft", json!({ "document": doc })));
+    let id = text(&s.next(1))["draft"].as_str().unwrap().to_string();
+    let wait =
+        |n: u64, round: u32| call(n, "design_draft_wait", json!({"draft": id, "round": round}));
+    s.send(&wait(2, 1));
+    s.send(&json!({"jsonrpc": "2.0", "id": 3, "method": "ping"}));
+    s.next(3);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !store.waited_for(&id) {
+        assert!(Instant::now() < until, "the app sees that it waits");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let say = |round: u32, words: &str| {
+        let n = NewComment {
+            comment: None,
+            round,
+            on: On::all(),
+            text: words.into(),
+        };
+        store.put_comment(&id, n).unwrap().unwrap()
+    };
+    let c = say(1, "Warmer colours");
+    let got = text(&s.next(2));
+    assert_eq!(got["happened"], "comments");
+    assert_eq!(got["comments"][0]["comment"], c.id.as_str());
+    assert_eq!(got["comments"][0]["text"], "Warmer colours");
+
+    s.send(&call(
+        4,
+        "design_draft",
+        json!({"document": doc, "draft": id, "round": 1}),
+    ));
+    assert_eq!(text(&s.next(4))["round"], 2);
+    let answers = json!([{"comment": c.id, "text": "Amber now", "round": 2}]);
+    s.send(&call(
+        5,
+        "design_comment_answer",
+        json!({"draft": id, "answers": answers}),
+    ));
+    assert_eq!(text(&s.next(5))["answers"][0]["result"], "answered");
+    let now = store.comments(&id).unwrap().list.remove(0);
+    assert_eq!(now.state, CommentState::Answered);
+    assert_eq!(now.answer.unwrap().round, Some(2));
+    let d = store.read(&id).unwrap().unwrap();
+    assert_eq!(store.rounds(&d)[0].round, 1);
+
+    s.send(&wait(6, 2));
+    std::thread::sleep(Duration::from_millis(400));
+    let save = |round| {
+        store
+            .finish(&id, round, |_| Ok::<_, ToolError>(((), "look-1".into())))
+            .unwrap()
+    };
+    assert_eq!(save(1), Finished::Moved, "only what the player saw");
+    assert_eq!(save(2), Finished::Saved(()));
+    let got = text(&s.next(6));
+    assert_eq!(
+        (&got["happened"], &got["saved_as"]),
+        (&json!("saved"), &json!("look-1"))
+    );
+
+    // The end of the input ends a wait too.
+    s.send(&call(7, "design_draft", json!({ "document": doc })));
+    let other = text(&s.next(7))["draft"].clone();
+    s.send(&call(8, "design_draft_wait", json!({ "draft": other })));
+    std::thread::sleep(Duration::from_millis(300));
+    let Live {
+        mut child, stdin, ..
+    } = s;
+    let t = Instant::now();
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    assert_eq!(std::fs::read_to_string(&mine).unwrap(), before);
 }

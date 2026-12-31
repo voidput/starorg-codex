@@ -4,6 +4,8 @@
    * (reading game data is the long, memory-heavy part), then Done with CLI automation (spec 9.4).
    * A returned report that is not "applied" (skipped: game running, ...) is shown as such.
    * Warnings are sentences (lib/messages `warningText`); paths sit behind "Technical details".
+   * Before the channels: one line for every other change setup made (setupApply.ts), done, not
+   * changed or failed, with what is left to do and a button to the place for it.
    */
   import Check from '@lucide/svelte/icons/check';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -27,32 +29,35 @@
   import { describeOutcome } from '@/lib/outcome';
   import { warningText } from '@/lib/messages';
   import { app } from '@/lib/stores/app.svelte';
-  import Settings2 from '@lucide/svelte/icons/settings-2';
-  import type { FollowUp } from './extras';
+  import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import type { Place, ResultLine } from './setupApply';
 
   let {
     channels,
     phase,
     jobs,
     reports,
-    followUps = [],
+    lines,
+    strings,
     error,
     onretry,
     onbackups,
-    onsetup,
+    onplace,
   }: {
     channels: string[];
     phase: 'idle' | 'running' | 'done' | 'failed';
     jobs: Record<string, JobProgress>;
     reports: ApplyReport[];
-    /** Plugins step: rows to finish in Settings, and switches that could not be set. */
-    followUps?: FollowUp[];
+    /** Every change but the game text, as it is made. */
+    lines: ResultLine[];
+    /** Game text is part of this setup. */
+    strings: boolean;
     error: ContractError | null;
     onretry: () => void;
     /** Close setup and open Backups of this channel; `restore` opens the restore confirm. */
     onbackups: (channel: string, restore?: boolean) => void;
-    /** Close setup and open where this plugin (or the overlay, LAN view) is set up. */
-    onsetup: (id: string) => void;
+    /** Close setup and open the page where a line is finished or put right. */
+    onplace: (p: Place) => void;
   } = $props();
 
   // Launch hooks only exist with the LUG Helper on Linux; elsewhere the card says what does.
@@ -73,6 +78,7 @@
     rep.warnings.filter(isForeignWarning).map((w) => foreignAfter({ channel: rep.channel, tool: toolFromWarning(w) }));
   const otherWarnings = (rep: ApplyReport) => rep.warnings.filter((w) => !isForeignWarning(w));
 
+  const TONE = { done: { tone: 'success', label: 'Done' }, kept: { tone: 'warning', label: 'Not changed' }, failed: { tone: 'destructive', label: 'Failed' } } as const;
   const STEPS = ['Checking the game is not running', 'Reading game data', 'Building text', 'Validating', 'Backing up and writing'];
   const reportOf = (ch: string) => reports.find((r) => r.channel === ch);
   const snippet = `starorg-codex apply --all --if-stale --timeout 60 --notify`;
@@ -80,8 +86,27 @@
 
 {#if phase === 'done'}
   <div class="flex items-center gap-2 text-[15px] font-semibold"><CircleCheck class="text-success size-5" aria-hidden="true" /> StarOrg Codex is set up</div>
+{:else if phase === 'failed'}
+  <div class="flex items-center gap-2 text-[15px] font-semibold"><TriangleAlert class="text-warning size-5" aria-hidden="true" /> Not everything was set up</div>
 {/if}
 
+{#if lines.length}
+  <ul class="bg-card/80 divide-y rounded-lg border" aria-label="What setup did" aria-live="polite" data-testid="finish-setup">
+    {#each lines as l (l.id)}
+      <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+        <span class="sm:w-28"><ToneBadge tone={TONE[l.state].tone} label={TONE[l.state].label} /></span>
+        <span class="min-w-0 flex-1 basis-56">
+          <span class="font-medium">{l.name}</span>
+          <span class={l.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>{l.text}</span>
+          {#if l.next}<span class="block text-[12.5px]">{l.next}</span>{/if}
+        </span>
+        {#if l.go && phase !== 'running'}{@const go = l.go}<Button variant="outline" size="xs" class="pointer-coarse:min-h-11" onclick={() => onplace(go.place)}>{go.label}</Button>{/if}
+      </li>
+    {/each}
+  </ul>
+{/if}
+
+{#if strings}
 <ul class="grid gap-3" aria-label="Channels">
   {#each channels as ch (ch)}
     {@const job = jobs[ch]}
@@ -161,29 +186,15 @@
     </li>
   {/each}
 </ul>
+{/if}
 
 {#if phase === 'failed' && error}
   <ErrorState title="Apply stopped" {error} {onretry} />
+{:else if phase === 'failed'}
+  <div><Button variant="outline" size="sm" onclick={onretry}>Try again</Button></div>
 {/if}
 
-{#if phase === 'done' && followUps.length}
-  <section aria-labelledby="finish-title" class="bg-card/80 grid gap-2 rounded-lg border p-3" data-testid="finish-setup">
-    <h3 id="finish-title" class="font-semibold">Finish setting up</h3>
-    <ul class="grid gap-2">
-      {#each followUps as f (f.id)}
-        <li class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span class="min-w-0 flex-1">
-            <span class="font-medium">{f.name}</span>
-            <span class={f.failed ? 'text-warning' : 'text-muted-foreground'}>{f.failed ? `Not changed: ${f.text}` : f.text}</span>
-          </span>
-          <Button variant="outline" size="xs" onclick={() => onsetup(f.id)}><Settings2 aria-hidden="true" /> Open settings</Button>
-        </li>
-      {/each}
-    </ul>
-  </section>
-{/if}
-
-{#if phase === 'done' && hooksKnown}
+{#if phase === 'done' && strings && hooksKnown}
   <section aria-labelledby="automate-title" class="bg-card/80 grid gap-2 rounded-lg border p-3">
     <h3 id="automate-title" class="font-semibold">Keep it current automatically</h3>
     {#if lug}

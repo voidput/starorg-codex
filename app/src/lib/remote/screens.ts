@@ -25,7 +25,9 @@ export interface ScreenItem {
 export interface RemoteScreensApi {
   /** The user's own screens. */
   list(): Promise<ScreenItem[]>;
-  /** One of them: `{ design, panels, looks }`, not checked yet. */
+  /** The header row set for devices: `{ header, panel }` (headers.ts), not checked yet. */
+  header(): Promise<unknown>;
+  /** One of them: `{ design, panels, looks, header }`, not checked yet. */
   one(id: string): Promise<unknown>;
   /** The signals to read while a screen is open; null: none. */
   want(ids: readonly string[] | null): void;

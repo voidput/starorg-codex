@@ -1,13 +1,13 @@
 //! One plugin's queue: what sources and services put in, what its runner takes out, and the
 //! commands from outside.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
-use starorg_plugin_api::wasm::{Event, EventKind, StopReason};
+use starorg_plugin_api::wasm::{Event, EventKind, LinkValue, Opaque, StopReason};
 
 use super::gate::{self, Need};
 use super::grants::{GrantError, Granted, needs_no_service};
@@ -23,8 +23,6 @@ pub const MAX_QUEUED_BYTES: usize = 8 << 20;
 pub(crate) enum Command {
     Stop(StopReason),
     Regrant(Granted),
-    /// A fresh instance with the same grants; the old one is told why.
-    Restart(StopReason),
 }
 
 #[derive(Default)]
@@ -38,6 +36,10 @@ struct State {
     /// Kept free for answers to come ([`Room`]): how many events, and their bytes.
     held: (usize, usize),
     command: Option<Command>,
+    /// Other options, for a fresh instance. Beside the command, so neither is lost to the other.
+    options: Option<BTreeMap<String, bool>>,
+    /// A fresh instance is asked for; the running one is told this. Kept like the options.
+    restart: Option<StopReason>,
     interrupt: Option<Arc<dyn Interrupt>>,
     /// [`Control::stop`] was called; stays when the runner has taken the command.
     stopping: bool,
@@ -48,6 +50,11 @@ struct State {
 }
 
 impl State {
+    /// Is the instance to end, for whatever reason?
+    fn ending(&self) -> bool {
+        self.command.is_some() || self.options.is_some() || self.restart.is_some()
+    }
+
     fn close(&mut self) {
         self.open = None;
         self.queue.clear();
@@ -111,12 +118,23 @@ fn carried(kind: &EventKind) -> usize {
             let names = columns.iter().map(|c| size_of_val(c) + c.0.len());
             body.0.len() + names.sum::<usize>()
         }
+        EventKind::Link { name, values } => {
+            let one = |(k, v): (&String, &Opaque<LinkValue>)| {
+                let text = match &v.0 {
+                    LinkValue::Text(t) => t.len(),
+                    LinkValue::Number(_) | LinkValue::Bool(_) => 0,
+                };
+                size_of_val(k) + size_of_val(v) + k.len() + text
+            };
+            name.len() + values.iter().map(one).sum::<usize>()
+        }
         EventKind::StoreKeys { keys, .. } => keys.iter().map(|k| size_of_val(k) + k.0.len()).sum(),
         // Small and capped, or the runner's own.
         EventKind::Start { .. }
         | EventKind::Stop { .. }
         | EventKind::Timer { .. }
         | EventKind::Help { .. }
+        | EventKind::Game { .. }
         | EventKind::WsOpen {}
         | EventKind::WsClosed { .. }
         | EventKind::HttpFailed { .. }
@@ -143,6 +161,7 @@ fn json(v: &Value) -> usize {
 fn replaces(new: &EventKind, waiting: &EventKind) -> bool {
     match (new, waiting) {
         (EventKind::Frame { .. }, EventKind::Frame { .. }) => true,
+        (EventKind::Game { .. }, EventKind::Game { .. }) => true,
         (EventKind::Timer { slot: a }, EventKind::Timer { slot: b }) => a == b,
         _ => false,
     }
@@ -166,10 +185,10 @@ impl Inbox {
         out
     }
 
-    /// Opens the queue, empty, for a new instance. `None`: a command came first.
+    /// Opens the queue, empty, for a new instance. `None`: a command or a change came first.
     pub fn open(&self, interrupt: Arc<dyn Interrupt>) -> Option<u64> {
         let mut s = lock(&self.state);
-        if s.command.is_some() {
+        if s.ending() {
             return None;
         }
         s.close();
@@ -258,8 +277,17 @@ impl Inbox {
         lock(&self.state).command.take()
     }
 
+    pub fn take_options(&self) -> Option<BTreeMap<String, bool>> {
+        lock(&self.state).options.take()
+    }
+
+    pub fn take_restart(&self) -> Option<StopReason> {
+        lock(&self.state).restart.take()
+    }
+
+    /// Is the instance to end, for whatever reason?
     pub fn has_command(&self) -> bool {
-        lock(&self.state).command.is_some()
+        lock(&self.state).ending()
     }
 
     pub fn changes(&self) -> u64 {
@@ -410,17 +438,30 @@ impl Control {
         Ok(())
     }
 
+    /// Other options: what is queued is dropped and no action carried out any more, the instance
+    /// gets its `stop` with `settings_change`, and a fresh one starts with these.
+    pub fn set_options(&self, options: BTreeMap<String, bool>) {
+        self.inbox.change(|s| {
+            s.close();
+            s.options = Some(options);
+        });
+    }
+
     /// A fresh instance with the same grants: from now on nothing of the running one is carried
     /// out and what is queued for it is dropped. It gets a `stop` with `reason` once its
-    /// services are closed; a running call ends by itself first, within its deadline. A command
-    /// that waits already ends the instance too, so it stands.
+    /// services are closed; a running call ends by itself first, within its deadline. The first
+    /// reason stands, and a stop or other grants that wait already end the instance too.
     pub fn restart(&self, reason: StopReason) {
         self.inbox.change(|s| {
             s.close();
-            if s.command.is_none() {
-                s.command = Some(Command::Restart(reason));
-            }
+            s.restart.get_or_insert(reason);
         });
+    }
+
+    /// The sign-in the host kept is gone or another: the instance is told `sign_in_change`, and a
+    /// fresh one starts with what is stored then.
+    pub fn sign_in_changed(&self) {
+        self.restart(StopReason::SignInChange);
     }
 
     /// After [`Control::stop`]: ends a running call at the engine's next look at its stop flag.

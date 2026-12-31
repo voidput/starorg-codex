@@ -60,17 +60,25 @@ jobs:
         run: |
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-      # LAN view, the stream overlay and the telemetry relay (src/lan.rs, src/overlay.rs,
-      # src/relay.rs) are in `default`, so in every shipped build and in the checks above. This
-      # keeps the build without them (`--no-default-features`: no control for them, no socket, no
-      # relay request or keyring read, "Not in this version" in the Plugins list) clean and its
-      # tests green.
+      # LAN view and the stream overlay (src/lan.rs, src/overlay.rs) are in `default`, so in every
+      # shipped build and in the checks above. The telemetry relay (src/relay.rs) is not, since 2.3:
+      # the checks above cover the app without it (no row in the Plugins list, no relay request or
+      # keyring read). This keeps the build without all three (`--no-default-features`: no control
+      # for them, no socket) clean and its tests green.
       - name: Without LAN view, the overlay and the relay
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
         run: |
           cargo clippy --all-targets --locked --no-default-features -- -D warnings
           cargo test --locked --no-default-features --lib
+      # In no shipped build; its code stays tested until it moves to its own plugin
+      # (docs/plans/specs/relay-plugin.md).
+      - name: With the relay
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        working-directory: app/src-tauri
+        run: |
+          cargo clippy --all-targets --locked --features relay -- -D warnings
+          cargo test --locked --features relay --lib
       # Microsoft Store flavour (docs/windows.md): never asks GitHub, no updater; with "Check for
       # updates" on it asks the Microsoft Store through Windows. On windows-latest this compiles
       # and lints the cfg(all(windows, feature = "store")) Store query (src/update/store_probe.rs).

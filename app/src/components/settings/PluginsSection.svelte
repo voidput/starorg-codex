@@ -12,9 +12,10 @@
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import PluginHead from '@/components/settings/plugins/PluginHead.svelte';
   import { pluginsApi, type PluginAudit } from '@/lib/contract/plugins';
+  import KeptData from '@/components/settings/plugins/KeptData.svelte';
+  import PackageNotices from '@/components/settings/plugins/PackageNotices.svelte';
+  import PrivatePlugins from '@/components/settings/plugins/PrivatePlugins.svelte';
   import { auditKindText, cardShown, pluginGroups, pluginsSummary, type PluginNode } from '@/lib/plugins';
-  import { Button } from '@/components/ui/button';
-  import { PACKAGE_ACTION, packageView } from '@/lib/pluginpackage';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
@@ -37,19 +38,19 @@
   });
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
-  const groups = $derived(pluginGroups(plugins.rows));
-  const packages = $derived(plugins.list?.packages);
-  /** The repair is on each stopped row too; here for when no row shows it. */
-  const repair = $derived(!!packages?.stop_list_damaged && !plugins.rows.some((p) => p.package && packageView(p.package, packages).actions.includes('repair_list')));
+  const all = $derived(pluginGroups(plugins.rows));
+  const groups = $derived(all.filter((g) => g.party !== 'private'));
+  /** What the user signed and installed. Its part of the list also has the keys, so it shows without a row too. */
+  const own = $derived(all.find((g) => g.party === 'private'));
   const error = $derived(pluginSwitch.error ?? (plugins.list ? null : plugins.error));
 </script>
 
-{#snippet rows(nodes: PluginNode[], label: string)}
+{#snippet nodes(list: PluginNode[], label: string)}
   <ul class="grid gap-2" aria-label={label}>
-    {#each nodes as n (n.plugin.id)}
+    {#each list as n (n.plugin.id)}
       <li class="grid gap-2">
         <div class="grid gap-1 rounded-md border px-3 py-1.5" data-plugin={n.plugin.id}><PluginHead p={n.plugin} /></div>
-        {#if n.kids.length}<div class="border-l pl-3 sm:ml-3">{@render rows(n.kids, `Plugins that need ${n.plugin.name}`)}</div>{/if}
+        {#if n.kids.length}<div class="border-l pl-3 sm:ml-3">{@render nodes(n.kids, `Plugins that need ${n.plugin.name}`)}</div>{/if}
       </li>
     {/each}
   </ul>
@@ -65,22 +66,22 @@
       {#if plugins.list?.error}
         <p class="text-destructive text-[12px]" role="alert">Plugins are off: {plugins.list.error}</p>
       {:else}
+        <PackageNotices />
         {#each groups as g (g.party)}
           <section class="grid gap-2" aria-labelledby="plugins-group-{g.party}" data-plugin-group={g.party}>
             <h3 id="plugins-group-{g.party}" class="flex flex-wrap items-baseline gap-x-2 text-[13px] font-medium">
               {g.title}
               <span class="text-muted-foreground text-[12px] font-normal">{pluginsSummary(g.rows)}</span>
             </h3>
-            {@render rows(g.tree, g.title)}
+            {@render nodes(g.tree, g.title)}
           </section>
         {/each}
-      {/if}
-      {#if packages && (packages.from_file || repair)}
-        <div class="flex flex-wrap items-center gap-2" data-plugin-files>
-          {#if packages.from_file}<Button size="sm" variant="outline" class="min-h-11" disabled={pluginPackages.busy} onclick={() => void pluginPackages.fromFile()}>Install from a file…</Button>{/if}
-          {#if repair}<Button size="sm" variant="outline" class="min-h-11" disabled={pluginPackages.busy} onclick={() => void pluginPackages.repairStopList()}>{PACKAGE_ACTION.repair_list}</Button>{/if}
-        </div>
-        {#if pluginPackages.error}<p class="text-destructive text-[12px]" role="alert">{pluginPackages.error}</p>{/if}
+        {#if pluginPackages.private}
+          <PrivatePlugins summary={own ? pluginsSummary(own.rows) : ''}>
+            {#snippet rows()}{#if own}{@render nodes(own.tree, own.title)}{/if}{/snippet}
+          </PrivatePlugins>
+        {/if}
+        <KeptData />
       {/if}
       {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
       <DetailsToggle controls="plugins-activity" label="Show activity" class="min-h-11" bind:open={activityOpen} />

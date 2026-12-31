@@ -510,6 +510,7 @@ impl Rig {
             clock: Arc::new(SystemClock),
             random: Box::new(super::super::plugin::random),
             app_version: "2.3.0".into(),
+            options: std::collections::BTreeMap::default(),
             on_denied: Arc::new(move |scope, what| lock(&d).push(format!("{scope} {what}"))),
         })
         .unwrap();
@@ -819,6 +820,7 @@ fn an_action_without_its_grant_is_dropped() {
         clock: Arc::new(SystemClock),
         random: Box::new(super::super::plugin::random),
         app_version: "2.3.0".into(),
+        options: std::collections::BTreeMap::default(),
         on_denied: Arc::new(|_, _| {}),
     })
     .unwrap();
@@ -1064,6 +1066,20 @@ fn no_reopen_after_a_final_close() {
             "Some words of the relay",
             Status::Refused {
                 reason: starorg_relay::rooms::OTHER_ROOM_REASON.into(),
+            },
+        ),
+        (
+            4410,
+            "Some words of the relay",
+            Status::Refused {
+                reason: "The room has ended.".into(),
+            },
+        ),
+        (
+            4402,
+            "Some words of the relay",
+            Status::Refused {
+                reason: "The relay needs a new permission for this room. Ask who runs it.".into(),
             },
         ),
         (4401, "token expired", Status::NeedsSignIn),

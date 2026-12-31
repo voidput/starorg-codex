@@ -3,8 +3,8 @@
 //!
 //! | Old file | Tests | Now |
 //! |---|---|---|
-//! | `relay/tests.rs` | 66 | 55 run as they are over the slot's host; 11 are in [`RENEWALS`] |
-//! | `relay/tests_off.rs` | 6 | run as they are |
+//! | `relay/tests.rs` | 68 | 57 run as they are over the slot's host; 11 are in [`RENEWALS`] |
+//! | `relay/tests_off.rs` | 7 | run as they are |
 //! | `relay/tests/team.rs` | 12 | run as they are |
 //! | `relay/tests_session.rs` | 17 | run as they are (the last one came with the port) |
 //! | `relay/tests_rooms.rs` | 12 | run as they are |
@@ -216,7 +216,7 @@ const ROW: &[Moved] = &[
 
 /// Files whose every test runs in this build too.
 const AS_THEY_ARE: &[(&str, usize)] = &[
-    (include_str!("../../../relay/tests_off.rs"), 6),
+    (include_str!("../../../relay/tests_off.rs"), 7),
     (include_str!("../../../relay/tests/team.rs"), 12),
     (include_str!("../../../relay/tests_session.rs"), 17),
     (include_str!("../../../relay/tests_rooms.rs"), 12),
@@ -260,7 +260,7 @@ fn names(table: &[Moved]) -> Vec<&'static str> {
 #[test]
 fn every_old_test_has_its_place() {
     let host = tests_in(HOST);
-    assert_eq!(host.len(), 66);
+    assert_eq!(host.len(), 68);
     let gone: Vec<&str> = (host.iter().filter(|(_, out)| *out))
         .map(|(n, _)| *n)
         .collect();

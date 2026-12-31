@@ -211,6 +211,15 @@ test('the monitor list keeps one that is not connected, and finds one that moved
   assert.deepEqual(pickMonitor('main', list), { monitor_name: null, monitor_x: null, monitor_y: null });
 });
 
+test('monitors are listed by model, never by the device path they are saved by', () => {
+  const w = (n: number, model: string | null, x: number) => ({ name: `\\\\.\\DISPLAY${n}`, model, x, y: 0, width: 1920, height: 1080, scale: 1, primary: x === 0 });
+  const list = [w(1, 'TWIN', 0), w(4, 'TWIN', 1920), w(3, null, -1920)];
+  const p = { monitor_name: '\\\\.\\DISPLAY7', monitor_x: 0, monitor_y: 0 } as GameOverlayPrefs;
+  const { options } = monitorOptions(p, list);
+  assert.deepEqual(options.map((o) => o.label), ['The main monitor (now TWIN, 1920 x 1080)', 'TWIN, 1920 x 1080 (main)', 'TWIN, 1920 x 1080, right of the main monitor', 'Monitor 3, 1920 x 1080, left of the main monitor', 'Monitor 7 (not connected)']);
+  assert.equal(pickMonitor('1', list)?.monitor_name, '\\\\.\\DISPLAY4', 'saved by the name it is matched by');
+});
+
 test('the picture of a wider screen: the block where it sits, or the panels out at the edges', () => {
   assert.ok(sameShape({ w: 1920, h: 1080 }, { w: 2560, h: 1440 }));
   assert.ok(!sameShape({ w: 1920, h: 1080 }, { w: 2560, h: 720 }));
@@ -226,6 +235,37 @@ test('the picture of a wider screen: the block where it sits, or the panels out 
   assert.deepEqual(at('spread').parts[0], [0, 0, 0.125, 0.25]);
   const far = screenPicture(wide, hd, [{ x: 0.75, y: 0.75, w: 0.25, h: 0.25 }], { fit: 'spread', anchor: 'center', scale: 1 }).parts[0]!;
   assert.ok(Math.abs(far[0] + far[2] - 1) < 1e-9 && Math.abs(far[1] + far[3] - 1) < 1e-9);
+});
+
+/** Every module of src/ that `entry` loads with the page (static imports; types are not loaded), each with the first that asks for it. */
+function modulesOf(entry: string): Map<string, string> {
+  const src = new URL('../src/', import.meta.url);
+  const out = new Map<string, string>([[entry, '']]);
+  for (const from of out.keys()) {
+    if (from.endsWith('.css')) continue;
+    const text = readFileSync(new URL(from, src), 'utf8');
+    for (const m of text.matchAll(/^[ \t]*(?:import|export)\s+(?!type\b)(?:([^;'"`]*?)\s*from\s*)?'([^'\n]+)'/gm)) {
+      const names = /^\{([^}]*)\}$/.exec(m[1] ?? '')?.[1];
+      if (names !== undefined && names.split(',').every((n) => !n.trim() || n.trim().startsWith('type '))) continue;
+      const at = m[2]!.startsWith('@/') ? new URL(m[2]!.slice(2), src) : m[2]!.startsWith('.') ? new URL(m[2]!, new URL(from, src)) : null;
+      const file = at && ['', '.ts', '/index.ts'].map((x) => new URL(at.href + x)).find((u) => /\.(ts|svelte|css)$/.test(u.pathname) && existsSync(u));
+      const name = file && file.href.slice(src.href.length);
+      if (name && !out.has(name)) out.set(name, from);
+    }
+  }
+  return out;
+}
+
+test('the game overlay page loads no module of the app\'s own pages', () => {
+  // Modules of the app's own pages. Vite shakes a module once for every page that shares it, so one
+  // import here of one small function brings in all the main window uses of its module: take that
+  // function from the small module of its own beside it (actionNames.ts, telemetryFormat.ts,
+  // overlay/arcs.ts, designer/screenShape.ts, designer/keyState.ts and the like).
+  const mustNot = ['lib/telemetry.ts', 'lib/missions.ts', 'lib/timers.ts', 'lib/daylight.ts', 'lib/makerTheme.ts', 'lib/overlay/items.ts', 'lib/overlay/graphic.ts', 'lib/overlay/stream.ts', 'lib/cockpit/grid.ts', ...['catalog', 'designs', 'designStream', 'editor', 'keys', 'overlayDesigns', 'pageLogic', 'panelOverlay', 'panelStream', 'partOptions', 'share', 'shapes', 'wheel'].map((n) => `lib/designer/${n}.ts`)];
+  const reached = modulesOf('gameOverlay.ts');
+  assert.ok(reached.has('components/designer/PanelBody.svelte') && reached.has('lib/designer/panel.ts'), 'the walk reads the imports');
+  assert.deepEqual(mustNot.filter((n) => !existsSync(new URL(`../src/${n}`, import.meta.url))), [], 'the list names real files');
+  assert.deepEqual(mustNot.filter((n) => reached.has(n)).map((n) => `${n} from ${reached.get(n)}`), []);
 });
 
 test('bundle budget: the game overlay page is small, silent and loads no screen of the app', (t) => {

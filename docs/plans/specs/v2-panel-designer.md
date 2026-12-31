@@ -726,7 +726,7 @@ Readings taken where this spec or the brief is open, and differences:
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
-  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 10 pages,
+  name, look?, parent?, shared?, panels: [{ id, panel, tabs? }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 24 pages,
   24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
   are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
   (made its own first) and into every other customised shape with room. Duplicate makes a
@@ -1194,7 +1194,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Session: played, done, accepted, failed, blueprints, disconnects, ships lost, deaths |  | session | `mission.session.*` | v2, have (P5) |
 | Money: balance, net, income, spent, per hour |  | session | never in a panel (the wallet rule; net and rate come from the balance) | left out on purpose |
 | Respawn countdowns of two named contracts, log, earnings per hour (sc-gilly) | | | cooldowns by name for every contract on Missions & stats; `mission.cooldown.*` for a panel | another screen; the names are Identity |
-| Shard id, region, visits |  | side, session | `identity.shard` | Identity |
+| Shard id, region, visits |  | side, session | `pc.shard`, `pc.shard.id`, `pc.region` and more, on the player's own screens; visits: Missions & stats | have, but the visits |
 | Server health and score, ping, loss, server frame rate | yes | side | `mission.server.*`, `game.net.*` | have (P7) |
 | Long-term statistics, regions, ships flown |  | stats | Missions & stats | not a panel (history, not live) |
 | Arena Commander: map, wave, score |  | yes | that you are in Arena Commander, `game.log.place` in `builtin-log-session`; no map, wave or score | part; the rest: No data as a signal |
@@ -1261,6 +1261,36 @@ titles, cooldown names, the ship's own name, people and the wallet are not part 
   leaves such a panel out and its neighbours take the room (`pageWithout` in designs.ts, `isPcOnly` in
   panel.ts; a page of nothing else keeps them and reads "Not shown here"). The designer's live previews
   follow the main window's switch.
+
+**The server you are on, on your own screens (as built, 2026-12-30).** Asked for by the owner: the shard and the
+region, so that players see which server they are on; then the pieces of it one by one, the full id included.
+
+- **Ids**, in the picker's group "This PC only": `pc.shard` (`USE1B · 020`), `pc.region` (`US East`), `pc.server` (both in one
+  line, `US East · shard 020`), `pc.region.code`, `pc.shard.number` (with its zeros, as the game writes it and the app
+  shows it), `pc.shard.id` (whole, as written), `pc.channel`, `pc.server.time` (seconds since the join, or since the game
+  changed the shard) and `pc.queue.eta`. The `pc.` family already is in no catalogue, on no bus and in no rule.
+  `identity.shard` and `identity.shard_id` are untouched and as blocked as before. The queue position and the count of
+  disconnects were signals already (`game.log.queue_position`, `game.log.disconnects`) and have no twin here.
+- **A block of its own**, `server_values`, not `pc_values`: the overlay over the game gets it too, and the switch
+  "Place and destination" leaves it alone. Built by `contract/server_values.rs` from `TelemetryHost::latest_server()`;
+  its revision counts into `seq`. `null` is no server, `{"special": "needs_log"}` is Read Game.log events off, and a
+  recording reads N/A.
+- **Source.** Game.log wins wherever it is read, also when it says "no server": it has the joins and the leaves,
+  while a frame only repeats the last id. With the log off, the shard, its code, number and id come from the frames'
+  `game.debug.shard_id`, held for 30 s at most and over no gap in the frames; the region, the time and the queue need the
+  log. The channel is the one the stream is from. All need the live link to be connected, so closing the game
+  clears them at once. An Arena match shows none.
+- **An id of another shape** gives no name, code or number, only `pc.shard.id`, and that only for letters, digits, `_` and
+  `-`, 64 at most: never an address. The game names no server but by its shard.
+- **Guards.** As the team parts: `PanelPrivacy.server` is false on every design as read and set by the game
+  overlay's host alone, so a stream's projection keeps the part and serves no value. Tests read what goes out: the
+  stream sources' bytes, the bridge's routes, a device's answer, the relay's feed, and the word list over the
+  sources (`tests_plugins.rs`).
+- **Elsewhere** the part keeps its place and reads "Not shown here", also on a phone, where a panel of places is left out.
+- **`builtin-server-info`**, "Server info", in no ready-made cockpit or overlay: region, shard number and time large, the channel (and
+  where there is room the disconnects) small. A panel's arrangement goes by its shape and not its size, so the full id, too
+  long for a small tile, is left to a panel of one's own. "Not on a server" and "In an arena match" come by
+  `game.log.place`, which a rule may read.
 
 **Every key says what it really presses (2026-12-29).** The line "Press: <real action>" shows on any key,
 switch, selector and wheel whose label says something else, also in an imported panel, whatever its state;

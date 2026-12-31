@@ -3,7 +3,8 @@
    * Overlays & screens > Cockpits (docs/plans/specs/cockpit-group.md): the one place to open a cockpit (a
    * screen design shown live) and to set up where it opens.
    * 1. Open now (OpenNow.svelte): the open displays and the saved sets; then what the player's
-   *    assistant drafted, when something waits (AssistantDrafts.svelte).
+   *    assistant drafted, when something waits (AssistantDrafts.svelte). A draft's live view takes
+   *    the place of the whole page.
    * 2. The gallery: yours, ready-made (ReadyMade.svelte), from packs (PackScreens.svelte). Each card has Open (a display of its own, or that one to the front) and
    *    "Open on…" (OpenOn.svelte), with Edit or Duplicate in it.
    * 3. Display settings (DisplaySettings.svelte), closed by default; a link to the older "Display
@@ -19,6 +20,7 @@
   import DisplaySettings from '@/components/telemetry/displays/DisplaySettings.svelte';
   import OpenNow from '@/components/telemetry/displays/OpenNow.svelte';
   import OpenOn from '@/components/telemetry/displays/OpenOn.svelte';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { cn } from '@/lib/utils';
   import { tick, untrack } from 'svelte';
@@ -65,6 +67,8 @@
     return { destroy: () => o.disconnect() };
   }
 
+  /** The assistant's draft whose live view is open. */
+  let liveDraft = $state<string | null>(null);
   let settings = $state(false);
   let settingsBtn = $state<HTMLButtonElement | null>(null);
   $effect(() => {
@@ -108,11 +112,12 @@
 
 <!-- keepPlace does what the browser's own scroll anchoring does in some webviews only. -->
 <div class="grid gap-5 [overflow-anchor:none]">
-  <div use:keepPlace><OpenNow /></div>
-  <div use:keepPlace class="dz empty:hidden">{#if designer.loaded}<AssistantDrafts {sample} full={noRoom} onedit={edit} />{/if}</div>
-  <div class="dz grid gap-4">
+  <div use:keepPlace hidden={liveDraft !== null}><OpenNow /></div>
+  <div use:keepPlace class="dz empty:hidden">{#if designer.loaded}<AssistantDrafts {sample} full={noRoom} onedit={edit} bind:live={liveDraft} />{/if}</div>
+  <div class="dz grid gap-4" hidden={liveDraft !== null}>
     <div class="flex flex-wrap items-center gap-3">
       <p class="text-muted-foreground min-w-0 flex-1 text-[13px]">A cockpit is a set of live panels for one display: a second monitor, a touch strip, a tablet. Previews use made-up values.</p>
+      <SetupLink only="screens" label="Set up my screens" />
       <Button variant="outline" class="pointer-coarse:min-h-11" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button>
     </div>
     <DesignerFileNotice />
@@ -149,7 +154,7 @@
     {/if}
   </div>
 
-  <section class="grid gap-3 border-t pt-3" aria-labelledby="display-settings">
+  <section class="grid gap-3 border-t pt-3" aria-labelledby="display-settings" hidden={liveDraft !== null}>
     <h2 id="display-settings">
       <button bind:this={settingsBtn} type="button" class="focus-visible:ring-ring/60 flex min-h-8 w-full items-center gap-2 rounded-md text-left text-[15px] font-semibold outline-none focus-visible:ring-2 pointer-coarse:min-h-11" aria-expanded={settings} aria-controls="display-settings-body" onclick={() => (settings = !settings)}>
         <ChevronRight class={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', settings && 'rotate-90')} aria-hidden="true" />

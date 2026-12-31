@@ -34,7 +34,7 @@ pub enum StopReason {
     /// A stop or start the host made itself: the leave clock, the launch settle, the rejoin when
     /// the game comes back, the answer to "Reconnect to the last room?".
     HostSession,
-    /// The relay closed with 1008, 4401, 4403 or 4409.
+    /// The relay closed with 1008, 4401, 4402, 4403, 4409 or 4410.
     FinalClose,
     /// A changed address, room, name in the room or room password.
     SettingsChange,

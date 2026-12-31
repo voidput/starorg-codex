@@ -286,6 +286,11 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 - Check: a serde test that an action binding with a signal source fails to parse; a profile
   migration test that schema 4 holds only the two kinds; the manifest schema test has no
   field that names both a signal and an action.
+- App switches (`app_switch_set`, [cockpit-controls.md](cockpit-controls.md)) are under R29 and R30 too: no
+  alert rule, page rule, `show` rule or signal flips one, no plugin, `/v2` route or MCP tool reaches it, and one
+  press is one request. The list is a closed enum; a display may call it, a paired device, a stream, the game
+  overlay and a draft may not (`REMOTE_NEVER`, `draft_blocks`). Starting the relay, the stream overlay,
+  the bridge or Dumper's Repo only asks in the main window, whatever was on before.
 - Residual: a 1.x-style API client can poll and press on its own. That is true today and it
   is the client author's code; the action scope and its prompt say so.
 
@@ -470,6 +475,13 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   examples that the app's parser reads too), `contract/design_drafts.rs` (rounds, the watch ending with the
   switch), `app/tests/designerdrafts.test.ts` (Replace, bring back, a wrong `own`),
   `app/scripts/render-design-drafts.cjs` (the page, and pictures under the app's CSP).
+- Since 2.3 the player can comment on a draft, go back a round and put a draft on one display
+  ([threats and rules](mcp-cockpit-designs.md#live-drafts-comments-and-a-draft-on-a-display-23-2026-12-30)).
+  R36 stays: a tool reads and answers comments and can neither write nor delete one, and none shows a draft or
+  hears where it is shown. A draft on a display presses nothing: `display::guard` refuses that display's
+  acting commands in Rust until it has heard of the stop. It is in memory only, and no overlay, paired device, bridge or
+  plugin has a route to it. Check: `crates/starorg-mcp/tests/live_drafts.rs`,
+  `contract/tests_design_draft_live.rs`.
 - Residual: text in an imported design is given to the assistant as data and the tools say so, but
   what a model does with it is not ours to enforce; it can at worst hand in a draft here, and use whatever
   other tools the player gave it.
@@ -505,6 +517,9 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   session, and KDE behaviour is not checked yet; X11 lets any program read the screen, so the
   focus rule is the app's own. How the "game in front" check works on each desktop
   ([game overlay](game-overlay.md) already reads it on KDE through KWin).
+- Proposed (2026-12-30, not agreed): the owner wants plugins to extend text reading. The
+  [screen reader](screen-reader.md) keeps this rule: the app reads the picture, a plugin names the
+  fields and gets checked numbers and listed words, never a picture or free text.
 - Residual: any program with the user's rights can already take pictures of the screen on X11
   and Windows; this rule only keeps the app and its plugins from adding one more way.
 

@@ -629,6 +629,21 @@ fn the_row_follows_the_connection_and_every_state_has_a_next_step() {
         a.until(code);
         a.agree(true);
     }
+    // A room that is over is said in the app's own words.
+    for reason in [
+        "The room has ended.",
+        "The relay needs a new permission for this room. Ask who runs it.",
+    ] {
+        relay.set_status(S::Refused {
+            reason: reason.into(),
+        });
+        a.until("error_refused");
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !format!("{:?}", a.row()).contains(reason) {
+            assert!(std::time::Instant::now() < end, "{reason}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
     // And back: a row that said "error" while data goes out again would be wrong.
     relay.set_status(S::Connected {
         room: ROOM.into(),
@@ -760,14 +775,22 @@ fn without_the_relay_the_row_says_so_and_nothing_is_read() {
     assert_eq!((reads.load(Ordering::SeqCst), relay.seen().spawned), (0, 0));
 }
 
-/// The build's own list follows the feature.
+/// The build's own list follows the feature: an available row, or none at all.
 #[test]
 fn the_shipped_row_follows_the_build() {
-    let p = RelayPlugin::new(BackendLink::default(), crate::relay::RELAY_AVAILABLE);
-    assert_eq!(
-        p.availability() == Availability::Available,
-        cfg!(feature = "relay")
+    let devices = crate::devices::DevicesRuntime::new(
+        starorg_devices::Registry::new(Arc::new(crate::devices::NoDevices)),
+        starorg_signals::Bus::new(),
     );
+    let sealed = super::super::builtin_registry(&BackendLink::default(), &devices)
+        .seal()
+        .unwrap_or_else(|e| panic!("{e}"));
+    let there = sealed.order().iter().any(|i| i.as_str() == RELAY_ID);
+    assert_eq!(there, cfg!(feature = "relay"));
+    for available in [true, false] {
+        let p = RelayPlugin::new(BackendLink::default(), available);
+        assert_eq!(p.availability() == Availability::Available, available);
+    }
 }
 
 /// As `crate::run` at exit: the relay first, then the plugin host. Sharing stops once.

@@ -52,6 +52,7 @@
   import Cast from '@lucide/svelte/icons/cast';
   import Joystick from '@lucide/svelte/icons/joystick';
   import Compass from '@lucide/svelte/icons/compass';
+  import Receipt from '@lucide/svelte/icons/receipt-text';
   import Timer from '@lucide/svelte/icons/timer';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import { DropdownMenu } from 'bits-ui';
@@ -74,7 +75,7 @@
     scoped?: boolean; current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Live and Overlays & screens show), off or not known yet (neither). */ telemetry?: boolean | null; /** What depends on a plugin or the build (lib/nav.ts). */ parts?: NavParts; /** Pages of things that are off, or not read yet. */ off?: NavOff; /** Drafts of the player's assistant that wait on the Cockpits page. */ waiting?: number } = $props();
   const mark = (id: ScreenId) => (id === 'tele-screens' && waiting ? `${waiting} ${waiting === 1 ? 'draft waits' : 'drafts wait'}` : null);
 
-  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, timers: Timer, nav: Compass, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'game-overlay': Layers, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
+  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, timers: Timer, nav: Compass, trades: Receipt, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'game-overlay': Layers, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const ALL = $derived(sidebarGroups(dev, telemetry, parts, off, current));
   const NAV = $derived(scoped ? ALL.filter((g) => g.items.some((i) => i.id === current || i.children?.some((c) => c.id === current))) : ALL);
   const NAV_ITEMS = $derived(flatItems(NAV));

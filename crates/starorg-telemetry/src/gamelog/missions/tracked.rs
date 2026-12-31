@@ -6,9 +6,11 @@
 //! - `true`: this row is the one the frame's details name;
 //! - `false`: nothing is tracked, there is no frame, or the details name another contract;
 //! - `None` (`null`): the game tracks a contract but its details are missing or name
-//!   nothing, so no row can be matched (one open contract is still no proof: no guess).
+//!   nothing, so no row can be matched (one open contract is still no proof: no guess); or
+//!   several open rows have its title and nothing tells which (only those rows are `None`).
 //!
-//! A row is found by its title (what has worked so far). Only when no title matches is the
+//! A row is found by its title (what has worked so far). Of several with that title it is the
+//! one with the frame's contract id, else the only one that names the current objective. Only when no title matches is the
 //! frame's `contract_id` compared with the row keys ([`key_of`] of it): that it equals
 //! Game.log's mission id is not verified, so such a match is [`TrackedMatch::IdUnverified`]. The
 //! id is only hashed here; it is never kept or shown. Details naming a title no open row has
@@ -78,6 +80,52 @@ fn uint(v: Option<&Value>) -> Option<i64> {
     }
 }
 
+/// An objective whatever its count says: `Deliver 3/8 SCU:` is `deliver 8 scu`.
+fn uncounted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut digits = String::new();
+    let mut it = s.trim().trim_end_matches(':').trim().chars().peekable();
+    while let Some(c) = it.next() {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        if c == '/' && !digits.is_empty() && it.peek().is_some_and(char::is_ascii_digit) {
+            digits.clear();
+            continue;
+        }
+        out.push_str(&digits);
+        digits.clear();
+        out.extend(c.to_lowercase());
+    }
+    out + &digits
+}
+
+/// Of the rows `same` (one title), the tracked one; `None`: nothing tells which.
+fn one_of(
+    active: &[ActiveMission],
+    same: &[usize],
+    id: Option<&str>,
+    objective: Option<&str>,
+) -> Option<usize> {
+    if let [one] = same {
+        return Some(*one);
+    }
+    if let Some(i) = same.iter().find(|i| Some(active[**i].key.as_str()) == id) {
+        return Some(*i);
+    }
+    let want = uncounted(objective?);
+    let mut hits = same.iter().filter(|i| {
+        let a = &active[**i];
+        let named = a.steps.iter().filter_map(|s| s.text.as_ref());
+        named.chain(&a.objective).any(|t| uncounted(t) == want)
+    });
+    match (hits.next(), hits.next()) {
+        (Some(i), None) => Some(*i),
+        _ => None,
+    }
+}
+
 fn text(v: Option<&Value>) -> Option<&str> {
     v?.as_str().filter(|s| !s.trim().is_empty())
 }
@@ -134,9 +182,17 @@ pub fn overlay(view: &mut MissionsView, tracked: Option<&Value>) {
     let by_id = id_key
         .as_deref()
         .and_then(|k| active.iter().position(|a| a.key == k));
-    let by_title = want
-        .as_deref()
-        .and_then(|t| active.iter().position(|a| a.title == t));
+    let same: Vec<usize> = (0..active.len())
+        .filter(|i| want.as_deref() == Some(active[*i].title.as_str()))
+        .collect();
+    let by_title = one_of(active, &same, id_key.as_deref(), objective.as_deref());
+    if by_title.is_none() && !same.is_empty() {
+        for i in same {
+            active[i].tracked = None;
+        }
+        view.tracked_contract = out;
+        return;
+    }
     // The title wins when both match (sc-telemetry tries the id first; its match is the
     // unverified one).
     let (at, how) = match (by_title, by_id) {
@@ -163,6 +219,7 @@ pub fn overlay(view: &mut MissionsView, tracked: Option<&Value>) {
                     objective: None,
                     objectives_done: None,
                     objectives_total: None,
+                    steps: Vec::new(),
                     expires_ms: None,
                     expires_basis: MissionLimitBasis::None,
                     tracked: Some(true),

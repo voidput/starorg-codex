@@ -7,16 +7,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use starorg_core::source::plugin_index::{AtBuild, IndexState, StateError, state_path};
-use starorg_plugin_api::manifest::ValueDecl;
+use starorg_plugin_api::manifest::{LinkDecl, OpenDecl, SignIn, ValueDecl};
 use starorg_plugin_api::{Manifest, PluginId, Version, within_ceiling};
 use starorg_plugin_host::content::ContentItem;
 use starorg_plugin_host::installed::{self, Installed, InstalledError, installed_path};
-use starorg_plugin_host::package::{KeyId, Member};
-use starorg_plugin_host::sandbox::{Failure, PackageFacts, PackageState, package_state};
+use starorg_plugin_host::package::{KeyId, Member, Package, PackageError};
+use starorg_plugin_host::private::{KeyStore, Unread, is_private_slot};
+use starorg_plugin_host::sandbox::{Failure, PackageFacts, PackageState, package_state, values};
 use starorg_plugin_wasm::{LoadError, Module};
 
 use super::engine::{Loaded, load_failure};
 use super::slots::{DEFAULT_MEMORY, SlotDef};
+
+const TOO_MUCH: &str = "it asks for more than this app allows it";
 
 type Stamp = Option<(SystemTime, u64)>;
 
@@ -43,6 +46,11 @@ pub struct Packages {
     developer: Developer,
     /// The key ids of every row.
     keys: BTreeMap<PluginId, Vec<KeyId>>,
+    /// There is a row for the official list's plugins. Without one the stop list decides nothing
+    /// and nothing can repair it, so its file is not read.
+    listed: bool,
+    /// The user's own keys; `None`: this app takes no private plugins.
+    private: Option<Arc<KeyStore>>,
     seen: Mutex<Option<Seen>>,
     /// Stopped while their files or grants change.
     changing: Mutex<BTreeSet<PluginId>>,
@@ -50,10 +58,14 @@ pub struct Packages {
 
 /// An installed package that was read and checked.
 pub struct Checked {
+    /// Of the package file all of this was read from.
+    sha256: [u8; 32],
     manifest: Manifest,
     /// `None`: a package of content only.
     wasm: Option<Vec<u8>>,
     content: Vec<ContentItem>,
+    /// The id inside a private plugin's package.
+    own: Option<PluginId>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -68,7 +80,12 @@ impl Seen {
 }
 
 impl Packages {
-    pub fn new(data: Option<PathBuf>, developer: Developer, slots: &'static [SlotDef]) -> Packages {
+    pub fn new(
+        data: Option<PathBuf>,
+        developer: Developer,
+        slots: &'static [SlotDef],
+        private: Option<Arc<KeyStore>>,
+    ) -> Packages {
         let keys = slots.iter().filter_map(|s| {
             let ids = s.keys.iter().filter_map(|k| KeyId::of_public_key(k));
             Some((PluginId::parse(s.id).ok()?, ids.collect()))
@@ -77,6 +94,8 @@ impl Packages {
             data,
             developer,
             keys: keys.collect(),
+            listed: slots.iter().any(|s| !s.is_private()),
+            private,
             seen: Mutex::default(),
             changing: Mutex::default(),
         }
@@ -84,6 +103,10 @@ impl Packages {
 
     pub fn data(&self) -> Option<&Path> {
         self.data.as_deref()
+    }
+
+    pub fn private_keys(&self) -> Option<&Arc<KeyStore>> {
+        self.private.as_ref()
     }
 
     pub fn developer(&self) -> bool {
@@ -119,7 +142,10 @@ impl Packages {
             *seen = Some(Seen {
                 stamps,
                 installed: Installed::read(data),
-                index: IndexState::load(data),
+                index: match self.listed {
+                    true => IndexState::load(data),
+                    false => Ok(IndexState::default()),
+                },
             });
         }
         seen
@@ -135,6 +161,17 @@ impl Packages {
         let Some(data) = &self.data else {
             return PackageState::NotInstalled;
         };
+        // The keyring is asked for a private plugin that is there and may run, and never while the
+        // files are held.
+        let private = self.private.as_ref();
+        let private = (private.filter(|_| is_private_slot(id.as_str()))).map(|keys| {
+            if developer && self.is_installed(id) {
+                keys.read()
+            } else {
+                // Not asked: "not installed" and "needs Developer tools" come before it.
+                Err(Unread::NotOpened)
+            }
+        });
         let seen = self.seen(data);
         let Some(s) = seen.as_ref() else {
             return PackageState::InstalledListUnreadable;
@@ -150,6 +187,7 @@ impl Packages {
                 keys: self.keys.get(id).map_or(&[], Vec::as_slice),
                 now: now.map_or(0, |d| d.as_secs()),
                 developer,
+                private: private.as_ref().map(|p| p.as_ref().map_err(|e| *e)),
             },
         );
         // There is no official list yet for a package made on this PC. Every other rule, a block
@@ -162,7 +200,7 @@ impl Packages {
     }
 
     /// The stop list is damaged, so that a repair would take it. Not one that a newer app wrote,
-    /// or that cannot be opened.
+    /// or that cannot be opened, and none in an app without a row for the official list's plugins.
     pub fn stop_list_damaged(&self) -> bool {
         let Some(data) = &self.data else {
             return false;
@@ -182,6 +220,20 @@ impl Packages {
             .as_ref()
             .and_then(|s| s.installed.as_ref().ok()?.get(id));
         entry.map(|e| e.on()).unwrap_or_default()
+    }
+
+    /// Something is in the slot of `id`, whether or not it may run.
+    pub fn is_installed(&self, id: &PluginId) -> bool {
+        self.installed_file(id).is_some()
+    }
+
+    /// `installed.toml` does not read: what is installed is not known.
+    pub fn list_unreadable(&self) -> bool {
+        let Some(data) = &self.data else {
+            return false;
+        };
+        let seen = self.seen(data);
+        seen.as_ref().is_some_and(|s| s.installed.is_err())
     }
 
     /// Which file of the package of `id` is installed.
@@ -215,8 +267,11 @@ impl Packages {
                 _ => "its files do not read",
             })
         })?;
-        within_ceiling(&package.manifest, stub)
-            .map_err(|_| Failure::Load("it asks for more than this app allows it"))?;
+        if slot.is_private() {
+            self.check_private(&package, &stub.id)?;
+        } else {
+            within_ceiling(&package.manifest, stub).map_err(|_| Failure::Load(TOO_MUCH))?;
+        }
         // Installed by a newer app than this one.
         let v = super::app_version();
         if !(package.manifest).fits_app(Version::new(v.major, v.minor, v.patch)) {
@@ -227,10 +282,32 @@ impl Packages {
             return Err(load_failure(LoadError::TooLarge));
         }
         Ok(Checked {
+            sha256: package.sha256,
             content: package.content().to_vec(),
+            own: package.own_id().cloned(),
             manifest: package.manifest,
             wasm,
         })
+    }
+
+    /// A private package is held to the compiled maximum again, and is the one the user reviewed
+    /// for this slot.
+    fn check_private(&self, package: &Package, slot: &PluginId) -> Result<(), Failure> {
+        let limits = &super::private::LIMITS;
+        limits.check(package).map_err(|e| match e {
+            PackageError::CodeTooBig => load_failure(LoadError::TooLarge),
+            _ => Failure::Load(TOO_MUCH),
+        })?;
+        let list = self.private.as_ref().and_then(|k| k.read().ok());
+        let there = list.as_ref().and_then(|l| l.in_slot(slot));
+        if there
+            .is_none_or(|p| package.own_id() != Some(&p.own_id) || package.sha256 != p.floor_sha256)
+        {
+            return Err(Failure::Load(
+                "it is not the plugin that was installed here",
+            ));
+        }
+        Ok(())
     }
 
     /// [`Self::check`], and its code loaded.
@@ -248,13 +325,50 @@ impl Packages {
 
 impl Checked {
     /// The highest schema number of its database that the package knows.
+    /// Where the package signs in, when it names the host itself.
+    pub fn sign_in(&self) -> Option<&SignIn> {
+        self.manifest.sign_in.as_ref()
+    }
+
     pub fn data_schema(&self) -> u32 {
         self.manifest.capabilities.data_schema
+    }
+
+    /// Whose its value ids are.
+    pub fn slug(&self) -> Option<String> {
+        values::slug_of(self.own.as_ref(), &self.manifest.id)
+    }
+
+    /// What the ids of its documents are made of: a private plugin's own id, so that a design
+    /// finds them again in the other place.
+    pub fn names_documents(&self) -> &str {
+        self.own.as_ref().unwrap_or(&self.manifest.id).as_str()
+    }
+
+    /// The keys of a private plugin's own switches.
+    pub fn switches(&self) -> Vec<String> {
+        let own = self.own.is_some().then_some(&self.manifest.settings);
+        own.into_iter().flatten().map(|f| f.key.clone()).collect()
     }
 
     /// The live values it declares, in name order.
     pub fn values(&self) -> &[ValueDecl] {
         &self.manifest.values
+    }
+
+    /// Which file this is. [`Packages::installed_file`] may be a newer one already.
+    pub fn file(&self) -> [u8; 32] {
+        self.sha256
+    }
+
+    /// The links it takes, in name order.
+    pub fn links(&self) -> &[LinkDecl] {
+        &self.manifest.links
+    }
+
+    /// The buttons on its page, in name order.
+    pub fn opens(&self) -> &[OpenDecl] {
+        &self.manifest.opens
     }
 
     /// Its cockpit content, sorted by kind and name.

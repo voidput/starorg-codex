@@ -21,6 +21,7 @@ use starorg_telemetry::gamelog::redact::{CLEAN_MAX, CleanLine, Known};
 use starorg_telemetry::gamelog::{LineTap, LogEvent, RawLine};
 
 use super::{Start, lock};
+use crate::contract::types::ChannelRef;
 use crate::plugins::{BackendLink, backend};
 
 /// A line this much older than the newest one sent (or than the start) is still live.
@@ -37,7 +38,7 @@ pub const HEADER_LINES: usize = 512;
 pub const HEADER_BYTES: usize = 64 * 1024;
 /// A raw line is cut to this many bytes.
 pub const RAW_MAX: usize = CLEAN_MAX;
-/// How often a row looks whether the log is being read.
+/// How often a row looks whether the log is being read, and the game runs.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 /// The OS user name and the computer name, from the environment, read once.
@@ -497,10 +498,41 @@ impl Hub {
     }
 }
 
+/// Does the game run? `None`: not known.
+pub type GameLook = Box<dyn Fn() -> Option<bool> + Send + Sync>;
+
+/// The game of the channel whose log is read, or was last: a reader that is turned off while
+/// the game runs must not leave a plugin with a game that never ends.
+fn look_at(link: BackendLink) -> GameLook {
+    let last: Mutex<Option<ChannelRef>> = Mutex::default();
+    Box::new(move || {
+        let b = backend(&link)?;
+        let channel = {
+            let mut last = lock(&last);
+            if let Some(now) = b.telemetry_host().target() {
+                *last = Some(now);
+            }
+            last.clone()?
+        };
+        Some(b.telemetry_game_channel(&[channel]).is_some())
+    })
+}
+
+/// The last look, shared by every plugin.
+#[derive(Default)]
+struct Game {
+    runs: Option<bool>,
+    at: Option<Instant>,
+    /// One is on its way.
+    looking: bool,
+}
+
 /// The tap on the reader, shared by every plugin with `log`.
 pub struct LogHub {
     link: BackendLink,
     state: Mutex<Hub>,
+    look: GameLook,
+    game: Mutex<Game>,
 }
 
 impl fmt::Debug for LogHub {
@@ -511,10 +543,53 @@ impl fmt::Debug for LogHub {
 
 impl LogHub {
     pub fn new(link: BackendLink) -> Arc<LogHub> {
+        let look = look_at(link.clone());
+        LogHub::with_look(link, look)
+    }
+
+    pub fn with_look(link: BackendLink, look: GameLook) -> Arc<LogHub> {
         Arc::new(LogHub {
             link,
             state: Mutex::default(),
+            look,
+            game: Mutex::default(),
         })
+    }
+
+    /// What is known of the game; older than [`LOOK_EVERY`], a fresh look follows on a thread of
+    /// its own (it goes through the list of processes), for the next time this is asked.
+    fn game(self: &Arc<Self>, now: Instant) -> Option<bool> {
+        let mut g = lock(&self.game);
+        let old = g.at.is_none_or(|t| now >= t + LOOK_EVERY);
+        if old && !g.looking {
+            let hub = self.clone();
+            let started = std::thread::Builder::new()
+                .name("plugin-game-look".into())
+                .spawn(move || hub.look_now(now));
+            g.looking = started.is_ok();
+        }
+        g.runs
+    }
+
+    /// The same, looked up here and now if it is not known or old: for a start.
+    fn game_at_start(&self, now: Instant) -> Option<bool> {
+        let g = lock(&self.game);
+        if g.runs.is_some() && g.at.is_some_and(|t| now < t + LOOK_EVERY) {
+            return g.runs;
+        }
+        drop(g);
+        self.look_now(now)
+    }
+
+    fn look_now(&self, now: Instant) -> Option<bool> {
+        let runs = (self.look)();
+        let mut g = lock(&self.game);
+        // One that began later has the say.
+        if g.at.is_none_or(|t| now >= t) {
+            (g.at, g.runs) = (Some(now), runs);
+        }
+        g.looking = false;
+        g.runs
     }
 
     /// Is the game's own log being read, for the plugins that hold `log`?
@@ -650,6 +725,8 @@ pub struct LogService {
     /// When to look next whether the log is read, and what the row was told.
     look: Option<Instant>,
     reading: bool,
+    /// Whether the game runs, as this instance was last told.
+    game: Option<bool>,
 }
 
 impl LogService {
@@ -660,12 +737,13 @@ impl LogService {
             feed: None,
             look: None,
             reading: false,
+            game: None,
         }
     }
 
     /// Drops what waits, so nothing of one level reaches the next instance.
     fn close(&mut self) {
-        self.look = None;
+        (self.look, self.game) = (None, None);
         let Some(counts) = self.feed.take().and_then(|id| self.hub.remove(id)) else {
             return;
         };
@@ -694,6 +772,11 @@ impl Service for LogService {
         let sink = Box::new(move |e| events.push(e));
         self.feed = Some(self.hub.add(level, start_ms, sink));
         self.look = Some(cx.now);
+        self.game = self.hub.game_at_start(cx.now);
+    }
+
+    fn start_game(&self) -> Option<bool> {
+        self.game
     }
 
     fn on_action(&mut self, _: &Action, _: &mut Cx<'_>) -> Outcome {
@@ -714,6 +797,15 @@ impl Service for LogService {
             let reading = self.hub.is_reading();
             if std::mem::replace(&mut self.reading, reading) != reading {
                 (self.start.changed)();
+            }
+            if let Some(running) = self.hub.game(cx.now)
+                && self.game != Some(running)
+                && !matches!(
+                    cx.events.push(EventKind::Game { running }),
+                    Pushed::Full | Pushed::Over
+                )
+            {
+                self.game = Some(running);
             }
         }
     }

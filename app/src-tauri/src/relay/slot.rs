@@ -295,6 +295,17 @@ impl RelayHost {
         }
     }
 
+    /// Stop sharing while the gate is closed: nothing is sent now, and nothing is when it opens.
+    pub(super) fn stop_closed(&self) -> CmdResult<()> {
+        let Some(side) = self.inner.slot.as_ref().filter(|_| self.available()) else {
+            return self.need_on();
+        };
+        self.change_stopping(RelayBlock::RelayOff.describe(), || {
+            side.config.sharing_off()
+        })
+        .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))
+    }
+
     /// The consent was for the code that was installed: an update, a block, a changed file or a
     /// removal ends it. Sharing and See my team are off with nothing to reconnect to. May be said
     /// again as long as a block stands. Called while the plugin files are held: it never waits

@@ -16,6 +16,9 @@ Opt-in: while the game window is in front, the app reads the mining scanner (roc
 resistance, instability, composition) and the refinery screen, and fills the signature lookup,
 [ore targets](ore-targets.md) matches and refinery orders without typing.
 
+The capture and the text reading are the [screen reader](screen-reader.md)'s, which plugins extend
+(owner, 2026-12-30); this page keeps what is the mining reader's own.
+
 ## Rules (must hold)
 
 - Off by default; its own switch; a visible "reading the screen" indicator while on.

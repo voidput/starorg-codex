@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use starorg_core::source::plugin_index::PluginSource;
 use starorg_plugin_api::Manifest;
-use starorg_plugin_api::manifest::net_entry;
+use starorg_plugin_api::manifest::{OpenTarget, net_entry};
 use starorg_plugin_host::package::PluginKeys;
 use starorg_plugin_host::sandbox::values::slug;
 use starorg_plugin_net::is_shared_host;
@@ -49,8 +49,9 @@ pub struct SlotDef {
     pub id: &'static str,
     /// The text of its stub manifest: the ceiling of what a package may ask for.
     pub stub: &'static str,
-    /// The one public repository its releases come from.
-    pub source: PluginSource,
+    /// The one public repository its releases come from; `None`: a private row
+    /// ([`super::private::PRIVATE_ROWS`]), which no list and no request is ever about.
+    pub source: Option<PluginSource>,
     /// The minisign public keys its packages may be signed with: the current one and, after it,
     /// a spare. No other row's.
     pub keys: &'static [&'static str],
@@ -64,6 +65,11 @@ pub struct SlotDef {
 }
 
 impl SlotDef {
+    /// Holds a plugin signed with a key of the user's.
+    pub fn is_private(&self) -> bool {
+        self.source.is_none()
+    }
+
     /// What the running plugin can really hold (spec 22.12): its memory, as much again that the
     /// host's buffer behind it may reserve, its module, and the translated code at about 12
     /// bytes for each byte of the module; and [`DATABASE_CHARGE`] when its stub has `data`.
@@ -91,11 +97,12 @@ pub const SANDBOX_SLOTS: &[SlotDef] = &[
     SlotDef {
         id: crate::plugins::RELAY_ID,
         stub: include_str!("relay/plugin.toml"),
-        source: starorg_core::source::plugin_index::RELAY_SOURCE,
+        source: Some(starorg_core::source::plugin_index::RELAY_SOURCE),
         keys: RELAY_KEYS,
         adapter: Adapter::Relay,
-        // A full room and its team.
-        memory: 64 << 20,
+        // A full room and its team take less than half of it. With more, the two private rows
+        // would not fit beside it in [`MAX_CHARGES`].
+        memory: 32 << 20,
         wasm: 4 << 20,
         // It sends nothing to a named host.
         sent_per_day: DEFAULT_SENT_PER_DAY,
@@ -103,9 +110,11 @@ pub const SANDBOX_SLOTS: &[SlotDef] = &[
 ];
 
 /// The caps of each row, and the charges of all of them together.
-pub fn check_charges(slots: &[SlotDef]) -> Result<(), (usize, &'static str)> {
+pub fn check_charges<'a>(
+    slots: impl IntoIterator<Item = &'a SlotDef>,
+) -> Result<(), (usize, &'static str)> {
     let mut sum = 0usize;
-    for (n, slot) in slots.iter().enumerate() {
+    for (n, slot) in slots.into_iter().enumerate() {
         if slot.memory == 0 || slot.memory > MAX_MEMORY {
             return Err((n, "memory"));
         }
@@ -133,7 +142,10 @@ pub fn check_table(slots: &[SlotDef], updater_key: &str) -> Result<(), (usize, &
         let rule = |ok: bool, what: &'static str| if ok { Ok(()) } else { Err((n, what)) };
         let stub = Manifest::parse(slot.stub).map_err(|_| (n, "the stub does not parse"))?;
         rule(stub.id.as_str() == slot.id, "the stub has another id")?;
-        rule(slot.source.id == slot.id, "the source has another id")?;
+        rule(
+            slot.source.is_some_and(|s| s.id == slot.id),
+            "the source has another id",
+        )?;
         rule(ids.insert(slot.id), "an id in two rows")?;
         rule(
             stub.settings.iter().all(|f| f.key != SWITCH),
@@ -151,6 +163,13 @@ pub fn check_table(slots: &[SlotDef], updater_key: &str) -> Result<(), (usize, &
                     .is_some_and(|(host, prefix)| prefix.is_some() || !is_shared_host(host))
             }),
             "a shared host without a path",
+        )?;
+        rule(
+            stub.opens.iter().all(|o| match &o.target {
+                OpenTarget::Web { host, path } => path != "/" || !is_shared_host(host),
+                OpenTarget::Screen(_) => true,
+            }),
+            "a button to a shared host without a path",
         )?;
         rule(
             asks.log.is_none()

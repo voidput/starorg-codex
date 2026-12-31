@@ -378,6 +378,7 @@ fn over_the_game_the_parts_get_a_fix_from_the_clipboard_after_a_session_starts()
         crime_stat: false,
         teammates: true,
         position: true,
+        server: false,
     };
     let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
     let page = |v: &BTreeMap<String, serde_json::Value>| {

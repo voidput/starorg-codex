@@ -287,6 +287,7 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
   const screens: RemoteScreensApi = {
     list: async () => parseScreens(await askScreens({})),
     one: (id) => askScreens({ id }),
+    header: () => askScreens({ header: true }),
     want(ids) {
       wanted = ids;
       last = null;
@@ -415,6 +416,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onFleetLink() {
       return () => {};
     },
+    async onPluginLink() {
+      return () => {};
+    },
     async onLan() {
       return () => {};
     },
@@ -425,6 +429,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
       return () => {};
     },
     async onDesignDrafts() {
+      return () => {};
+    },
+    async onDesignDraftComments() {
+      return () => {};
+    },
+    async onDesignDraftDisplay() {
       return () => {};
     },
     async onPacks() {
@@ -438,6 +448,15 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
       return () => {};
     },
     async onGameOverlayPage() {
+      return () => {};
+    },
+    async onHotkeys() {
+      return () => {};
+    },
+    async onHotkey() {
+      return () => {};
+    },
+    async onAppSwitchAsk() {
       return () => {};
     },
     // The timers are the PC's: a paired device does not ask for them.
@@ -470,14 +489,20 @@ export function unpairedTransport(): Transport {
     onRelayAsk: none,
     onOpenLink: none,
     onFleetLink: none,
+    onPluginLink: none,
     onLan: none,
     onPlugins: none,
     onCockpitLayouts: none,
     onDesignDrafts: none,
+    onDesignDraftComments: none,
+    onDesignDraftDisplay: none,
     onPacks: none,
     onGameOverlay: none,
     onGameOverlayArrange: none,
     onGameOverlayPage: none,
+    onHotkeys: none,
+    onHotkey: none,
+    onAppSwitchAsk: none,
     onTimers: none,
     onTimerAlerts: none,
   };

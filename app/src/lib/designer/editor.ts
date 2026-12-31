@@ -16,14 +16,17 @@
  *
  * Pure; node tests (tests/designereditor.test.ts).
  */
-import { firstFree, move, resize, type GridItem, type GridOpts } from '../cockpit/grid.ts';
+import './wheelMenu.ts';
+import { firstFree, move, resize, type GridItem, type GridOpts, stretch, type Sides, type SizeRange } from '../cockpit/grid.ts';
 import { humanName } from '../telemetry.ts';
+import { SWITCH_LABEL } from './appSwitch.ts';
 import {
   MAX_ELEMENTS,
   MAX_NAME,
   PANEL_FORMAT,
   PANEL_GRID,
   PANEL_VERSION,
+  PRESS_KINDS,
   accepts,
   parsePanel,
   toStored,
@@ -31,6 +34,7 @@ import {
   type Element,
   type ElementKind,
   type IssueCode,
+  type LogList,
   type Panel,
   type PanelIssue,
   type Rect,
@@ -62,7 +66,8 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'qt_floor', 'shield', 'clock'] },
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'sounds', 'map'] },
+  { label: 'Missions and sessions', kinds: ['logbook'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'wheel_menu', 'emotes', 'page', 'pages', 'sounds', 'app_switch', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -100,10 +105,14 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   selector: 'Mode selector',
   stepper: 'Less and more',
   page: 'Page button',
+  pages: 'All pages, Back',
   emotes: 'All emotes',
+  logbook: 'Logbook',
   sounds: 'Alert sounds',
+  app_switch: 'App switch',
   map: 'Contract on the map',
   wheel: 'Wheel',
+  wheel_menu: 'Wheel menu',
   nav_strip: 'Heading strip',
   nav_radar: 'Planet radar',
   daylight: 'Light at a place',
@@ -148,10 +157,14 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   selector: 'Up to eight choices, the one in force lit',
   stepper: 'Minus and plus round a value',
   page: 'Goes to a page of your design; nothing goes to the game',
+  pages: 'Opens an overview of every page, or goes back to the page above',
   emotes: 'Every emote the game lists, as keys, with pages where they do not fit',
+  logbook: 'A list of your contracts, their steps, the cooldowns or your sessions; on this PC\'s windows only',
   sounds: 'On, Critical only or Off for the alert sounds',
+  app_switch: 'Turns a part of the app on or off: telemetry, sounds, overlays, sharing, a plugin',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
+  wheel_menu: 'A wheel of actions, pages and groups that open a ring of their own',
   nav_strip: 'Which way to turn to your destination, how far and how long',
   nav_radar: 'Your destination and the places around you',
   daylight: 'Light or night at your destination, how long it lasts, the next hours as a bar',
@@ -162,6 +175,9 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   help: 'Who called for help, and the key that calls',
   squad: 'Your squad in the room: its type, who it reports to, members up and down',
 };
+
+/** The lists of a logbook, as the editor names them. */
+export const LOG_LIST_LABEL: Readonly<Record<LogList, string>> = { steps: 'Steps of the followed contract', contracts: 'Open contracts', cooldowns: 'Cooldowns', sessions: 'Earlier sessions', totals: 'Totals since counting began' };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
 export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
@@ -195,8 +211,10 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
-  emotes: [24, 16], page: [8, 6], sounds: [24, 8], map: [12, 8],
+  logbook: [24, 16],
+  emotes: [24, 16], page: [8, 6], pages: [8, 6], sounds: [24, 8], app_switch: [8, 8], map: [12, 8],
   wheel: [12, 24],
+  wheel_menu: [12, 24],
   nav_strip: [24, 12],
   nav_radar: [16, 24],
   daylight: [24, 8],
@@ -310,6 +328,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'jump_view':
     case 'qt_floor':
       return { kind, at };
+    case 'logbook':
+      return { kind, at, of: 'steps' };
     case 'button':
       return { kind, at, action: '' };
     case 'lamps':
@@ -341,8 +361,12 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', label: 'Scan focus' };
     case 'page':
       return { kind, at, go: 'next' };
+    case 'pages':
+      return { kind, at, go: 'overview' };
     case 'sounds':
       return { kind, at, label: 'Alert sounds' };
+    case 'app_switch':
+      return { kind, at, switch: 'telemetry' };
     case 'map':
     case 'emotes':
     case 'party':
@@ -353,6 +377,18 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at };
     case 'wheel':
       return structuredClone({ ...TEMPLATES.wheel.element, at }) as unknown as Element;
+    case 'wheel_menu':
+      return {
+        kind,
+        at,
+        label: 'Menu',
+        items: [
+          { label: 'All pages', go: 'overview' },
+          { label: 'Emotes', icon: 'hand', items: [{ label: 'Wave', action: 'emote_wave' }, { label: 'Salute', action: 'emote_salute' }, { label: 'Point', action: 'emote_point' }] },
+          { label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' } },
+        ],
+        drag: true,
+      };
     default:
       return { kind, at, signal: signal ?? '' } as Element;
   }
@@ -494,6 +530,46 @@ export function resizeElement(panel: Panel, ref: LayerRef, i: number, w: number,
   return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? { ...e, at } : e)) as Element[]);
 }
 
+/** The ranges of a layer's elements while one is sized: a stack is never squeezed (its children keep their places in it), only moved along. */
+const squeeze = (layer: { elements: readonly Element[] }): Record<string, SizeRange> =>
+  Object.fromEntries(layer.elements.flatMap((e, k) => (e.kind === 'stack' ? [[String(k), { min: [e.at[2], e.at[3]] as const, max: [24, 24] as const }]] : [])));
+
+/** Where every element of the layer would be with element `i` sized by its sides, the others making room; `limited`: it stopped short. */
+export function stretchRects(elements: readonly Element[], within: Rect, i: number, sides: Sides, dx: number, dy: number): { at: Rect[]; limited: boolean } {
+  const layer = { elements: elements as Element[], within };
+  const { items, opts } = gridOf(layer);
+  const ranges = squeeze(layer);
+  const el = elements[i];
+  // The one that is sized: a stack stops where a child of it begins, on the side that is pulled.
+  if (el?.kind === 'stack') ranges[String(i)] = { min: stackLeast(el, sides), max: [24, 24] };
+  else delete ranges[String(i)];
+  const r = stretch(items, String(i), sides, dx, dy, { ...opts, ranges });
+  return { at: r.items.map((it) => rectOf(layer, it)), limited: r.limited };
+}
+
+/** Element `i` sized by its sides, its neighbours making room; null when nothing changes or a stack's child would be left outside. */
+export function stretchElement(panel: Panel, ref: LayerRef, i: number, sides: Sides, dx: number, dy: number): Panel | null {
+  const layer = layerOf(panel, ref);
+  const el = layer?.elements[i];
+  if (!layer || !el) return null;
+  const { at } = stretchRects(layer.elements, layer.within, i, sides, dx, dy);
+  if (at.every((r, k) => r.every((v, n) => v === layer.elements[k]!.at[n]))) return null;
+  if (el.kind === 'stack' && !stackFits(el, at[i]!)) return null;
+  return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? { ...e, at: at[k]! } : at[k]!.every((v, n) => v === e.at[n]) ? e : shift(e, at[k]!))) as Element[]);
+}
+
+/** The least size of a stack pulled by these sides: its children stay inside. */
+function stackLeast(st: StackEl, sides: Sides): readonly [number, number] {
+  const kids = [...st.cases.flatMap((c) => c.elements), ...(st.else ?? [])];
+  const least = (k: 0 | 1, side: number) => {
+    if (!kids.length) return 1;
+    if (side === 0) return st.at[k + 2]!;
+    const far = side > 0 ? Math.max(...kids.map((e) => e.at[k]! + e.at[k + 2]!)) - st.at[k]! : st.at[k]! + st.at[k + 2]! - Math.min(...kids.map((e) => e.at[k]!));
+    return Math.max(1, far);
+  };
+  return [least(0, sides.x), least(1, sides.y)];
+}
+
 /** A stack's children inside a new place for it. */
 function stackFits(st: StackEl, at: Rect): boolean {
   const inside = (e: Element) => e.at[0] >= at[0] && e.at[1] >= at[1] && e.at[0] + e.at[2] <= at[0] + at[2] && e.at[1] + e.at[3] <= at[1] + at[3];
@@ -551,7 +627,9 @@ export function patchElement(panel: Panel, ref: LayerRef, i: number, patch: Reco
   if (!layer || !el) return panel;
   const next: Record<string, unknown> = { ...el };
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'at' || k === 'kind') continue;
+    if (k === 'at') continue;
+    // The page key's two kinds are one choice in the editor ("Goes to"); every other kind stays.
+    if (k === 'kind' && !(['page', 'pages'].includes(el.kind) && (v === 'page' || v === 'pages'))) continue;
     if (v === undefined) delete next[k];
     else next[k] = v;
   }
@@ -570,6 +648,7 @@ export function changeKind(panel: Panel, ref: LayerRef, i: number, kind: Element
   const next = newElement(kind, el.at, signal);
   if ('label' in el && el.label && kind !== 'text' && kind !== 'frame') (next as { label?: string }).label = el.label;
   if ('show' in el && el.show) (next as { show?: unknown }).show = el.show;
+  if ('press' in el && el.press && PRESS_KINDS.includes(kind)) (next as { press?: unknown }).press = el.press;
   return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? next : e)) as Element[]);
 }
 
@@ -608,11 +687,13 @@ export function elementName(el: Element): string {
   if (el.kind === 'text') return `${kind}: ${el.text}`;
   if (el.kind === 'button') return `${kind}: ${el.label ?? (el.action ? humanName(el.action) : 'no action')}`;
   if (el.kind === 'lamps') return `${kind}: ${el.items.length} lamps`;
+  if (el.kind === 'app_switch') return `${kind}: ${SWITCH_LABEL[el.switch]}`;
   if (el.kind === 'steps') return `${kind}: ${el.steps.map((s) => s.label).join(', ')}`;
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
-  if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
+  if (el.kind === 'selector' || el.kind === 'wheel' || el.kind === 'wheel_menu') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
-  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'pages' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'logbook') return `${kind}: ${LOG_LIST_LABEL[el.of].toLowerCase()}`;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;
   return kind;
@@ -661,6 +742,20 @@ export function issueTarget(path: string): IssueRow['target'] {
   return { arr: (m[1] as Shape | undefined) ?? 'default', index: Number(m[2]) };
 }
 
+/** The kind of the innermost element a path leads through. */
+function kindAtPath(panel: Panel, path: string): string | undefined {
+  let at: unknown = panel;
+  let kind: string | undefined;
+  for (const k of path.split('.')) {
+    at = at && typeof at === 'object' ? (at as Record<string, unknown>)[k] : undefined;
+    const own = at && typeof at === 'object' ? (at as { kind?: unknown }).kind : undefined;
+    if (typeof own === 'string') kind = own;
+  }
+  return kind;
+}
+/** Kinds whose entries are dropped without a label, with all they hold. */
+const NAMED_ENTRIES: ReadonlySet<string> = new Set(['wheel', 'wheel_menu', 'selector']);
+
 /** The element a path points at (top level only), for the issue's words. */
 function elementAtPath(panel: Panel, t: IssueRow['target']): Element | null {
   if (!t) return null;
@@ -680,8 +775,12 @@ export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: n
     const el = elementAtPath(panel, target);
     const what = el ? `${elementName(el)}: ` : i.path ? `${i.path}: ` : '';
     // A bad value of a field the element cannot be without (its lamps, cases or words) drops it too.
-    const drops = BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path)));
-    const words = i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
+    // What is wrong with an indicator's press drops the press, never the indicator.
+    const press = /\.press(\.|$)/.test(i.path);
+    const kind = kindAtPath(panel, i.path);
+    const unnamed = i.code === 'bad_value' && /\.items\.\d+\.label$/.test(i.path) && NAMED_ENTRIES.has(kind ?? '');
+    const drops = !press && (unnamed || BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
+    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : unnamed ? 'Type its words: an entry without them is dropped' : i.code === 'bad_value' && /elements\.\d+\.items$/.test(i.path) && NAMED_ENTRIES.has(kind ?? '') ? 'It needs at least two entries' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
     return { path: i.path, text: `${what}${words}${i.detail && i.code !== 'too_many' && i.code !== 'wrong_kind' ? ` (${i.detail})` : ''}`, blocking: drops, target };
   });
   for (const n of r.newer) {

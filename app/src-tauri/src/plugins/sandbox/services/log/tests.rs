@@ -639,3 +639,76 @@ fn stamps_are_the_games() {
         );
     }
 }
+
+// --- The game --------------------------------------------------------------------------------
+
+/// Whether the game runs, as a test says it: 0 not known, 1 no, 2 yes.
+fn with_game() -> (Bench, Arc<std::sync::atomic::AtomicU8>) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    let says = Arc::new(AtomicU8::new(0));
+    let mut b = Bench::new();
+    let look = {
+        let says = says.clone();
+        move || match says.load(Ordering::SeqCst) {
+            0 => None,
+            n => Some(n == 2),
+        }
+    };
+    b.services.logs = LogHub::with_look(BackendLink::default(), Box::new(look));
+    (b, says)
+}
+
+/// The `game` events within half a minute. The looks go on a thread, which has to come through
+/// between two of them.
+fn games(b: &Bench, rig: &mut Rig) -> Vec<bool> {
+    let mut out = Vec::new();
+    for _ in 0..30 {
+        rig.pass(Duration::from_secs(1));
+        while lock(&b.services.logs.game).looking {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        out.extend(rig.seen().into_iter().map(|e| match e {
+            Ev::Game { running } => running,
+            other => panic!("{other:?}"),
+        }));
+    }
+    out
+}
+
+#[test]
+fn start_says_whether_the_game_runs() {
+    use std::sync::atomic::Ordering::SeqCst;
+    for (n, want) in [(0, None), (1, Some(false)), (2, Some(true))] {
+        let (b, says) = with_game();
+        says.store(n, SeqCst);
+        assert_eq!(b.rig("log:events").game(), want);
+        // Not a word to a plugin without `log`.
+        let mut other = b.rig("storage:1024");
+        assert_eq!(other.game(), None);
+        says.store(2, SeqCst);
+        assert_eq!(games(&b, &mut other), Vec::<bool>::new());
+    }
+    // Without a backend or a channel nothing is known, and nothing is claimed.
+    assert_eq!(Bench::new().rig("log:raw").game(), None);
+}
+
+#[test]
+fn game_stop_is_told_once() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let (b, says) = with_game();
+    says.store(2, SeqCst);
+    let mut rig = b.rig("log:events");
+    assert_eq!(rig.game(), Some(true));
+    assert_eq!(games(&b, &mut rig), Vec::<bool>::new(), "nothing new");
+    says.store(1, SeqCst);
+    assert_eq!(games(&b, &mut rig), [false]);
+    assert_eq!(games(&b, &mut rig), Vec::<bool>::new());
+    // Not known is not a stop, nor a start.
+    says.store(0, SeqCst);
+    assert_eq!(games(&b, &mut rig), Vec::<bool>::new());
+    says.store(1, SeqCst);
+    assert_eq!(games(&b, &mut rig), Vec::<bool>::new());
+    says.store(2, SeqCst);
+    assert_eq!(games(&b, &mut rig), [true]);
+    rig.stop();
+}

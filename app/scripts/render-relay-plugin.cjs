@@ -37,38 +37,40 @@ async function own(p) {
 }
 const held = (p) => p.locator('[data-relay-held]');
 async function review(p) {
-  await btn(p, 'Install Telemetry relay').first().click();
-  await p.locator('[data-install-review]').waitFor();
+  await btn(held(p), 'Install…').click();
+  await p.locator('[data-review]').waitFor();
 }
+const pkg = (p) => p.locator('[data-package]');
 
 const shots = [
   // Not installed: the row, the page, no drawer button.
-  ['row-not-installed', async (p) => { const r = await row(p); await btn(r, 'Install Telemetry relay').waitFor(); must(!(await r.getByRole('switch').count()), 'a switch without a package'); }, set('none')],
-  ['page-not-installed', async (p) => btn(held(p), 'Install Telemetry relay').waitFor(), page('none')],
+  ['row-not-installed', async (p) => { const r = await row(p); await r.getByText('Not installed').waitFor(); must(!(await r.getByRole('switch').count()), 'a switch without a package'); }, set('none')],
+  ['own-not-installed', async (p) => { await own(p); await btn(pkg(p), 'Install…').waitFor(); await btn(pkg(p), 'Install from a file…').waitFor(); }, set('none')],
+  ['page-not-installed', async (p) => btn(held(p), 'Install…').waitFor(), page('none')],
   ['live-not-installed', async (p) => { await p.waitForTimeout(500); must(!(await p.getByRole('button', { name: /Relay settings/ }).count()), 'the drawer button shows without the plugin'); }, live('none')],
   // The team parts of a cockpit.
   ['team-parts', async (p) => { await p.locator('#main select').first().selectOption({ label: 'Team' }); const t = p.getByText('Needs the Telemetry relay plugin'); await t.first().waitFor(); await t.first().scrollIntoViewIfNeeded(); must((await t.count()) >= 4, 'a team part without the reason'); }, live('none')],
   // Install.
   ['install-dialog', review, page('none')],
-  ['install-cancel-has-focus', async (p) => { await review(p); must((await p.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel', 'Cancel has not the focus'); await p.keyboard.press('Escape'); await dialog(p).waitFor({ state: 'detached' }); await btn(held(p), 'Install Telemetry relay').waitFor(); }, page('none')],
-  ['install-offline', async (p) => { await btn(p, 'Install Telemetry relay').first().click(); await btn(dialog(p), 'Try again').waitFor(); }, page('offline')],
-  ['installed-off', async (p) => { await review(p); await btn(dialog(p), 'Install').click(); await p.locator('[data-plugin-off]').waitFor(); }, page('none')],
-  ['row-installed-off', async (p) => { const r = await row(p); await r.getByRole('switch').waitFor(); await r.getByText(/Installed plugin \(sandboxed\)/).waitFor(); }, set('installed', '&relay=off')],
+  ['install-escape', async (p) => { await review(p); await p.getByText(/asks GitHub at each start/).waitFor(); await btn(dialog(p), 'Release notes').waitFor(); await p.keyboard.press('Escape'); await dialog(p).waitFor({ state: 'detached' }); await btn(held(p), 'Install…').waitFor(); }, page('none')],
+  ['install-offline', async (p) => { await btn(held(p), 'Install…').click(); await held(p).getByText(/official list could not be read/).waitFor(); }, page('offline')],
+  ['installed-off', async (p) => { await review(p); await btn(dialog(p), 'Install…').click(); await p.locator('[data-plugin-off]').waitFor(); await dialog(p).waitFor({ state: 'detached' }); }, page('none')],
+  ['row-installed-off', async (p) => { const r = await row(p); must(!(await r.getByRole('switch').isChecked()), 'an install turned it on'); await btn(r, 'Settings of Telemetry relay').waitFor(); }, set('installed', '&relay=off')],
   // After an update from 2.0 to 2.2.
   ['note', async (p) => p.locator('[data-relay-slot=note]').waitFor(), '&screen=home&relayplugin=note'],
   ['note-not-now', async (p) => { await btn(p.locator('[data-relay-slot]'), 'Not now').click(); await p.locator('[data-relay-slot]').waitFor({ state: 'detached' }); }, '&screen=home&relayplugin=note'],
   ['import-question', async (p) => p.locator('[data-relay-slot=import]').waitFor(), page('import', '&relay=on')],
   ['import-yes', async (p) => { await btn(p.locator('[data-relay-slot]'), 'Use them').click(); await p.locator('[data-relay-slot]').waitFor({ state: 'detached' }); await btn(p, 'Start sharing').waitFor(); await p.getByText(/room alpha/).first().waitFor(); }, page('import', '&relay=on')],
   ['import-keyring-locked', async (p) => { await btn(p.locator('[data-relay-slot]'), 'Use them').click(); await p.getByText(/unlock it and try again/).waitFor(); }, page('locked', '&relay=on')],
-  ['row-left-in-keyring', async (p) => { const r = await row(p); await r.getByText(/still in the keyring/).waitFor(); await btn(r, 'Remove saved relay sign-in').waitFor(); }, set('left', '&relay=ready')],
-  ['forget-sign-in', async (p) => { await btn(await row(p), 'Remove saved relay sign-in').click(); await dialog(p).getByText(/Nothing is sent to the relay/).waitFor(); }, set('note')],
+  ['own-left-in-keyring', async (p) => { await own(p); await pkg(p).getByText(/still in the keyring/).waitFor(); await btn(pkg(p), 'Remove saved relay sign-in').waitFor(); }, set('left', '&relay=ready')],
+  ['forget-sign-in', async (p) => { await own(p); await btn(pkg(p), 'Remove saved relay sign-in').click(); await dialog(p).getByText(/Nothing is sent to the relay/).waitFor(); }, set('note')],
   // Installed.
   ['page-nothing-set-up', async (p) => btn(p, 'Go to what is missing').waitFor(), page('installed', '&relay=on')],
   ['page-go-to-missing', async (p) => { await btn(p, 'Go to what is missing').click(); await p.waitForTimeout(200); must(await p.evaluate(() => !!document.activeElement?.closest('#relay-part-join')), 'the first missing part has not the focus'); }, page('installed', '&relay=on')],
   ['page-ready', async (p) => btn(p, 'Start sharing').waitFor(), page('installed', '&relay=ready')],
   ['start-question', async (p) => { await btn(p, 'Start sharing').click(); await dialog(p).getByText(/Start sharing with/).waitFor(); }, page('installed', '&relay=ready')],
   ['page-sharing', async (p) => btn(p, 'Stop sharing').waitFor(), page('installed', '&relay=sharing')],
-  ['settings-page', async (p) => { await own(p); await btn(p, 'Remove Telemetry relay').waitFor(); }, set('installed', '&relay=ready')],
+  ['settings-page', async (p) => { await own(p); await btn(pkg(p), 'Uninstall…').waitFor(); await btn(pkg(p), 'Start sharing').waitFor(); must(!(await btn(pkg(p), 'Connect…').count()), 'the generic sign-in on the relay'); }, set('installed', '&relay=ready')],
   ['live-sharing', async (p) => p.getByText(/^\s*Sharing to /).first().waitFor(), live('installed', '&relay=sharing')],
   ['live-drawer', async (p) => { await p.getByRole('button', { name: /Relay settings/ }).click(); await btn(p, 'Stop sharing').waitFor(); }, live('installed', '&relay=sharing')],
   ['live-refused', async (p) => { await p.getByRole('button', { name: /Relay settings/ }).click(); await p.getByText(/The relay says: wrong room password/).first().waitFor(); }, live('installed', '&relay=refused')],
@@ -77,24 +79,27 @@ const shots = [
   ['private-address', async (p) => { await btn(p, 'Start sharing').click(); await btn(dialog(p), 'Start sharing').click(); await p.getByText(/on your own network\?/).waitFor(); }, page('private', '&relay=ready')],
   ['private-address-no', async (p) => { await btn(p, 'Start sharing').click(); await btn(dialog(p), 'Start sharing').click(); await p.getByText(/on your own network\?/).waitFor(); await btn(p.getByRole('dialog', { name: /own network/ }), 'Cancel').click(); await dialog(p).first().waitFor({ state: 'detached' }); await btn(p, 'Start sharing').waitFor(); }, page('private', '&relay=ready')],
   // Update, stopped, held.
-  ['row-update', async (p) => btn(await row(p), 'Update Telemetry relay').waitFor(), set('update', '&relay=ready')],
-  ['update-dialog', async (p) => { await btn(await row(p), 'Update Telemetry relay').click(); await dialog(p).getByText(/Updating ends sharing/).waitFor(); await dialog(p).getByText('New:').scrollIntoViewIfNeeded(); }, set('update', '&relay=sharing')],
-  ['row-blocked', async (p) => { const r = await row(p); await r.getByText(/^Stopped by StarOrg: /).waitFor(); await btn(r, 'Remove Telemetry relay').waitFor(); }, set('blocked')],
+  ['own-update', async (p) => { await own(p); await btn(pkg(p), 'Review the update…').waitFor(); }, set('update', '&relay=ready')],
+  ['update-dialog', async (p) => { await own(p); await btn(pkg(p), 'Review the update…').click(); await dialog(p).getByText(/Updating ends sharing/).scrollIntoViewIfNeeded(); await dialog(p).getByText('New', { exact: true }).waitFor(); }, set('update', '&relay=sharing')],
+  ['row-blocked', async (p) => { const r = await row(p); await r.getByText(/^Stopped by StarOrg: /).waitFor(); must(!(await r.getByText('On', { exact: true }).count()), 'On while stopped'); }, set('blocked')],
+  ['own-blocked', async (p) => { await own(p); await btn(pkg(p), 'Why StarOrg stops a plugin').waitFor(); await btn(pkg(p), 'Review the update…').waitFor(); await btn(pkg(p), 'Uninstall…').waitFor(); }, set('blocked')],
   ['page-blocked', async (p) => held(p).getByText(/^Stopped by StarOrg: /).waitFor(), page('blocked', '&relay=sharing')],
   ['live-blocked', async (p) => { await p.waitForTimeout(500); must(!(await p.getByText(/^\s*Sharing to /).count()), 'says it shares while stopped'); }, live('blocked', '&relay=sharing')],
-  ['row-blocked-not-installed', async (p) => { const r = await row(p); await r.getByText(/^Stopped by StarOrg: /).waitFor(); must(!(await btn(r, 'Install Telemetry relay').count()), 'Install on a stopped plugin'); }, set('blocked_new')],
+  ['page-blocked-not-installed', async (p) => { await held(p).getByText(/^Stopped by StarOrg: /).waitFor(); must(!(await btn(held(p), 'Install…').count()), 'Install on a stopped plugin'); }, page('blocked_new')],
+  ['own-blocked-not-installed', async (p) => { await own(p); await pkg(p).getByText(/^Stopped by StarOrg: /).first().waitFor(); must(!(await btn(pkg(p), 'Install…').count()), 'Install on a stopped plugin'); }, set('blocked_new')],
   ['page-list-too-old', async (p) => held(p).getByText(/connect to the internet once/).waitFor(), page('old')],
-  ['page-block-list-damaged', async (p) => btn(held(p), 'Repair the plugin block list').waitFor(), page('damaged')],
+  ['own-block-list-damaged', async (p) => { await own(p); await btn(p, 'Repair the block list…').waitFor(); }, set('damaged')],
   ['page-block-list-newer', async (p) => held(p).getByText(/update the app/).waitFor(), page('newer')],
-  ['page-list-unreadable', async (p) => btn(held(p), 'Remove all sandboxed plugins').waitFor(), page('unreadable')],
-  ['row-not-published', async (p) => (await row(p)).getByText(/Not published/).waitFor(), set('unlisted')],
-  ['row-withdrawn', async (p) => (await row(p)).getByText(/has withdrawn this version/).waitFor(), set('yanked')],
+  ['own-list-unreadable', async (p) => { await own(p); await btn(p, 'Remove all sandboxed plugins…').waitFor(); }, set('unreadable')],
+  ['own-not-published', async (p) => { await own(p); await pkg(p).getByText(/Not published: /).waitFor(); }, set('unlisted')],
+  ['own-withdrawn', async (p) => { await own(p); await pkg(p).getByText(/has withdrawn this version/).waitFor(); }, set('yanked')],
   // Remove.
-  ['remove-dialog', async (p) => { await own(p); await btn(p, 'Remove Telemetry relay').click(); const r = btn(dialog(p), 'Remove'); await r.waitFor(); must(await r.isDisabled(), 'Remove before an answer'); }, set('installed', '&relay=ready')],
-  ['removed', async (p) => { await own(p); await btn(p, 'Remove Telemetry relay').click(); await dialog(p).getByRole('radio', { name: /Delete what/ }).check(); await dialog(p).getByRole('checkbox').click(); await btn(dialog(p), 'Remove').click(); await btn(p, 'Install Telemetry relay').first().waitFor(); }, set('installed', '&relay=ready')],
+  ['remove-dialog', async (p) => { await own(p); await btn(pkg(p), 'Uninstall…').click(); await dialog(p).getByText(/always removed/).waitFor(); must(await btn(dialog(p), 'Uninstall').isDisabled(), 'Uninstall before an answer'); }, set('installed', '&relay=ready')],
+  ['removed', async (p) => { await own(p); await btn(pkg(p), 'Uninstall…').click(); await dialog(p).getByRole('radio', { name: /Delete its data/ }).check(); await dialog(p).getByRole('checkbox').click(); await btn(dialog(p), 'Uninstall').click(); await dialog(p).waitFor({ state: 'detached' }); await p.locator('li [data-plugin="tools.starorg.relay"]').getByText('Not installed').waitFor(); }, set('installed', '&relay=ready')],
   // A join link.
   ['link-needs-plugin', async (p) => dialog(p).getByText(/needs the Telemetry relay plugin/).waitFor(), page('none', '&relaylink=1')],
-  ['link-after-install', async (p) => { await btn(dialog(p), 'Install').click(); await p.locator('[data-install-review]').waitFor(); await btn(dialog(p), 'Install').click(); await dialog(p).getByText('Use this relay?').waitFor(); }, page('none', '&relaylink=1')],
+  ['link-after-install', async (p) => { await btn(dialog(p), 'Install').click(); await p.locator('[data-review]').waitFor(); await btn(dialog(p), 'Install…').click(); await dialog(p).getByText('Use this relay?').waitFor(); }, page('none', '&relaylink=1')],
+  ['link-install-offline', async (p) => { await btn(dialog(p), 'Install').click(); await p.getByText('The plugin was not installed').waitFor(); }, page('offline', '&relaylink=1')],
   ['link-accepted', async (p) => { await btn(dialog(p), 'Use this relay').click(); await p.getByText(/room alpha/).first().waitFor(); }, live('installed', '&relay=on&relaylink=1')],
   // Without the flag: the built-in relay as before.
   ['built-in-unchanged', async (p) => btn(p, 'Set up step by step').waitFor(), '&screen=share-relay&telemetry=on&plugins=on&relay=on'],

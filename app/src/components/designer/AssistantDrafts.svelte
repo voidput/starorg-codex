@@ -3,13 +3,15 @@
    * "Draft from your assistant" on the Cockpits page (docs/plans/specs/mcp-cockpit-designs.md):
    * what an assistant connected over MCP handed in and the player has not decided about, oldest
    * first so that nothing moves when one arrives; and the way back after a Replace, which stays
-   * until the next one or until the player says to keep the new version.
+   * until the next one or until the player says to keep the new version. The live view of one draft
+   * (DraftWorkspace.svelte) takes the place of all of it, and of the page around it (`live`).
    */
   import { tick } from 'svelte';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Undo from '@lucide/svelte/icons/undo-2';
   import { Button } from '@/components/ui/button';
   import AssistantDraft from './AssistantDraft.svelte';
+  import DraftWorkspace from './DraftWorkspace.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { DesignDraft } from '@/lib/contract/designDrafts';
   import { telemetryApi, type TelemetrySignals } from '@/lib/contract/telemetry';
@@ -19,7 +21,7 @@
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
-  let { sample, full, onedit }: { sample: TelemetrySignals; full: boolean; onedit: (id: string, kind: DesignDraft['kind']) => void } = $props();
+  let { sample, full, onedit, live = $bindable(null) }: { /** The draft whose live view is open. */ live?: string | null; sample: TelemetrySignals; full: boolean; onedit: (id: string, kind: DesignDraft['kind']) => void } = $props();
 
   const waiting = $derived(drafts.view.drafts);
   const any = $derived(waiting.length > 0);
@@ -32,6 +34,8 @@
   let heading = $state<HTMLHeadingElement | null>(null);
   let game = $state.raw<ReadonlySet<string> | null>(null);
   let busy = $state(false);
+  /** The draft whose live view was open last: its card is open again. */
+  let last = $state<string | null>(null);
 
   $effect(() => {
     if (!any) return;
@@ -61,6 +65,18 @@
       if (to && !to.matches('button')) to.tabIndex = -1;
       to?.focus();
     }
+  }
+
+  /** Out of the live view: back to the card, with the focus on what opened it; `gone`: its draft was decided about. */
+  async function leave(gone: boolean) {
+    const id = live;
+    const i = waiting.findIndex((d) => d.id === id);
+    live = null;
+    if (gone || i < 0) return focusAfter(Math.max(0, i), id);
+    await tick();
+    const btn = list?.querySelector<HTMLElement>(`[data-draft-live="${CSS.escape(id!)}"]`);
+    btn?.scrollIntoView({ block: 'center' });
+    (btn ?? heading)?.focus({ preventScroll: true });
   }
 
   async function restore() {
@@ -103,7 +119,9 @@
   }
 </script>
 
-{#if any || drafts.view.too_many || before}
+{#if live !== null}
+  {#key live}<DraftWorkspace id={live} {sample} {game} {full} {onedit} onback={() => void leave(false)} ondone={() => void leave(true)} />{/key}
+{:else if any || drafts.view.too_many || before}
   <section class="grid gap-2" aria-labelledby="assistant-drafts">
     <h2 bind:this={heading} id="assistant-drafts" class="text-[15px] font-semibold outline-none">{any || drafts.view.too_many ? 'Draft from your assistant' : 'Changed by your assistant'} {#if waiting.length > 1}<span class="text-muted-foreground text-[12.5px] font-normal">({waiting.length})</span>{/if}</h2>
     {#if any}<p class="text-muted-foreground text-[12.5px]">Nothing of it is saved until you say so.</p>{/if}
@@ -112,7 +130,7 @@
     {/if}
     {#if any}
       <ul bind:this={list} class="grid gap-3" aria-label="Drafts that wait">
-        {#each waiting as d, i (d.id)}<AssistantDraft draft={d} {sample} {game} {full} startOpen={i === 0} {onedit} ondone={() => void focusAfter(i, d.id)} />{/each}
+        {#each waiting as d, i (d.id)}<AssistantDraft draft={d} {sample} {game} {full} startOpen={i === 0 || d.id === last} {onedit} onlive={() => (live = last = d.id)} ondone={() => void focusAfter(i, d.id)} />{/each}
       </ul>
     {/if}
     {#if before && words}

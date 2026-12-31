@@ -7,7 +7,7 @@ import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkChec
 import type { StatusTone } from './format';
 
 /**
- * Sharing with a relay is part of this build (`RelayStatus.available`; every shipped build
+ * Sharing with a relay is part of this build (`RelayStatus.available`; no shipped build since 2.3
  * has it). Fails closed: no status yet, or one without the field, counts as not available, so no
  * relay control or relay sentence shows until the backend said it may.
  */
@@ -61,6 +61,8 @@ export const BLOCK_TEXT: Record<RelayBlock, string> = {
 
 /** The app's own reason (starorg_relay `OTHER_ROOM_REASON`), not words of the relay. */
 const OTHER_ROOM = 'another room has this name now';
+/** Closes 4410 and 4402, in the app's own words (starorg_share `final_reason`): whole sentences, and a retry seldom helps. */
+const OVER: readonly string[] = ['The room has ended.', 'The relay needs a new permission for this room. Ask who runs it.'];
 
 export interface PublisherView {
   tone: StatusTone;
@@ -90,7 +92,7 @@ export function publisherView(p: RelayPublisher): PublisherView {
     case 'replaced':
       return { tone: 'warning', label: 'Replaced', sentence: 'Another connection with your account and name took over. Nothing is sent from here until you retry.', retry: true, signIn: false };
     case 'refused':
-      return { tone: 'destructive', label: 'Refused', sentence: p.reason === OTHER_ROOM ? 'The relay refused the connection: another room has this name now. Check the room, then retry.' : `The relay refused the connection. The relay says: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
+      return { tone: 'destructive', label: 'Refused', sentence: OVER.includes(p.reason) ? p.reason : p.reason === OTHER_ROOM ? 'The relay refused the connection: another room has this name now. Check the room, then retry.' : `The relay refused the connection. The relay says: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
     case 'unreachable':
       return { tone: 'warning', label: 'Cannot reach the relay', sentence: `Cannot reach the relay: ${p.reason}. Trying again in ${p.retry_in_s} s.`, retry: true, signIn: false };
   }

@@ -7,14 +7,14 @@
  */
 import { api } from '@/lib/contract/client';
 import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';
-import { DISPLAY_SLOTS, type DisplayMode, type DisplaySlot } from '@/lib/display';
+import { DISPLAY_SLOTS, perSlot, type DisplayMode, type DisplaySlot } from '@/lib/display';
 import { openRequest } from '@/lib/displayWindow';
 
 type State = { open: boolean; mode: DisplayMode | null };
 const CLOSED: State = { open: false, mode: null };
 
 class DisplayWin {
-  #state = $state.raw<Record<DisplaySlot, State>>({ 1: CLOSED, 2: CLOSED, 3: CLOSED });
+  #state = $state.raw(perSlot<State>(() => CLOSED));
   /** The open displays, in order. */
   openSlots = $derived(DISPLAY_SLOTS.filter((s) => this.#state[s].open));
   /** Any display is open. */

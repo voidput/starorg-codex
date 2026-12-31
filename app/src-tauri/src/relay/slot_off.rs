@@ -13,6 +13,11 @@ impl RelayHost {
         false
     }
 
+    /// Stop sharing with the plugin off: it is off with it.
+    pub(super) fn stop_closed(&self) -> CmdResult<()> {
+        self.need_on()
+    }
+
     pub fn slot_answer(&self, _: RelaySlotAnswer) -> CmdResult<RelaySlot> {
         Err(not_available())
     }

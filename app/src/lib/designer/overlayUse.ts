@@ -4,6 +4,7 @@
  * reads only the player's own items and the built-in ones), and which designs use an item. Pure;
  * node tests (tests/overlayuse.test.ts).
  */
+import { inInstrument } from './instrumentStyle.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import type { MockSignalStep } from '../contract/mock-signals.ts';
 import type { Card } from '../overlay/cards.ts';
@@ -20,7 +21,8 @@ import { lookFor, makerLook, sampleValues, type MakerSeen } from './viewer.ts';
 
 /** Made-up values for a moment of play, with these alerts on. */
 export function overlaySample(step: MockSignalStep, t: number, alerts: readonly string[] = []): TelemetrySignals {
-  // No plugin's values and none of this PC's own: an overlay is not sent any.
+  // No plugin's values and no place: an overlay is not sent any. The server stays, as the team and
+  // Navigation parts do: over the game it shows, and this may be a design for there.
   const { plugin_values: _own, pc_values: _here, ...s } = sampleValues(step, t);
   const values = { ...s.values };
   for (const id of alerts) if (Object.hasOwn(values, id)) values[id] = { active: true, value: null } as (typeof values)[string];
@@ -48,7 +50,7 @@ export const sampleRules = (s: TelemetrySignals | null): RuleValues => toRuleVal
 /** The look a page is drawn in: its own, the maker's where the design follows it, the design's. */
 export function overlayLook(d: OverlayDesign, pi: number, looks: Readonly<Record<string, Look>>, maker: MakerSeen | null = null): Look {
   const own = d.pages[pi]?.look;
-  return own ? lookFor(own, looks) : ((d.follow_maker ? makerLook(maker) : null) ?? lookFor(d.look, looks));
+  return inInstrument(own ? lookFor(own, looks) : ((d.follow_maker ? makerLook(maker) : null) ?? lookFor(d.look, looks)), d.instrument);
 }
 
 /** What another one offers to copy: the panels and looks that are not the player's (content packs'), by id. */

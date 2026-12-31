@@ -2,8 +2,10 @@
 //! check goes to a listener on this PC.
 
 use super::*;
-use crate::http::tests::{mock_once, tripwire, untouched};
+use crate::http::tests::{CHALLENGE, VERIFIER, mock_once, tripwire, untouched};
+use crate::signin::{SignInStart, SignInTarget};
 use crate::target::{CheckError, Refusal};
+use starorg_share::Secret;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::mpsc;
 
@@ -414,4 +416,107 @@ fn nothing_of_a_request_in_debug_text() {
     std::thread::spawn(move || tx.send(t.send()));
     let e = rx.recv().unwrap().unwrap_err();
     assert!(!format!("{e:?} {e}").contains("zq7"));
+}
+
+/// A sign-in at [`HOST`] that came back with a code, waiting for its exchange.
+fn pending(g: &[NamedHost]) -> PendingExchange {
+    let at = SignInTarget::named(HOST, "/auth/login", "/cb", g).unwrap();
+    SignInStart::new(at, 50000, CHALLENGE)
+        .unwrap()
+        .into_pending(Secret::new("code~zq7"))
+}
+
+fn at(host: &'static str, form: bool) -> ExchangeAt<'static> {
+    let path = "/auth/token";
+    ExchangeAt { host, path, form }
+}
+
+#[test]
+fn exchange_body_form_and_json() {
+    let g = grants(&[(HOST, None)]);
+    for (form, kind, body) in [
+        (
+            true,
+            "application/x-www-form-urlencoded",
+            format!("code=code%7Ezq7&verifier={VERIFIER}"),
+        ),
+        (
+            false,
+            "application/json",
+            format!(r#"{{"code":"code~zq7","verifier":"{VERIFIER}"}}"#),
+        ),
+    ] {
+        let (port, rx) = mock_once("200 OK", r#"{"token":"a.b.c"}"#);
+        let t = service(&[PUBLIC], port)
+            .begin_exchange(pending(&g), VERIFIER, at(HOST, form), &g, Instant::now())
+            .unwrap();
+        assert!(!format!("{t:?}").contains("zq7"));
+        let wire = t.wire_len();
+        let answer = t.send().unwrap();
+        assert_eq!(
+            (answer.status, answer.body.as_str()),
+            (200, r#"{"token":"a.b.c"}"#)
+        );
+        let sent = rx.recv().unwrap();
+        assert!(sent.starts_with("POST /auth/token HTTP/1.1\r\n"), "{sent}");
+        let low = sent.to_ascii_lowercase();
+        assert!(
+            low.contains(&format!("\r\ncontent-type: {kind}\r\n")),
+            "{sent}"
+        );
+        assert!(!low.contains("authorization"), "{sent}");
+        assert_eq!(sent.split_once("\r\n\r\n").unwrap().1, body);
+        assert_eq!(wire, sent.len() as u64);
+    }
+}
+
+/// Decided before anything is connected; a sign-in that was refused is gone with it.
+#[test]
+fn an_exchange_is_only_for_its_own_host_and_verifier() {
+    let g = grants(&[(HOST, None), ("other.example.org", None)]);
+    let (port, hit) = tripwire();
+    let s = service(&[PUBLIC], port);
+    let refused = |verifier: &str, to, granted: &[NamedHost]| {
+        let e = s.begin_exchange(pending(&g), verifier, to, granted, Instant::now());
+        assert_eq!(e.unwrap_err(), PostFailure::Refused);
+    };
+    refused(&"a".repeat(43), at(HOST, true), &g);
+    refused(&VERIFIER[..42], at(HOST, true), &g);
+    refused(CHALLENGE, at(HOST, true), &g);
+    refused(VERIFIER, at("other.example.org", true), &g);
+    // The grant went away, or holds another path.
+    refused(VERIFIER, at(HOST, true), &g[1..]);
+    refused(VERIFIER, at(HOST, true), &grants(&[(HOST, Some("/in/"))]));
+    assert!(untouched(&hit));
+    // A name that leads to this PC or the network at home is not connected to.
+    for ip in ["127.0.0.1", "192.168.1.10"] {
+        let s = service(&[ip], port);
+        let t = s.begin_exchange(pending(&g), VERIFIER, at(HOST, true), &g, Instant::now());
+        let e = t.unwrap().send().unwrap_err();
+        assert!(
+            matches!(e, PostFailure::Address(CheckError::Refused(_))),
+            "{e:?}"
+        );
+    }
+    assert!(untouched(&hit));
+}
+
+#[test]
+fn an_exchange_follows_no_redirect_and_caps_the_answer() {
+    let g = grants(&[(HOST, None)]);
+    let send = |head: &str, body: &str| {
+        let (port, _rx) = mock_once(head, body);
+        service(&[PUBLIC], port)
+            .begin_exchange(pending(&g), VERIFIER, at(HOST, true), &g, Instant::now())
+            .unwrap()
+            .send()
+    };
+    let e = send("302 Found\r\nLocation: https://other.example.org/", "");
+    assert_eq!(e, Err(PostFailure::Redirect));
+    let most = "x".repeat(MAX_HTTP_ANSWER);
+    assert!(send("200 OK", &most).is_ok());
+    assert_eq!(
+        send("200 OK", &format!("{most}x")),
+        Err(PostFailure::TooBig)
+    );
 }

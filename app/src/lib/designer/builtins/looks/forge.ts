@@ -16,5 +16,5 @@ export default themeLook('forge', 77, 'Forge', 'Hot orange, steel and brass, bra
   type: { face: 'barlow_condensed', label_size: 14, value_size: 28, caps: true },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'dots', motion: 'fade' },
   frame: { frame: 'bracket', title_at: 'bar', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'segments', gauge: 'segments', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ladder' },
+  variants: { instrument: 'blade', bar: 'segments', gauge: 'segments', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ladder' },
 });

@@ -81,6 +81,8 @@ pub struct SessionView {
 #[derive(Debug, Default)]
 pub struct SessionState {
     v: SessionView,
+    /// When the player came to the shard they are on: the join, or the last change of shard.
+    shard_ms: Option<i64>,
     last_dc: Option<i64>,
     /// The last loading screen's `<rules>` token (an arena's mode is announced when it moves).
     rules: Option<String>,
@@ -114,6 +116,50 @@ pub fn parse_shard(shard: &str) -> (Option<String>, Option<String>, Option<Strin
         code.to_ascii_uppercase()
     };
     (Some(code), Some(name), Some(short))
+}
+
+/// What a panel may show of a shard id, piece by piece ([`shown_shard`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownShard {
+    /// `USE1B · 020`; the region code alone where the id ends in no instance number.
+    pub short: String,
+    /// `US East`.
+    pub region: String,
+    /// `USE1B`.
+    pub code: String,
+    /// `020`, as the game writes it, zeros and all.
+    pub number: Option<String>,
+}
+
+/// The pieces of a shard id. An id of another shape gives none, and a last part longer than an
+/// instance number is left out: what is not understood is not passed off as a name.
+pub fn shown_shard(shard: &str) -> Option<ShownShard> {
+    let word = |s: &str, max: usize| {
+        (1..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
+    };
+    let (code, region, short) = parse_shard(shard);
+    let code = code.filter(|c| word(c, 8))?.to_ascii_uppercase();
+    let number = shard
+        .rsplit('_')
+        .next()
+        .filter(|n| shard.split('_').count() >= 3 && word(n, 5));
+    Some(ShownShard {
+        short: short
+            .filter(|_| number.is_some())
+            .unwrap_or_else(|| code.clone()),
+        region: region?,
+        number: number.map(str::to_owned),
+        code,
+    })
+}
+
+/// Longest shard id a panel shows.
+const SHARD_ID_MAX: usize = 64;
+
+/// The shard id as the game writes it, when it looks like one.
+pub fn shown_id(shard: &str) -> Option<&str> {
+    let fine = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    ((1..=SHARD_ID_MAX).contains(&shard.len()) && shard.bytes().all(fine)).then_some(shard)
 }
 
 /// Loading-screen tokens that are not a star system name.
@@ -228,6 +274,10 @@ impl SessionState {
         self.v.clone()
     }
 
+    pub(super) fn shard_ms(&self) -> Option<i64> {
+        self.shard_ms
+    }
+
     pub(super) fn brief(&self) -> &SessionView {
         &self.v
     }
@@ -279,6 +329,7 @@ impl SessionState {
             let shard = between(body, "shard[", "]").filter(|s| !s.is_empty());
             self.set_shard(shard);
             self.v.joined_ms = t;
+            self.shard_ms = t;
             self.clear_queue();
             out.push(ev(EventKind::SessionJoin, t, self.shard_label()));
             return Some(out);
@@ -299,6 +350,7 @@ impl SessionState {
             if self.v.shard.as_deref() != Some(id) {
                 let had = self.v.shard.is_some();
                 self.set_shard(Some(id));
+                self.shard_ms = t;
                 if had {
                     out.push(ev(EventKind::SessionShardChange, t, self.shard_label()));
                 }

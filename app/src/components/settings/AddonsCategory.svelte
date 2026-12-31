@@ -10,6 +10,7 @@
   import PacksSection from '@/components/settings/packs/PacksSection.svelte';
   import PackExportCard from '@/components/settings/packs/PackExportCard.svelte';
   import { settingsNav } from '@/lib/settingsNav.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
   // Another plugin, or back to the list: a setup that was started and not finished is over, and
@@ -20,6 +21,7 @@
     if (now === last) return;
     last = now;
     pluginSwitch.error = null;
+    pluginPackages.error = null;
     if (pluginSwitch.settingUp !== now) pluginSwitch.settingUp = null;
   });
 </script>

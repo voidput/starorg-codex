@@ -12,11 +12,12 @@
  * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have),
  * for a plugin's live value (pluginValues.ts) `no_plugin` (no installed plugin declares it), for one
  * and for this PC's own (`pc.*`, pcValues.ts) `not_here` (an answer that is not for this PC's own
- * windows), and for the latter `hidden_here` (this window's switch hides them).
+ * windows; for the server the player is on, not for their own screens, serverValues.ts), and for the latter `hidden_here` (this window's switch hides them).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
 import { isPcHidden, isPcId } from './pcValues.ts';
+import { isServerId } from './serverValues.ts';
 import { defOf, isPluginId, pluginSourcesKnown } from './pluginValues.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 import type { Format, Tone, ToneRule } from './panel.ts';
@@ -34,6 +35,9 @@ export type Reading =
   | { t: 'hidden' }
   | { t: 'bad' }
   | { t: 'no_plugin' }
+  /** A plugin that is installed and does not run; a value it did not set again in time. */
+  | { t: 'plugin_off' }
+  | { t: 'plugin_old' }
   | { t: 'not_here' }
   | { t: 'hidden_here' }
   | { t: 'bool'; v: boolean }
@@ -46,7 +50,7 @@ export type Reading =
   | { t: 'pulse'; count: number };
 
 /** The readings with no value to draw. */
-export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' | 'no_plugin' | 'not_here' | 'hidden_here' }>;
+export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' | 'no_plugin' | 'plugin_off' | 'plugin_old' | 'not_here' | 'hidden_here' }>;
 
 export function isMissing(r: Reading): r is MissingReading {
   return Object.prototype.hasOwnProperty.call(MISSING_WORD, r.t);
@@ -66,6 +70,8 @@ export const MISSING_WORD: Readonly<Record<MissingReading['t'], string>> = {
   hidden: 'Position is hidden',
   bad: 'N/A',
   no_plugin: 'Plugin not installed',
+  plugin_off: 'Plugin is off',
+  plugin_old: 'Value is too old',
   not_here: 'Not shown here',
   hidden_here: 'Hidden on this window',
 };
@@ -90,7 +96,7 @@ export function whyMissing(r: MissingReading, id?: string): string {
 }
 
 /** A key's state word has room for one short word; the reason beside it says the rest. */
-export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' || r.t === 'no_plugin' || r.t === 'not_here' || r.t === 'hidden_here' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
+export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' || /plugin/.test(r.t) || r.t === 'not_here' || r.t === 'hidden_here' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
 
 /** Where the player is (`nav.*`, crates/starorg-signals): identity class, yet a panel may show it. */
 export const isPositionSignal = (id: string): boolean => id.startsWith('nav.');
@@ -113,7 +119,7 @@ export function decodeWire(w: SignalWire | undefined): Reading {
   if (Array.isArray(w)) return w.every(fin) ? { t: 'ratios', v: w.slice(0, 8) } : { t: 'bad' };
   if (typeof w !== 'object') return { t: 'bad' };
   const o = w as Record<string, unknown>;
-  if (own(o, 'special')) return o.special === 'no_ship' ? { t: 'no_ship' } : { t: 'na' };
+  if (own(o, 'special')) return o.special === 'no_ship' ? { t: 'no_ship' } : o.special === 'needs_log' ? { t: 'needs_log' } : { t: 'na' };
   if (own(o, 'key') && typeof o.key === 'string') {
     return { t: 'state', key: o.key, on: typeof o.on === 'boolean' ? o.on : null, pending: o.pending === true, caution: o.caution === true };
   }
@@ -124,8 +130,8 @@ export function decodeWire(w: SignalWire | undefined): Reading {
 
 /**
  * A plugin's live value: only an answer for this PC's own windows has the block at all. In it
- * `null` is not set yet; an id that is not in it belongs to a plugin that is off, stopped, blocked
- * or failed. A value that is not what the plugin declared is never drawn.
+ * `null` is not set yet and `stale` not set again in time; an id that is not in it belongs to a
+ * plugin that is off, stopped, blocked or failed. A value that is not what the plugin declared is never drawn.
  */
 function readPluginValue(sig: TelemetrySignals | null, id: string): Reading {
   if (!sig) return { t: 'no_data' };
@@ -133,8 +139,10 @@ function readPluginValue(sig: TelemetrySignals | null, id: string): Reading {
   if (!block || typeof block !== 'object') return { t: 'not_here' };
   const kind = defOf(id)?.kind;
   if (!kind) return { t: pluginSourcesKnown() ? 'no_plugin' : 'no_data' };
-  if (!own(block, id)) return { t: 'na' };
-  const r = decodeWire(block[id]);
+  if (!own(block, id)) return { t: 'plugin_off' };
+  const w = block[id];
+  if (w && typeof w === 'object' && own(w, 'special') && (w as { special: unknown }).special === 'stale') return { t: 'plugin_old' };
+  const r = decodeWire(w);
   if (isMissing(r)) return r.t === 'no_data' ? r : { t: 'na' };
   const fits =
     kind.t === 'number' ? r.t === 'number' && r.v >= kind.min! && r.v <= kind.max! : kind.t === 'count' ? r.t === 'number' : kind.t === 'state' ? r.t === 'state' && kind.keys.includes(r.key) : r.t === kind.t;
@@ -155,9 +163,22 @@ function readPcValue(sig: TelemetrySignals | null, id: string): Reading {
   return fits ? r : { t: 'na' };
 }
 
+/** The server the player is on: only the answers for their own screens on this PC have the block. */
+function readServerValue(sig: TelemetrySignals | null, id: string): Reading {
+  if (!sig) return { t: 'no_data' };
+  const block = sig.server_values;
+  if (!block || typeof block !== 'object') return { t: 'not_here' };
+  const r = decodeWire(own(block, id) ? block[id] : undefined);
+  if (r.t === 'no_data' || r.t === 'needs_log') return r;
+  const kind = defOf(id)!.kind;
+  if (r.t === 'number') return kind.t === 'number' && r.v >= 0 ? r : { t: 'na' };
+  return r.t === 'text' && kind.t === 'text' && r.v.length <= kind.maxChars ? r : { t: 'na' };
+}
+
 /** The reading of `id` in an answer (null answer: nothing read yet, NO DATA). */
 export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   if (isPluginId(id)) return readPluginValue(sig, id);
+  if (isServerId(id)) return readServerValue(sig, id);
   if (isPcId(id)) return readPcValue(sig, id);
   const def = signalDef(id);
   if (!def) return { t: 'unknown_signal' };

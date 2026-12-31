@@ -17,7 +17,7 @@
 </script>
 
 <div class="grid gap-2" data-plugin-options={p.id}>
-  {#each rows as o (o.key)}
+  {#each rows as o, i (o.key)}
     {@const asking = pluginSwitch.optionAsk?.id === p.id && pluginSwitch.optionAsk.key === o.key}
     <div id="{pluginAnchor(p.id)}-{o.key}" class="scroll-mt-4" data-setting-row>
       {#if Array.isArray(o.choices) && o.choices.length}
@@ -36,6 +36,7 @@
           />
         </div>
       {:else}
+      {#if o.own && !rows[i - 1]?.own}<p class="text-muted-foreground mb-2 border-t pt-2.5 text-[12px]">The plugin's own switches. The words are its maker's.</p>{/if}
       <SwitchRow
         id="{pluginAnchor(p.id)}-{o.key}-switch"
         label={o.label}

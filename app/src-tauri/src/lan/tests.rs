@@ -914,6 +914,7 @@ fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_fra
 fn a_contracts_place_stays_on_the_pc() {
     let v = project::missions(json!({
         "active": [{"title": "Haul", "giver": OTHER_HANDLE,
+            "steps": [{"text": "Go to Mock Harbor", "kind": null, "state": "now"}],
             "map": {"places": [{"name": "Mock Harbor", "record": "Mock1_Harbor", "system": "Stanton"}], "system": null}}],
         "recent": [],
     }));
@@ -3412,7 +3413,7 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
     // Only what was asked for, and the link; hostile and unknown ids are left out.
     let v = screens::signals(
         &all,
-        &json!({"ids": ["ship.speed", "identity.balance", "pc.place", "pc.qt.floor", "../../x", "", "game.*", "SHIP.SPEED"]}),
+        &json!({"ids": ["ship.speed", "identity.balance", "pc.place", "pc.qt.floor", "pc.shard", "pc.region", "../../x", "", "game.*", "SHIP.SPEED"]}),
     )
     .unwrap();
     assert_eq!(
@@ -3627,6 +3628,7 @@ fn the_alert_summaries_do_not_tell_of_a_crimestat_alert() {
         values,
         plugin_values: None,
         pc_values: None,
+        server_values: None,
     };
     let v = screens::signals(
         &all,
@@ -3636,6 +3638,36 @@ fn the_alert_summaries_do_not_tell_of_a_crimestat_alert() {
     assert_eq!(v["values"]["alert.active.count"], json!(1));
     assert_eq!(v["values"]["alert.active.severity"]["key"], json!("warn"));
     assert!(v["values"]["alert.crimestat_high"].is_null());
+}
+
+#[test]
+fn page_groups_and_tabs_reach_a_device_with_their_panels() {
+    let panel = |name: &str| json!({"format": "starorg-codex-panel", "version": 1, "name": name, "size": {"default": [4, 4]}, "elements": []});
+    let mut pages = vec![
+        json!({"id": "a", "name": "A", "shared": true, "panels": [{"id": "p1", "panel": "one", "tabs": ["builtin-speed", "two"]}], "forms": {}}),
+        json!({"id": "b", "name": "B", "parent": "a", "evil": 1, "panels": [], "forms": {}}),
+    ];
+    for i in 2..24 {
+        pages.push(json!({"id": format!("q{i}"), "name": "Q", "panels": [], "forms": {}}));
+    }
+    pages[23]["panels"] = json!([{"id": "p1", "panel": "three"}]);
+    let doc: crate::contract::cockpit::CockpitDoc = serde_json::from_value(json!({
+        "v": 1, "rev": 1,
+        "panels": {"one": panel("One"), "two": panel("Two"), "three": panel("Three"), "four": panel("Four")},
+        "layouts": [{"kind": "design", "id": "mine", "name": "Mine", "hints": {"shape": "wide", "look": "hud"}, "pages": pages}]
+    }))
+    .unwrap();
+    let v = screens::one(&doc, "mine").unwrap();
+    assert_eq!(
+        v["panels"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["one", "three", "two"]
+    );
+    let p = &v["design"]["pages"];
+    assert_eq!(p[0]["shared"], json!(true));
+    assert_eq!(p[0]["panels"][0]["tabs"], json!(["builtin-speed", "two"]));
+    assert_eq!(p[1]["parent"], json!("a"));
+    assert!(p[1].get("evil").is_none());
+    assert_eq!(screens::list(&doc)["screens"][0]["pages"], json!(24));
 }
 
 #[test]
@@ -3705,6 +3737,73 @@ fn a_screen_travels_with_what_it_uses_and_nothing_else_of_the_file() {
     }
     fresh();
     assert_eq!(d.call("cockpit_screens", &json!([])).status, 400);
+}
+
+/// The header row goes with the screen, its switches as words only: a device never learns a state.
+#[test]
+fn a_device_gets_the_header_row_set_for_it_and_no_switch_state() {
+    use crate::contract::cockpit::CockpitDoc;
+    let doc = |headers: Value| -> CockpitDoc {
+        serde_json::from_value(json!({
+            "v": 1, "rev": 0,
+            "panels": {"head": {
+                "format": "starorg-codex-panel", "version": 1, "name": "Header",
+                "size": {"default": [24, 1]}, "path": FAKE_PATH,
+                "elements": [{"kind": "app_switch", "at": [0, 0, 6, 24], "switch": "relay", "address": FAKE_PATH}]
+            }},
+            "layouts": [{"kind": "design", "id": "mine", "name": "M", "pages": []}],
+            "headers": headers
+        }))
+        .unwrap()
+    };
+    let d = doc(json!({"default": "head"}));
+    let v = screens::one(&d, "mine").unwrap();
+    assert_eq!(v["header"], "head");
+    assert_eq!(v["panels"]["head"]["elements"][0]["switch"], "relay");
+    assert!(!v.to_string().contains(FAKE_PATH), "{v}");
+    assert_eq!(screens::header(&d)["panel"], v["panels"]["head"]);
+    for (headers, id) in [
+        (
+            json!({"default": "builtin-header"}),
+            json!("builtin-header"),
+        ),
+        (json!({"default": "gone"}), json!("gone")),
+        (
+            json!({"default": "head", "by_window": {"device": null}}),
+            json!(null),
+        ),
+        (
+            json!({"default": "head", "by_window": {"display": null}}),
+            json!("head"),
+        ),
+        (json!({"by_window": {"device": "head"}}), json!("head")),
+        (json!({"default": "../x"}), json!(null)),
+        (json!({"default": 4}), json!(null)),
+        (json!({}), json!(null)),
+    ] {
+        assert_eq!(
+            screens::header(&doc(headers.clone()))["header"],
+            id,
+            "{headers}"
+        );
+    }
+    let lan = Lan::new();
+    lan.save_layouts();
+    let mut d = lan.pair("Test phone");
+    assert_eq!(
+        d.call("cockpit_screens", &json!({"header": true})).status,
+        403
+    );
+    lan.screens(&d, true);
+    assert_eq!(
+        d.call("cockpit_screens", &json!({"header": true})).json(),
+        json!({"header": null, "panel": null})
+    );
+    // Neither the states nor the switch has a route.
+    for c in crate::contract::app_switches::APP_SWITCH_COMMAND_NAMES {
+        let r = d.call(c, &json!({"req": {"id": "telemetry", "on": true}}));
+        assert_eq!(r.status, 404, "{c}");
+    }
 }
 
 #[test]
@@ -3807,6 +3906,37 @@ fn a_panels_seats_reach_a_device() {
     assert_eq!(v["needs"], needs);
 }
 
+/// An indicator's press reaches a device whole, on the element and on a lamp of a grid; the press
+/// itself still goes through the device's own gate.
+#[test]
+fn an_indicators_press_reaches_a_device() {
+    let press = json!({"tap": "v_lights", "hold": "v_starmap", "enabled": {"when": {"signal": "game.running", "is": true}, "reason": "Not now"}});
+    let e = json!([
+        {"kind": "gauge", "signal": "ship.hull", "press": press},
+        {"kind": "lamps", "items": [{"signal": "control.gear", "press": press}]},
+    ]);
+    let v = screens::rebuild(&json!({ "elements": e }), 0, &mut 1000, false).unwrap();
+    assert_eq!(v["elements"], e);
+}
+
+/// Every ring of a wheel menu reaches a device whole; a slice lit by a log watch keeps its press and
+/// loses its words, however deep it lies.
+#[test]
+fn a_wheel_menus_rings_reach_a_device() {
+    let e = json!([{"kind": "wheel_menu", "label": "Menu", "drag": true, "items": [
+        {"label": "Main", "page": "Main", "icon": "rocket"}, {"label": "Pages", "go": "pages"},
+        {"label": "Ship", "items": [{"label": "More", "items": [
+            {"label": "Lights", "action": "v_lights", "when": {"signal": "control.lights", "is": "ON"}}]}]},
+    ]}]);
+    let v = screens::rebuild(&json!({ "elements": e }), 0, &mut 1000, false).unwrap();
+    assert_eq!(v["elements"], e);
+    let watch = json!({"items": [{"label": "Ship", "items": [
+        {"label": "CANARY", "action": "v_lights", "when": {"signal": "game.log.watch1", "is": "x"}}]}]});
+    let v = screens::rebuild(&watch, 0, &mut 1000, false).unwrap();
+    assert!(!v.to_string().contains("CANARY"), "{v}");
+    assert_eq!(v["items"][0]["items"][0]["action"], "v_lights");
+}
+
 /// panel.ts's element fields are all in the rebuild's list: a field added there and not here would
 /// silently be missing on a device.
 #[test]
@@ -3873,6 +4003,7 @@ fn the_words_around_a_log_watch_stay_on_the_pc() {
         elements.push(json!({"kind": "banner", "items": [{"when": {"any": [{"signal": id, "is": true}]}, "text": w, "note": w}]}));
         elements.push(json!({"kind": "button", "action": "v_lights", "label": w, "states": [{"when": {"signal": id, "is": true}, "label": w}]}));
         elements.push(json!({"kind": "button", "action": "v_lights", "label": w, "enabled": {"when": {"signal": id, "is": true}, "reason": w}}));
+        elements.push(json!({"kind": "lamp", "signal": "ship.speed", "label": w, "press": {"tap": "v_lights", "enabled": {"when": {"signal": id, "is": true}, "reason": w}}}));
         elements.push(json!({"kind": "stack", "label": w, "text": w,
             "cases": [{"when": {"signal": id, "is": true}, "elements": [{"kind": "text", "text": w}]}],
             "else": [{"kind": "readout", "signal": "ship.speed", "label": w}]}));

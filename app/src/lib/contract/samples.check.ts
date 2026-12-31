@@ -7,6 +7,7 @@
 import samples from './samples.gen.json';
 import type { RefineryView } from './refinery';
 import type { TimersView } from './timers';
+import type { AppSwitchAsk, AppSwitches, AppSwitchSetResult } from './appSwitches';
 import type * as T from './types';
 
 interface Samples {
@@ -239,6 +240,8 @@ interface Samples {
   storage_clean_old_caches: T.OldCachesCleaned;
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
+  autostart_status: T.AutostartStatus;
+  set_autostart: T.AutostartStatus;
   open_link: null;
   open_lab: null;
   lab_item: T.LabTarget | null;
@@ -306,6 +309,17 @@ interface Samples {
   design_draft_save: T.CockpitLayoutsView | null;
   design_picture_answer: boolean;
   design_drafts_event: string;
+  design_draft_round: T.DesignDraft | null;
+  design_draft_go_back: T.DesignDraft | null;
+  design_draft_comments: T.DesignDraftComments;
+  design_draft_comment_put: T.DesignComment | null;
+  design_draft_comment_reopen: boolean;
+  design_draft_comments_delete: boolean;
+  design_draft_show: T.DesignDraftOnDisplay | null;
+  design_draft_hide: boolean;
+  design_draft_on_display: T.DesignDraftOnDisplay | null;
+  design_draft_comments_event: T.DesignDraftCommentsEvent;
+  design_draft_display_event: T.DesignDraftDisplayEvent;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;
   telemetry_bridge_triggers: T.TelemetryBridgeStatus;
@@ -379,6 +393,18 @@ interface Samples {
   plugins_list_packages: T.PluginList;
   plugin_review: T.PluginReview;
   plugin_review_update: T.PluginReview;
+  plugin_review_private: T.PluginReview;
+  plugin_link_event: string;
+  plugin_link_pending: T.PluginLinkPending;
+  plugin_link_pending_off: T.PluginLinkPending;
+  plugin_link_pending_page: T.PluginLinkPending;
+  plugin_link_pending_ignored: T.PluginLinkPending;
+  plugin_link_pending_none: T.PluginLinkPending | null;
+  plugin_link_answer: T.PluginLinkAnswered;
+  plugin_links: T.PluginLinks;
+  plugin_open: T.PluginOpened;
+  plugin_open_web: T.PluginOpened;
+  private_keys: T.PrivateKeys;
   plugins_kept_data: T.PluginKeptData;
   plugin_values: T.PluginValueSource[];
   devices_list: T.DevicesStatus;
@@ -414,6 +440,11 @@ interface Samples {
   game_overlay_fov: T.GameFov;
   game_overlay_event: string;
   game_overlay_page_event: string;
+  hotkeys_status: T.HotkeysStatus;
+  hotkeys_scenes: Record<string, T.HotkeysStatus>;
+  hotkeys_event: string;
+  hotkey_event: string;
+  hotkey_actions: T.HotkeyAction[];
   nav_daylight: T.NavDaylight;
   nav_daylight_places: T.NavDaylight;
   nav_read: T.NavSpot;
@@ -427,10 +458,18 @@ interface Samples {
   settings_backup_joysticks: T.SettingsJoystickCopy | null;
   settings_backup_restore: T.SettingsRestored;
   settings_backup_now: T.SettingsBackupMade;
+  trade_log_view: T.TradeLogView;
+  trade_log_views: Record<string, T.TradeLogView>;
+  trade_log_read_old: T.TradeLogStatus;
+  trade_log_clear: T.TradeLogStatus;
   refinery_orders_get: RefineryView;
   refinery_orders_save: null;
   timers_get: TimersView;
   timers_change: TimersView;
+  app_switches_get: AppSwitches;
+  app_switch_set: AppSwitchSetResult;
+  app_switch_set_asked: AppSwitchSetResult;
+  app_switch_ask_event: AppSwitchAsk;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

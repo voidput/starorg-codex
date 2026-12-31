@@ -16,22 +16,27 @@ use starorg_core::source::plugin_index::{
 use starorg_plugin_api::manifest::ValueKind;
 use starorg_plugin_api::{ContentGrant, Manifest, Plugin as _, PluginId};
 use starorg_plugin_host::installed::Installed;
-use starorg_plugin_host::installer::{Confirm, Installer, Row, Side};
-use starorg_plugin_host::package::{PackageError, PluginKeys, Slot, hex, sha256};
+use starorg_plugin_host::installer::{Confirm, Installer, Private, PrivateRow, Row, Side};
+use starorg_plugin_host::package::{KeyId, PackageError, PluginKeys, Slot, hex, sha256};
+use starorg_plugin_host::private::{PrivateError, PrivateList, Unread, is_private_slot};
 use starorg_plugin_host::review::{Ask, Refusal};
 use starorg_plugin_host::sandbox::PackageState;
-use starorg_plugin_host::sandbox::values::{PluginValue, PluginValues, Reading, slug};
+use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
 use starorg_plugin_host::{Host, SetOutcome, bundle};
 
+use super::links::AlwaysLinks;
 use super::packages::Packages;
 use super::plugin::SlotPlugin;
+use super::services::signin::{ClickError, SignInPhase};
 use super::slots::{Adapter, SlotDef};
 use super::{Registered, files_in_this_flavour};
 use crate::contract::packs::{PackDocument, PackKind};
+use crate::contract::plugin_links::PluginLinkHost;
 use crate::contract::plugin_packages::*;
+use crate::contract::plugins::PluginOption;
 use crate::contract::real::{DialogSlot, FileFilter};
 use crate::contract::signals::SPECIAL_NA;
-use crate::contract::types::CmdResult;
+use crate::contract::types::{AppError, CmdResult, ErrorCode};
 
 /// Longest wait for the official list, the statements included.
 const READ_INDEX: Duration = Duration::from_secs(5);
@@ -99,6 +104,8 @@ struct AppSide {
     plugins: Vec<Arc<SlotPlugin>>,
     host: Weak<Host>,
     online: Arc<dyn Online>,
+    /// The links that need no question any more.
+    always: AlwaysLinks,
     /// Without one every dialog is a "Cancel".
     dialogs: OnceLock<DialogSlot>,
 }
@@ -184,20 +191,46 @@ impl Side for AppSide {
         }
     }
 
+    fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String> {
+        self.plugin(id)
+            .map_or(Ok(()), |p| p.forget_other_switches(keep))
+    }
+
     fn removed(&self, id: &PluginId) -> Result<(), String> {
-        let off = match self.host.upgrade() {
-            Some(host) => host.set_enabled(id.as_str(), false, true).outcome,
-            None => return Ok(()),
+        // Every step, whatever became of the one before; what failed is said at the end. The
+        // sign-in first, and whatever the user keeps of its data: it is not saved data.
+        let plugin = self.plugin(id);
+        let signed_out = plugin.map_or(Ok(()), |p| p.sign_out());
+        // Another plugin may be next in a private slot.
+        let private = plugin.filter(|p| p.slot().is_private());
+        let switches = private.map_or(Ok(()), |p| p.forget_switches());
+        let switches = switches.map_err(|why| format!("The plugin's options are kept: {why}"));
+        let off = self
+            .host
+            .upgrade()
+            .map(|h| h.set_enabled(id.as_str(), false, true));
+        let off = match off.map(|r| r.outcome) {
+            Some(SetOutcome::Refused(why)) => {
+                Err(format!("The plugin's switch is still on: {why}"))
+            }
+            _ => Ok(()),
         };
-        if let SetOutcome::Refused(why) = off {
-            return Err(format!("The plugin's switch is still on: {why}"));
-        }
-        // Its secrets and the room id. What the user entered stays for another install.
+        // The relay's secrets are the relay host's, with the room id. What the user entered stays
+        // for another install.
         #[cfg(feature = "relay-plugin")]
-        if let Some(relay) = self.plugin(id).and_then(|p| p.relay()) {
-            relay.plugin_removed()?;
+        let relay = plugin
+            .and_then(|p| p.relay())
+            .map_or(Ok(()), |relay| relay.plugin_removed());
+        #[cfg(not(feature = "relay-plugin"))]
+        let relay = Ok(());
+        let links = self.always.forget(id.as_str());
+        let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
+        let steps = [signed_out, switches, off, relay, links];
+        let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
+        match failed.is_empty() {
+            true => Ok(()),
+            false => Err(failed.join(" ")),
         }
-        Ok(())
     }
 
     fn changed(&self) {
@@ -216,11 +249,6 @@ pub struct Store {
 }
 
 impl Store {
-    #[cfg(all(test, feature = "relay-plugin"))]
-    pub(super) fn plugins(&self) -> &[Arc<SlotPlugin>] {
-        &self.side.plugins
-    }
-
     /// `None`: this app has no slot, or no data folder.
     pub fn new(registered: Registered, host: Weak<Host>) -> Option<Arc<Store>> {
         Store::with(registered, host, Arc::new(GitHub))
@@ -241,7 +269,21 @@ impl Store {
             return None;
         }
         let rows = plugins.iter().filter_map(|p| row(p.slot())).collect();
+        let private = packages.private_keys().map(|keys| Private {
+            rows: (plugins.iter())
+                .filter_map(|p| private_row(p.slot()))
+                .collect(),
+            keys: keys.clone(),
+            limits: super::private::LIMITS,
+        });
+        if let (Some(keys), Some(host)) = (packages.private_keys(), host.upgrade()) {
+            // A keyring that answers late: a plugin that waits for it can start now, and the page
+            // reads the keys again.
+            let tell = host.republisher();
+            keys.on_late_answer(move || tell());
+        }
         let side = Arc::new(AppSide {
+            always: AlwaysLinks::new(packages.data().map(Into::into)),
             packages,
             plugins,
             host,
@@ -249,8 +291,12 @@ impl Store {
             dialogs: OnceLock::new(),
         });
         let app = super::app_version();
+        let installer = Installer::new(data, rows, AtBuild::COMPILED, app, side.clone());
         Some(Arc::new(Store {
-            installer: Installer::new(data, rows, AtBuild::COMPILED, app, side.clone()),
+            installer: match private {
+                Some(private) => installer.with_private(private),
+                None => installer,
+            },
             side,
             values,
             told: Mutex::default(),
@@ -262,7 +308,14 @@ impl Store {
         let _ = self.side.dialogs.set(dialogs);
     }
 
-    #[cfg(test)]
+    pub(super) fn plugins(&self) -> &[Arc<SlotPlugin>] {
+        &self.side.plugins
+    }
+
+    pub(super) fn always(&self) -> &AlwaysLinks {
+        &self.side.always
+    }
+
     pub(super) fn packages(&self) -> &Packages {
         &self.side.packages
     }
@@ -304,7 +357,9 @@ impl Store {
     /// Something is installed, and the last good read is too old to start a plugin with.
     fn list_is_old(&self) -> bool {
         let data = self.installer.data();
-        let any = Installed::read(data).is_ok_and(|i| i.plugins().next().is_some());
+        // No list says anything about a private plugin.
+        let any = Installed::read(data)
+            .is_ok_and(|i| i.plugins().any(|(id, _)| !is_private_slot(id.as_str())));
         any && IndexState::load(data)
             .is_ok_and(|i| read_before_start(self.side.now(), i.last_good_read))
     }
@@ -330,6 +385,19 @@ impl Store {
         kinds.filter_map(ContentGrant::parse).collect()
     }
 
+    fn known(&self, id: &str) -> CmdResult<&Arc<SlotPlugin>> {
+        Store::id(id)
+            .ok()
+            .and_then(|id| self.side.plugin(&id))
+            .ok_or_else(|| refused(Refusal::Package(PackageError::NoSlot)))
+    }
+
+    /// Refused in a build without private plugins.
+    fn private(&self) -> CmdResult<()> {
+        let keys = self.side.packages.private_keys();
+        keys.map(drop).ok_or_else(not_available)
+    }
+
     /// `change` on the plugin `id`.
     fn on<T>(
         &self,
@@ -342,20 +410,26 @@ impl Store {
     }
 }
 
-/// `None`: a row whose stub or keys do not read. A test reads every row of the table.
+/// `None`: a private row, or one whose stub or keys do not read. A test reads every row of the
+/// table.
 fn row(slot: &'static SlotDef) -> Option<Row> {
-    use base64::Engine as _;
-    let updater = base64::engine::general_purpose::STANDARD
-        .decode(crate::update::host::UPDATER_PUBKEY.trim())
-        .ok()?;
-    let updater = String::from_utf8(updater).ok()?;
+    let source = slot.source?;
+    let updater = super::updater_key()?;
     Some(Row {
         slot: Slot {
             stub: Manifest::parse(slot.stub).ok()?,
             keys: PluginKeys::new(slot.keys, &updater).ok()?,
             max_wasm: slot.wasm as u64,
         },
-        source: slot.source,
+        source,
+        sent_per_day: slot.sent_per_day,
+    })
+}
+
+fn private_row(slot: &'static SlotDef) -> Option<PrivateRow> {
+    let stub = Manifest::parse(slot.stub).ok()?;
+    slot.is_private().then_some(PrivateRow {
+        stub,
         sent_per_day: slot.sent_per_day,
     })
 }
@@ -366,6 +440,7 @@ fn grant_of(kind: PackKind) -> Option<ContentGrant> {
         PackKind::Look => Some(ContentGrant::Looks),
         PackKind::Panel => Some(ContentGrant::Panels),
         PackKind::Mfd => Some(ContentGrant::Mfds),
+        PackKind::Overlay => Some(ContentGrant::Overlays),
         _ => None,
     }
 }
@@ -377,12 +452,25 @@ pub(super) fn document_id(plugin: &str, kind: ContentGrant, name: &str) -> Strin
     hex(&sha256(parts.as_bytes()))[..16].to_string()
 }
 
+impl From<SignInPhase> for PluginSignInPhase {
+    fn from(p: SignInPhase) -> Self {
+        match p {
+            SignInPhase::None => Self::None,
+            SignInPhase::Waiting => Self::Waiting,
+            SignInPhase::Refused => Self::Refused,
+            SignInPhase::Failed => Self::Failed,
+        }
+    }
+}
+
 /// Encoded like a signal of the same kind (`contract/signals.rs`).
 fn value_wire(r: &Reading) -> serde_json::Value {
     use serde_json::json;
     match r {
         Reading::NotSet => serde_json::Value::Null,
         Reading::NotAvailable => json!({ "special": SPECIAL_NA }),
+        // Of a plugin's values alone.
+        Reading::TooOld => json!({ "special": "stale" }),
         Reading::Value(PluginValue::Bool(b)) => json!(b),
         Reading::Value(PluginValue::Number(n)) => json!(n),
         Reading::Value(PluginValue::Count(n)) => json!(n),
@@ -423,12 +511,32 @@ impl PluginPackages for Store {
             text: state.text(),
             sent_today,
             sent_per_day,
+            signed_in: plugin.is_signed_in(),
+            sign_in_phase: plugin.sign_in_phase().into(),
             installed: self.installer.view(&id).as_ref().map(Into::into),
         })
     }
 
-    fn info(&self) -> PluginPackagesInfo {
-        PluginPackagesInfo {
+    fn hides(&self, id: &str) -> bool {
+        let packages = &self.side.packages;
+        is_private_slot(id)
+            && self.side.plugins.iter().any(|p| p.slot().id == id)
+            && !packages.developer()
+            && !packages.list_unreadable()
+            && PluginId::parse(id).is_ok_and(|id| !packages.is_installed(&id))
+    }
+
+    fn info(&self) -> Option<PluginPackagesInfo> {
+        // Nothing can be installed and nothing is: as in a build without sandboxed plugins. A
+        // list of keys and saved data are something: they can always be taken away.
+        let keys = self.side.packages.private_keys();
+        if self.side.plugins.iter().all(|p| self.hides(p.slot().id))
+            && !keys.is_some_and(|k| k.has_file())
+            && self.installer.kept().is_empty()
+        {
+            return None;
+        }
+        Some(PluginPackagesInfo {
             from_file: files_in_this_flavour(),
             list_unreadable: self.side.plugins.iter().any(|p| {
                 PluginId::parse(p.slot().id).is_ok_and(|id| {
@@ -436,7 +544,7 @@ impl PluginPackages for Store {
                 })
             }),
             stop_list_damaged: self.side.packages.stop_list_damaged(),
-        }
+        })
     }
 
     fn documents(&self, kind: PackKind) -> Vec<PackDocument> {
@@ -458,14 +566,15 @@ impl PluginPackages for Store {
             let Ok(checked) = self.side.packages.check(slot, &stub) else {
                 continue;
             };
+            let slug = checked.slug();
             for item in checked.content().iter().filter(|i| i.kind == grant) {
-                let Ok(text) = String::from_utf8(item.json.clone()) else {
+                let Some(text) = item.text(slug.as_deref()) else {
                     continue;
                 };
                 out.push(PackDocument {
                     pack: slot.id.into(),
                     pack_name: stub.name.clone(),
-                    id: document_id(slot.id, grant, &item.name),
+                    id: document_id(checked.names_documents(), grant, &item.name),
                     kind,
                     name: item.name.clone(),
                     text,
@@ -505,13 +614,26 @@ impl PluginPackages for Store {
             let Ok(stub) = Manifest::parse(slot.stub) else {
                 continue;
             };
-            let (Some(slug), Some(_)) = (slug(&stub.id), stub.capabilities.values) else {
+            // A private place may have values, and whose they are is known with its package.
+            if !slot.is_private() && stub.capabilities.values.is_none() {
+                continue;
+            }
+            let checked = self.side.packages.check(slot, &stub).ok();
+            let slug = match &checked {
+                Some(c) => c.slug(),
+                None if slot.is_private() => None,
+                None => values::slug(&stub.id).map(str::to_string),
+            };
+            let Some(slug) = slug else {
                 continue;
             };
-            let checked = self.side.packages.check(slot, &stub).ok();
+            let none = checked.as_ref().is_some_and(|c| c.values().is_empty());
+            if slot.is_private() && none {
+                continue;
+            }
             out.push(PluginValueSource {
                 id: slot.id.into(),
-                slug: slug.into(),
+                slug,
                 name: stub.name.clone(),
                 installed: checked.is_some(),
                 values: checked
@@ -527,13 +649,47 @@ impl PluginPackages for Store {
         out
     }
 
+    fn options(&self, id: &str) -> Vec<PluginOption> {
+        let Some(plugin) = self.side.plugins.iter().find(|p| p.slot().id == id) else {
+            return Vec::new();
+        };
+        let Ok(id) = PluginId::parse(id) else {
+            return Vec::new();
+        };
+        let own = self.installer.options(&id).into_iter();
+        own.map(|f| PluginOption {
+            on: plugin.own_switch(&f.key),
+            key: f.key,
+            label: f.label,
+            help: f.help,
+            choices: Vec::new(),
+            value: None,
+            own: true,
+        })
+        .collect()
+    }
+
+    fn set_option(&self, id: &str, key: &str, on: bool) -> CmdResult<()> {
+        let done = self.known(id)?.set_own_switch(key, on);
+        done.map_err(|why| AppError::new(ErrorCode::Invalid, why))?;
+        // The host's own list has no such switch, so nothing in it changed.
+        if let Some(host) = self.side.host.upgrade() {
+            host.republisher()();
+        }
+        Ok(())
+    }
+
     fn before_start(&self, id: &str) {
         let installed = || {
             let id = PluginId::parse(id).ok()?;
             let list = Installed::read(self.installer.data()).ok()?;
             list.get(&id).map(drop)
         };
-        if self.side.plugins.iter().any(|p| p.slot().id == id)
+        if self
+            .side
+            .plugins
+            .iter()
+            .any(|p| p.slot().id == id && !p.slot().is_private())
             && installed().is_some()
             && self.list_is_old()
         {
@@ -592,6 +748,26 @@ impl PluginPackages for Store {
         self.on(&req.id, |i, id| i.uninstall(id, req.saved.into()))
     }
 
+    fn sign_in(&self, id: &str) -> CmdResult<()> {
+        let plugin = self.known(id)?;
+        plugin.sign_in().map_err(|e| {
+            let text = match e {
+                ClickError::NotRunning => {
+                    "The plugin does not run, or does not sign in anywhere. Turn it on, then \
+                     press Connect."
+                }
+                ClickError::Busy => "The plugin is busy. Try again in a moment.",
+                ClickError::Random => "This system has no secure random numbers.",
+            };
+            AppError::new(ErrorCode::Invalid, text)
+        })
+    }
+
+    fn sign_out(&self, id: &str) -> CmdResult<()> {
+        let gone = self.known(id)?.sign_out();
+        gone.map_err(|why| AppError::new(ErrorCode::Internal, why))
+    }
+
     fn remove_all(&self) -> CmdResult<()> {
         self.installer.remove_all().map_err(refused)
     }
@@ -606,5 +782,62 @@ impl PluginPackages for Store {
 
     fn delete_kept(&self, id: &str) -> CmdResult<()> {
         self.on(id, Installer::delete_kept)
+    }
+
+    fn private_keys(&self) -> CmdResult<PrivateKeys> {
+        let keys = self
+            .side
+            .packages
+            .private_keys()
+            .ok_or_else(not_available)?;
+        // With Developer tools off and no list, nobody has asked for a keyring.
+        if !self.side.packages.developer() && !keys.has_file() {
+            return Ok((&PrivateList::default()).into());
+        }
+        match self.installer.private_list() {
+            Some(Ok(list)) => {
+                let mut out = PrivateKeys::from(&list);
+                for p in &mut out.plugins {
+                    p.installed = PluginId::parse(&p.slot)
+                        .is_ok_and(|id| self.side.packages.is_installed(&id));
+                }
+                Ok(out)
+            }
+            Some(Err(why)) => Ok(PrivateKeys {
+                nobodys_data: why == Unread::Damaged && self.installer.keeps_nobodys(),
+                ..why.into()
+            }),
+            None => Err(not_available()),
+        }
+    }
+
+    fn private_keys_retry(&self) -> CmdResult<()> {
+        self.private()?;
+        self.installer.retry_keys().map_err(refused)
+    }
+
+    fn private_key_add(&self, req: PrivateKeyAddRequest) -> CmdResult<()> {
+        self.private()?;
+        let added = self.installer.add_key(&req.key, &req.label);
+        added.map(drop).map_err(refused)
+    }
+
+    fn private_key_remove(&self, req: PrivateKeyRemoveRequest) -> CmdResult<()> {
+        self.private()?;
+        let id = KeyId::parse(&req.key_id)
+            .ok_or(Refusal::Private(PrivateError::NoSuchKey))
+            .map_err(refused)?;
+        let removed = self.installer.remove_key(id, req.saved.into());
+        removed.map_err(refused)
+    }
+
+    fn private_keys_start_anew(&self, req: PrivateKeysAnewRequest) -> CmdResult<()> {
+        self.private()?;
+        let done = self.installer.start_keys_anew(req.saved.into());
+        done.map_err(refused)
+    }
+
+    fn links(&self) -> &dyn PluginLinkHost {
+        self
     }
 }

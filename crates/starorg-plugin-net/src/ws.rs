@@ -16,7 +16,7 @@
 //! - Inbound: text only (binary is dropped), 1 MiB a message while sending only, 4 MiB while
 //!   receiving. From the **first** text message of a connection the host reads the one field
 //!   `room_id` of a `welcome` ([`WsEvent::RoomId`]); nothing else of any message is parsed here.
-//! - Close codes 1008, 4401, 4403 and 4409 set the lock in [`FinalCloseLocks`]: host state keyed
+//! - Close codes 1008, 4401, 4402, 4403, 4409 and 4410 set the lock in [`FinalCloseLocks`]: host state keyed
 //!   by address and room, shared by every connection and instance. Lifted only by
 //!   [`WsService::user_action`] and, for 4401 alone, by [`WsService::token_accepted`]; neither a
 //!   new instance, a mode change nor a renewal lifts it, and a renewal never resets the floor.
@@ -25,7 +25,7 @@ use crate::target::{CheckError, Policy, Resolve, check_target};
 use crate::{Window, lock};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
-use starorg_share::rooms::{OTHER_ROOM, OTHER_ROOM_REASON, RoomId, WelcomeRoom};
+use starorg_share::rooms::{NEW_GRANT, OTHER_ROOM, ROOM_ENDED, RoomId, WelcomeRoom, final_reason};
 use starorg_share::{RelayAddress, clean_reason};
 use std::collections::HashMap;
 use std::fmt;
@@ -62,8 +62,8 @@ pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
 /// A connection that held this long starts the floor over.
 pub const STEADY: Duration = Duration::from_secs(60);
 /// The close codes that set the lock: 1008 (policy), 4401 (sign-in), 4403 (not allowed), 4409
-/// (another room has this name).
-pub const FINAL_CLOSES: [u16; 4] = [1008, 4401, 4403, OTHER_ROOM];
+/// (another room has this name), 4410 (the managed room ended), 4402 (needs a new grant).
+pub const FINAL_CLOSES: [u16; 6] = [1008, 4401, 4403, OTHER_ROOM, ROOM_ENDED, NEW_GRANT];
 /// Sign-in expired: the one final close a newly issued token lifts.
 pub const AUTH_CLOSE: u16 = 4401;
 /// Queued outgoing messages at most (one second's worth).
@@ -476,11 +476,11 @@ pub fn welcome_room_id(text: &str) -> Option<RoomId> {
     WelcomeRoom::new(&w.caps, &w.room_id).id
 }
 
-/// The text the host shows for a close: the fixed text for 4409, otherwise the relay's own,
+/// The text the host shows for a close: the fixed text for 4402, 4409 and 4410, otherwise the relay's own,
 /// cleaned and cut to 120 characters.
 pub fn close_text(code: Option<u16>, reason: &str) -> String {
-    if code == Some(OTHER_ROOM) {
-        return OTHER_ROOM_REASON.to_string();
+    if let Some(fixed) = code.and_then(final_reason) {
+        return fixed.to_string();
     }
     let fallback = match code {
         Some(c) => format!("connection closed ({c})"),
@@ -698,7 +698,7 @@ mod tests {
     fn the_lock_takes_final_codes_only_and_lifts_as_said() {
         let l = FinalCloseLocks::new();
         let (a, r) = ("https://relay.test", "room");
-        for code in [1000, 1001, 1011, 4000, 4402, 4408, 4410] {
+        for code in [1000, 1001, 1011, 4000, 4400, 4408, 4411] {
             assert!(!l.set(a, r, code), "{code}");
             assert_eq!(l.held(a, r), None);
         }
@@ -764,7 +764,12 @@ mod tests {
     fn close_texts() {
         assert_eq!(
             close_text(Some(OTHER_ROOM), "planted \u{202e} text from the relay"),
-            OTHER_ROOM_REASON
+            "another room has this name now"
+        );
+        assert_eq!(close_text(Some(4410), "planted"), "The room has ended.");
+        assert_eq!(
+            close_text(Some(4402), "planted"),
+            "The relay needs a new permission for this room. Ask who runs it."
         );
         assert_eq!(close_text(Some(4403), "not allowed"), "not allowed");
         assert_eq!(close_text(Some(4403), ""), "connection closed (4403)");

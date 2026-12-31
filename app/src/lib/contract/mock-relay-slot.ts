@@ -60,7 +60,7 @@ function installed(demo: RelayPluginDemo): T.PluginInstalled {
     grants: ['shared:frame', 'shared:signals', 'shared:session', 'shared:help', 'user_origin:ws', 'user_origin:auth', 'sign_in', 'secrets:token', 'secrets:door', 'team'],
     log: null,
     memory: null,
-    content: { looks: 0, panels: 0, mfds: 0 },
+    content: { looks: 0, panels: 0, mfds: 0, overlays: 0 },
     data: null,
     saved_bytes: 1536,
   };
@@ -72,7 +72,7 @@ export function withRelayPackage(list: T.PluginList, demo: RelayPluginDemo): T.P
   const p = l.plugins.find((x) => x.id === RELAY);
   if (p) {
     const [state, text] = STATE[demo] ?? (NO_PACKAGE.has(demo) ? ['not_installed', 'not installed'] : ['ready', '']);
-    p.package = { state, text, sent_today: 0, sent_per_day: 0, installed: NO_PACKAGE.has(demo) || demo === 'unreadable' ? null : installed(demo) };
+    p.package = { state, text, sent_today: 0, sent_per_day: 0, signed_in: false, sign_in_phase: 'none', installed: NO_PACKAGE.has(demo) || demo === 'unreadable' ? null : installed(demo) };
   }
   l.packages = { from_file: true, list_unreadable: demo === 'unreadable', stop_list_damaged: demo === 'damaged' };
   return l;
@@ -106,7 +106,7 @@ export function relayReviews(): { review: T.PluginReview; update: T.PluginReview
     levels: [],
     louder: 'This plugin can read your live readings, single readings of your ship and suit, your play session, the calls for help you send and the team it draws, with the names in it and can send to the address you enter. What it reads can leave this PC.',
   };
-  const more = { kind: 'memory', text: 'Memory: up to 64 MiB while it runs.', more: true };
+  const more = { kind: 'memory', text: 'Memory: up to 32 MiB while it runs.', more: true };
   return { review, update: { ...review, version: '1.1.0', previous: '1.0.0', lines: [...review.lines, more] } };
 }
 

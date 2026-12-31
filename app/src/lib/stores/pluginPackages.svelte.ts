@@ -1,167 +1,141 @@
 /**
- * Installing, updating and removing a plugin that comes as a package, one way for its row, its page,
- * the relay's page and a join link that needs it. The questions are drawn once by
- * components/settings/plugins/PackageDialogs.svelte (App.svelte). The backend checks everything and
- * may ask again in a system dialog of its own; a "no" there (code `cancelled`) is no error.
+ * Sandboxed plugins in the app window (docs/plans/specs/plugin-sandbox.md, section 13): the open
+ * review, the user's own keys, the data of removed plugins, and one way to run every command
+ * about a package. Nothing here is read or drawn in a build without them (`packagesHere`).
  *
- * A review waits in the backend for one answer: it is cancelled when its dialog closes.
+ * The backend asks what needs a yes in a system dialog inside the command. A "no" there is the
+ * code `cancelled`: nothing went wrong, so it is said quietly and never as an error.
  */
+import { tick } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
-import { pluginsApi, type PluginInfo, type PluginList, type PluginLogPick, type PluginReview, type PluginSavedAnswer } from '@/lib/contract/plugins';
-import { RELAY_PLUGIN } from '@/lib/plugins';
+import { pluginsApi, type PluginKeptItem, type PluginList, type PluginLogPick, type PluginReview, type PrivateKeys } from '@/lib/contract/plugins';
+import { packagesHere, privateHere, privateOf } from '@/lib/pluginPackages';
+import { relaySlotBuild } from '@/lib/relayslot';
+import { settingsNav } from '@/lib/settingsNav.svelte';
+import { app } from './app.svelte';
 import { plugins } from './plugins.svelte';
 import { relay } from './relay.svelte';
 import { relaySlot } from './relaySlot.svelte';
 import { toast } from './toast.svelte';
 
-/** The install question: reading the official list, what was found, or why not. */
-export interface Installing {
-  /** Null: from a file. */
-  id: string | null;
-  name: string;
-  review: PluginReview | null;
-  error: string | null;
-}
+export type Ran = 'done' | 'cancelled' | 'failed';
 
-class PluginPackagesState {
-  installing = $state.raw<Installing | null>(null);
-  /** The plugin whose removal is asked about. */
-  removing = $state.raw<PluginInfo | null>(null);
-  busy = $state(false);
-  /** Why the last remove, repair or "remove all" did not happen; shown where it was asked. */
-  error = $state<string | null>(null);
-  /** One more with every opened or closed question: a late review for an older one is dropped. */
-  #run = 0;
+class PluginPackages {
+  /** What waits for a yes or no; its dialog is PluginReviewDialog.svelte. */
+  review = $state.raw<PluginReview | null>(null);
+  keys = $state.raw<PrivateKeys | null>(null);
+  kept = $state.raw<PluginKeptItem[]>([]);
+  /** What is on its way, by a name of the caller's. */
+  readonly busy = new SvelteSet<string>();
+  /** The last refusal and what it was about. */
+  error = $state.raw<{ about: string; text: string } | null>(null);
+  readonly here = $derived(packagesHere(plugins.list));
+  readonly private = $derived(privateHere(plugins.rows, this.keys));
 
-  /** Read the newest version from the official list and ask. Asked only by a press of Install or Update. */
-  async start(id: string): Promise<void> {
-    if (this.busy) return;
-    const name = plugins.rows.find((p) => p.id === id)?.name ?? id;
-    await this.#ask({ id, name, review: null, error: null }, () => pluginsApi.reviewIndex(id));
+  private seq = 0;
+
+  /** The keys and the kept data again; run with every new list. */
+  async load(): Promise<void> {
+    if (!this.here) return;
+    const mine = ++this.seq;
+    const [keys, kept] = await Promise.all([
+      // Refused in a build that takes no private plugins.
+      pluginsApi.privateKeys().catch(() => null),
+      pluginsApi.keptData().then((d) => (Array.isArray(d.items) ? d.items : []), () => []),
+    ]);
+    if (mine !== this.seq) return;
+    this.keys = keys;
+    this.kept = kept;
   }
 
-  /** "Install from a file...": the system's own dialog picks it. */
-  async fromFile(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
+  /** "my key" for a private row; null for any other. */
+  label(id: string): string | null {
+    return privateOf(this.keys, id).label;
+  }
+
+  errorOf(about: string): string | null {
+    return this.error?.about === about ? this.error.text : null;
+  }
+
+  /** Runs one command. `about` names it for `busy` and `errorOf`; `no` is said after a "Cancel". */
+  async run(about: string, ask: () => Promise<PluginList | void>, no = 'Nothing was changed.'): Promise<Ran> {
+    if (this.busy.has(about)) return 'cancelled';
+    const from = document.activeElement;
+    this.busy.add(about);
     this.error = null;
     try {
-      const review = await pluginsApi.reviewFile();
-      if (review) this.installing = { id: review.id, name: review.name, review, error: null };
+      const list = await ask();
+      if (list) await this.take(list);
+      return 'done';
     } catch (e) {
-      const c = toContractError(e);
-      if (c.code !== 'cancelled') this.error = c.message;
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  async #ask(first: Installing, read: () => Promise<PluginReview>): Promise<void> {
-    const run = ++this.#run;
-    this.error = null;
-    this.installing = first;
-    try {
-      const review = await read();
-      if (run !== this.#run) {
-        void pluginsApi.cancelReview(review.ticket).catch(() => undefined);
-        return;
+      const { code, message } = toContractError(e);
+      if (code === 'cancelled') {
+        toast('info', no);
+        return 'cancelled';
       }
-      this.installing = { ...first, name: review.name, review };
-    } catch (e) {
-      if (run !== this.#run) return;
-      const c = toContractError(e);
-      this.installing = c.code === 'cancelled' ? null : { ...first, error: c.message };
-    }
-  }
-
-  cancel(): void {
-    if (this.busy) return;
-    this.#run++;
-    const r = this.installing?.review;
-    this.installing = null;
-    if (r) void pluginsApi.cancelReview(r.ticket).catch(() => undefined);
-  }
-
-  async install(log?: PluginLogPick): Promise<void> {
-    const at = this.installing;
-    if (!at?.review || this.busy) return;
-    this.busy = true;
-    try {
-      const list = await pluginsApi.install(at.review.ticket, log);
-      this.#run++;
-      this.installing = null;
-      await this.#changed(list, at.review.id);
-      const update = !!at.review.previous;
-      const on = list.plugins.find((p) => p.id === at.review!.id)?.enabled;
-      toast('success', update ? `${at.name} updated` : `${at.name} installed`, on ? `Version ${at.review.version}.` : `Version ${at.review.version}. It is off until you turn it on under Settings, Add-ons, Plugins.`);
-    } catch (e) {
-      const c = toContractError(e);
-      // One answer for each review, also a refused one: ask for a new one.
-      this.installing = c.code === 'cancelled' ? null : { ...at, review: null, error: c.message };
+      this.error = { about, text: message };
       await plugins.load();
+      return 'failed';
     } finally {
-      this.busy = false;
+      this.busy.delete(about);
+      void this.keepFocus(from);
     }
   }
 
-  askRemove(p: PluginInfo): void {
-    this.error = null;
-    this.removing = p;
-  }
-
-  /** `forget`: the relay address and room go too (the relay only). */
-  async remove(saved: PluginSavedAnswer, forget = false): Promise<void> {
-    const p = this.removing;
-    if (!p || this.busy) return;
-    this.busy = true;
-    this.error = null;
-    try {
-      const list = await pluginsApi.uninstall(p.id, saved);
-      await this.#changed(list, p.id);
-      this.removing = null;
-      toast('success', `${p.name} removed`);
-      if (forget && p.id === RELAY_PLUGIN) await relaySlot.answer('forget_address');
-    } catch (e) {
-      const c = toContractError(e);
-      if (c.code !== 'cancelled') this.error = c.message;
-      await plugins.load();
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  /** The list of installed plugins does not read; the backend asks first. */
-  removeAll(): Promise<void> {
-    return this.#repair(() => pluginsApi.removeAll(), 'All sandboxed plugins removed');
-  }
-
-  /** The stop list is damaged; the backend asks first, then reads a fresh one. */
-  repairStopList(): Promise<void> {
-    return this.#repair(() => pluginsApi.repairStopList(), 'Plugin block list repaired');
-  }
-
-  async #repair(run: () => Promise<PluginList>, done: string): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
-    this.error = null;
-    try {
-      await this.#changed(await run(), RELAY_PLUGIN);
-      toast('success', done);
-    } catch (e) {
-      const c = toContractError(e);
-      if (c.code !== 'cancelled') this.error = c.message;
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  async #changed(list: PluginList, id: string): Promise<void> {
+  /** The new list. The relay's page and a join link that waited for its plugin follow it. */
+  private async take(list: PluginList): Promise<void> {
     plugins.take(list);
-    if (id !== RELAY_PLUGIN) return;
+    if (!relaySlotBuild(list)) return;
     await relay.load(true);
     await relaySlot.load();
     await relay.linkAgain();
   }
+
+  /** A button is off while its command runs, which drops the keyboard's place: back to it. */
+  private async keepFocus(from: Element | null): Promise<void> {
+    await tick();
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+  }
+
+  /** The system's file dialog, then the review. */
+  fromFile(about: string): Promise<Ran> {
+    return this.run(about, async () => {
+      this.review = await pluginsApi.reviewFile();
+    });
+  }
+
+  /** The official list's newest version, then the review. `say`: asked where a refusal has no place to show. */
+  async fromIndex(id: string, say = false): Promise<Ran> {
+    const ran = await this.run(id, async () => {
+      this.review = await pluginsApi.reviewIndex(id);
+    });
+    if (say && ran === 'failed') toast('error', 'The plugin was not installed', this.errorOf(id));
+    return ran;
+  }
+
+  /** The review was closed without a yes. */
+  drop(): void {
+    const r = this.review;
+    this.review = null;
+    if (r) void pluginsApi.cancelReview(r.ticket).catch(() => {});
+  }
+
+  /** The user's yes. A review is answered once: whatever comes back, it is over. */
+  async install(log?: PluginLogPick): Promise<Ran> {
+    const r = this.review;
+    if (!r) return 'failed';
+    const ran = await this.run('install', () => pluginsApi.install(r.ticket, log), 'Nothing was installed.');
+    if (ran === 'cancelled') this.review = null;
+    if (ran !== 'done') return ran;
+    this.review = null;
+    // It can be asked for on the relay's page too: the user stays there.
+    if (app.screen === 'settings') settingsNav.openPlugin(r.id);
+    const on = plugins.rows.find((p) => p.id === r.id)?.enabled;
+    toast('success', r.previous ? `${r.name} is updated to version ${r.version}` : `${r.name} is installed`, on ? null : 'It is off. Turn it on with its switch.');
+    return ran;
+  }
 }
 
-export const pluginPackages = new PluginPackagesState();
+export const pluginPackages = new PluginPackages();

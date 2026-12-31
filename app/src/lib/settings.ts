@@ -131,10 +131,12 @@ export interface SettingEntry {
   words?: string;
   /** Shown only while the Developer tools plugin is on (`settings.advanced.developer_mode`). */
   dev?: boolean;
-  /** Shown only in a build with the relay (`RelayStatus.available`; every shipped build). */
+  /** Shown only in a build with the relay (`RelayStatus.available`; no shipped build since 2.3). */
   relay?: boolean;
   /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
+  /** Shown only in a build with private plugins; no shipped build has them. */
+  own?: boolean;
   anchor: string;
   fallback?: string;
   /** Not in Settings but on this page of the app: picking it goes there. */
@@ -147,7 +149,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'default-channel', cat: 'game', sec: 'Install', label: 'Default channel', one: 'The channel the app opens with.', anchor: 'set-default-channel', fallback: 'game' },
   { id: 'auto-apply', cat: 'game', sec: 'Install', label: 'Always apply automatically when needed', one: 'Re-applies a channel by itself when its game closes, at app start and after a game update.', words: 'auto apply automatic reapply re-apply game closes close exit update patch queue when game closes', anchor: 'set-auto-apply', fallback: 'game' },
   { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE, and a HOTFIX that is the same as LIVE.', words: 'channel switcher hotfix same duplicate tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
-  { id: 'setup-again', cat: 'game', sec: 'Install', label: 'Run setup again', one: 'Opens the setup wizard to add a channel or change your choices.', words: 'wizard', anchor: 'set-setup-again', fallback: 'game' },
+  { id: 'setup-again', cat: 'game', sec: 'Install', label: 'Open setup', one: 'Goes over what you use: game text, cockpits, screens, overlays and starting with the PC.', words: 'wizard run setup again add channel guide mfd', anchor: 'set-setup-again', fallback: 'game' },
   { id: 'rescan', cat: 'game', sec: 'Install', label: 'Re-scan for installs', one: 'Looks for game installs again.', words: 'rescan find install', anchor: 'set-rescan', fallback: 'game' },
   { id: 'hooks', cat: 'game', sec: 'Launch hooks', label: 'Launch hooks', one: 'Re-apply before launch and import blueprints after you quit (LUG Helper on Linux).', words: 'prelaunch postexit sc-prelaunch.sh sc-postexit.sh install update remove script', anchor: 'hooks' },
   { id: 'data-prebuilt', cat: 'game', sec: 'Game data', label: 'Download prebuilt game data', one: 'Faster than reading Data.p4k when your exact build is published.', words: 'dumps github checksum datasets p4k network internet online privacy', anchor: 'data-prebuilt' },
@@ -180,7 +182,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'game-overlay', cat: 'telemetry', sec: 'Game overlay', label: 'Show an overlay over the game', one: 'One of your overlays over the running game; every click and key goes on to the game.', words: 'overlay in game show in game open overlay hud over the game ingame in-game on top transparent click through switch', anchor: 'game-overlay', page: 'game-overlay' },
   { id: 'game-overlay-place', cat: 'telemetry', sec: 'Game overlay', label: 'Where the game overlay shows', one: 'Its overlay, monitor, size, opacity, and where it sits on a wider or taller screen.', words: 'main monitor primary screen scale size opacity transparent corner anchor position ultrawide wider taller shape spread edges keep preview crimestat', anchor: 'game-overlay', page: 'game-overlay' },
   { id: 'game-overlay-arrange', cat: 'telemetry', sec: 'Game overlay', label: 'Arrange the game overlay on screen', one: 'Move and size its parts where you will see them, over the game or the desktop.', words: 'arrange on screen edit layout drag move resize position panels save copy continue hud', anchor: 'game-overlay', page: 'game-overlay' },
-  { id: 'game-overlay-key', cat: 'telemetry', sec: 'Game overlay', label: 'A key for the game overlay', one: 'The command that shows and hides it, for a desktop shortcut or a Stream Deck key.', words: 'hotkey keyboard shortcut toggle hide show stream deck command line', anchor: 'game-overlay', page: 'game-overlay' },
+  { id: 'game-overlay-key', cat: 'telemetry', sec: 'Game overlay', label: 'Global keys', one: 'Keys that work in the game: show the overlay, build it on screen, open its editor.', words: 'hotkeys hotkey global key binding keybind keyboard shortcut toggle hide show stream deck command line', anchor: 'game-overlay', page: 'game-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -189,6 +191,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'ui-scale', cat: 'look', sec: 'Appearance', label: 'Interface size', one: 'The whole window, from 80 to 200%.', words: 'zoom scale font size bigger smaller ctrl', anchor: 'set-ui-scale', fallback: 'appearance' },
   { id: 'internal-names', cat: 'look', sec: 'Appearance', label: 'Show internal names', one: 'Ids, class names, file paths and raw codes beside the readable names.', words: 'ids guid class name path folder raw code debug technical developer', anchor: 'show-internal-names', fallback: 'appearance' },
   { id: 'reduce-effects', cat: 'look', sec: 'Appearance', label: 'Reduce effects', one: 'Solid surfaces instead of see-through blur.', words: 'blur performance smooth linux', anchor: 'reduce-effects' },
+  { id: 'autostart', cat: 'look', sec: 'Window', label: 'Start StarOrg Codex when the PC starts', one: 'The app opens by itself after you sign in.', words: 'autostart boot login startup windows desktop', anchor: 'win-autostart', fallback: 'window' },
   { id: 'close-tray', cat: 'look', sec: 'Window', label: 'Close to tray', one: 'Closing the window hides it; quit from the tray menu.', words: 'system tray', anchor: 'win-close-tray', fallback: 'window' },
   { id: 'min-tray', cat: 'look', sec: 'Window', label: 'Minimize to tray', one: 'Minimizing hides the window in the tray.', words: 'system tray taskbar', anchor: 'win-min-tray', fallback: 'window' },
   { id: 'start-min', cat: 'look', sec: 'Window', label: 'Start minimized', one: 'The app starts without showing its window.', words: 'autostart --minimized', anchor: 'win-start-min', fallback: 'window' },
@@ -228,7 +231,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dumpers', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Dumper's Repo", one: 'Marks the blueprints you own as acquired on dumpers-repo.com, a community site.', words: "dumper dumpers dumper's repo dumpers-repo blueprint upload plugin third party network online", anchor: pluginAnchor(DUMPERS_PLUGIN) },
   { id: 'dumpers-key', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Dumper's Repo sync key", one: 'The tp_ key from dumpers-repo.com: save it, replace it or remove it.', words: 'dumper dumpers key token api tp_ keyring', anchor: 'net-dumpers-key', fallback: pluginAnchor(DUMPERS_PLUGIN) },
   { id: 'dumpers-sync', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Sync now to Dumper's Repo", one: 'Uploads the blueprints your account there is missing; the last result shows under it.', words: 'dumper dumpers upload sync now automatically auto send new blueprints', anchor: 'dumpers-upload', fallback: pluginAnchor(DUMPERS_PLUGIN) },
-  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices first party third party other services makers', anchor: 'plugins' },
+  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause virpil leds lights devices first party third party other services makers', anchor: 'plugins' },
+  { id: 'private-plugins', cat: 'addons', sec: 'Plugins', own: true, label: 'Private plugins', one: 'Your own signing keys, and installing a plugin you signed from a file.', words: 'private plugin key sign signed minisign zip scplugin install file sandbox add remove', anchor: 'private-plugins', fallback: 'plugins' },
   { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'mcp-drafts', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Let an assistant draft cockpit designs', one: 'Your assistant reads your designs and hands in drafts; you save them.', words: 'claude ai assistant mcp cockpit design draft panel look', anchor: 'mcp-drafts' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
@@ -299,14 +303,16 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
 /**
  * Every word of the query must appear in the entry's label, sentence, section or extra words. Label
  * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default),
- * LAN view entries only with `lan` (LAN view is in this build; every shipped one).
+ * LAN view entries only with `lan` (LAN view is in this build; every shipped one), private plugins
+ * only with `own` (no shipped build).
  */
-export function searchSettings(query: string, devMode: boolean, relay = false, lan = false): { hits: SettingEntry[]; hiddenDev: number } {
+export function searchSettings(query: string, devMode: boolean, relay = false, lan = false, own = false): { hits: SettingEntry[]; hiddenDev: number } {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return { hits: [], hiddenDev: 0 };
   const matches = SETTINGS_INDEX.filter((e) => {
     if (e.relay && !relay) return false;
     if (e.lan && !lan) return false;
+    if (e.own && !own) return false;
     const hay = fold(`${e.label} ${e.one} ${e.sec} ${e.words ?? ''}`);
     return words.every((w) => hay.includes(w));
   });
@@ -530,6 +536,7 @@ export const AREA_ONE: Record<string, string> = {
   'telemetry-sessions': 'Shards you joined; never a server address or player name.',
   'telemetry-missions': 'Contracts you finished; no mission id, title, giver or money.',
   'telemetry-sounds': 'Alert sounds you added; copies that never leave this PC.',
+  'trade-log': 'What you bought and sold; clear it on the Trade log page.',
   backups: 'Never removed by the cap.',
 };
 

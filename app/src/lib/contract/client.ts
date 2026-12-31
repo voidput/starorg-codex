@@ -16,15 +16,19 @@ import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
 import type { GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
+import type { HotkeyAction, HotkeyCommandMap, HotkeysStatus } from './hotkeys';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
 import type { SettingsBackupCommandMap } from './settingsbackup';
+import type { TradeLogCommandMap } from './tradelog';
 import type { RefineryCommandMap } from './refinery';
 import type { TimersCommandMap } from './timers';
+import type { AppSwitchAsk, AppSwitchCommandMap } from './appSwitches';
 import type { PacksCommandMap } from './packs';
-import type { DesignDraftCommandMap } from './designDrafts';
+import type { DesignDraftCommandMap, DesignDraftCommentsEvent, DesignDraftDisplayEvent } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import type { OpenCommandMap, OpenLink } from './open';
+import type { PluginLinkCommandMap } from './pluginlinks';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -46,13 +50,15 @@ const RELAY_ASK_EVENT = 'relay-ask';
 const OPEN_LINK_EVENT = 'open-link';
 /** Event name of "a ship list arrived by link" (open.ts has it too). */
 const FLEET_LINK_EVENT = 'fleet-link';
+/** Event name of "a plugin link arrived" (pluginlinks.ts has it too; same reason). */
+const PLUGIN_LINK_EVENT = 'plugin-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
 const LAN_EVENT = 'lan';
 /** Event name of the Plugins list after a host pass that changed it (plugins.ts has it too). */
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap, SettingsBackupCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PluginLinkCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, AppSwitchCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -176,6 +182,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   storage_clean_old_caches: [{ req: T.CleanOldCachesRequest }, T.OldCachesCleaned];
   window_settings: [Record<string, never>, T.WindowSettings];
   set_window_settings: [{ req: T.WindowSettingsRequest }, T.WindowSettings];
+  autostart_status: [Record<string, never>, T.AutostartStatus];
+  set_autostart: [{ req: { on: boolean } }, T.AutostartStatus];
 }
 
 export type Command = keyof CommandMap;
@@ -360,6 +368,8 @@ export const COMMANDS = [
   'storage_clean_old_caches',
   'window_settings',
   'set_window_settings',
+  'autostart_status',
+  'set_autostart',
   'telemetry_status',
   'telemetry_configure',
   'telemetry_start',
@@ -464,12 +474,24 @@ export const COMMANDS = [
   'plugin_set_data_limit',
   'plugin_delete_data',
   'plugin_start_empty',
+  'plugin_sign_in',
+  'plugin_sign_out',
   'plugin_uninstall',
   'plugins_remove_all',
   'plugins_repair_stop_list',
   'plugins_kept_data',
   'plugin_delete_kept',
   'plugin_values',
+  'private_keys',
+  'private_keys_retry',
+  'private_key_add',
+  'private_key_remove',
+  'private_keys_start_anew',
+  'plugin_link_pending',
+  'plugin_link_answer',
+  'plugin_links',
+  'plugin_link_ask_again',
+  'plugin_open',
   'devices_list',
   'device_outputs',
   'device_bindings',
@@ -504,6 +526,9 @@ export const COMMANDS = [
   'settings_backup_pick_folder',
   'settings_backup_forget_folder',
   'settings_backup_joysticks',
+  'trade_log_view',
+  'trade_log_read_old',
+  'trade_log_clear',
   'overlay_obs_info',
   'overlay_obs_add',
   'overlay_obs_forget',
@@ -521,6 +546,9 @@ export const COMMANDS = [
   'game_overlay_arrange_save',
   'game_overlay_arrange_end',
   'game_overlay_fov',
+  'hotkeys_status',
+  'hotkeys_set',
+  'hotkeys_configure',
   'packs_list',
   'packs_preview_file',
   'packs_preview_folder',
@@ -540,10 +568,21 @@ export const COMMANDS = [
   'design_draft_answer',
   'design_draft_save',
   'design_picture_answer',
+  'design_draft_round',
+  'design_draft_go_back',
+  'design_draft_comments',
+  'design_draft_comment_put',
+  'design_draft_comment_reopen',
+  'design_draft_comments_delete',
+  'design_draft_show',
+  'design_draft_hide',
+  'design_draft_on_display',
   'refinery_orders_get',
   'refinery_orders_save',
   'timers_get',
   'timers_change',
+  'app_switches_get',
+  'app_switch_set',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -577,6 +616,8 @@ export interface Transport {
   onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
   /** Subscribe to "a ship list arrived by link" (no payload; fetch it with `open_pending_fleet_link`). */
   onFleetLink(cb: () => void): Promise<() => void>;
+  /** Subscribe to "a plugin link arrived" (no payload; fetch it with `plugin_link_pending`). */
+  onPluginLink(cb: () => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
   /** Subscribe to the Plugins list after a host pass that changed it (the mock: never). */
@@ -585,6 +626,10 @@ export interface Transport {
   onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
   /** Subscribe to "an assistant's drafts changed, or their switch went off" (no payload; read them again). */
   onDesignDrafts(cb: () => void): Promise<() => void>;
+  /** Subscribe to "a draft's comments changed, or an assistant began or stopped waiting". */
+  onDesignDraftComments(cb: (e: DesignDraftCommentsEvent) => void): Promise<() => void>;
+  /** Subscribe to "a draft came on a display, went off, or has a new round there" (every slot's). */
+  onDesignDraftDisplay(cb: (e: DesignDraftDisplayEvent) => void): Promise<() => void>;
   /** Subscribe to "a content pack was added, removed or switched" (no payload). */
   onPacks(cb: () => void): Promise<() => void>;
   /** Subscribe to the game overlay's status, on each change. */
@@ -593,6 +638,12 @@ export interface Transport {
   onGameOverlayArrange(cb: (m: GameOverlayArrangeMessage) => void): Promise<() => void>;
   /** The game overlay's own window: what the app sends its page. */
   onGameOverlayPage(cb: (m: unknown) => void): Promise<() => void>;
+  /** The global keys' state changed. */
+  onHotkeys(cb: (s: HotkeysStatus) => void): Promise<() => void>;
+  /** A global key was pressed whose action this window carries out. */
+  onHotkey(cb: (a: HotkeyAction) => void): Promise<() => void>;
+  /** The main window: a cockpit's switch needs its question asked here. */
+  onAppSwitchAsk(cb: (a: AppSwitchAsk) => void): Promise<() => void>;
   /** Subscribe to "a timer changed in some window" (no payload; read them again). */
   onTimers(cb: () => void): Promise<() => void>;
   /** Subscribe to the hangar and zone timers' alerts as they come due (no stream needed). */
@@ -665,6 +716,9 @@ async function tauriTransport(): Promise<Transport> {
     async onFleetLink(cb) {
       return listen<null>(FLEET_LINK_EVENT, () => cb());
     },
+    async onPluginLink(cb) {
+      return listen<null>(PLUGIN_LINK_EVENT, () => cb());
+    },
     async onLan(cb) {
       return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
     },
@@ -679,6 +733,12 @@ async function tauriTransport(): Promise<Transport> {
       // designDrafts.ts `DESIGN_DRAFTS_EVENT` (not imported: designDrafts.ts imports this module).
       return listen<null>('design-drafts', () => cb());
     },
+    async onDesignDraftComments(cb) {
+      return listen<DesignDraftCommentsEvent>('design-draft-comments', (ev) => cb(ev.payload));
+    },
+    async onDesignDraftDisplay(cb) {
+      return listen<DesignDraftDisplayEvent>('design-draft-display', (ev) => cb(ev.payload));
+    },
     async onPacks(cb) {
       // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
       return listen<null>('packs', () => cb());
@@ -689,6 +749,17 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onGameOverlayArrange(cb) {
       return listen<GameOverlayArrangeMessage>('game-overlay-arrange', (ev) => cb(ev.payload));
+    },
+    async onHotkeys(cb) {
+      // hotkeys.ts `HOTKEYS_EVENT` and `HOTKEY_EVENT` (not imported: hotkeys.ts imports this module).
+      return listen<HotkeysStatus>('hotkeys-status', (ev) => cb(ev.payload));
+    },
+    async onHotkey(cb) {
+      return listen<HotkeyAction>('hotkey', (ev) => cb(ev.payload));
+    },
+    async onAppSwitchAsk(cb) {
+      // appSwitches.ts `APP_SWITCH_ASK_EVENT` (not imported: appSwitches.ts imports this module).
+      return listen<AppSwitchAsk>('app-switch-ask', (ev) => cb(ev.payload));
     },
     async onGameOverlayPage(cb) {
       return listen<unknown>('game-overlay-page', (ev) => cb(ev.payload));
@@ -911,6 +982,8 @@ export const api = {
   /** Settings > Look and window: the tray switches and whether this desktop has a tray. */
   windowSettings: () => call('window_settings', none),
   setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),
+  autostartStatus: () => call('autostart_status', none),
+  setAutostart: (on: boolean) => call('set_autostart', { req: { on } }),
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
   /** Live telemetry events of the running stream (Settings > Advanced > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),
@@ -931,11 +1004,17 @@ export const api = {
   onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
   /** A `starorg-codex://fleet/import` link reached the app: fetch it with `openApi.pendingFleetLink()`. */
   onFleetLink: async (cb: () => void) => (await getTransport()).onFleetLink(cb),
+  /** A `starorg-codex://plugin/...` link reached the app: fetch it with `pluginLinksApi.pending()`. */
+  onPluginLink: async (cb: () => void) => (await getTransport()).onPluginLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
   /** An assistant's drafts changed, or their switch went off. */
   onDesignDrafts: async (cb: () => void) => (await getTransport()).onDesignDrafts(cb),
+  /** A draft's comments changed, or an assistant began or stopped waiting. */
+  onDesignDraftComments: async (cb: (e: DesignDraftCommentsEvent) => void) => (await getTransport()).onDesignDraftComments(cb),
+  /** A draft came on a display, went off, or has a new round there (every slot's). */
+  onDesignDraftDisplay: async (cb: (e: DesignDraftDisplayEvent) => void) => (await getTransport()).onDesignDraftDisplay(cb),
   /** A content pack was added, removed or switched (the designer reads the pack items again). */
   onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
   /** A timer changed in some window (the Timers page reads them again). */

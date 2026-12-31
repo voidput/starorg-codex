@@ -20,7 +20,8 @@ const openPlugin = async (p, id, ...sections) => {
   await p.evaluate(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins', 'addons/plugins/tools.starorg.telemetry'])));
   await p.reload();
   await p.locator('[data-cat="addons"]').click();
-  await p.locator(`[data-tree-node="addons/plugins/${id}"]:visible`).first().click();
+  // Narrow, the tree hides its plugins; the link in the plugin's row opens the same page.
+  await p.locator(`[data-tree-node="addons/plugins/${id}"]:visible, [data-plugin="${id}"] button[aria-label^="Settings of"]`).first().click();
   await p.locator(`#main [data-plugin="${id}"]`).waitFor();
   for (const name of sections) await p.locator('[data-plugin-section] > h3 > button', { hasText: name }).first().click();
 };
@@ -494,6 +495,34 @@ const shots = [
     await p.locator('[data-relay-team] [role=status]').getByText(/./).first().waitFor();
   }, '&plugins=on&relay=on'],
   ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
+  // A build without the relay (every shipped one since 2.3): no row, no way of sharing, no page, and the team parts say why.
+  ['relay-absent-plugins', 'settings', async (p) => {
+    await p.locator('[data-cat="addons"]').click();
+    await p.locator('[data-tree-node="addons/plugins"]:visible').first().click();
+    await p.locator('#main [data-plugin]').first().waitFor();
+    if (await p.locator('[data-plugin="tools.starorg.relay"], [data-tree-node*="starorg.relay"]').count()) throw new Error('the Plugins list has a relay row');
+    if (/relay/i.test(await p.locator('#main').innerText())) throw new Error('the Plugins list names the relay');
+  }, '&telemetry=on&plugins=on&relay=unavailable'],
+  ['relay-absent-sharing', 'tele-sharing', async (p) => {
+    await p.locator('#main').getByText('Programs on this PC').first().waitFor();
+    if (/relay/i.test(await p.locator('body').innerText())) throw new Error('Sharing names the relay');
+  }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=unavailable'],
+  ['relay-absent-old-page', 'share-relay', async (p) => {
+    await p.locator('#main').getByText('Programs on this PC').first().waitFor();
+    if (/relay/i.test(await p.locator('body').innerText())) throw new Error('an old link to Team relay names the relay');
+  }, '&telemetry=on&plugins=on&relay=unavailable&relaylink=1'],
+  ['relay-absent-palette', 'home', async (p) => {
+    await p.keyboard.press('Control+k');
+    await p.getByRole('combobox').first().fill('relay');
+    await p.waitForTimeout(300);
+    if (/telemetry relay|team relay/i.test(await p.getByRole('dialog').innerText())) throw new Error('the palette offers the relay');
+  }, '&telemetry=on&plugins=on&relay=unavailable'],
+  ['relay-absent-team-cockpit', 'tele-screens', async (p) => {
+    const note = p.locator('[data-relay-absent]');
+    await note.first().waitFor();
+    if ((await note.count()) !== 1) throw new Error(`${await note.count()} cockpits say it`);
+    await note.scrollIntoViewIfNeeded();
+  }, '&telemetry=on&plugins=on&relay=unavailable'],
   ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
   ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],
   ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('list', { name: 'Your cockpits' }).getByRole('button', { name: /^Open .* on…$/ }).first().waitFor(), '&plugins=on&designer=demo'],
@@ -649,9 +678,9 @@ const shots = [
     await d.getByRole('button', { name: 'Save' }).click();
     await d.getByRole('alert').getByText('Give it a name.').waitFor();
     await d.getByLabel('Name').fill('Flight desk');
-    await d.getByRole('button', { name: 'Add a display' }).click();
-    await d.getByRole('button', { name: 'Add a display' }).click();
-    if (await d.getByRole('button', { name: 'Add a display' }).count()) throw new Error('a fourth display is offered');
+    for (let i = 1; i < 6; i++) await d.getByRole('button', { name: 'Add a display' }).click();
+    if (await d.getByRole('button', { name: 'Add a display' }).count()) throw new Error('a seventh display is offered');
+    for (let i = 6; i > 3; i--) await d.getByRole('button', { name: `Remove display ${i}` }).click();
     await d.getByLabel('Cockpit of display 1').selectOption({ label: 'Flight' });
     if (!(await d.getByLabel('Window of display 1').locator('option', { hasText: 'Fullscreen' }).isDisabled())) throw new Error('fullscreen without a monitor');
     await d.getByLabel('Monitor of display 1').selectOption({ index: 2 });
@@ -695,7 +724,7 @@ const shots = [
   }, '&telemetry=on'],
   ['cockpit-displays-pick', 'tele-screens', async (p) => {
     // Open puts each cockpit in a display of its own; one that is open says where and comes to the
-    // front; with all three in use Open asks which one to replace.
+    // front; "Open on…" names the monitors; with all six in use Open asks which one to replace.
     const list = p.getByRole('list', { name: 'Open displays' });
     const shows = (n) => list.getByLabel(`Cockpit on display ${n}`).evaluate((e) => e.selectedOptions[0].text);
     for (const name of ['Flight', 'Combat']) {
@@ -706,20 +735,73 @@ const shots = [
     await p.getByRole('button', { name: 'Bring Flight to the front' }).click();
     if ((await list.getByRole('listitem').count()) !== 2) throw new Error('an open cockpit opened again');
     await p.getByRole('button', { name: 'Open Landing on…' }).click();
-    await p.getByRole('menuitem', { name: /^Display 2\s*replaces Combat/ }).click();
+    await p.getByRole('menuitem', { name: /^MOCK-MAIN, 2560 x 1440\s*main monitor\s*Replaces Combat on Display 2/ }).click();
     await p.getByRole('button', { name: 'Bring Landing to the front' }).waitFor();
     if ((await shows(2)) !== 'Landing') throw new Error(`display 2 shows ${await shows(2)}`);
-    await p.getByRole('button', { name: 'Open Mining controls', exact: true }).click();
-    await p.getByRole('button', { name: 'Bring Mining controls to the front' }).waitFor();
+    // The free monitor takes the next display; the ones that are open stay as they are.
+    await p.getByRole('button', { name: 'Open Ship systems on…' }).click();
+    await p.getByRole('menuitem', { name: /^MOCK-EDGE, 2560 x 720\s*below the main monitor\s*Opens here as Display 3/ }).click();
+    await p.getByRole('button', { name: 'Bring Ship systems to the front' }).waitFor();
+    await list.getByText(/MOCK-EDGE, below the main monitor/).waitFor();
+    for (const name of ['Mining controls', 'On foot', 'Navigation']) {
+      await p.getByRole('button', { name: `Open ${name}`, exact: true }).click();
+      await p.getByRole('button', { name: `Bring ${name} to the front` }).waitFor();
+    }
     await p.getByRole('button', { name: 'Open Combat', exact: true }).click();
-    await p.getByText('All 3 displays are in use. Pick the one to replace.').waitFor();
-    await p.getByRole('menuitem', { name: /^Display 1\s*replaces Flight/ }).click();
+    await p.getByText('All 6 displays are in use. Pick the one to replace.').waitFor();
+    if (await p.getByRole('menuitem', { name: /^Another window/ }).count()) throw new Error('a seventh window is offered');
+    await p.getByRole('menuitem', { name: /Replaces Flight on Display 1/ }).click();
     await p.getByRole('button', { name: 'Bring Combat to the front' }).waitFor();
     if ((await shows(1)) !== 'Combat') throw new Error(`display 1 shows ${await shows(1)}`);
     await list.getByLabel('Cockpit on display 1').selectOption({ label: 'Flight' });
     await p.getByRole('button', { name: 'Bring Flight to the front' }).waitFor();
     await closeDisplays(p);
   }, '&telemetry=on&designer=demo'],
+  // "Open on…" on a PC with 1, 2, 4 and 6 monitors as Windows names them (two of one model from the third on).
+  ...[1, 2, 4, 6].flatMap((n) => [
+    [`cockpit-monitors-${n}`, 'tele-screens', async (p) => {
+      await forgetDisplays(p); // One before that failed may have left a place.
+      await p.reload();
+      const open = async (name) => {
+        await p.getByRole('button', { name: `Open ${name} on…` }).click();
+        await p.locator('[data-open-target]').first().waitFor();
+        return p.locator('[data-open-target]').allInnerTexts();
+      };
+      const fresh = await open('Flight');
+      if (fresh.length !== n) throw new Error(`${fresh.length} lines for ${n} monitors: ${JSON.stringify(fresh)}`);
+      if (new Set(fresh.map((t) => t.split('\n').slice(0, 2).join())).size !== n) throw new Error(`two monitors read the same: ${JSON.stringify(fresh)}`);
+      if (/DISPLAY\d|\\\\/.test(fresh.join())) throw new Error('a device path is shown');
+      // By keyboard: the last monitor.
+      await p.keyboard.press('Home');
+      for (let i = 1; i < n; i++) await p.keyboard.press('ArrowDown');
+      await p.keyboard.press('Enter');
+      await p.getByRole('button', { name: 'Bring Flight to the front' }).waitFor();
+      const now = await open('Combat');
+      if (now.length !== n + 1 || !/^Another window/.test(now[n])) throw new Error(`no further window: ${JSON.stringify(now)}`);
+      if (now.filter((t) => /Replaces Flight on Display 1/.test(t)).length !== 1) throw new Error(`where Flight is open is not said: ${JSON.stringify(now)}`);
+      await p.waitForTimeout(200);
+      await p.screenshot({ path: `${OUT}/cockpit-monitors-${n}-open-${await p.evaluate(() => `${matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'}-${innerWidth}x${innerHeight}`)}.png` });
+      for (const x of p.context().pages()) if (x !== p) await x.close();
+      await forgetDisplays(p);
+    }, `&telemetry=on&designer=demo&monitors=${n}`],
+    [`cockpit-monitors-${n}-settings`, 'tele-display', async (p) => {
+      const pick = p.getByLabel('Monitor the display opens on');
+      await pick.waitFor();
+      await pick.scrollIntoViewIfNeeded();
+    }, `&telemetry=on&designer=demo&monitors=${n}`],
+    [`cockpit-monitors-${n}-set`, 'tele-display', async (p) => {
+      await p.getByRole('button', { name: 'New set' }).click();
+      const d = p.getByRole('dialog', { name: 'New display set' });
+      await d.getByLabel('Name').fill('Flight desk');
+      for (let i = 1; i < n; i++) await d.getByRole('button', { name: 'Add a display' }).click();
+      for (let i = 1; i <= n; i++) await d.getByLabel(`Monitor of display ${i}`).selectOption({ index: i });
+    }, `&telemetry=on&designer=demo&monitors=${n}`],
+  ]),
+  ['cockpit-monitors-wayland', 'tele-screens', async (p) => {
+    await p.getByRole('button', { name: 'Open Flight on…' }).click();
+    await p.getByRole('menuitem', { name: /^MOCK-EDGE.*\s*below the main monitor\s*Opens here as Display 1, fullscreen/ }).waitFor();
+    await p.getByRole('menuitem', { name: /^Another window/ }).waitFor();
+  }, '&telemetry=on&designer=demo&session=wayland'],
   ['cockpit-displays-here', 'tele-screens', async (p) => {
     // "This window": full window at once, Escape leaves it, and the way back.
     await p.getByRole('button', { name: 'Open Flight on…' }).click();
@@ -963,6 +1045,34 @@ const shots = [
     await p.getByText('Smart Citizen stamp in LIVE global.ini').waitFor();
     await p.evaluate(() => document.getElementById('diagnostics').scrollIntoView({ block: 'start' }));
   }],
+  // The Trade log (a plugin, off by default): its page in each state, Clear's question and its settings.
+  ['tradelog', 'trades', async (p) => p.locator('[data-trade]').first().waitFor(), '&tradelog=on'],
+  ['tradelog-held', 'trades', async (p) => p.locator('[data-held]').scrollIntoViewIfNeeded(), '&tradelog=on'],
+  // Every trade from last year: the dates have their year.
+  ['tradelog-lastyear', 'trades', async (p) => {
+    await p.clock.setFixedTime(new Date(2027, 0, 5));
+    await p.reload();
+    await p.locator('[data-trade]').first().waitFor();
+    await p.locator('[data-trade]').first().scrollIntoViewIfNeeded();
+  }, '&tradelog=on'],
+  ['tradelog-filtered', 'trades', async (p) => {
+    await p.getByRole('radio', { name: 'Sold' }).click();
+    await p.getByLabel('Session').click();
+    await p.getByRole('option').last().click();
+    await p.getByText('1 of 9').waitFor();
+  }, '&tradelog=on'],
+  ['tradelog-older', 'trades', async (p) => {
+    await p.getByRole('button', { name: 'Read older game logs' }).click();
+    await p.getByText('could not be read').last().waitFor();
+  }, '&tradelog=on'],
+  ['tradelog-clear', 'trades', async (p) => {
+    await p.getByRole('button', { name: 'Clear…' }).click();
+    await p.getByRole('dialog').waitFor();
+  }, '&tradelog=on'],
+  ...['empty', 'nolog', 'nochannel', 'error'].map((state) => [`tradelog-${state}`, 'trades', async (p) => p.getByRole('heading', { name: /No trades yet|No trades to show|No game channel found/ }).waitFor(), `&tradelog=${state}`]),
+  ['tradelog-reading', 'trades', async (p) => p.getByRole('progressbar', { name: 'Older game logs read' }).waitFor(), '&tradelog=reading'],
+  ['tradelog-off', 'trades', async (p) => p.getByText('Trade log is off.').waitFor()],
+  ['tradelog-settings', 'settings', async (p) => openPlugin(p, 'tools.starorg.tradelog'), '&tradelog=on'],
 ];
 
 (async () => {

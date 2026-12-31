@@ -3501,6 +3501,10 @@ impl ReleaseFetch for FakeGitHub {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "store",
+    ignore = "the Store updates the app: a Store build never asks GitHub"
+)]
 fn update_check_asks_only_with_the_switch_on_and_keeps_its_state() {
     let Fake {
         _t, dirs, backend, ..

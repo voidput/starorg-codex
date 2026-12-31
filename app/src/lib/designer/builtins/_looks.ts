@@ -3,7 +3,7 @@
  * Every look passes `checkLook` (tests/designerbuiltins.test.ts). Ids never change or go away (a
  * saved design names them). look.ts reads these files, so nothing here imports a value from it.
  */
-import { contrast, hexToRgb, mixHex, onAccent, rgbToHex } from '../../makerTheme.ts';
+import { contrast, hexToRgb, mixHex, onAccent, rgbToHex } from '../../hexColour.ts';
 import { LOOK_MAKERS, type LookMakerId } from '../makers.ts';
 import type { ColourToken, Look, LookPalette } from '../look.ts';
 

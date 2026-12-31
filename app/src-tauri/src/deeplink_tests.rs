@@ -463,16 +463,28 @@ fn without_the_relay_a_link_is_ignored_with_one_line() {
 // The docs follow the release switch
 // ---------------------------------------------------------------------------------------
 
-/// Every shipped build has the relay, so no page may still say it is missing.
+/// No shipped build has the relay since 2.3 (owner, 2026-12-30): the pages that explain it say so
+/// where they start on it, and that the separate plugin is not out yet.
 #[test]
-fn no_page_says_the_relay_is_not_in_this_version() {
+fn the_pages_say_the_relay_left_the_app() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app.lines().find(|l| l.starts_with("default =")).unwrap();
-    assert!(default.contains("\"relay\""), "{default}");
-    for page in ["user-guide.md", "privacy.md", "linux.md", "windows.md"] {
+    assert!(!default.contains("relay"), "{default}");
+    assert!(default.contains("\"lan\"") && default.contains("\"overlay\""));
+    for (page, heading) in [
+        ("user-guide.md", "### Share with a relay\n"),
+        ("privacy.md", "## Telemetry relay (off by default)\n"),
+    ] {
         let text = std::fs::read_to_string(root.join("docs").join(page)).expect(page);
-        assert!(!text.contains("**Not in this version:**"), "docs/{page}");
+        let text = text.replace("\r\n", "\n");
+        let part = text.split_once(heading).expect(page).1.trim_start();
+        assert!(
+            part.starts_with("**Not in this version.** The relay left the app in 2.3"),
+            "docs/{page}"
+        );
+        let first: String = part.chars().take(1200).collect();
+        assert!(first.contains("not out yet"), "docs/{page}");
     }
 }
 
@@ -734,4 +746,81 @@ fn open_and_place_links_still_go_their_own_way() {
     assert_eq!(s.events(), (0, 1));
     assert_eq!(s.list(), None);
     assert!(s.log().iter().all(|l| !l.contains("ship list")));
+}
+
+// ---------------------------------------------------------------------------------------
+// A plugin link through the app shell (crate::pluginlink)
+// ---------------------------------------------------------------------------------------
+
+/// This build has no sandboxed plugin, so no link finds one. What can be seen from outside is
+/// the same for every link that is counted: the window comes forward before one is looked for.
+#[test]
+fn a_plugin_link_is_one_arrival_and_leaves_one_quiet_line() {
+    use crate::contract::plugin_links::{PLUGIN_LINK_EVENT, PluginLinkPending};
+    use crate::pluginlink::{LinkDesk, PER_MINUTE};
+    use std::sync::mpsc::channel;
+    use tauri::{Listener, Manager};
+    let s = Shell::new();
+    let (tx, rx) = channel();
+    let tx = std::sync::Mutex::new(tx);
+    s.app.listen_any(PLUGIN_LINK_EVENT, move |e| {
+        tx.lock().unwrap().send(e.payload().to_string()).unwrap();
+    });
+    let wait = || rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    let desk = s.app.state::<LinkDesk>().inner().clone();
+    for link in [
+        "starorg-codex://plugin/org.example.secret/show?a=secret",
+        "starorg-codex://plugin/org.example.secret/show",
+    ] {
+        s.second_instance(link);
+        assert_eq!(wait(), "null", "the event says nothing");
+        assert_eq!(
+            desk.pending(Instant::now()),
+            Some(PluginLinkPending::Ignored)
+        );
+        let log = s.log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("Plugin link: ") && !log[0].contains("secret"),
+            "{log:?}"
+        );
+    }
+    // One that does not read as a plugin link is counted, and gets no further than its line.
+    for link in [
+        "starorg-codex://plugin/x/../org.example.secret/show",
+        "starorg-codex://user@plugin/org.example.secret/show",
+        "starorg-codex://plugin:80/org.example.secret/show?secret=%zz",
+    ] {
+        s.second_instance(link);
+        let log = s.log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("Plugin link: one was ignored (") && !log[0].contains("secret"),
+            "{log:?}"
+        );
+        assert_eq!(desk.pending(Instant::now()), None);
+    }
+    assert!(rx.try_recv().is_err(), "the window is not told");
+    assert_eq!(s.events(), (0, 0));
+    // More than a few in a minute do nothing at all; one line says so.
+    for _ in 5..PER_MINUTE {
+        s.second_instance("starorg-codex://plugin/org.example.a/show");
+        wait();
+    }
+    s.log();
+    for _ in 0..20 {
+        s.second_instance("starorg-codex://plugin/org.example.a/show");
+    }
+    assert_eq!(s.log(), [crate::pluginlink::OVER_LINE]);
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+}
+
+/// The strict check needs the text as it was sent: the URL parser would repair it first.
+#[test]
+fn a_plugin_link_is_read_as_it_was_sent() {
+    let raw = "starorg-codex://plugin/x/../org.example.a/show";
+    let url = tauri::Url::parse(raw).unwrap();
+    assert_eq!(url.as_str(), "starorg-codex://plugin/org.example.a/show");
+    assert!(command_line_only(raw) && command_line_only(url.as_str()));
+    assert_eq!(first_links(raw.into(), Some(vec![url])), [raw]);
 }

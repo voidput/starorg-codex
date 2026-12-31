@@ -35,10 +35,12 @@
   import RelayAskNotice from '@/components/telemetry/RelayAskNotice.svelte';
   import { BLOCK_TEXT, LEAVE_HINT, ON_START_HINT, ON_START_OPTIONS, RELAY_SECTION, RELAY_WARNING, TEAM_LIFE_NOTE, TEAM_NOTE, WAS_ON_OFF, expiryText, fieldParts, groupRows, keyringChecking, leaveOptions, leaveView, needsText, previewBlocks, setupBlock, signInNeeded, statusSentence, teamStatus, wasOnText } from '@/lib/relay';
   import { entryLabel } from '@/lib/relaywizard';
-  import { RELAY_PLUGIN, sentence } from '@/lib/plugins';
-  import PackageState from '@/components/settings/plugins/PackageState.svelte';
-  import { NOT_INSTALLED, packageReady, packageView, wantsInstall } from '@/lib/pluginpackage';
+  import { RELAY_PLUGIN, pluginAnchor, sentence } from '@/lib/plugins';
+  import { heldChip, packageReady } from '@/lib/pluginPackages';
   import { RELAY_NOT_INSTALLED } from '@/lib/relayslot';
+  import { revealSetting } from '@/lib/settingsNav.svelte';
+  import { app } from '@/lib/stores/app.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -55,12 +57,17 @@
   });
 
   void plugins.ensure();
+  function openPluginPage() {
+    app.go('settings');
+    void revealSetting('addons', pluginAnchor(RELAY_PLUGIN));
+  }
   const phase = $derived(plugins.phase(RELAY_PLUGIN));
   const st = $derived(relay.status);
   /** The relay's row while its package is not there or may not run: that shows in place of the page. */
   const row = $derived(plugins.rows.find((p) => p.id === RELAY_PLUGIN));
   const held = $derived(row?.package && !packageReady(row) ? row : null);
-  const heldChip = $derived(held?.package ? packageView(held.package, plugins.list?.packages).chip : null);
+  const chip = $derived(held ? heldChip(held) : null);
+  const reading = $derived(pluginPackages.busy.has(RELAY_PLUGIN));
   const uid = $props.id();
 
   // The fields show what is saved until the user edits them; keyed on the saved primitives.
@@ -239,11 +246,16 @@
     <section class="grid gap-1" aria-labelledby="{uid}-held" data-relay-held>
       <div class="flex flex-wrap items-center gap-2">
         <h3 id="{uid}-held" class="text-[13px] font-semibold">Telemetry relay</h3>
-        {#if wantsInstall(held) && held.package?.state === 'not_installed'}<span class="text-muted-foreground">{NOT_INSTALLED}</span>
-        {:else if heldChip}<ToneBadge tone={heldChip.tone} label={heldChip.label} />{/if}
+        <ToneBadge tone={chip?.tone ?? 'muted'} label={chip?.label ?? 'Not installed'} />
       </div>
       <p class="text-muted-foreground">{RELAY_NOT_INSTALLED}</p>
-      <PackageState p={held} install />
+      {#if held.package && held.package.state !== 'not_installed'}<p class={chip?.tone === 'destructive' ? 'text-destructive' : 'text-warning'} role="status">{sentence(held.package.text)}</p>{/if}
+      {#if pluginPackages.errorOf(RELAY_PLUGIN)}<p class="text-destructive" role="alert">{pluginPackages.errorOf(RELAY_PLUGIN)}</p>{/if}
+      <!-- What to do about a stopped or held one, and what an old version left, is on its page. -->
+      <div class="flex flex-wrap items-center gap-2">
+        {#if held.package?.state === 'not_installed'}<Button size="sm" class="pointer-coarse:min-h-11" disabled={reading} onclick={() => void pluginPackages.fromIndex(RELAY_PLUGIN)}>{reading ? 'Reading the official list…' : 'Install…'}</Button>{/if}
+        <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" onclick={openPluginPage}>Open its plugin page</Button>
+      </div>
     </section>
   {:else if phase === 'off' || !st.plugin}
     <PluginOff plugin={RELAY_PLUGIN} name="Telemetry relay" text={st.was_on ? WAS_ON_OFF(st.host) : 'Nothing is sent.'} />

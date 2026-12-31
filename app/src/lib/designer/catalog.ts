@@ -5,12 +5,14 @@
  * never offered (they are not shown on any surface; `nav.*` is, where the player shows it), retired ones neither. Pure; node tests
  * (tests/designercatalog.test.ts).
  */
-import { humanName } from '../telemetry.ts';
+import { humanName } from '../actionNames.ts';
 import { validActionName } from './panel.ts';
-import { PC_GROUP, isPcId, pcLabel, pcOffered } from './pcValues.ts';
-import { isPluginId, pluginValueGroups } from './pluginValues.ts';
+import { PC_GROUP, pcOffered, pcSearch } from './pcValues.ts';
+import { pluginValueGroups } from './pluginValues.ts';
 import { SIGNALS, type Family, type SignalDef } from './signals.ts';
 import { neverShown } from './values.ts';
+import { signalWords } from './signalWords.ts';
+export { signalWords } from './signalWords.ts';
 
 export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   ship: 'Ship',
@@ -24,17 +26,6 @@ export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   timers: 'Timers',
 };
 const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'mission', 'nav', 'timers', 'game'];
-
-const WORD_FIX: Readonly<Record<string, string>> = { ifcs: 'IFCS', g: 'G', qt: 'QT', esp: 'ESP', vtol: 'VTOL', fps: 'FPS', id: 'id' };
-
-/** "ship.fuel.hydrogen" -> "Fuel hydrogen"; "control.ifcs.g_safe" -> "IFCS g safe"; "plugin.feed.queue" -> "Queue" (its group or its panel says whose). */
-export function signalWords(id: string): string {
-  if (isPcId(id)) return pcLabel(id);
-  const parts = id.split('.').slice(isPluginId(id) ? 2 : 1).join(' ').split(/[_ ]+/).filter(Boolean);
-  const words = parts.map((w) => WORD_FIX[w] ?? w);
-  const s = words.join(' ');
-  return s ? s[0]!.toUpperCase() + s.slice(1) : id;
-}
 
 /** The kind in a few words: "number, m/s, 0 to 1500", "state: UP, DOWN". */
 export function kindWords(def: SignalDef): string {
@@ -81,7 +72,7 @@ export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (d: SignalDef) => {
     if (!terms.length) return true;
-    const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)}`.toLowerCase();
+    const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)} ${pcSearch(d.id)}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   };
   const own: SignalGroup[] = FAMILY_ORDER.map((family) => ({

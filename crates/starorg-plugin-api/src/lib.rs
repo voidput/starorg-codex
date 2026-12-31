@@ -79,12 +79,16 @@ mod state;
 mod storage;
 pub mod wasm;
 
-pub use ceiling::{CeilingError, within_ceiling};
+pub use ceiling::{
+    CeilingError, PRIVATE_LOG, PRIVATE_MEMORY, PRIVATE_NET, PRIVATE_REQUIRES, PRIVATE_STORAGE,
+    names_its_sign_in, within_ceiling, within_private_maximum,
+};
 pub use id::{MAX_ID_LEN, PluginId, Version};
 pub use manifest::{
-    Capabilities, ContentGrant, Depends, FrameName, HidEntry, LogGrant, MAX_STORAGE, Manifest,
-    ManifestError, Party, PluginKind, Rule, SecretGrant, SettingField, SettingType, SettingValue,
-    SharedGrant, Trusted, UserOriginGrant,
+    Capabilities, ContentGrant, Depends, FrameName, HidEntry, LinkDecl, LinkParam, LinkParamKind,
+    LogGrant, MAX_STORAGE, Manifest, ManifestError, OpenDecl, OpenTarget, Party, PluginKind, Rule,
+    SecretGrant, SettingField, SettingType, SettingValue, SharedGrant, SignIn, TokenBody, Trusted,
+    UserOriginGrant,
 };
 pub use plugin::{CtxBackend, Plugin, PluginCtx};
 pub use state::{

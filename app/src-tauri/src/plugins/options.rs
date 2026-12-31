@@ -181,6 +181,11 @@ impl OptionStore for ConfigOptions {
         self.save(plugin, &[(key, on)])
     }
 
+    fn keys(&self, plugin: &str) -> Vec<String> {
+        let table = self.table(plugin).unwrap_or_default();
+        table.into_keys().collect()
+    }
+
     /// Read once per plugin and kept, as the switches are: a plugin may read it every moment.
     fn get_choice(&self, plugin: &str, key: &str) -> Option<String> {
         let mut c = self.choices.lock().unwrap_or_else(|e| e.into_inner());
@@ -205,6 +210,12 @@ pub struct MemOptions(
 );
 
 impl OptionStore for MemOptions {
+    fn keys(&self, plugin: &str) -> Vec<String> {
+        let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let own = all.keys().filter(|(p, _)| p == plugin);
+        own.map(|(_, key)| key.clone()).collect()
+    }
+
     fn get(&self, plugin: &str, key: &str) -> Option<bool> {
         self.0
             .lock()

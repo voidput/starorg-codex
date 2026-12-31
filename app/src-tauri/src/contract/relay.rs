@@ -19,7 +19,7 @@
 //!   the address and room and keeps the invite in the keyring. It never turns on telemetry,
 //!   the relay or a data group, and never carries or sets a token.
 //! - Not in every build: without the app's `relay` feature (`crate::relay::RELAY_AVAILABLE`,
-//!   on in every shipped build) `relay_status` says `available: false` and nothing else, every
+//!   no shipped build since 2.3) `relay_status` says `available: false` and nothing else, every
 //!   command that would change something fails with `not-implemented`, and a join link is
 //!   refused (`not_available`). The window then shows no relay control.
 
@@ -728,6 +728,10 @@ pub trait RelayBackend {
     /// password. Switching off keeps the sign-in (`relay_sign_out` removes it).
     fn set_relay_settings(&self, req: RelaySettingsRequest) -> CmdResult<RelayStatus> {
         self.relay().set_settings(req)
+    }
+    /// Sharing off and nothing else changed, whatever the other settings hold.
+    fn relay_stop_sharing(&self) -> CmdResult<()> {
+        self.relay().stop_sharing()
     }
     /// The relay's Discord sign-in in the system browser; waits for it (or
     /// `relay_cancel_sign_in`).
