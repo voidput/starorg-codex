@@ -6,6 +6,7 @@
  */
 import type { PluginReviewContent } from '../contract/plugins.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
+import { panelsIn } from './designs.ts';
 import { overlayPanelRefs } from './overlayDesigns.ts';
 import { readPackDoc } from './packItems.ts';
 import { buttonsOf, partsOf, type ButtonEntry, type ElementKind, type Panel } from './panel.ts';
@@ -46,6 +47,7 @@ export const PART_DOES: Readonly<Record<ElementKind, null | 'actions' | { does: 
   page: { does: 'Keys that turn the page of the screen. Nothing goes to the game.' },
   guns: null,
   sounds: { does: "Keys that change how the app's alerts sound on this PC. Nothing goes to the game." },
+  pages: { does: 'Keys that open the overview of all pages, or go back a page. Nothing goes to the game.' },
   map: { does: "A key that opens the tracked contract's place on StarOrg Lab's map in your browser." },
   wheel: 'actions',
   party: null,
@@ -127,7 +129,7 @@ export function reviewItems(content: readonly PluginReviewContent[]): ReviewItem
     const it = readPackDoc({ pack: '', pack_name: '', id: 'review', kind, name: c.name, text: c.document, local: false, plugin: true, license: null });
     const whole = (it.screen ?? it.overlay)?.preview;
     const panels = it.panel ? [it.panel] : (whole?.panels ?? []);
-    const refs = [...(it.screen?.design.pages.flatMap((p) => p.panels.map((x) => x.panel)) ?? []), ...(it.overlay ? overlayPanelRefs(it.overlay.design) : [])];
+    const refs = [...(it.screen?.design.pages.flatMap((p) => p.panels.flatMap(panelsIn)) ?? []), ...(it.overlay ? overlayPanelRefs(it.overlay.design) : [])];
     return {
       ...row,
       read: true,

@@ -8,12 +8,14 @@
  * - The action is fixed when the finger goes down (`guardDown`); if it changed under the finger in
  *   the last 300 ms before that, the press is ignored and said so.
  */
-import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
+import { evalRule, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
 import type { SignalDef } from './signals.ts';
-import { MISSING_WORD, defaultTone, keyWord, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
+import { MISSING_WORD, defaultTone, keyWord, isMissing, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import type { ButtonView } from '../cockpit/press.ts';
+import { stateIndex, unreadable } from './keyState.ts';
+export { stateIndex, unreadable } from './keyState.ts';
 
 /** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
 export type KeyLook = 'on' | 'off' | 'moving' | 'unknown' | 'plain';
@@ -237,27 +239,6 @@ export function keyFace(o: { label: string; icon?: IconName; action: string; r: 
   return { ...base, look: on ? 'on' : 'off', tone, word: key };
 }
 
-/** The first state whose rule holds, or -1. */
-export function stateIndex(states: readonly { when: Rule }[], rule: RuleValues): number {
-  return states.findIndex((s) => evalRule(s.when, rule));
-}
-
-/**
- * Why nothing can be said: every signal the rules read is missing now. Null while at least one is
- * there (then "no rule holds" is an answer), and for rules over nothing.
- */
-export function unreadable(rules: readonly Rule[], sig: TelemetrySignals | null): MissingReading | null {
-  const ids = [...new Set(rules.flatMap((r) => ruleSignals(r)))];
-  if (!ids.length) return null;
-  let first: MissingReading | null = null;
-  for (const id of ids) {
-    const r = readSignal(sig, id);
-    if (!isMissing(r)) return null;
-    first ??= r;
-  }
-  return first;
-}
-
 export interface ButtonNow {
   face: KeyFaceView;
   /** The one action a press sends now. */
@@ -340,6 +321,16 @@ export interface PageNav {
   follows: boolean;
   go(index: number): void;
   follow(): void;
+  /** What next and previous go through (pageGroups.ts `pageRow`), as indexes; absent: every page. */
+  order?: readonly number[];
+  /** The pages of the group shown: a name two groups have means theirs. */
+  near?: readonly number[];
+  /** The page Back goes to by name; null: nowhere. */
+  above?: string | null;
+  back?(): void;
+  /** The page overview is open. */
+  open?: boolean;
+  overview?(): void;
 }
 
 export interface PageTarget {
@@ -363,13 +354,24 @@ export function pageTarget(e: { go: 'next' | 'previous' | 'follow' | 'named'; pa
   if (e.go === 'named') {
     const label = own(e.page ?? 'Page');
     if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
-    const i = nav.pages.findIndex((p) => fold(p.name) === fold(e.page ?? ''));
+    const named = (k: number) => fold(nav.pages[k]!.name) === fold(e.page ?? '');
+    const i = nav.near?.find(named) ?? nav.pages.findIndex((_, k) => named(k));
     return { index: i < 0 ? null : i, label, on: i === nav.current && i >= 0, reason: i < 0 ? `No page "${e.page}"` : null };
   }
   const label = own(e.go === 'next' ? 'Next' : 'Previous');
   if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
-  const to = nav.current + (e.go === 'next' ? 1 : -1);
-  return to < 0 || to >= nav.pages.length ? { index: null, label, on: false, reason: e.go === 'next' ? 'The last page' : 'The first page' } : { index: to, label, on: false, reason: null };
+  const order = nav.order ?? nav.pages.map((_, k) => k);
+  const to = order[order.indexOf(nav.current) + (e.go === 'next' ? 1 : -1)];
+  return to === undefined ? { index: null, label, on: false, reason: e.go === 'next' ? 'The last page' : 'The first page' } : { index: to, label, on: false, reason: null };
+}
+
+/** The face of the `pages` key: the overview of every page, or Back. */
+export function pagesTarget(e: { go: 'overview' | 'back'; label?: string }, nav: PageNav | null): PageTarget {
+  const label = e.label ?? (e.go === 'back' ? 'Back' : 'All pages');
+  const face = (on: boolean, reason: string | null): PageTarget => ({ index: null, label, on, reason });
+  if (!nav) return face(false, 'Only on a screen design');
+  if (e.go === 'back') return face(false, nav.above ? null : 'Nothing to go back to');
+  return face(!!nav.open, null);
 }
 
 // ---- Fitting -----------------------------------------------------------------------------------------

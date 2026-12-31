@@ -11,8 +11,8 @@
   import { FACE_STACK } from '@/lib/designer/look';
   import { rechargeOf, rechargeSpots, showsRecharge } from '@/lib/designer/shieldRecharge';
   import type { SignalDef } from '@/lib/designer/signals';
-  import { arcPath, dash, dashMid, faceArcs, levelTone } from '@/lib/overlay/graphic';
-  import { LOW } from '@/lib/overlay/items';
+  import { arcPath, dash, dashMid, faceArcs, levelTone } from '@/lib/overlay/arcs';
+  import { LOW } from '@/lib/overlay/low';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
   import { Glide, Hit } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';

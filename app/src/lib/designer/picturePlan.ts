@@ -5,7 +5,7 @@
  */
 import type { DesignPicture } from '../contract/designDrafts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
-import { SHAPE_SIZE, type Design } from './designs.ts';
+import { SHAPE_SIZE, panelsIn, type Design } from './designs.ts';
 import type { OverlayDesign } from './overlayDesigns.ts';
 import { BUILTIN_LOOKS, type Look } from './look.ts';
 import { walk, type Panel } from './panel.ts';
@@ -26,7 +26,7 @@ export class PictureError extends Error {
 
 /** `w` by `h`: drawn at; `scale`: to the picture's pixels. */
 export type PicturePlan = { w: number; h: number; scale: number } & (
-  | { what: 'design'; design: Design; page: number; shape: Shape; looks: Readonly<Record<string, Look>>; panelOf: (ref: string) => Panel | null }
+  | { what: 'design'; design: Design; page: number; /** The tab open in each place with several panels, 0 the first. */ tab: number; shape: Shape; looks: Readonly<Record<string, Look>>; panelOf: (ref: string) => Panel | null }
   | { what: 'overlay'; design: OverlayDesign; page: number; looks: Readonly<Record<string, Look>>; panels: Readonly<Record<string, { panel: Panel }>> }
   | { what: 'panel'; panel: Panel; look: Look }
   | { what: 'look'; look: Look }
@@ -77,6 +77,9 @@ export function planPicture(p: DesignPicture, panels: Readonly<Record<string, { 
   }
   const design = r.preview.design!.design;
   if (!design.pages[page]) throw new PictureError(`the design has ${design.pages.length} ${design.pages.length === 1 ? 'page' : 'pages'}`);
+  const tab = (p.tab ?? 1) - 1;
+  const most = Math.max(1, ...design.pages[page].panels.map((x) => panelsIn(x).length));
+  if (tab >= most) throw new PictureError(most === 1 ? `page ${p.page} has no place with tabs` : `page ${p.page} has ${most} tabs in one place at most`);
   if (p.shape !== null && !isShape(p.shape)) throw new PictureError('not a screen shape');
   const shape = p.shape ?? design.hints.shape;
   const [w, h] = SHAPE_SIZE[shape];
@@ -89,7 +92,7 @@ export function planPicture(p: DesignPicture, panels: Readonly<Record<string, { 
     }
     return drawn.get(ref)!;
   };
-  return { what: 'design', design, page, shape, panelOf, looks: { ...looks, ...theirs }, w, h, scale: pictureScale(w, h, width) };
+  return { what: 'design', design, page, tab, shape, panelOf, looks: { ...looks, ...theirs }, w, h, scale: pictureScale(w, h, width) };
 }
 
 /** The app's rules without fonts, imports and anything that names a file or an address: the picture loads nothing. */

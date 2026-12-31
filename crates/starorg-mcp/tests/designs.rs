@@ -237,7 +237,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 44);
+    assert_eq!(kinds.len(), 45);
     for k in kinds.keys() {
         let v = call(
             &ask,
@@ -1002,6 +1002,7 @@ fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
         let id = call(&ask, "design_draft", json!({ "document": doc })).unwrap()["draft"].clone();
         for (args, shape, page, width) in [
             (json!({"draft": id}), Value::Null, 1, 960),
+            (json!({"draft": id, "tab": 3}), Value::Null, 1, 960),
             (
                 json!({"kind": "design", "id": "design-1a2b", "shape": "tall", "page": 2, "width": 400}),
                 "tall".into(),
@@ -1021,6 +1022,7 @@ fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
             assert_eq!(asked["shape"], shape, "{what}");
             assert_eq!(asked["page"], page);
             assert_eq!(asked["width"], width);
+            assert_eq!(asked["tab"], args["tab"], "only when it is not the first");
             assert_eq!(asked["document"]["format"], "starorg-codex-layout");
             let c = a["result"]["content"].as_array().unwrap();
             assert_eq!(
@@ -1075,7 +1077,7 @@ fn picture_requests_and_answers_are_checked() {
     assert!(!d.dir().exists(), "refused before anything is written");
 
     let doc = example(&ask);
-    let new = || d.ask_picture(doc.clone(), None, 1, 960);
+    let new = || d.ask_picture(doc.clone(), None, 1, None, 960);
     let id = new().unwrap();
     for bad in [
         "",
@@ -1247,6 +1249,80 @@ fn every_shared_bad_example_is_found() {
     d["layouts"][0]["logic"] = json!({"on": true, "rules": [], "default": null});
     let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
     assert_eq!(a["found"], json!([]));
+}
+
+#[test]
+fn page_groups_and_tabs_are_checked_like_every_other_name() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let good = example(&ask);
+    let page = |id: &str, more: Value| {
+        let mut v = json!({"id": id, "name": id, "panels": [], "forms": {}});
+        for (k, x) in more.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let found = |pages: Value| {
+        let mut d = good.clone();
+        d["layouts"][0]["pages"] = pages;
+        d["layouts"][0].as_object_mut().unwrap().remove("logic");
+        let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+        p.drafts().remove(a["draft"].as_str().unwrap()).unwrap();
+        whats(&a["found"])
+    };
+    let tabs = |refs: Value| json!({"panels": [{"id": "p1", "panel": "u0", "tabs": refs}]});
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["builtin-speed"]))),
+            page("b", json!({"parent": "a"})),
+            page("c", json!({"shared": true}))
+        ])),
+        []
+    );
+    let at = |path: &str, what: &str| (format!("layouts.0.pages.{path}"), what.to_owned());
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["nowhere"]))),
+            page("b", json!({"parent": "a"})),
+            page("c", json!({"parent": "b"})),
+            page("d", json!({"parent": "gone"})),
+            page("e", json!({"parent": "e"}))
+        ])),
+        [
+            at("0.panels.0.tabs.0", "unknown_panel"),
+            at("2.parent", "unknown_page"),
+            at("3.parent", "unknown_page"),
+            at("4.parent", "unknown_page")
+        ]
+    );
+    assert_eq!(
+        found(json!([page(
+            "a",
+            tabs(json!(["builtin-speed", "u0", "u0", "u0", "u0", "u0"]))
+        )])),
+        [
+            at("0.panels.0.tabs", "too_many"),
+            at("0.panels.0.tabs.1", "twice"),
+            at("0.panels.0.tabs.2", "twice"),
+            at("0.panels.0.tabs.3", "twice"),
+            at("0.panels.0.tabs.4", "twice"),
+            at("0.panels.0.tabs.5", "twice")
+        ]
+    );
+    // Twice in one place, and always at hand beside a page above: the app drops these.
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["builtin-speed", "builtin-speed"]))),
+            page("b", json!({"parent": "a", "shared": true})),
+            page("c", json!({"parent": "gone", "shared": true}))
+        ])),
+        [
+            at("0.panels.0.tabs.1", "twice"),
+            at("1.shared", "not_read"),
+            at("2.parent", "unknown_page")
+        ]
+    );
 }
 
 #[test]
@@ -1494,10 +1570,10 @@ fn a_design_that_cannot_come_back_says_so() {
     let p = Player::new(true);
     let ask = stdio(&p);
     let mut doc = fixture()["layouts"].clone();
-    // 72 panels of the player's own on three pages.
+    // 120 panels of the player's own on five pages.
     let panel = doc["panels"]["panel-b2"].clone();
     let mut pages = Vec::new();
-    for page in 0..3 {
+    for page in 0..5 {
         let mut panels = Vec::new();
         for i in 0..24 {
             let id = format!("own-{page}-{i}");
@@ -1518,7 +1594,7 @@ fn a_design_that_cannot_come_back_says_so() {
     let a = read("design", "design-1a2b");
     assert_eq!(a["too_large"], true);
     assert!(
-        a["note"].as_str().unwrap().contains("at most 64"),
+        a["note"].as_str().unwrap().contains("at most 96"),
         "{}",
         a["note"]
     );

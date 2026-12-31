@@ -8,6 +8,7 @@
   import type { Snippet } from 'svelte';
   import CustomPanel from './CustomPanel.svelte';
   import DesignPage from './DesignPage.svelte';
+  import PlacePicker from './PlacePicker.svelte';
   import DraftDrawing from './DraftDrawing.svelte';
   import type { DesignDraft } from '@/lib/contract/designDrafts';
   import { createDraftView } from '@/lib/designer/draftView.svelte';
@@ -51,13 +52,14 @@
         {#each pages as p, i (p.id)}<button type="button" role="tab" aria-selected={i === page} aria-controls="{uid}-p" tabindex={i === page ? 0 : -1} class={['focus-visible:ring-ring min-h-11 min-w-11 rounded-md border px-3 text-[13px] font-semibold outline-none focus-visible:ring-2', i === page ? 'bg-primary text-primary-foreground' : '']} onclick={() => (at = i)}>{p.name}</button>{/each}
       </div>
     {/if}
+    {#if design?.pages[page] && view}<PlacePicker page={design.pages[page]} tabsOf={`${uid}|${design.pages[page].id}`} panelOf={(ref) => panelFor(ref, view.panels)} missing={(r) => missingLabel(design, r)} large />{/if}
     <button type="button" class="focus-visible:ring-ring hover:bg-accent min-h-11 min-w-20 rounded-md border px-4 text-[14px] font-semibold outline-none focus-visible:ring-2" onclick={onstop}>Stop</button>
   </div>
   <div id="{uid}-p" class="min-h-0 flex-1 overflow-hidden" inert bind:clientWidth={w} bind:clientHeight={h}>
     {#if reading && !next}<p class="grid h-full place-content-center p-6 text-center text-[15px]">Reading the draft…</p>
     {:else if !next || !view}<p class="grid h-full place-content-center p-6 text-center text-[15px]">This draft cannot be read. Your assistant can hand it in again.</p>
     {:else if design && look}
-      <div class="h-full p-1.5" style:background={look.colour.bg}><DesignPage page={design.pages[page]!} {look} panelOf={(ref) => panelFor(ref, view.panels)} sample={values} input="view" preview hidePc={!places.on} missing={(r) => missingLabel(design, r)} /></div>
+      <div class="h-full p-1.5" style:background={look.colour.bg}><DesignPage page={design.pages[page]!} {look} panelOf={(ref) => panelFor(ref, view.panels)} sample={values} input="view" preview hidePc={!places.on} missing={(r) => missingLabel(design, r)} tabsOf={`${uid}|${design.pages[page]!.id}`} /></div>
     {:else if next.overlay}<div class="grid h-full place-content-center" style:grid-template-columns="{w}px"><DraftDrawing overlay={next.overlay} {page} panels={view.panels} looks={view.looks} sample={values} max={Math.max(100, h - 8)} /></div>
     {:else if next.panels[0]}<div class="h-full p-1.5"><CustomPanel panel={next.panels[0].panel} look={lookFor('hud', view.looks)} sample={values} input="view" preview hidePc={!places.on} class="h-full" /></div>
     {/if}

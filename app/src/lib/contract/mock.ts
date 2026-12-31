@@ -110,7 +110,7 @@ import type { RefineryList } from './refinery';
 import type { TimersView } from './timers';
 import { createTimersMock } from './mock-timers';
 import { createPacksMock } from './mock-packs';
-import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
+import { createCockpitMock, demoCockpitDoc, groupsCockpitDoc } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
 import { mockPalette } from './mock-palette';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
@@ -1369,9 +1369,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
-  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
+  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders), `groups` with one of many pages in groups.
   const designerParam = params.get('designer');
-  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : designerParam === 'groups' ? groupsCockpitDoc(params.get('instrument')) : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
   const hotkeysMock = createHotkeysMock(SAMPLES.hotkeys_scenes, params.get('hotkeys'));
   const gameOverlayMock = createGameOverlayMock(params.get('fov') === 'none' ? { ...SAMPLES, game_overlay_fov: { vertical: null } } : SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
   // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.

@@ -1,5 +1,5 @@
 /** MISC: a thick band round one big curve into a side rail, round lights and buttons, open arcs: a hauler's rounded cab. */
-import { mixHex } from '../../../makerTheme.ts';
+import { mixHex } from '../../../hexColour.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 

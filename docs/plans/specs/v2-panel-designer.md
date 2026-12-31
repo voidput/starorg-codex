@@ -726,7 +726,7 @@ Readings taken where this spec or the brief is open, and differences:
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
-  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 10 pages,
+  name, look?, parent?, shared?, panels: [{ id, panel, tabs? }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 24 pages,
   24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
   are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
   (made its own first) and into every other customised shape with room. Duplicate makes a

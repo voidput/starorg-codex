@@ -7,7 +7,7 @@
    * step that is seen slides to its new place (lib/designer/glide.ts); a hair's move is simply set.
    */
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { polar } from '@/lib/overlay/graphic';
+  import { polar } from '@/lib/overlay/arcs';
   import { Glide } from '@/lib/designer/glide';
   import { missingWords, navGone, radarAt, radarLabels, radarOf, radarRadius, spokenRadar, type NavWhere } from '@/lib/designer/nav';
 

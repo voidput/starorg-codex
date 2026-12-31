@@ -5,7 +5,7 @@
  * tests/designershieldrecharge.test.ts.
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
-import { polar } from '../overlay/graphic.ts';
+import { polar } from '../overlay/arcs.ts';
 import type { ShieldEl } from './panel.ts';
 import { readSignal } from './values.ts';
 

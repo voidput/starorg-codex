@@ -18,7 +18,7 @@ import { INSTRUMENT_WORDS, type Instrument } from './instrumentStyle.ts';
 import type { CockpitObject } from '../contract/cockpit';
 import type { DesignDraft, DesignDraftKind, DesignDraftPart } from '../contract/designDrafts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
-import { MAX_DESIGNS, SHAPE_LABEL, designLookRefs, designPanelRefs, parseDesign, type Design } from './designs.ts';
+import { MAX_DESIGNS, SHAPE_LABEL, designLookRefs, designPanelRefs, panelsIn, parseDesign, renamePlace, type Design } from './designs.ts';
 import { elementName, freshId } from './editor.ts';
 import { designsOf, dropDesign, dropLook, dropOverlayDesign, dropPanel, lookIdsInUse, panelIdsInUse, putDesign, putLook, putOverlayDesign, putPanel, type LayoutsParts, type LoadedLayouts } from './layouts.ts';
 import { BUILTIN_LOOKS, parseLook, type Look } from './look.ts';
@@ -173,16 +173,17 @@ export function applyDraft(r: Extract<DraftReading, { ok: true }>, l: LoadedLayo
     const now = overlayOf(l, r.over.id);
     if (now) res.overlay = { ...res.overlay, id: now.id, crime_stat: now.crime_stat, sound: now.sound };
   } else if (res.overlay) res.overlay = { ...res.overlay, id: freeOverlaySlot(l.overlayDesigns, l.unread.overlayDesigns) ?? 'overlay' };
-  const named = [...(res.design?.pages.flatMap((pg) => pg.panels) ?? []), ...(res.overlay?.pages.flatMap((pg) => pg.parts.filter((x): x is typeof x & { panel: string } => !!x.panel)) ?? [])];
+  const named: { panel: string; tabs?: string[] }[] = [...(res.design?.pages.flatMap((pg) => pg.panels) ?? []), ...(res.overlay?.pages.flatMap((pg) => pg.parts.filter((x): x is typeof x & { panel: string } => !!x.panel)) ?? [])];
   if (named.length) {
     const mine = new Set(res.panels.map((x) => x.id));
     const taken = [...panelIdsInUse(l), ...mine, ...(r.keep?.refs ?? [])];
     const none = new Map<string, string>();
-    for (const x of named) {
-      if (mine.has(x.panel) || Object.hasOwn(BUILTIN_PANELS, x.panel) || r.keep?.refs.has(x.panel)) continue;
-      if (!none.has(x.panel)) none.set(x.panel, freshId('gone', [...taken, ...none.values()], rand));
-      x.panel = none.get(x.panel)!;
-    }
+    const sure = (ref: string): string => {
+      if (mine.has(ref) || Object.hasOwn(BUILTIN_PANELS, ref) || r.keep?.refs.has(ref)) return ref;
+      if (!none.has(ref)) none.set(ref, freshId('gone', [...taken, ...none.values()], rand));
+      return none.get(ref)!;
+    };
+    for (const x of named) renamePlace(x, sure);
   }
   return res;
 }
@@ -508,6 +509,15 @@ function overlayLines(cur: OverlayDesign, d: OverlayDesign, nameOf: (ref: string
   return out;
 }
 
+/** Where a page stands among the others: ", under Flight", ", always one press away"; '' for most. */
+function groupWords(d: Design, p: Design['pages'][number]): string {
+  if (p.parent) return `, under ${d.pages.find((x) => x.id === p.parent)?.name ?? 'another page'}`;
+  return p.shared ? ', always one press away' : '';
+}
+
+/** The places of a page with tabs, by their panels' names. */
+const tabWords = (p: Design['pages'][number], nameOf: (ref: string) => string): string[] => p.panels.filter((x) => x.tabs).map((x) => panelsIn(x).map(nameOf).join(', '));
+
 /** A change of the player's item in short lines; empty: nothing changed. */
 export function draftChanges(res: ImportResult, l: LoadedLayouts, panels: Readonly<Record<string, { panel: Panel }>> = l.panels): string[] {
   const out: string[] = [];
@@ -531,13 +541,13 @@ export function draftChanges(res: ImportResult, l: LoadedLayouts, panels: Readon
     });
     for (const [p, was] of pairs) {
       if (!was) {
-        out.push(`New page ${p.name}: ${list(p.panels.map((x) => nameOf(x.panel))) || 'empty'}`);
+        out.push(`New page ${p.name}: ${list(p.panels.flatMap(panelsIn).map(nameOf)) || 'empty'}${groupWords(d, p)}`);
         continue;
       }
       const bits: string[] = [];
       if (was.name !== p.name) bits.push(`was "${was.name}"`);
-      const a = was.panels.map((x) => x.panel);
-      const b = p.panels.map((x) => x.panel);
+      const a = was.panels.flatMap(panelsIn);
+      const b = p.panels.flatMap(panelsIn);
       const added = minus(b, a);
       const gone = minus(a, b);
       if (added.length) bits.push(`added ${list(added.map(nameOf))}`);
@@ -545,6 +555,10 @@ export function draftChanges(res: ImportResult, l: LoadedLayouts, panels: Readon
       if ((was.look ?? '') !== (p.look ?? '')) bits.push(p.look ? `look ${lookName(p.look)}` : "the design's own look");
       const placed = (pg: typeof p) => Object.fromEntries(Object.entries(pg.forms).map(([s, items]) => [s, (items ?? []).map((it) => `${pg.panels.find((x) => x.id === it.p)?.panel} ${it.x} ${it.y} ${it.w} ${it.h}`).filter((x) => !added.concat(gone).some((r) => x.startsWith(`${r} `))).sort()]));
       if (!same(placed(was), placed(p))) bits.push('panels moved or resized');
+      const [t0, t1] = [tabWords(was, nameOf), tabWords(p, nameOf)];
+      if (!same(t0, t1)) bits.push(t1.length ? `tabs in one place: ${t1.join('; ')}` : 'no tabs any more');
+      const [g0, g1] = [groupWords(cur, was), groupWords(d, p)];
+      if (g0 !== g1) bits.push(g1.slice(2) || (was.parent ? 'on the top level' : 'no longer always one press away'));
       if (bits.length) out.push(`Page ${p.name}: ${bits.join('; ')}`);
     }
     for (const p of left) out.push(`Page ${p.name} is gone`);

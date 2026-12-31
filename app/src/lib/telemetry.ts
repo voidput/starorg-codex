@@ -10,6 +10,10 @@
 import type { ContextMode, CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryActor, TelemetryCountermeasures, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryLamp, TelemetryLampLevel, TelemetryPerf, TelemetryPlace, TelemetryQuantum, TelemetryQuantumState, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
 import type { StatusTone } from './format';
 import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone, TelemetryDiscovery, TelemetryPassphraseMemory, TelemetryPortNotice } from './contract/telemetry';
+import { humanName, ACTION_WORDS } from './actionNames.ts';
+import { isLow, pct, pctDownValue, fixed, clockText, clock } from './telemetryFormat.ts';
+export { isLow, pct, pctDownValue, fixed, barWidth, faceLabels, clockText, clock, durationText } from './telemetryFormat.ts';
+export { humanName, emoteWord, ACTION_WORDS } from './actionNames.ts';
 
 /** The Live telemetry screen's and its Settings section's privacy line (docs/privacy.md). */
 export const TELEMETRY_LOCAL = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing leaves this PC.";
@@ -492,11 +496,6 @@ export function sortWarnings(list: readonly Annunciator[]): Annunciator[] {
   return [...list.filter((a) => a.tone === 'destructive'), ...list.filter((a) => a.tone !== 'destructive')];
 }
 
-/** Below the threshold (at it is not low); false without a value. */
-export function isLow(value: number | null | undefined, low: number): boolean {
-  return value !== null && value !== undefined && Number.isFinite(value) && value < low;
-}
-
 /**
  * A ship's name or class name without the trailing entity id the game appends
  * (`ANVL_Arrow_9876543210` as `ANVL_Arrow`): an underscore and 6 or more digits. Null stays null.
@@ -561,38 +560,10 @@ export function sectionPlan(s: {
   };
 }
 
-/** `0.8234` as `82%`; null as an em dash. */
-export function pct(v: number | null | undefined): string {
-  return v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`;
-}
-
-/**
- * A progress fraction as whole percent, cut rather than rounded and kept within 0..100, so a
- * bar never reads 100 before it is done (`0.996` is 99, `1` is 100). The tiny epsilon keeps a
- * fraction such as `0.29` at 29 (it is 28.999... in floating point). Null when not a number.
- */
-export function pctDownValue(v: number | null | undefined): number | null {
-  if (v === null || v === undefined || !Number.isFinite(v)) return null;
-  return Math.min(100, Math.max(0, Math.floor(v * 100 + 1e-9)));
-}
-
 /** Progress (quantum spool, calibration) as `99%`, never rounded up (`pctDownValue`); null as an em dash. */
 export function pctDown(v: number | null | undefined): string {
   const n = pctDownValue(v);
   return n === null ? '—' : `${n}%`;
-}
-
-/** A number with fixed decimals and an optional unit; null as an em dash. */
-export function fixed(v: number | null | undefined, digits = 0, unit = ''): string {
-  if (v === null || v === undefined) return '—';
-  const s = v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return unit ? `${s} ${unit}` : s;
-}
-
-/** 0..1 to a bar width, clamped. */
-export function barWidth(v: number | null | undefined): string {
-  if (v === null || v === undefined) return '0%';
-  return `${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%`;
 }
 
 /** The same fill as `scaleX()` (0..1): a bar that follows a live value moves by transform, so a
@@ -600,18 +571,6 @@ export function barWidth(v: number | null | undefined): string {
 export function barScale(v: number | null | undefined): number {
   if (v === null || v === undefined || !Number.isFinite(v)) return 0;
   return Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
-}
-
-/**
- * Shield face labels by count, in the order the game sends them. 1 is a bubble. 4 are front, back,
- * left, right: the third was seen to be the left one (one face tuned high, 2026-11-21), and the
- * publisher's own field catalogue names all four in this order. Other counts have not been seen
- * or checked, so F1..Fn.
- */
-export function faceLabels(n: number): string[] {
-  if (n === 1) return ['ALL'];
-  if (n === 4) return ['Front', 'Back', 'Left', 'Right'];
-  return Array.from({ length: n }, (_, i) => `F${i + 1}`);
 }
 
 export interface Indicator {
@@ -877,117 +836,6 @@ export function groupActions(actions: readonly TriggerableAction[]): { category:
   return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category, list]) => ({ category, actions: [...list].sort((x, y) => x.action_name.localeCompare(y.action_name)) }));
 }
 
-/**
- * Readable names for the game's actions and categories whose raw name reads badly (a camelCase
- * identifier, a run-together word, a prefix, an acronym). Every other name goes through the
- * fallback in `humanName`. Emotes are "Emote: At ease" here; the Actions page's Emotes group
- * shows them without the prefix (`emoteWord`).
- */
-const NAME: Readonly<Record<string, string>> = {
-  // Categories (the Actions page's and tab's group headings).
-  lights_controller: 'Lights', player: 'On foot', player_choice: 'Inventory', player_emotes: 'Emotes',
-  player_input_optical_tracking: 'Head tracking and VR', seat_general: 'Seat, doors and modes', spaceship_docking: 'Docking',
-  spaceship_general: 'Ship', spaceship_mining: 'Mining', spaceship_movement: 'Flight', spaceship_power: 'Power',
-  spaceship_quantum: 'Quantum', spaceship_radar: 'Radar', spaceship_salvage: 'Salvage', spaceship_scanning: 'Scanning',
-  spaceship_target_hailing: 'Hailing', spaceship_weapons: 'Weapons', spaceship_hud: 'HUD', spaceship_operator_modes: 'Operator modes',
-  // On foot.
-  mobiglas: 'Mobiglas', toggleEquipHelmet: 'Helmet on / off', toggle_flashlight: 'Flashlight', v_starmap: 'Starmap',
-  visor_wipe: 'Visor wipe', pc_pit_inventory: 'Inventory',
-  // Head tracking and VR.
-  foip_cyclechannel: 'FOIP: cycle channel', foip_viewownplayer: 'FOIP: view own face', headtrack_enabled: 'Head tracking on / off',
-  headtrack_recenter_device: 'Recenter head tracking', hmd_recenter: 'Recenter VR headset', hmd_theater_mode_toggle: 'VR theater mode',
-  hmd_toggle: 'VR headset on / off',
-  // Run-together words.
-  v_flightready: 'Flight ready', v_ifcs_reset_gmeter_max: 'Reset peak G',
-  // Ship actions, in the words of their button (`ACTION_WORDS` names the cockpit's own first):
-  // what a press does, never "toggle" or "set" from the identifier; on, off and on / off.
-  v_close_all_doors: 'Close doors', v_open_all_doors: 'Open doors', v_toggle_all_doors: 'Doors open / close',
-  v_lock_all_doors: 'Lock doors', v_unlock_all_doors: 'Unlock doors', v_toggle_all_doorlocks: 'Doors lock / unlock',
-  v_lock_all_ports: 'Lock ports', v_unlock_all_ports: 'Unlock ports', v_toggle_all_portlocks: 'Ports lock / unlock',
-  v_light_amplification_on: 'Light amp on', v_light_amplification_off: 'Light amp off', v_light_amplification_toggle: 'Light amp on / off',
-  v_operator_mode_cycle_back: 'Previous operator mode', v_operator_mode_cycle_forward: 'Next operator mode',
-  v_toggle_docking_request: 'Docking request', v_toggle_mining_laser_type: 'Mining laser type',
-  v_mining_use_consumable1: 'Mining consumable 1', v_mining_use_consumable2: 'Mining consumable 2', v_mining_use_consumable3: 'Mining consumable 3',
-  v_mining_use_permanent_modifier: 'Mining modifier',
-  v_flight_advanced_hud_on: 'Adv. HUD on', v_flight_advanced_hud_off: 'Adv. HUD off', v_flight_advanced_hud_toggle: 'Adv. HUD on / off',
-  v_ifcs_command_on: 'Command on', v_ifcs_command_off: 'Command off', v_ifcs_command_toggle: 'Command on / off',
-  v_ifcs_core_on: 'IFCS on', v_ifcs_core_off: 'IFCS off', v_ifcs_core_toggle: 'IFCS on / off',
-  v_ifcs_gravity_compensation_on: 'Gravity comp on', v_ifcs_gravity_compensation_off: 'Gravity comp off', v_ifcs_gravity_compensation_toggle: 'Gravity comp on / off',
-  v_ifcs_speed_limiter_on: 'Speed limiter on', v_ifcs_speed_limiter_off: 'Speed limiter off', v_ifcs_speed_limiter_toggle: 'Speed limiter on / off',
-  v_ifcs_speed_limiter_up: 'Speed limit up', v_ifcs_speed_limiter_down: 'Speed limit down',
-  v_ifcs_stability_on: 'Stability on', v_ifcs_stability_off: 'Stability off', v_ifcs_stability_toggle: 'Stability on / off',
-  v_ifcs_toggle_esp: 'ESP on / off',
-  v_ifcs_vector_decoupling_on: 'Decoupled on', v_ifcs_vector_decoupling_off: 'Decoupled off', v_ifcs_vector_decoupling_toggle: 'Decoupled on / off',
-  v_ifcs_wind_compensation_on: 'Wind comp on', v_ifcs_wind_compensation_off: 'Wind comp off', v_ifcs_wind_compensation_toggle: 'Wind comp on / off',
-  v_ifcs_throttle_swap_mode: 'Throttle mode swap', v_ifcs_throttle_set_sticky: 'Sticky throttle', v_ifcs_throttle_set_normal: 'Normal throttle',
-  v_master_mode_cycle: 'Cycle mode', v_transform_cycle: 'Cycle transform', v_transform_deploy: 'Transform deploy', v_transform_retract: 'Transform retract',
-  v_vtol_on: 'VTOL on', v_vtol_off: 'VTOL off', v_vtol_toggle: 'VTOL on / off',
-  v_salvage_toggle_gimbal_mode: 'Salvage gimbal mode', v_salvage_toggle_beam_spacing_axis: 'Beam spacing axis',
-  tractor_beam_vehicle_increase_distance: 'Tractor beam farther', tractor_beam_vehicle_decrease_distance: 'Tractor beam closer',
-  v_scanning_trigger_scan: 'Scan', v_inc_scan_focus_level: 'Scan focus +', v_dec_scan_focus_level: 'Scan focus -', v_target_hail: 'Hail target',
-  v_weapon_gimbals_state_set_locked: 'Gimbals locked', v_weapon_gimbals_state_set_unlocked: 'Gimbals unlocked', v_weapon_gimbals_state_toggle: 'Gimbals lock / unlock',
-  v_weapon_pip_combination_type_set_combined_weapon_group: 'Pips combined', v_weapon_pip_combination_type_set_single: 'Pips single', v_weapon_pip_combination_type_toggle: 'Pip grouping',
-  v_weapon_pip_fade_on: 'Pip fade on', v_weapon_pip_fade_off: 'Pip fade off', v_weapon_pip_fade_toggle: 'Pip fade on / off',
-  v_weapon_pip_prec_line_on: 'Precision lines on', v_weapon_pip_prec_line_off: 'Precision lines off', v_weapon_pip_prec_line_toggle: 'Precision lines on / off',
-  v_weapon_pip_set_lead: 'Pip lead', v_weapon_pip_set_lag: 'Pip lag', v_weapon_pip_toggle_lead_lag: 'Pip lead / lag',
-  v_weapon_staggered_fire_on: 'Stagger on', v_weapon_staggered_fire_off: 'Stagger off', v_weapon_staggered_fire_toggle: 'Stagger on / off',
-  v_weapon_ui_scale_on: 'Magnify on', v_weapon_ui_scale_off: 'Magnify off', v_weapon_ui_scale_toggle: 'Magnify on / off',
-};
-/** The fallback's words in their usual spelling. */
-const WORD: Readonly<Record<string, string>> = {
-  ifcs: 'IFCS', atc: 'ATC', esp: 'ESP', hud: 'HUD', vtol: 'VTOL', ui: 'UI', hmd: 'VR headset', foip: 'FOIP', qdrive: 'quantum drive',
-  gmeter: 'G-meter', gforce: 'G-force', gsafe: 'G-safe', doorlocks: 'door locks', portlocks: 'port locks', atease: 'at ease',
-  consumable1: 'consumable 1', consumable2: 'consumable 2', consumable3: 'consumable 3', scm: 'SCM', nav: 'NAV', pip: 'pip',
-  inc: 'increase', dec: 'decrease', prec: 'precision',
-};
-
-/**
- * A game identifier in words, never the raw identifier: a cockpit action's plain words
- * (`ACTION_WORDS`), a known name (`NAME`), else the words
- * split at underscores and camelCase, a leading `v_` dropped, acronyms spelled (`WORD`), the first
- * letter capital. `spaceship_power` "Power", `v_power_toggle_shields` "Shields",
- * `toggleEquipHelmet` "Helmet on / off", `emote_atease` "Emote: At ease".
- */
-export function humanName(id: string): string {
-  // Own keys only: `constructor` or `__proto__` (valid action names) are not table entries.
-  const known = (Object.hasOwn(ACTION_WORDS, id) ? ACTION_WORDS[id] : undefined) ?? (Object.hasOwn(NAME, id) ? NAME[id] : undefined);
-  if (known) return known;
-  if (/^emote_/.test(id)) return `Emote: ${emoteWord(id)}`;
-  return words(id.replace(/^v_/, '')) || id;
-}
-
-/** An emote without its prefix, for the Emotes group: `emote_atease` "At ease". */
-export function emoteWord(id: string): string {
-  return words(id.replace(/^emote_/, '')) || id;
-}
-
-function words(raw: string): string {
-  const parts = raw
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .split(/[_\s]+/)
-    .filter(Boolean)
-    .map((w) => (Object.hasOwn(WORD, w.toLowerCase()) ? WORD[w.toLowerCase()] : undefined) ?? w.toLowerCase());
-  const s = parts.join(' ').trim();
-  return s ? s[0]!.toUpperCase() + s.slice(1) : '';
-}
-
-/**
- * The cockpit's actions in plain words, what a press does (the status line's "Thrusters off:
- * sent."), and the dangerous ones' dialog question; other actions keep their `humanName`.
- */
-export const ACTION_WORDS: Readonly<Record<string, string>> = {
-  v_lights: 'Lights', v_lights_on: 'Lights on', v_lights_off: 'Lights off',
-  v_toggle_landing_system: 'Gear', v_deploy_landing_system: 'Gear down', v_retract_landing_system: 'Gear up',
-  v_master_mode_set_nav: 'NAV mode', v_master_mode_set_scm: 'SCM mode',
-  v_power_toggle_shields: 'Shields', v_power_set_shields_on: 'Shields on', v_power_set_shields_off: 'Shields off',
-  v_power_toggle_weapons: 'Weapons', v_power_set_weapons_on: 'Weapons on', v_power_set_weapons_off: 'Weapons off',
-  v_power_toggle_thrusters: 'Thrusters on or off', v_power_set_thrusters_on: 'Thrusters on', v_power_set_thrusters_off: 'Thrusters off',
-  v_power_toggle: 'Power on or off', v_power_set_on: 'Power on', v_power_set_off: 'Power off',
-  v_ifcs_toggle_gforce_safety: 'G-safe', v_ifcs_gsafe_on: 'G-safe on', v_ifcs_gsafe_off: 'G-safe off',
-  v_ifcs_reset_gmeter_max: 'Peak G reset',
-  v_ifcs_proximity_assist_toggle: 'Prox assist', v_ifcs_proximity_assist_on: 'Prox assist on', v_ifcs_proximity_assist_off: 'Prox assist off',
-  v_invoke_ping: 'Radar ping', v_toggle_qdrive_engagement: 'Quantum drive',
-};
 const ACTION_ASK: Readonly<Record<string, string>> = {
   v_power_set_off: 'Switch power off?',
   v_power_toggle: 'Switch power on or off?',
@@ -1363,16 +1211,6 @@ export function windowStats(t: readonly number[], v: readonly (number | null)[],
 
 // ---- Recordings and replay ---------------------------------------------------------------
 
-/** `95_000` as `1:35`, `3_725_000` as `1:02:05`. */
-export function clockText(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—';
-  const s = Math.floor(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
-
 /** A recording's line in the list: when (local time), channel and length. */
 export function recordingText(r: TelemetryRecording, locale?: string): string {
   const when = r.started_ms === null ? r.name : new Date(r.started_ms).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -1436,12 +1274,6 @@ export function eventLabel(kind: GameLogEventKind): string {
   return EVENT_LABEL[kind] ?? kind;
 }
 
-/** `14:03:27` (local time, or `tz`) for a log time; `—` without one. */
-export function clock(ms: number | null, tz?: string): string {
-  if (ms === null) return '—';
-  return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: tz });
-}
-
 /** Newest first, at most `max` (the panel's list). */
 export function recentEvents(v: GameLogView | null, max = 100): GameLogEvent[] {
   if (!v || !Array.isArray(v.events)) return [];
@@ -1478,16 +1310,6 @@ export const LEFT_REASON: Record<LeftReason, { label: string; tone: StatusTone; 
   dropped: { label: 'Dropped', tone: 'destructive', hint: 'The connection dropped (kicked, timed out, server gone)' },
   log_end: { label: 'Log ended', tone: 'muted', hint: 'The game closed (or the log ended) while on the shard' },
 };
-
-/** 3725 as `1h 02m`, 754 as `12m 34s`, 45 as `45s`; `—` without one. */
-export function durationText(s: number | null | undefined): string {
-  if (s === null || s === undefined || !Number.isFinite(s) || s < 0) return '—';
-  const n = Math.floor(s);
-  const h = Math.floor(n / 3600);
-  const m = Math.floor((n % 3600) / 60);
-  const p = (x: number) => String(x).padStart(2, '0');
-  return h > 0 ? `${h}h ${p(m)}m` : m > 0 ? `${m}m ${p(n % 60)}s` : `${n % 60}s`;
-}
 
 /** A row's region name for the filter (`Unknown` without one). */
 export function regionOf(s: Pick<TelemetryStint, 'region' | 'region_code'>): string {

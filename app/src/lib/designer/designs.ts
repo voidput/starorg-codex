@@ -7,7 +7,7 @@
  *
  * Stored in the `layouts` array of the cockpit layouts document as objects with
  * `kind: 'design'`; any other object there (a later cockpit layout) is kept as it came.
- * `parseDesign` rebuilds a design by allowlist with caps (cockpit 8.2: 10 pages, 24 panels a page,
+ * `parseDesign` rebuilds a design by allowlist with caps (cockpit 8.2: 24 pages, 24 places a page,
  * names 40 characters, grid numbers whole and in range, then `compact`); ids of the document's
  * own grammar, panel and look references kept as written (a missing one draws as "missing").
  *
@@ -26,8 +26,11 @@ import { builtinLogic, dropPageRefs, parseLogic, type PageLogic } from './pageLo
 
 export const DESIGN_KIND = 'design';
 export const PAGE_ROWS = 12;
-export const MAX_PAGES = 10;
+/** Pages of a design, those under another page included (pageGroups.ts). Rust: lan/screens.rs, starorg-mcp comments.rs and pictures.rs. */
+export const MAX_PAGES = 24;
 export const MAX_PAGE_PANELS = 24;
+/** Panels one place on a page holds as tabs, its first included. */
+export const MAX_TABS = 6;
 /** Layouts the document keeps (Rust's cap). */
 export const MAX_DESIGNS = 16;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -39,6 +42,8 @@ export interface DesignPanel {
   id: string;
   /** A built-in panel id (`builtin-...`) or a user panel id. */
   panel: string;
+  /** More panels in the same place, each a tab beside the first (placeTabs.ts). An older build shows the first alone. */
+  tabs?: string[];
 }
 
 export interface DesignPage {
@@ -46,6 +51,10 @@ export interface DesignPage {
   name: string;
   /** A look id for this page only. */
   look?: string;
+  /** The page it belongs under (pageGroups.ts): a page of the top level, one level deep. */
+  parent?: string;
+  /** Always one press away, whatever the situation: last in the row of tabs. Only on the top level. */
+  shared?: true;
   panels: DesignPanel[];
   forms: Partial<Record<Shape, GridItem[]>>;
 }
@@ -149,6 +158,10 @@ function page(v: unknown, path: string, issues: DesignIssue[], index: number): D
   const id = isId(own(o, 'id')) ? (own(o, 'id') as string) : `page-${index + 1}`;
   const out: DesignPage = { id, name: name(own(o, 'name'), `Page ${index + 1}`, `${path}.name`, issues), panels: [], forms: {} };
   if (isId(own(o, 'look'))) out.look = own(o, 'look') as string;
+  // Whether that page is there and on the top level: once every page is read (`checkParents`).
+  if (isId(own(o, 'parent'))) out.parent = own(o, 'parent') as string;
+  else if (own(o, 'parent') !== undefined) issues.push({ path: `${path}.parent`, what: 'not a page; this page stays on the top level' });
+  if (own(o, 'shared') === true) out.shared = true;
   const raw = own(o, 'panels');
   const ids = new Set<string>();
   if (Array.isArray(raw)) {
@@ -165,7 +178,7 @@ function page(v: unknown, path: string, issues: DesignIssue[], index: number): D
         continue;
       }
       ids.add(pid);
-      out.panels.push({ id: pid, panel: ref });
+      out.panels.push(placeOf(pid, [ref, ...tabsOf(own(po!, 'tabs'), ref, `${path}.panels.${i}.tabs`, issues)]));
     }
   }
   const forms = obj(own(o, 'forms'));
@@ -188,6 +201,35 @@ function page(v: unknown, path: string, issues: DesignIssue[], index: number): D
     }
   }
   return out;
+}
+
+/** The further panels of a place: each once, five at most beside the first. */
+function tabsOf(v: unknown, first: string, path: string, issues: DesignIssue[]): string[] {
+  if (v === undefined) return [];
+  const out: string[] = [];
+  for (const t of Array.isArray(v) ? v.slice(0, 1000) : []) if (isId(t) && t !== first && !out.includes(t)) out.push(t);
+  if (out.length > MAX_TABS - 1) issues.push({ path, what: `more than ${MAX_TABS} panels in one place; the rest left out` });
+  else if (!Array.isArray(v) || out.length < v.length) issues.push({ path, what: 'a tab that is not a panel, or is there twice, was left out' });
+  return out.slice(0, MAX_TABS - 1);
+}
+
+/** One level deep: a page under one that is not there, itself, or a page that is under another stays, on the top level. */
+function checkParents(pages: DesignPage[], issues: DesignIssue[]): void {
+  const drop = (bad: (p: DesignPage, all: ReadonlyMap<string, string | undefined>) => boolean) => {
+    const all = new Map(pages.map((p) => [p.id, p.parent]));
+    pages.forEach((p, i) => {
+      if (p.parent === undefined || !bad(p, all)) return;
+      delete p.parent;
+      issues.push({ path: `pages.${i}.parent`, what: 'not a page of the top level; this page stays there itself' });
+    });
+  };
+  drop((p, all) => p.parent === p.id || !all.has(p.parent!));
+  drop((p, all) => all.get(p.parent!) !== undefined);
+  pages.forEach((p, i) => {
+    if (p.parent === undefined || !p.shared) return;
+    delete p.shared;
+    issues.push({ path: `pages.${i}.shared`, what: 'only a page of the top level can always be one press away' });
+  });
 }
 
 /** A design rebuilt from untrusted input by allowlist; null when it is not a design. */
@@ -219,6 +261,7 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
     }
   }
   if (!d.pages.length) d.pages.push({ id: 'page-1', name: 'Page 1', panels: [], forms: {} });
+  checkParents(d.pages, issues);
   if (own(o, 'logic') !== undefined) {
     const l = parseLogic(own(o, 'logic'), d.pages.map((p) => p.id));
     if (!l) issues.push({ path: 'logic', what: 'not page logic; left out' });
@@ -246,8 +289,9 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
  * The `layouts` array read: designs parsed (duplicate ids renamed), every other object kept as it
  * came (a later cockpit layout this build does not edit), 16 at most.
  */
-export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; others: Raw[]; issues: DesignIssue[] } {
+export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; /** Each design as the file has it. */ raws: Raw[]; others: Raw[]; issues: DesignIssue[] } {
   const designs: Design[] = [];
+  const raws: Raw[] = [];
   const others: Raw[] = [];
   const issues: DesignIssue[] = [];
   const ids = new Set<string>();
@@ -258,16 +302,21 @@ export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; 
       if (o) others.push(o);
       continue;
     }
-    if (ids.has(r.design.id)) r.design.id = unusedId(r.design.id.slice(0, 56), ids);
+    let raw = l as Raw;
+    if (ids.has(r.design.id)) {
+      r.design.id = unusedId(r.design.id.slice(0, 56), ids);
+      raw = { ...raw, id: r.design.id };
+    }
+    raws.push(raw);
     ids.add(r.design.id);
     designs.push(r.design);
     issues.push(...r.issues.map((x) => ({ ...x, path: `layouts.${i}.${x.path}` })));
   }
-  return { designs, others, issues };
+  return { designs, raws, others, issues };
 }
 
 /** The `layouts` array to save: designs then the other objects, 16 at most. */
-export function layoutsFor(designs: readonly Design[], others: readonly Raw[]): Raw[] {
+export function layoutsFor(designs: readonly (Design | Raw)[], others: readonly Raw[]): Raw[] {
   return [...designs.map((d) => JSON.parse(JSON.stringify(d)) as Raw), ...others].slice(0, MAX_DESIGNS);
 }
 
@@ -279,14 +328,31 @@ export function newDesign(id: string, name: string, shape: Shape, look: string, 
   return d;
 }
 
-/** Page panel sizes as grid ranges (rows capped to the page's 12). */
+/** The panels of a place, its tabs in order; one for most places. */
+export const panelsIn = (x: DesignPanel): string[] => (x.tabs ? [x.panel, ...x.tabs] : [x.panel]);
+
+/** A place holding `refs` (one at least). */
+export function placeOf(id: string, refs: readonly string[]): DesignPanel {
+  const [panel, ...tabs] = refs;
+  return { id, panel: panel!, ...(tabs.length ? { tabs } : {}) };
+}
+
+/** Every panel ref of a place given its new id, in place (a copy the caller made). */
+export function renamePlace(x: Omit<DesignPanel, 'id'>, to: (ref: string) => string): void {
+  x.panel = to(x.panel);
+  if (x.tabs) x.tabs = x.tabs.map(to);
+}
+
+/** Page panel sizes as grid ranges (rows capped to the page's 12). A place with tabs: what all of them can take. */
 export function rangesFor(p: DesignPage, sizeOf: (ref: string) => PanelSize | null): Record<string, SizeRange> {
   const out: Record<string, SizeRange> = {};
+  const c = (v: number, hi: number) => Math.max(1, Math.min(hi, v));
   for (const dp of p.panels) {
-    const s = sizeOf(dp.panel);
-    if (!s) continue;
-    const c = (v: number, hi: number) => Math.max(1, Math.min(hi, v));
-    out[dp.id] = { min: [c(s.min[0], GRID_COLS), c(s.min[1], PAGE_ROWS)], max: [c(s.max[0], GRID_COLS), c(s.max[1], PAGE_ROWS)] };
+    const sizes = panelsIn(dp).flatMap((r) => sizeOf(r) ?? []);
+    if (!sizes.length) continue;
+    const least = (k: 0 | 1, hi: number) => c(Math.max(...sizes.map((s) => s.min[k])), hi);
+    const most = (k: 0 | 1, hi: number) => Math.max(least(k, hi), c(Math.min(...sizes.map((s) => s.max[k])), hi));
+    out[dp.id] = { min: [least(0, GRID_COLS), least(1, PAGE_ROWS)], max: [most(0, GRID_COLS), most(1, PAGE_ROWS)] };
   }
   return out;
 }
@@ -333,7 +399,9 @@ export function closeUp(items: readonly GridItem[], gone: ReadonlySet<string>): 
  * nothing but those stays, and they say "Not shown here".
  */
 export function pageWithout(p: DesignPage, own: (ref: string) => boolean): DesignPage {
-  const gone = new Set(p.panels.filter((x) => own(x.panel)).map((x) => x.id));
+  const gone = new Set(p.panels.filter((x) => panelsIn(x).every(own)).map((x) => x.id));
+  // A place with tabs keeps the others.
+  if (p.panels.some((x) => x.tabs && !gone.has(x.id) && panelsIn(x).some(own))) p = { ...p, panels: p.panels.map((x) => (gone.has(x.id) ? x : placeOf(x.id, panelsIn(x).filter((r) => !own(r))))) };
   if (!gone.size || gone.size === p.panels.length) return p;
   const forms: DesignPage['forms'] = {};
   for (const s of SHAPES) {
@@ -341,6 +409,12 @@ export function pageWithout(p: DesignPage, own: (ref: string) => boolean): Desig
     if (items) forms[s] = items.every((i) => gone.has(i.p)) ? items : closeUp(items, gone);
   }
   return { ...p, forms };
+}
+
+/** `pageWithout`, its list of panels too: for counting what is there, never for drawing (a panel's turn in a look's palette is its place in the list). */
+export function pageLeft(p: DesignPage, own: (ref: string) => boolean): DesignPage {
+  const q = pageWithout(p, own);
+  return q.forms === p.forms ? q : { ...q, panels: q.panels.filter((x) => !panelsIn(x).every(own)) };
 }
 
 /** The arrangement a page shows on a screen `w` by `h` (its shape's own, or reflowed and marked automatic). */
@@ -470,21 +544,14 @@ export function addPage(d: Design, name: string): Design | null {
 
 export function removePage(d: Design, pi: number): Design {
   if (d.pages.length <= 1) return d;
-  const pages = d.pages.filter((_, k) => k !== pi);
+  // The pages under it go to the top level.
+  const gone = d.pages[pi]?.id;
+  const pages = d.pages.filter((_, k) => k !== pi).map((p) => (p.parent !== undefined && p.parent === gone ? (({ parent: _p, ...rest }) => rest)(p) : p));
   return { ...d, pages, ...(d.logic ? { logic: dropPageRefs(d.logic, pages.map((p) => p.id)) } : {}) };
 }
 
 export function renamePage(d: Design, pi: number, name: string): Design {
   return withPage(d, pi, (p) => ({ ...p, name }));
-}
-
-export function movePage(d: Design, pi: number, delta: number): Design {
-  const j = Math.max(0, Math.min(d.pages.length - 1, pi + delta));
-  if (j === pi) return d;
-  const pages = [...d.pages];
-  const [p] = pages.splice(pi, 1);
-  pages.splice(j, 0, p!);
-  return { ...d, pages };
 }
 
 /** A copy for another screen: new id and name, same pages (a variant: "Flight deck, phone"). */
@@ -496,9 +563,9 @@ export function duplicateDesign(d: Design, id: string, name: string, shape?: Sha
   return c;
 }
 
-/** Panel refs a design uses, once each. */
-export function designPanelRefs(d: Design): string[] {
-  return [...new Set(d.pages.flatMap((p) => p.panels.map((x) => x.panel)))];
+/** Panel refs a design uses, those behind tabs too, once each. */
+export function designPanelRefs(d: Pick<Design, 'pages'>): string[] {
+  return [...new Set(d.pages.flatMap((p) => p.panels.flatMap(panelsIn)))];
 }
 
 /** Look ids a design uses (its own and its pages'), once each. */

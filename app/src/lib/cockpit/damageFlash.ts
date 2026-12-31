@@ -21,7 +21,7 @@
  * or absurd figure; here anything not a finite number in 0..2 (a negative sentinel, NaN, an
  * Infinity from a hand-made frame) counts as no value, and the rest is clamped to 0..1.
  */
-import { HIT_DROP } from '../overlay/graphic.ts';
+import { HIT_DROP } from '../overlay/arcs.ts';
 
 /** The fraction a gauge must fall by between two frames to flash. */
 export const DAMAGE_DROP = HIT_DROP;

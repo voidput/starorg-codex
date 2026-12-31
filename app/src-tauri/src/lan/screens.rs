@@ -206,7 +206,11 @@ const FIELDS: &[&str] = &[
     "page",
     "when",
     "default",
-    "wait_ms", // shapes
+    "wait_ms",
+    // designs: pages under a page, pages always there, several panels in one place
+    "parent",
+    "shared",
+    "tabs", // shapes
     "strip",
     "wide",
     "desk",
@@ -444,8 +448,15 @@ fn designs(doc: &CockpitDoc) -> Vec<(&str, &Value)> {
         .collect()
 }
 
+/// Pages of a design, as many as the app reads (designs.ts `MAX_PAGES`).
+const PAGES_MAX: usize = 24;
+
 fn pages(design: &Value) -> impl Iterator<Item = &Value> {
-    design["pages"].as_array().into_iter().flatten().take(8)
+    design["pages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(PAGES_MAX)
 }
 
 /// The ready-made screens' ids start with this (app/src/lib/designer/builtins/designs.ts; the page
@@ -495,6 +506,15 @@ pub fn one(doc: &CockpitDoc, id: &str) -> Option<Value> {
         look_refs.extend(text(&p["look"]));
         for x in p["panels"].as_array().into_iter().flatten().take(24) {
             panel_refs.extend(text(&x["panel"]));
+            // Those behind a tab: five at most (designs.ts `MAX_TABS`).
+            panel_refs.extend(
+                x["tabs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(5)
+                    .filter_map(text),
+            );
         }
     }
     let mut panels = Map::new();

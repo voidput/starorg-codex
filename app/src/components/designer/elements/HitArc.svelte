@@ -1,6 +1,6 @@
 <script lang="ts">
   /** HitMark on an arc: `start` and `sweep` in degrees, the track's own circle and width. */
-  import { arcPath } from '@/lib/overlay/graphic';
+  import { arcPath } from '@/lib/overlay/arcs';
   import { hitShown } from '@/lib/designer/hitShown.svelte';
   import type { DamageView } from '@/lib/cockpit/damageFlash';
   let { hit, c, r, start, sweep, width }: { hit: DamageView; c: number; r: number; start: number; sweep: number; width: number } = $props();

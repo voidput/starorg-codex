@@ -496,6 +496,12 @@ test("review: the app's own panels that a screen or an overlay places are named,
     assert.deepEqual(b.buttons.map((x) => x.action), buttonsOf(panel).map((x) => x.action));
     assert.ok(!r.buttons.length && !noKeys(r));
   }
+  // Behind the first tab of a place too.
+  const tabbed = JSON.parse(sample('mfds/counter-desk.json'));
+  tabbed.layouts[0].pages[0].panels[1].panel = 'builtin-speed';
+  tabbed.layouts[0].pages[0].panels[1].tabs = [ref];
+  const behind = reviewItems([{ kind: 'mfds', name: 's', change: 'new', document: JSON.stringify(tabbed) }])[0]!;
+  assert.ok(behind.builtins.some((x) => x.name === panel.name && x.buttons.length > 1) && !noKeys(behind));
   // One without a key is named, and "No buttons." stays true.
   const plain = reviewItems([{ kind: 'mfds', name: 's', change: 'new', document: sample('mfds/counter-desk.json') }])[0]!;
   assert.deepEqual([plain.builtins.map((b) => b.name), noKeys(plain)], [[BUILTIN_PANELS['builtin-speed']!.name], true]);

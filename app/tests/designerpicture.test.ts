@@ -112,3 +112,15 @@ test("a picture for the assistant has no plugin's words: its parts read \"Not sh
   assert.equal(readSignal(s, id).t, 'not_here');
   usePluginSources(() => []);
 });
+
+test('a picture opens the tab asked for; one that no place has is told', () => {
+  const doc = structuredClone(EXAMPLE) as any;
+  doc.layouts[0].pages[0].panels[0].tabs = ['builtin-speed', 'builtin-fuel'];
+  const tab = (n?: number) => {
+    const p = planPicture(ask({ document: doc, ...(n ? { tab: n } : {}) }), {}, {});
+    return p.what === 'design' ? p.tab : null;
+  };
+  assert.deepEqual([tab(), tab(1), tab(3)], [0, 0, 2]);
+  assert.throws(() => tab(4), /3 tabs/);
+  assert.throws(() => planPicture(ask({ tab: 2 }), {}, {}), /no place with tabs/);
+});
