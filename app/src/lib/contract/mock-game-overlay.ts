@@ -5,7 +5,7 @@
  * the page's states, from the Rust samples (`scenes()` in tests_game_overlay.rs): off,
  * telemetry-off, no-design, library-missing, library-missing-kde, library-too-old, desktop-cannot,
  * rule, game-not-running, game-not-in-front, hidden, opening, nothing-to-show,
- * page-failed, error, shown, monitor-missing, preview. The buttons change it as in the app; the
+ * page-failed, error, stopped, shown, monitor-missing, preview. The buttons change it as in the app; the
  * browser has no game, so a switch turned on waits for one.
  *
  * Arrange on screen: `&gameoverlay=arrange` (`arrange-saving`, `arrange-draft`) for the app's pages;

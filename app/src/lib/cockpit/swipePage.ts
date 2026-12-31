@@ -17,6 +17,9 @@ export const setSwipedPage = (): void => void setContext(KEY, true);
 /** Whether the component being initialised lies on such a page. */
 export const onSwipedPage = (): boolean => getContext(KEY) === true;
 
+/** Said on the window when something opens over a page: a press under way there is over. */
+export const COVERED = 'cockpit-page-covered';
+
 /** The last touch on the page: where it began, whether it travelled, when it ended (null: still down). */
 export interface Drag {
   x: number;

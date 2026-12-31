@@ -53,15 +53,16 @@ controller records under `extracted-data/`), because this machine's app cache
 
 ## What is affected here
 
-Checked in this checkout on 2026-12-13 (branch `feat/mission-rewards-details`, with uncommitted
-work in several of the files named; line numbers are the working tree's).
+First checked on 2026-12-13; the three places to change were checked again on 2026-12-31 and are
+named by function or table row. A line number anywhere else in this spec is from 2026-12-13 and has
+moved since: search for the name beside it, do not go by the number.
 
 ### Reported facts, checked
 
 | Reported | Holds? | What the code says |
 |---|---|---|
-| The local extractor copy reads `afterburnerNew` at `crates/starorg-gamedata/src/domains/ships.rs:307` | Yes, but narrower than "the same bug" | Line 307 reads `afterburnerNew`; lines 309-313 take only `capacitorMax`, `capacitorRegenPerSec` and `capacitorRegenDelayAfterUse` into `flight.boostCapacitor` (struct at 117-126, field at 149). This copy has **no** `flight.boost.*`, no `durationEstimate`, no scales, no time-to-full-speed, no `rules`. It is the upstream file as it was before those were added: 1,146 lines against upstream's 2,809. |
-| `game-ships` is pinned to `schemas: &[1]` at `crates/starorg-mcp/src/prebuilt.rs:230` | Yes | `DumpUse::accepts` (prebuilt.rs:364-373) refuses any other version with "schema ... is not one this app reads", and the store then extracts locally. |
+| The local extractor copy reads `afterburnerNew` in `parse_flight` (`crates/starorg-gamedata/src/domains/ships.rs`) | Yes, but narrower than "the same bug" | `let boost = ifcs.get("afterburnerNew")` reads it; the lines after it take only `capacitorMax`, `capacitorRegenPerSec` and `capacitorRegenDelayAfterUse` into `flight.boostCapacitor` (`struct BoostCapacitor`, field `boost_capacitor`). This copy has **no** `flight.boost.*`, no `durationEstimate`, no scales, no time-to-full-speed, no `rules`. It is the upstream file as it was before those were added: 1,146 lines against upstream's 2,809. |
+| `game-ships` is pinned to `schemas: &[1]` in its row of `DUMP_USE` (`crates/starorg-mcp/src/prebuilt.rs`) | Yes | `DumpUse::accepts` refuses any other version with "schema ... is not one this app reads", and the store then extracts locally. |
 | A `game-ships@2` dump makes the app fall back to local extraction, "which has the bug" | Yes for the fallback, partly for the bug | The fallback output is wrong only in `flight.boostCapacitor` (141 LIVE vehicles differ in `max`, 794 in `regenDelay`, upstream's counts). It also **loses** every field the dump had and this copy lacks, and it needs about 4.1 GB of memory (`docs/mcp.md:359`), so under a lower memory limit the answer is an error, not data. |
 | The model reads flight at `crates/starorg-core/src/model/ships.rs:212`, speeds and rates only | Yes | `Flight` (210-232): `controller`, `scmSpeed`, `maxSpeed`, `boostSpeedForward`, `boostSpeedBackward`, `pitch`, `yaw`, `roll`. No boost block, capacitor, scale or limiter. |
 
@@ -83,10 +84,10 @@ Two things the report did not say:
 
 | Where | file:line | Affected |
 |---|---|---|
-| Local extractor: `parse_flight`, one caller (`:460`) | `crates/starorg-gamedata/src/domains/ships.rs:299-331` | **Yes**: `boostCapacitor` from `afterburnerNew` (307-316, 328). The `speedProfile.angularVelocity` fallback for rates (302-306) never fires but would put a new-model value under a live name. |
+| Local extractor: `parse_flight`, one caller | `crates/starorg-gamedata/src/domains/ships.rs` | **Yes**: `boostCapacitor` from `afterburnerNew`. The `speedProfile.angularVelocity` fallback for rates never fires but would put a new-model value under a live name. |
 | Local extractor: record filters | same file `:848-856` | No `ifcs/` or `gamemode/` records are read, so the flag cannot be read locally today. |
-| Local extractor: unit test | same file `:1108-1118` | Fixture has `afterburnerNew` only and asserts the capacitor from it. |
-| Dump acceptance | `crates/starorg-mcp/src/prebuilt.rs:230`, `:364-373`; rule key `:277-300` | Pin to 1. A changed row changes `rule_key`, which takes every `game-ships` file taken from a dump out of service. |
+| Local extractor: unit test | same file, `flight_from_ifcs` | Fixture has `afterburnerNew` only and asserts the capacitor from it. |
+| Dump acceptance | `crates/starorg-mcp/src/prebuilt.rs`: the `game-ships` row of `DUMP_USE`, `DumpUse::accepts`, `rule_key` | Pin to 1. A changed row changes `rule_key`, which takes every `game-ships` file taken from a dump out of service. |
 | Dump acceptance, documented | `docs/mcp.md:294` | Table row says `_schema` 1. |
 | MCP `item` | `crates/starorg-mcp/src/tools.rs:979-1001` (definition `:137-139`) | **Yes**: a ship's stats are the whole vehicle object minus `loadout`, `boundingBox`, `crossSection`, `description`. Every `flight.*` key is returned as it is in the file. |
 | MCP `compare` | `tools.rs:1385-1412`, `:1414` (definition `:232-234`) | **Yes**: every numeric leaf, as a dotted path (`flight.boostCapacitor.max`, `flight.boost.durationEstimate`). After the upstream change `flight.boostNew.*` and `flight.newModel.*` would be listed beside the live values with nothing to tell them apart. |
@@ -155,7 +156,7 @@ Whichever way the code arrives, the local output gains what makes it tellable:
 
 ### 2. The schema pin and the release order
 
-Change the row at `prebuilt.rs:230` to `schemas: &[2]`, not `&[1, 2]`, in the same commit as
+Change the `game-ships` row of `DUMP_USE` (`prebuilt.rs`) to `schemas: &[2]`, not `&[1, 2]`, in the same commit as
 the extractor change, and add `rules.flightModel` to its `needs`.
 
 - **Why not keep 1.** The field's own rule says so: "When this app's code for the dataset
@@ -351,7 +352,7 @@ and published dumps already carry `_schema`.
    1.2 / 1.2 / 1.2, `boostNew.angVelocityMultiplier` 1.15 / 1.0 / 1.15,
    `newModel.positiveLinearTimeToFullSpeed` 1.85 / 1.64 / 1.85, no top-level
    `...TimeToFullSpeed`, both limiter types. Flag true: the blocks swap names and `boostModel`
-   is `new`. The current test at `ships.rs:1108-1118` (one block, `afterburnerNew`) is replaced.
+   is `new`. The current test `flight_from_ifcs` in `ships.rs` (one block, `afterburnerNew`) is replaced.
 2. **Capacitor follows the block**: Cutlass-shaped fixture, `boostCapacitor.max` 2800,
    `boost.durationEstimate` 140, `boostNew.capacitor.max` 20.
 3. **Guard**: flag record missing, or a game mode with its own `ifcsParams`: no `boostModel`,

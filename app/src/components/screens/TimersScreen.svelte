@@ -4,7 +4,7 @@
    * cycle with its five lights, countdowns started by hand (keycard printers, the mine hole, your
    * own) and the vault door. Every moment comes from Rust (contract/timers.rs) and this PC's clock:
    * no network request, and Live telemetry is not needed. The page counts down each second and
-   * asks again when an answer runs out (`refresh_at_ms`), when another window changes a timer and
+   * asks again when an answer runs out (`refresh_at_ms`), a few seconds after a read that failed, when another window changes a timer and
    * when the window comes back. The words are in lib/timers.ts.
    */
   import * as Card from '@/components/ui/card';
@@ -23,7 +23,7 @@
   import { api, toContractError } from '@/lib/contract/client';
   import { timersApi, type TimerAlertKind, type TimerAlertSwitches, type TimersChange, type TimersView } from '@/lib/contract/timers';
   import type { TelemetrySoundChoice } from '@/lib/contract/telemetry';
-  import { CLOSING_LEAD_MAX, MAX_MINUTES, MAX_OFFSET_S, OPENING_LEAD_MAX, TIMER_SWITCHES, clockLeft, countdownState, countdownText, hangarLine, nextLight, parseMinutes, parseOffset, timingText, vaultLine } from '@/lib/timers';
+  import { CLOSING_LEAD_MAX, MAX_MINUTES, MAX_OFFSET_S, OPENING_LEAD_MAX, TIMER_SWITCHES, askAgainIn, clockLeft, countdownState, countdownText, hangarLine, nextLight, parseMinutes, parseOffset, timingText, vaultLine } from '@/lib/timers';
   import { choiceLabel, ruleChoice, voiceComboTone, withRuleChoice } from '@/lib/soundPlan';
   import { packNameOf, soundIndex } from '@/lib/packSounds';
   import { packs } from '@/lib/stores/packs.svelte';
@@ -34,6 +34,8 @@
   let error = $state<string | null>(null);
   let busy = $state(false);
   let now = $state(Date.now());
+  /** Reads that failed since the last good one: each arms the next try. */
+  let failed = $state(0);
 
   let seq = 0;
   async function load() {
@@ -43,8 +45,11 @@
       if (mine !== seq) return;
       view = v;
       error = null;
+      failed = 0;
     } catch (e) {
-      if (mine === seq) error = toContractError(e).message;
+      if (mine !== seq) return;
+      error = toContractError(e).message;
+      failed++;
     }
   }
 
@@ -56,6 +61,7 @@
       view = await timersApi.change(req);
       now = Date.now();
       error = null;
+      failed = 0;
       if (done) toast('success', done);
       return true;
     } catch (e) {
@@ -84,9 +90,9 @@
     };
   });
   $effect(() => {
-    const at = view?.refresh_at_ms;
-    if (at === undefined) return;
-    const t = setTimeout(() => void load(), Math.max(250, at - Date.now() + 50));
+    const wait = askAgainIn(view?.refresh_at_ms ?? null, Date.now(), failed > 0);
+    if (wait === null) return;
+    const t = setTimeout(() => void load(), wait);
     return () => clearTimeout(t);
   });
   function onShow() {

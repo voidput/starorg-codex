@@ -16,7 +16,7 @@
  */
 import type * as T from './types';
 import type * as R from './relay';
-import { HELP_OFF } from '../designer/team.ts';
+import { HELP_OFF } from './relay-words.ts';
 import { relaySlotHandlers, type RelayPluginDemo } from './mock-relay-slot.ts';
 
 export interface RelayMockData {

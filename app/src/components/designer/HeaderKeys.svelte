@@ -4,6 +4,7 @@
    * (lib/designer/headers.ts `microParts`): it takes no row of its own. Any other header is a row
    * over the page (HeaderRow.svelte). For a finger the key itself is 44 px, its face is smaller.
    */
+  import { keepDragsQuiet } from '@/lib/cockpit/swipePage';
   import { clockText } from '@/lib/designer/instruments';
   import type { MicroPart } from '@/lib/designer/headers';
   import type { Look } from '@/lib/designer/look';
@@ -14,7 +15,7 @@
   let { parts, look, input, preview = false }: { parts: readonly MicroPart[]; look: Look; input: InputKind; preview?: boolean } = $props();
 </script>
 
-<div class="hk" role="group" aria-label="Header row" data-touch={input === 'touch' || undefined} style:--hk-accent={look.colour.accent} style:--hk-on={look.colour.on_accent} style:--hk-edge={look.colour.edge} style:--hk-text={look.colour.text} style:--hk-muted={look.colour.muted} style:--hk-surface={look.colour.surface.slice(0, 7)} style:--hk-warn={look.colour.warn}>
+<div {@attach keepDragsQuiet} class="hk" role="group" aria-label="Header row" data-touch={input === 'touch' || undefined} style:--hk-accent={look.colour.accent} style:--hk-on={look.colour.on_accent} style:--hk-edge={look.colour.edge} style:--hk-text={look.colour.text} style:--hk-muted={look.colour.muted} style:--hk-surface={look.colour.surface.slice(0, 7)} style:--hk-warn={look.colour.warn}>
   {#each parts as el, i (i)}
     {#if el.kind === 'app_switch'}
       <AppSwitchElement {el} pressable={input !== 'view'} {preview} micro />

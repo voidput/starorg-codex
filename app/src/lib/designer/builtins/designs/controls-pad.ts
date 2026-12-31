@@ -61,7 +61,7 @@ export default builtinDesign({
         vitals: 'builtin-vitals',
         law: 'builtin-zone',
         actions: 'builtin-foot-actions',
-        emotes: 'builtin-emotes-all',
+        emotes: 'builtin-emotes',
       },
       forms: {
         strip: { vitals: [0, 0, 9, 7], law: [0, 7, 9, 5], actions: [9, 0, 15, 6], emotes: [9, 6, 15, 6] },

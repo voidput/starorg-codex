@@ -147,4 +147,4 @@
   <SparkElement el={e} {wrong} sampled={live ? undefined : history} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {row} {button} {press} {spark} {history} team={live ? team.feed : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {row} {button} {press} {spark} {history} team={live ? team.shown : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />

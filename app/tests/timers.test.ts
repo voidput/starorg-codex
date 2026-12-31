@@ -2,7 +2,7 @@
 // (contract/timers.rs). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_OFFSET_S, agoText, clockLeft, countdownState, countdownText, hangarLine, nextLight, offsetText, parseMinutes, parseOffset, timingText, vaultLine } from '../src/lib/timers.ts';
+import { MAX_OFFSET_S, RETRY_MS, agoText, askAgainIn, clockLeft, countdownState, countdownText, hangarLine, nextLight, offsetText, parseMinutes, parseOffset, timingText, vaultLine } from '../src/lib/timers.ts';
 import { hangarAt } from '../src/lib/contract/mock-timers.ts';
 import samples from '../src/lib/contract/samples.gen.json' with { type: 'json' };
 import type { CountdownView, TimersView } from '../src/lib/contract/timers.ts';
@@ -88,4 +88,13 @@ test('the mock works out the hangars as Rust does', () => {
     assert.ok(h.changes > t && h.lightChanges.every((c) => c > t));
     if (h.open) assert.ok(!h.lights.includes('red'));
   }
+});
+
+test('the page asks again when the answer runs out, and soon after a read that failed', () => {
+  assert.equal(askAgainIn(null, 1000, false), null);
+  assert.equal(askAgainIn(61_000, 1000, false), 60_050);
+  assert.equal(askAgainIn(500, 1000, false), 250, 'run out already');
+  // The read at the moment it ran out failed: tried again, not at once and not never.
+  assert.equal(askAgainIn(500, 1000, true), RETRY_MS);
+  assert.equal(askAgainIn(null, 1000, true), RETRY_MS);
 });

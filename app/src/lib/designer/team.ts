@@ -8,7 +8,8 @@
  * - The order is the client's own (the urgent first): nothing is sorted here.
  * - `aged`: seconds since the answer came, so times run on between two answers.
  */
-import type { RelayHelpOff, RelayTeam, RelayTeamMember, RelayTeamSquad } from '../contract/relay.ts';
+import type { RelayStatus, RelayTeam, RelayTeamMember, RelayTeamSquad } from '../contract/relay.ts';
+import { HELP_OFF } from '../contract/relay-words.ts';
 import { MAX_TEAM_ROWS, type TeamSize, type Tone } from './panel.ts';
 
 /**
@@ -20,11 +21,19 @@ export interface TeamFeed {
   team: RelayTeam | null;
   /** When `team` came, ms (the clock of `now`). */
   at: number;
+  /** See my team's switch; not there in a window that cannot read it (a display). */
+  see?: SeeTeam;
   /**
    * Over the game and on a stream (DesignOverlayView.svelte, PanelOverlayApp.svelte): an empty part
    * draws nothing, whatever its `hide_empty` says (`teamHidden`).
    */
   quiet?: boolean;
+}
+/** `plugin_off`: the relay's own switch in Settings is off, so See my team's does not show. */
+export type SeeTeam = 'on' | 'off' | 'plugin_off';
+export function seeTeam(s: Pick<RelayStatus, 'available' | 'plugin' | 'team'> | null | undefined): SeeTeam | undefined {
+  if (!s?.available) return undefined;
+  return !s.plugin ? 'plugin_off' : s.team?.on ? 'on' : 'off';
 }
 export const NO_TEAM: TeamFeed = { state: 'ok', team: null, at: 0 };
 
@@ -432,6 +441,16 @@ export function linkView(f: TeamFeed): LinkView | null {
 /** In a build without the relay (every shipped one since 2.3): the parts stay in a design and say this. */
 export const TEAM_ABSENT = 'Needs the relay plugin, which is not installed';
 
+/** No connection that brings teammates: the switch that is off, or that it is not connected. */
+function notLinked(f: TeamFeed): string {
+  if (f.see === 'off') return 'See my team is off. Turn it on in Relay settings';
+  if (f.see === 'plugin_off') return 'The Telemetry relay is off. Turn it on in Settings';
+  return f.see === 'on' || !f.team ? 'Not connected to your team' : 'Not connected to your team. Is See my team on?';
+}
+
+/** No squad of yours: the room seats you by your name in it, which only a connection that shares has (`me`). */
+export const noSquadText = (t: RelayTeam | null): string => (t && t.me === null ? 'Start sharing to see your squad' : 'You are in no squad');
+
 export type TeamPart = keyof typeof TEAM_LABEL;
 /**
  * Why there is nothing to draw, in words; null while there is something. `o`: a party's squad
@@ -446,9 +465,9 @@ export function emptyText(part: TeamPart, f: TeamFeed, n: number, o: SquadOpts =
   if (l === 'unsupported') return 'This relay does not send teammates to an app that shares';
   if (l === 'connecting') return 'Connecting to your room';
   if (l === 'lost') return 'Waiting for your room';
-  if (l === 'off' && part !== 'help') return 'Not connected to your team';
+  if (l === 'off' && part !== 'help') return notLinked(f);
   if ((part === 'squad' || (part === 'party' && o.my_squad_only)) && squadsWithheld(f.team)) return SQUADS_WITHHELD_TEXT;
-  if (part === 'squad') return !squadsOf(f.team).length ? 'This room has no squads' : 'You are in no squad';
+  if (part === 'squad') return !squadsOf(f.team).length ? 'This room has no squads' : noSquadText(f.team);
   return { party: 'No teammates yet', fleet: 'No ships yet', target: 'No target called', help: 'No calls for help' }[part];
 }
 
@@ -473,17 +492,7 @@ export function countText(t: RelayTeam | null, shown: number): string {
 }
 
 
-/** Why the key cannot call now, in words (contract/relay.rs `HelpOff::words`, shorter). */
-export const HELP_OFF: Readonly<Record<RelayHelpOff, string>> = {
-  not_sharing: 'Start sharing to call for help',
-  blocked: 'Sharing is on but sends nothing now',
-  not_connected: 'Not connected to your room',
-  sign_in: 'Sign in to the relay again to call for help',
-  replaced: 'Another connection with your account took over',
-  refused: 'The relay refused the connection',
-  unsupported: 'This relay does not carry calls for help',
-  no_plugin: 'Needs the Telemetry relay plugin',
-};
+export { HELP_OFF };
 
 /** The key of the help part: its face, and what a press does. */
 export function helpKey(t: RelayTeam | null, aged = 0): { state: 'ready' | 'calling' | 'off'; label: string; sub: string } {

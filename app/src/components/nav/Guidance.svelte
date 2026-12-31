@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import type { NavDest as Dest } from '@/lib/contract/nav';
+  /** The last destination this window saw: only this page picks one. Kept while another page is open. */
+  let last = $state.raw<Dest | null>(null);
+</script>
+
 <script lang="ts">
   /**
    * The live guidance on the Navigation page (docs/plans/specs/nav-game-overlay.md, "How the guidance
@@ -9,7 +15,7 @@
   import { Button } from '@/components/ui/button';
   import { toContractError } from '@/lib/contract/client';
   import { navApi, type NavDest, type NavLive } from '@/lib/contract/nav';
-  import { GUIDE, correctionText, fixText } from '@/lib/daylight';
+  import { GUIDE, arrivedPlace, correctionText, fixText } from '@/lib/daylight';
   import { bearingWords, climbText, etaText, stepWords, turnText } from '@/lib/designer/nav';
   import { distanceText } from '@/lib/designer/values';
   import { app } from '@/lib/stores/app.svelte';
@@ -28,6 +34,7 @@
     if (!quiet) error = null;
     try {
       const v = await ask();
+      if (v.dest) last = v.dest;
       if (mine === asked) live = v;
     } catch (e) {
       if (press && press === pressed) error = toContractError(e).message;
@@ -74,6 +81,8 @@
     if (!w) return '';
     return w.turn !== null ? turnText(w.turn, !!about) : w.bearing !== null ? `Fly ${about}${bearingWords(w.bearing)}` : 'Overhead';
   });
+  /** Where "I am here" is offered: the destination, or the place just arrived at. */
+  const place = $derived(live ? (live.dest ?? arrivedPlace(live, last)) : null);
   const corrections = $derived(Array.isArray(live?.corrections) ? live.corrections : []);
 </script>
 
@@ -83,8 +92,7 @@
       <div class="min-w-0 flex-1">
         {#if !live.dest && live.arrived}
           <p class="text-success text-[12.5px] break-words" role="status">Arrived at {live.arrived}</p>
-          <!-- Arriving ends the guidance, and I am here goes with it. -->
-          <p class="text-muted-foreground text-[12.5px]">To correct the position here, pick the place again and press I am here.</p>
+          {#if !place}<p class="text-muted-foreground text-[12.5px]">To correct the position here, pick the place again and press I am here.</p>{/if}
         {/if}
         {#if live.dest}<p class="text-muted-foreground text-[12.5px] break-words">To {live.dest.name}{live.dest_body_name ? `, ${live.dest_body_name}` : ''}</p>{/if}
         <h2 class="text-[20px] leading-tight font-semibold tabular-nums">{head}</h2>
@@ -106,9 +114,9 @@
         <Button size="xs" variant="ghost" class="pointer-coarse:min-h-11" onclick={() => void run(navApi.forgetPosition)}>Forget it</Button>
       </div>
     {/if}
-    {#if live.dest}
+    {#if place}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-describedby="nav-here" disabled={live.you?.quality !== 'fix' || live.you.body !== live.dest.body} onclick={() => live?.dest && void run(() => navApi.here(live!.dest!))}>I am here</Button>
+        <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-describedby="nav-here" disabled={live.you?.quality !== 'fix' || live.you.body !== place.body} onclick={() => place && void run(() => navApi.here(place!))}>I am here</Button>
         <p id="nav-here" class="text-muted-foreground min-w-0 flex-1 basis-60 text-[12.5px]">{GUIDE.here}</p>
       </div>
     {/if}
