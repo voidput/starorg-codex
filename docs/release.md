@@ -111,8 +111,9 @@ opened what 2.0 left and gave the same answers, except that relay sharing stayed
 
 The telemetry relay is in the default build of 2.0 to 2.2 only (the installers and the Store package; the
 1.x releases left it out, and so does 2.3: it is off in `default`, still tested with
-`--features relay`, and returns as a [separate plugin](plans/specs/relay-plugin.md)). Release notes
-for 2.3 must say, in these words or shorter:
+`--features relay`, and returns as a [separate plugin](plans/specs/relay-plugin.md)). Plugins
+from a file (feature `sandbox`) are in `default` since 2.3; the Store build compiles them and takes
+none. Release notes for 2.3 must say, in these words or shorter:
 
 - The Telemetry relay left the app and returns as a separate plugin, which is not out yet. Sharing
   and See my team stop with this update.

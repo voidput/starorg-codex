@@ -60,12 +60,13 @@ jobs:
         run: |
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-      # LAN view and the stream overlay (src/lan.rs, src/overlay.rs) are in `default`, so in every
-      # shipped build and in the checks above. The telemetry relay (src/relay.rs) is not, since 2.3:
+      # LAN view, the stream overlay (src/lan.rs, src/overlay.rs) and plugins from a file (`sandbox`,
+      # src/plugins/sandbox/) are in `default`, so in every shipped build and in the checks above; on
+      # windows-latest those cover files in use, long paths, free space and the MSVC build of SQLite. The telemetry relay (src/relay.rs) is not, since 2.3:
       # the checks above cover the app without it (no row in the Plugins list, no relay request or
-      # keyring read). This keeps the build without all three (`--no-default-features`: no control
-      # for them, no socket) clean and its tests green.
-      - name: Without LAN view, the overlay and the relay
+      # keyring read). This keeps the build without all four (`--no-default-features`: no control
+      # for them, no socket, no plugin engine) clean and its tests green.
+      - name: Without LAN view, the overlay, plugins from a file and the relay
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
         run: |
@@ -100,18 +101,6 @@ jobs:
           cargo clippy --locked --all-targets -p starorg-codex-app -p starorg-devices -p starorg-plugin-virpil --features starorg-codex-app/virpil,starorg-plugin-virpil/hid -- -D warnings
           cargo test --locked -p starorg-codex-app --lib --features virpil
           cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid
-      # Plugin sandbox (spec plugin-sandbox.md): the app feature `sandbox` is off by default and in
-      # no shipped build yet, so nothing above compiles the engine, the SQLite data service or the
-      # installer into the app. The sandbox crates themselves are tested with the workspace; only
-      # the app's plugin tests need the feature. The second lint is the Store flavour of it. On
-      # windows-latest this covers files in use, long paths, free space and the MSVC build of
-      # SQLite.
-      - name: Sandbox feature (plugins from packages)
-        if: hashFiles('app/src-tauri/Cargo.toml') != ''
-        run: |
-          cargo clippy --locked --all-targets -p starorg-codex-app --features sandbox -- -D warnings
-          cargo clippy --locked -p starorg-codex-app --features sandbox,store -- -D warnings
-          cargo test --locked -p starorg-codex-app --lib --features sandbox -- plugins
       # The telemetry relay as a sandboxed plugin (spec relay-plugin.md) in place of the built-in
       # one: the two exclude each other, so without the default features.
       - name: Relay plugin feature

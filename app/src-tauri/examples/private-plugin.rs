@@ -4,8 +4,8 @@
 //!
 //! ```text
 //! private-plugin pack <folder> <out folder>     writes <id>-<version>.scplugin, prints its version and path
-//! private-plugin bundle <package> <out.zip>     puts the package and its .sig into one zip
-//! private-plugin check <bundle.zip> <key.pub>   would the app take it, and what would it ask for?
+//! private-plugin bundle <package> <key.pub> <out>   puts the package, its .sig and the key into one file
+//! private-plugin check <file> [<key.pub>]       would the app take it, and what would it ask for?
 //! ```
 
 use std::error::Error;
@@ -31,10 +31,14 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args[..] {
         ["pack", folder, out] => pack(Path::new(folder), Path::new(out)),
-        ["bundle", package, out] => put_together(Path::new(package), Path::new(out)),
-        ["check", zip, key] => check(Path::new(zip), Path::new(key)),
+        ["bundle", package, key, out] => {
+            put_together(Path::new(package), Path::new(key), Path::new(out))
+        }
+        ["check", file] => check(Path::new(file), None),
+        ["check", file, key] => check(Path::new(file), Some(Path::new(key))),
         _ => Err(
-            "pack <folder> <out folder> | bundle <package> <out.zip> | check <zip> <pub>".into(),
+            "pack <folder> <out folder> | bundle <package> <pub> <out> | check <file> [<pub>]"
+                .into(),
         ),
     };
     if let Err(why) = done {
@@ -125,12 +129,20 @@ fn documents(folder: &Path, manifest: &Manifest) -> Done<Vec<(String, Vec<u8>)>>
     Ok(out)
 }
 
-fn put_together(package: &Path, out: &Path) -> Done<()> {
+fn put_together(package: &Path, key: &Path, out: &Path) -> Done<()> {
     let name = package.file_name().and_then(|n| n.to_str());
     let name = name.ok_or("the package has no name")?;
     let signed = format!("{name}.sig");
     let signature = read(&package.with_file_name(&signed))?;
-    std::fs::write(out, zip(&[(name, &read(package)?), (&signed, &signature)])?)?;
+    let stem = name
+        .strip_suffix(".scplugin")
+        .ok_or("the package's name does not end in .scplugin")?;
+    let files = [
+        (name, &*read(package)?),
+        (&signed, &signature),
+        (&format!("{stem}.pub"), &read(key)?),
+    ];
+    std::fs::write(out, zip(&files)?)?;
     Ok(())
 }
 
@@ -149,16 +161,24 @@ impl KeySafe for NoKeyring {
     }
 }
 
-fn check(zip: &Path, key: &Path) -> Done<()> {
-    let key = String::from_utf8(read(key)?)?;
+fn check(file: &Path, key: Option<&Path>) -> Done<()> {
+    let bundle = bundle::read_bundle(&bundle::read_file(file)?)?;
+    let named = key.map(|k| Ok::<_, Box<dyn Error>>(String::from_utf8(read(k)?)?));
+    let named = named.transpose()?;
+    let text = named.as_ref().or(bundle.key.as_ref());
+    let text = text.ok_or("The file does not bring its maker's key. Name the .pub file too.")?;
     let store = KeyStore::new(
         std::env::temp_dir().join("no-such-folder-of-starorg-codex"),
         Arc::new(NoKeyring),
         Reserved::default(),
     );
-    let key = store.check_key(&key, "key", 0)?;
+    let key = store.check_key(text, "key", 0)?;
+    if let Some(inside) = &bundle.key
+        && store.check_key(inside, "key", 0)?.fingerprint() != key.fingerprint()
+    {
+        return Err("The key in the file is not the one you named.".into());
+    }
     let keys = key.reader_key()?;
-    let bundle = bundle::read_bundle(&bundle::read_file(zip)?)?;
     let package = read_private_package(&bundle.package, &bundle.signature, &keys, &LIMITS)?;
     let id = package.own_id().ok_or("it has no id of its own")?;
     store.check_id(id)?;
@@ -172,10 +192,13 @@ fn check(zip: &Path, key: &Path) -> Done<()> {
         Module::load_capped(wasm, DEFAULT_MEMORY).map_err(|e| format!("plugin.wasm: {e}"))?;
     }
 
-    println!(
-        "Good: the app takes this file from somebody who has added the key {}.",
-        key.id
-    );
+    match bundle.key {
+        Some(_) => println!("Good: the app takes this file, and asks about its maker's key once."),
+        None => println!(
+            "Good: the app takes this file once the key {} is on its list. The file does not bring it.",
+            key.id
+        ),
+    }
     println!("Key      {} (its fingerprint)", key.fingerprint());
     println!("Id       {id}");
     println!("Version  {version}");

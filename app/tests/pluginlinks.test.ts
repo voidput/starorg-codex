@@ -174,7 +174,7 @@ test('the mock shows only what was given, and nothing of a plugin that may not r
   const list = (grants: string[], state?: string) => createPluginLinksMock(() => row(grants, state), data, null).handlers.plugin_links({ req: { id: ID } });
   assert.equal(list(['links']).opens.length, 0);
   assert.equal(list(['opens']).links.length, 0);
-  assert.deepEqual(list(['links', 'opens'], 'needs_developer_tools'), { file: '', links: [], opens: [] });
+  assert.deepEqual(list(['links', 'opens'], 'needs_keyring'), { file: '', links: [], opens: [] });
   const none = createPluginLinksMock(() => [], undefined, 'ask');
   assert.deepEqual(none.handlers.plugin_link_pending(), { t: 'ignored' });
   assert.throws(() => none.handlers.plugin_links({ req: { id: ID } }), { message: 'not available in this version of the app' });

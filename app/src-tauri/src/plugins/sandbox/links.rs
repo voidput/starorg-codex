@@ -141,11 +141,8 @@ impl Store {
         if let Some(row) = row.filter(|r| !r.plugin.slot().is_private()) {
             return packages.is_installed(id).then_some(row);
         }
-        // The keyring is asked only where it is asked anyway: a private plugin is installed and
-        // may run. A link alone never makes it show a prompt.
-        if !packages.developer() {
-            return None;
-        }
+        // The keyring is asked only where it is asked anyway: a private plugin is installed. A
+        // link alone never makes it show a prompt.
         let rows = self.plugins().iter().filter(|p| p.slot().is_private());
         let mut slots = rows
             .filter_map(|p| PluginId::parse(p.slot().id).ok())

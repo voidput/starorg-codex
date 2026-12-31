@@ -171,7 +171,8 @@ fn own_over(
     options: Arc<Switches>,
     key: TestKey,
 ) -> Own {
-    let developer = Arc::new(AtomicBool::new(true));
+    // Private plugins do not ask about it (spec 22.15).
+    let developer = Arc::new(AtomicBool::new(false));
     let opened: Arc<Mutex<Vec<String>>> = Arc::default();
     let mut r = app_registry();
     let link = BackendLink::default();
@@ -238,7 +239,24 @@ impl Own {
         self.with_code(own, version, caps, &guest("", start, "", "(i64.const 0)"))
     }
 
+    /// It asks for nothing, and brings its maker's key.
+    fn with_key(&self, own: &str, version: &str, start: &str) -> Vec<u8> {
+        let wasm = guest("", start, "", "(i64.const 0)");
+        self.packed(own, version, "", &wasm, Some(&self.key.wrapped_pub()))
+    }
+
     fn with_code(&self, own: &str, version: &str, caps: &str, wasm: &[u8]) -> Vec<u8> {
+        self.packed(own, version, caps, wasm, None)
+    }
+
+    fn packed(
+        &self,
+        own: &str,
+        version: &str,
+        caps: &str,
+        wasm: &[u8],
+        key: Option<&str>,
+    ) -> Vec<u8> {
         let manifest = format!(
             "[plugin]\nid = \"{own}\"\nname = \"Marker name\"\ndescription = \"Marker text\"\n\
              version = \"{version}\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n{caps}\n"
@@ -249,11 +267,14 @@ impl Own {
             ("LICENSE", b"Made up\n"),
             ("THIRD_PARTY_NOTICES.md", b"None.\n"),
         ];
-        self.key.bundle(version, &members)
+        match key {
+            Some(key) => self.key.bundle_with(version, &members, key),
+            None => self.key.bundle(version, &members),
+        }
     }
 
     fn review(&self, bundle: &[u8]) -> crate::contract::types::CmdResult<PluginReview> {
-        let path = self.dir.path().join("picked.zip");
+        let path = self.dir.path().join("picked.starorg");
         std::fs::write(&path, bundle).unwrap();
         self.a.desk.0.lock().unwrap().pick = Some(path);
         self.a.plugin_review_file().map(Option::unwrap)
@@ -304,20 +325,16 @@ impl Own {
 const WAITING: &str = r#"[{"t":"status","state":"waiting"}]"#;
 const LOUD: &str = "net = [\"api.marker.example.org\"]\nlog = \"redacted\"";
 
-/// From the file dialog to a running plugin: nothing goes without the key, Developer tools and a
-/// yes in the system's own dialog.
+/// From the file dialog to a running plugin: nothing goes without the key and a yes in the
+/// system's own dialog.
 #[test]
-fn private_install_needs_developer_tools_key_and_dialog() {
+fn private_install_needs_key_and_dialog() {
     let o = own();
     let bundle = o.bundle(OWN_ID, "1.0.0", LOUD, WAITING);
     assert_eq!(code(o.review(&bundle)), ErrorCode::Invalid);
     o.a.answer(&[false]);
     assert_eq!(code(o.add_key()), ErrorCode::Cancelled);
     assert_eq!(o.a.private_keys().unwrap().keys, []);
-    o.developer(false);
-    o.a.answer(&[true]);
-    assert_eq!(code(o.add_key()), ErrorCode::Invalid);
-    o.developer(true);
     o.a.answer(&[true]);
     o.add_key().unwrap();
     let keys = o.a.private_keys().unwrap();
@@ -386,38 +403,61 @@ fn private_install_needs_developer_tools_key_and_dialog() {
     o.a.rt.shutdown();
 }
 
+/// Developer tools has no say in private plugins: everything here is with it off, and turning it
+/// on or off changes nothing.
 #[test]
-fn developer_tools_off_stops_private_plugins() {
+fn private_plugins_do_not_need_developer_tools() {
     let o = own();
-    // Nothing to see while there is nothing and nothing can be added.
     assert!(o.row(0).is_some() && o.row(1).is_some());
-    o.developer(false);
-    assert!(o.row(0).is_none() && o.row(1).is_none());
+    // Without a list nobody asks the keyring.
     assert_eq!(o.a.private_keys().unwrap().keys, []);
     assert_eq!(*o.keyring.entry.lock().unwrap(), None);
-    o.developer(true);
-
     o.a.answer(&[true]);
     o.add_key().unwrap();
     o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
     o.switch(0, true);
     o.says(0, Some("Waiting"));
-    o.developer(false);
-    let row = o.row(0).unwrap();
-    match row.state {
-        PluginStateInfo::Waiting {
-            cause: PluginWaitCause::Own { reason },
-        } => assert_eq!(reason.code, "needs_developer_tools"),
-        other => panic!("{other:?}"),
-    }
-    assert!(row.enabled, "its switch stays");
-    assert_eq!(row.activity, None);
-    assert_eq!(o.a.private_keys().unwrap().keys.len(), 1);
-    // On again: it goes on without a question.
     let asked = o.a.asked();
-    o.developer(true);
-    o.says(0, Some("Waiting"));
+    for on in [true, false] {
+        o.developer(on);
+        assert_eq!(o.package(0).state, "ready");
+        o.says(0, Some("Waiting"));
+        assert_eq!(o.row(0).unwrap().state, PluginStateInfo::Running);
+    }
     assert_eq!(o.a.asked(), asked);
+    o.a.rt.shutdown();
+}
+
+/// A file that brings its maker's key: one press, one yes, and it runs.
+#[test]
+fn a_file_with_its_makers_key_installs_after_one_yes() {
+    let o = own();
+    let bundle = o.with_key(OWN_ID, "1.0.0", WAITING);
+    let review = o.review(&bundle).unwrap();
+    let new_maker = review.private.unwrap().new_maker.unwrap();
+    o.a.answer(&[false]);
+    let request = |ticket| PluginInstallRequest { ticket, log: None };
+    let no = o.a.plugin_install(request(review.ticket));
+    assert_eq!(code(no), ErrorCode::Cancelled);
+    assert_eq!(o.a.private_keys().unwrap().keys, []);
+    assert!(!o.dir.path().join("plugins/private.toml").exists());
+
+    let review = o.review(&bundle).unwrap();
+    o.a.answer(&[true]);
+    let asked = o.a.asked();
+    o.a.plugin_install(request(review.ticket)).unwrap();
+    assert_eq!(o.a.asked(), asked + 1);
+    let keys = o.a.private_keys().unwrap();
+    assert_eq!(keys.keys.len(), 1);
+    assert_eq!(keys.keys[0].label, OWN_ID);
+    // 16 groups of four digits.
+    assert_eq!(new_maker.split(' ').count(), 16);
+    assert_eq!(o.package(0).state, "ready");
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    // The next version has nothing new about its maker.
+    let next = o.review(&o.with_key(OWN_ID, "1.1.0", WAITING)).unwrap();
+    assert_eq!(next.private.unwrap().new_maker, None);
     o.a.rt.shutdown();
 }
 
@@ -550,26 +590,14 @@ fn try_again_asks_the_keyring_and_starts_what_waits() {
     o.a.rt.shutdown();
 }
 
-/// With Developer tools off the section stays while there is a key or saved data to take away.
+/// The section is there from the start, so that a file can be picked; with nothing installed no
+/// row is.
 #[test]
-fn what_can_be_taken_away_is_never_hidden() {
+fn the_section_shows_before_anything_is_installed() {
     let o = own_alone();
-    let shown = || {
-        let l = o.a.plugins_list().unwrap();
-        assert!(l.plugins.is_empty(), "no row while nothing is installed");
-        l.packages.is_some()
-    };
-    o.developer(false);
-    assert!(!shown());
-    o.developer(true);
-    o.a.answer(&[true]);
-    o.add_key().unwrap();
-    o.developer(false);
-    assert!(shown());
-    std::fs::remove_file(o.dir.path().join("plugins/private.toml")).unwrap();
-    assert!(!shown());
-    std::fs::write(o.kv(1), "x").unwrap();
-    assert!(shown());
+    let l = o.a.plugins_list().unwrap();
+    assert!(l.packages.is_some_and(|p| p.from_file));
+    assert!(o.package(0).installed.is_none());
     o.a.rt.shutdown();
 }
 
@@ -618,9 +646,6 @@ fn an_empty_slot_uses_nothing() {
         users.map(|r| r.id.clone()).collect::<Vec<_>>()
     };
     assert!(users().is_empty());
-    o.developer(false);
-    assert!(users().is_empty());
-    o.developer(true);
     o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
     assert_eq!(users(), [PRIVATE_SLOTS[0]]);
     o.a.rt.shutdown();
@@ -945,9 +970,7 @@ fn disconnect_deletes_the_sign_in_whatever_the_plugin_does() {
     o.says(0, Some("Waiting"));
     assert_eq!(o.row(0).unwrap().state, PluginStateInfo::Running);
     o.signed_in(0);
-    o.developer(false);
     out();
-    o.developer(true);
     let trap = guest("", WAITING, "", "(unreachable)");
     o.switch(0, false);
     o.install(&o.with_code(OWN_ID, "1.1.0", SIGNS_IN, &trap));
@@ -1585,10 +1608,6 @@ fn no_link_finds_a_plugin_by_another_id() {
     for id in [PRIVATE_SLOTS[0], PRIVATE_SLOTS[1], "org.example.other"] {
         unknown(&o, id);
     }
-    // Developer tools off: private plugins do not run, and a link asks no password store.
-    o.developer(false);
-    unknown(&o, OWN_ID);
-    o.developer(true);
     let id = PRIVATE_SLOTS[0].into();
     let saved = PluginSavedAnswer::Keep;
     o.a.plugin_uninstall(PluginUninstallRequest { id, saved })
@@ -1695,7 +1714,9 @@ fn a_button_opens_its_fixed_address_or_screen() {
     links.open(slot, "manual", &file).unwrap();
     assert_eq!(o.opened.lock().unwrap()[1], "https://example.net/a");
     // Nothing of a plugin that may not run.
-    o.developer(false);
+    std::fs::remove_file(o.dir.path().join("plugins/private.toml")).unwrap();
+    o.a.rt.host().refresh();
+    assert_ne!(o.package(0).state, "ready");
     assert!(links.open(slot, "manual", &file).is_err());
     assert_eq!(links.declared(slot).unwrap(), PluginLinks::default());
     assert_eq!(o.opened.lock().unwrap().len(), 2);

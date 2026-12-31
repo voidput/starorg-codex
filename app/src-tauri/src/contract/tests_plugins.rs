@@ -59,6 +59,7 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
         ("plugin_review", json!(review(None))),
         ("plugin_review_update", json!(review(Some("1.1.0")))),
         ("plugin_review_private", json!(private_review())),
+        ("plugin_review_new_maker", json!(new_maker_review())),
         ("private_keys", json!(private_keys())),
         ("plugin_link_event", json!(PLUGIN_LINK_EVENT)),
         ("plugin_link_pending", json!(Some(link_question()))),
@@ -147,7 +148,7 @@ fn value_sources() -> Vec<PluginValueSource> {
 
 /// Sandboxed plugins as a build with some slots serves them: one that runs with an update
 /// waiting, one that is blocked, a file the official list does not have, and an empty slot.
-/// Made up: no shipped build has one, and the real rows are tested in `plugins/sandbox/`.
+/// Made up: the real rows are tested in `plugins/sandbox/`.
 pub(super) fn packages_list(from: &PluginList) -> PluginList {
     let waiting = |code: &str, text: &str| PluginStateInfo::Waiting {
         cause: PluginWaitCause::Own {
@@ -370,17 +371,36 @@ fn private_review() -> PluginReview {
         origin: PluginPackageOrigin::Private,
         standing: "private".into(),
         standing_text: format!(
-            "Private plugin. StarOrg has not seen or checked this file. It is signed with your \
-             key \"my key\" ({PRIVATE_KEY_ID})."
+            "Private plugin. StarOrg has not seen or checked this file. It is signed with the \
+             key \"my key\" ({PRIVATE_KEY_ID}), which you trust."
         ),
         content: Vec::new(),
         private: Some(PrivateReviewInfo {
             own_id: "org.example.bridge".into(),
             label: "my key".into(),
+            new_maker: None,
             same_version: false,
             options: Vec::new(),
         }),
         ..own
+    }
+}
+
+/// The same file on a PC that does not know its maker's key yet.
+fn new_maker_review() -> PluginReview {
+    let known = private_review();
+    PluginReview {
+        standing_text: format!(
+            "Private plugin. StarOrg has not seen or checked this file. It is the first one from \
+             this maker on this PC (key {PRIVATE_KEY_ID}). Only install it if you trust whoever \
+             gave it to you."
+        ),
+        private: known.private.map(|p| PrivateReviewInfo {
+            label: p.own_id.clone(),
+            new_maker: Some(["0123 4567 89ab cdef"; 4].join(" ")),
+            ..p
+        }),
+        ..known
     }
 }
 
@@ -513,7 +533,7 @@ fn plugin_links_are_mirrored() {
     }
 }
 
-/// No shipped build has a sandboxed plugin: the list says nothing of any, and every command
+/// A build without the feature `sandbox`, which the plain mock stands for: the list says nothing of any, and every command
 /// for them answers so. No display and no overlay window may call one.
 #[test]
 fn without_sandboxed_plugins_nothing_is_said_of_them() {

@@ -174,6 +174,10 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
     if cfg!(feature = "relay-plugin") {
         want.push("tools.starorg.relay");
     }
+    // The two places for plugins from a file, empty.
+    if cfg!(all(feature = "sandbox", not(feature = "store"))) {
+        want.extend(["tools.starorg.private1", "tools.starorg.private2"]);
+    }
     assert_eq!(ids, want);
     // Nothing on in a new config: no grant, nothing started.
     assert!(l.plugins.iter().all(|p| !p.enabled && p.grants.is_empty()));

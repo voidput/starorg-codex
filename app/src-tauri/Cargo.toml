@@ -182,9 +182,10 @@ required-features = ["sandbox"]
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
 # UI work without a game install. Tests always compile the mock (contract drift checks).
 # LAN view and the stream overlay are in every shipped build (the installers and the Store's
-# .msix); each stays off until the user turns it on. The telemetry relay is in none since 2.3.
-# CI keeps `--no-default-features` (neither) and `--features relay` compiling and tested.
-default = ["lan", "overlay"]
+# .msix); each stays off until the user turns it on. Plugins from a file (`sandbox`) are in every
+# shipped build too; the Store's compiles them and takes none. The telemetry relay is in none since
+# 2.3. CI keeps `--no-default-features` (none of them) and `--features relay` compiling and tested.
+default = ["lan", "overlay", "sandbox"]
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
 # this flavour never checks GitHub for releases and never installs an update itself. With
@@ -225,7 +226,9 @@ overlay = []
 # owner measures the byte layout in (`Layout::MEASURED`), Virpil lights do nothing.
 virpil = ["dep:starorg-plugin-virpil", "starorg-devices/hid"]
 # Sandboxed plugins (src/plugins/sandbox/, docs/plans/specs/plugin-sandbox.md section 22): the
-# engine, the runner's threads and the slot table. In no shipped build; the one row is `relay-plugin`'s.
+# engine, the runner's threads and the slot table. In `default` since 2.3 for plugins from a file
+# (22.15); the Store build takes none. The one row for a plugin of the official list is
+# `relay-plugin`'s, and no shipped build has it.
 sandbox = ["dep:starorg-plugin-wasm", "dep:starorg-plugin-net", "dep:rusqlite", "dep:getrandom"]
 # The telemetry relay as a sandboxed plugin instead of the built-in one. Never together with
 # `relay` (src/plugins/mod.rs refuses the build). No shipped build has it.

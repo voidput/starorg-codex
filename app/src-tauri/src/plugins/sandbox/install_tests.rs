@@ -49,7 +49,7 @@ impl Dialogs for Desk {
         None
     }
     fn pick_file(&self, _: &str, filter: FileFilter) -> Option<PathBuf> {
-        assert_eq!(filter.extensions, ["zip"]);
+        assert_eq!(filter.extensions, ["starorg", "zip"]);
         self.0.lock().unwrap().pick.clone()
     }
     fn save_file(&self, _: &str, _: &str, _: FileFilter) -> Option<PathBuf> {

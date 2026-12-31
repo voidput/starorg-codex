@@ -78,8 +78,6 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
   const keptData = (): T.PluginKeptData => ({ items: structuredClone(kept) });
 
   return {
-    /** Not a command: a list of keys or kept data, which the host shows with Developer tools off too. */
-    toTakeAway: (): boolean => kept.length > 0 || (!!keys && (keys.state !== 'ok' || keys.keys.length > 0)),
     plugin_review_index: ({ req }: { req: { id: string } }): T.PluginReview => {
       const { p, k } = row(req.id);
       if (k.installed && !k.installed.update) throw { code: 'invalid', message: 'There is no newer version.' };
@@ -122,6 +120,8 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
       };
       p.version = r.version;
       if (r.private && keys) {
+        // A new maker's key goes on the list with their first plugin.
+        if (r.private.new_maker && !keys.keys.some((x) => x.key_id === r.key_id)) keys.keys.push({ key_id: r.key_id, label: r.private.label, added_at: '2026-12-29T12:00:00Z' });
         keys.plugins = keys.plugins.filter((x) => x.slot !== r.id);
         keys.plugins.push({ slot: r.id, own_id: r.private.own_id, key_id: r.key_id, installed: true });
       }

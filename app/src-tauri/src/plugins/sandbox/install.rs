@@ -18,7 +18,9 @@ use starorg_plugin_api::{ContentGrant, Manifest, Plugin as _, PluginId};
 use starorg_plugin_host::installed::Installed;
 use starorg_plugin_host::installer::{Confirm, Installer, Private, PrivateRow, Row, Side};
 use starorg_plugin_host::package::{KeyId, PackageError, PluginKeys, Slot, hex, sha256};
-use starorg_plugin_host::private::{PrivateError, PrivateList, Unread, is_private_slot};
+use starorg_plugin_host::private::{
+    PRIVATE_SLOTS, PrivateError, PrivateList, Unread, is_private_slot,
+};
 use starorg_plugin_host::review::{Ask, Refusal};
 use starorg_plugin_host::sandbox::PackageState;
 use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
@@ -49,7 +51,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(60);
 
 const PLUGIN_FILE: FileFilter = FileFilter {
     name: "StarOrg plugin",
-    extensions: &["zip"],
+    extensions: &["starorg", "zip"],
 };
 
 /// The two requests of an install. Tests script it.
@@ -521,7 +523,7 @@ impl PluginPackages for Store {
         let packages = &self.side.packages;
         is_private_slot(id)
             && self.side.plugins.iter().any(|p| p.slot().id == id)
-            && !packages.developer()
+            && !files_in_this_flavour()
             && !packages.list_unreadable()
             && PluginId::parse(id).is_ok_and(|id| !packages.is_installed(&id))
     }
@@ -790,8 +792,10 @@ impl PluginPackages for Store {
             .packages
             .private_keys()
             .ok_or_else(not_available)?;
-        // With Developer tools off and no list, nobody has asked for a keyring.
-        if !self.side.packages.developer() && !keys.has_file() {
+        // Without a list and a plugin that needs one, nobody has asked for a keyring.
+        let installed =
+            |id: &str| PluginId::parse(id).is_ok_and(|id| self.side.packages.is_installed(&id));
+        if !keys.has_file() && !keys.was_asked() && !PRIVATE_SLOTS.into_iter().any(installed) {
             return Ok((&PrivateList::default()).into());
         }
         match self.installer.private_list() {

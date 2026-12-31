@@ -161,14 +161,14 @@ impl Packages {
         let Some(data) = &self.data else {
             return PackageState::NotInstalled;
         };
-        // The keyring is asked for a private plugin that is there and may run, and never while the
+        // The keyring is asked for a private plugin that is there, and never while the
         // files are held.
         let private = self.private.as_ref();
         let private = (private.filter(|_| is_private_slot(id.as_str()))).map(|keys| {
-            if developer && self.is_installed(id) {
+            if self.is_installed(id) {
                 keys.read()
             } else {
-                // Not asked: "not installed" and "needs Developer tools" come before it.
+                // Not asked: "not installed" comes before it.
                 Err(Unread::NotOpened)
             }
         });

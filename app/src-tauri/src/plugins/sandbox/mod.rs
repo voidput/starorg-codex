@@ -2,7 +2,7 @@
 //! compiled-in slots, the engine behind the runner's `Guest`, one thread per plugin, and
 //! installing and changing the packages.
 //!
-//! Only with the cargo feature `sandbox`, which no shipped build has. The runner itself (queue,
+//! Only with the cargo feature `sandbox`, which is in `default`; the Store build takes no plugins. The runner itself (queue,
 //! grants, budgets, restarts) is `starorg_plugin_host::sandbox`, and what may be installed is
 //! decided by `starorg_plugin_host::installer`. App code of one plugin is an adapter
 //! ([`slots::Adapter`]) in a folder of its own; the one there is, `relay`, and its row of

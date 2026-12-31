@@ -1924,7 +1924,7 @@ struct Own {
     keys: Arc<KeyStore>,
 }
 
-/// Developer tools on, and nothing else yet.
+/// Nothing on the list of keys yet. Developer tools stays off: it has no say in these.
 fn own() -> Own {
     own_with(setup())
 }
@@ -1958,7 +1958,6 @@ fn own_with(mut s: Setup) -> Own {
             shared_host: |_| false,
         },
     });
-    s.set(|s| s.developer = true);
     Own {
         s,
         key: TestKey::new(),
@@ -1991,6 +1990,18 @@ impl Own {
         self.bundle_of(&self.key, own, version, PRIVATE_CAPS, "MIT")
     }
 
+    /// With the maker's key in the file.
+    fn with_key(&self, own: &str, caps: &str, by: &TestKey, key: &str) -> Vec<u8> {
+        let toml = toml(own, "1.0.0", caps);
+        let files: [(&str, &[u8]); 4] = [
+            ("plugin.toml", toml.as_bytes()),
+            ("plugin.wasm", b"\0asm\x01\0\0\0"),
+            ("LICENSE", b"MIT"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ];
+        by.bundle_with("1.0.0", &files, key)
+    }
+
     fn add(&self, key: &TestKey) -> KeyId {
         self.s.answers(&[true]);
         self.s.app.add_key(&key.line(), LABEL).unwrap()
@@ -2016,10 +2027,9 @@ impl Own {
     }
 }
 
-/// Developer tools, a key the user added, and the dialog: every one of the three alone, and in
-/// every order, installs nothing.
+/// A key the user added, and the dialog: neither alone installs anything.
 #[test]
-fn private_install_needs_developer_tools_key_and_dialog() {
+fn private_install_needs_key_and_dialog() {
     let o = own();
     let bundle = o.bundle(SHARE, "1.0.0");
     let unknown = Refusal::Package(PackageError::UnknownKey);
@@ -2032,39 +2042,24 @@ fn private_install_needs_developer_tools_key_and_dialog() {
         o.s.set(|s| s.developer = on);
         assert_eq!(o.s.app.review_bundle(&bundle).unwrap_err(), unknown);
     }
-    // No key without Developer tools, and none without the dialog.
-    let off = Refusal::Private(PrivateError::NeedsDeveloperTools);
-    o.s.answers(&[true]);
-    assert_eq!(o.s.app.add_key(&o.key.line(), LABEL).unwrap_err(), off);
-    assert!(o.s.asked().is_empty());
-    o.s.set(|s| s.developer = true);
+    // And none without the dialog.
     o.s.answers(&[false]);
     let e = o.s.app.add_key(&o.key.line(), LABEL).unwrap_err();
     assert_eq!(e, Refusal::Cancelled);
     assert!(o.keys.read().unwrap().keys().is_empty() && !o.keys.has_file());
     let ask = o.s.asked().remove(0);
-    assert_eq!(ask.yes, "Add this key");
+    assert_eq!(ask.yes, "Trust this maker");
     let key_id = KeyId::of_public_key(&o.key.line()).unwrap();
     for part in [
         &key_id.to_string(),
         LABEL,
-        "do not.",
+        "somebody you trust",
         "Fingerprint (SHA-256)",
         "other players' names",
     ] {
         assert!(ask.text.contains(part), "{part}: {}", ask.text);
     }
     assert_eq!(o.add(&o.key), key_id);
-
-    // The key is there. Off again: neither a review nor an answer to one that waits.
-    let t = o.s.app.review_bundle(&bundle).unwrap();
-    o.s.set(|s| s.developer = false);
-    assert_eq!(o.s.app.review_bundle(&bundle).unwrap_err(), unknown);
-    o.s.answers(&[true, true]);
-    assert_eq!(o.s.app.install(t.number, REDACTED).unwrap_err(), off);
-    assert!(o.s.asked().is_empty());
-    nothing(&o);
-    o.s.set(|s| s.developer = true);
 
     // Each dialog has a "no", and the ticket is used up.
     for (answers, asked) in [(&[][..], 1), (&[true][..], 2), (&[false, true][..], 1)] {
@@ -2092,8 +2087,8 @@ fn private_install_needs_developer_tools_key_and_dialog() {
     assert_eq!(
         r.standing_text(),
         format!(
-            "Private plugin. StarOrg has not seen or checked this file. It is signed with your \
-             key \"{LABEL}\" ({key_id})."
+            "Private plugin. StarOrg has not seen or checked this file. It is signed with the \
+             key \"{LABEL}\" ({key_id}), which you trust."
         )
     );
     assert!(
@@ -2127,6 +2122,157 @@ fn private_install_needs_developer_tools_key_and_dialog() {
         Refusal::Cancelled
     );
     assert_eq!(o.s.asked().len(), 1);
+}
+
+const QUIET: &str = "storage = \"64KiB\"";
+
+/// Picking the file is enough: the maker's key comes with it, and goes on the list with the one
+/// yes, not before.
+#[test]
+fn a_new_makers_file_installs_after_one_yes() {
+    let o = own();
+    let bundle = o.with_key(SHARE, QUIET, &o.key, &o.key.wrapped_pub());
+    let nothing = |o: &Own| {
+        assert!(o.keys.read().unwrap().keys().is_empty() && !o.keys.has_file());
+        assert!(o.s.installed().plugins().next().is_none());
+    };
+    // Looked at, and answered with a no.
+    let t = o.s.app.review_bundle(&bundle).unwrap();
+    nothing(&o);
+    let key_id = KeyId::of_public_key(&o.key.line()).unwrap();
+    let p = t.review.private.clone().unwrap();
+    assert_eq!((p.key_id, p.label.as_str()), (key_id, SHARE));
+    let fingerprint = p.new_maker.clone().unwrap();
+    assert!(
+        t.review
+            .standing_text()
+            .contains("first one from this maker")
+    );
+    assert!(!format!("{t:?}").contains("example.share"));
+    o.s.answers(&[false]);
+    let no = o.s.app.install(t.number, None).unwrap_err();
+    assert_eq!(no, Refusal::Cancelled);
+    nothing(&o);
+
+    let t = o.s.app.review_bundle(&bundle).unwrap();
+    o.s.asked();
+    o.s.answers(&[true]);
+    o.s.app.install(t.number, None).unwrap();
+    let asked = o.s.asked();
+    assert_eq!(asked.len(), 1);
+    for part in [
+        fingerprint.as_str(),
+        "has not seen or checked",
+        "you trust",
+        "other players' names",
+        "internet address",
+        SHARE,
+    ] {
+        assert!(asked[0].text.contains(part), "{part}: {}", asked[0].text);
+    }
+    let list = o.keys.read().unwrap();
+    assert_eq!((list.keys().len(), list.keys()[0].id), (1, key_id));
+    assert_eq!(list.keys()[0].fingerprint(), fingerprint);
+    assert_eq!(o.state(0), PackageState::Ready);
+
+    // The next one of this maker is signed with a key that is known, with or without it inside.
+    for next in [
+        o.bundle_of(&o.key, SHARE, "1.1.0", QUIET, "MIT"),
+        o.with_key("org.example.two", QUIET, &o.key, &o.key.line()),
+    ] {
+        let r = o.s.app.review_bundle(&next).unwrap().review;
+        assert_eq!(r.private.unwrap().new_maker, None);
+    }
+}
+
+/// The package could not be written: the key that came with it is not trusted either.
+#[test]
+fn a_failed_install_leaves_no_key() {
+    let o = own();
+    let t = |o: &Own| {
+        let bundle = o.with_key(SHARE, QUIET, &o.key, &o.key.line());
+        o.s.app.review_bundle(&bundle).unwrap().number
+    };
+    let ticket = t(&o);
+    // A file where the folder of the packages has to be.
+    let packages = o.s.data.join("plugins").join("packages");
+    std::fs::create_dir_all(packages.parent().unwrap()).unwrap();
+    std::fs::write(&packages, "x").unwrap();
+    o.s.answers(&[true]);
+    let failed = o.s.app.install(ticket, None).unwrap_err();
+    assert_ne!(failed, Refusal::Cancelled);
+    let list = o.keys.read().unwrap();
+    assert!(list.keys().is_empty() && list.plugins().is_empty());
+    std::fs::remove_file(&packages).unwrap();
+    let ticket = t(&o);
+    o.s.answers(&[true]);
+    o.s.app.install(ticket, None).unwrap();
+    assert_eq!(o.state(0), PackageState::Ready);
+}
+
+/// The key in a file opens nothing that a key added by hand would not, and vouches for nothing.
+#[test]
+fn a_key_in_a_file_is_held_to_every_rule() {
+    let o = own();
+    let refused = |own: &str, by: &TestKey, key: &str| {
+        let e = o.s.app.review_bundle(&o.with_key(own, QUIET, by, key));
+        e.map(|t| t.review).unwrap_err()
+    };
+    let package = Refusal::Package;
+    let private = Refusal::Private;
+    let other = TestKey::new();
+    // Not the key it is signed with, one of the app's own, and none at all.
+    let bad = package(PackageError::BadSignature);
+    assert_eq!(refused(SHARE, &o.key, &other.line()), bad);
+    assert_eq!(refused(SHARE, &o.key, &o.key.twin().line()), bad);
+    let own_key = private(PrivateError::StarOrgKey);
+    assert_eq!(refused(SHARE, &o.key, UPDATER_KEY), own_key);
+    let none = package(PackageError::NotABundle);
+    assert_eq!(refused(SHARE, &o.key, "made up"), none);
+    // A reserved id, and more than a private plugin may ask for.
+    let reserved = private(PrivateError::ReservedId);
+    assert_eq!(refused(LIGHTS, &o.key, &o.key.line()), reserved);
+    let raw = o.with_key(SHARE, "log = \"raw\"", &o.key, &o.key.line());
+    let raw = o.s.app.review_bundle(&raw).unwrap_err();
+    assert!(matches!(raw, Refusal::Package(PackageError::Ceiling(_))));
+    assert!(!o.keys.has_file());
+
+    // Of an id that another maker installed first, and by a twin of a known key.
+    let key = o.add(&o.key);
+    o.install(&o.bundle_of(&o.key, SHARE, "1.0.0", QUIET, "MIT"));
+    let pinned = private(PrivateError::OtherKey);
+    assert_eq!(refused(SHARE, &other, &other.line()), pinned);
+    let twin = o.key.twin();
+    assert_eq!(refused("org.example.two", &twin, &twin.line()), bad);
+    // The known key inside, signed by somebody else.
+    assert_eq!(refused("org.example.two", &other, &o.key.line()), bad);
+    // The key is gone, its id is still its own.
+    o.s.answers(&[true]);
+    o.s.app.remove_key(key, Saved::Delete).unwrap();
+    assert_eq!(refused(SHARE, &other, &other.line()), pinned);
+    let twin_key = private(PrivateError::TwinKey);
+    assert_eq!(refused("org.example.two", &twin, &twin.line()), twin_key);
+
+    // The fifth.
+    for _ in 0..4 {
+        o.add(&TestKey::new());
+    }
+    let many = private(PrivateError::TooManyKeys);
+    assert_eq!(refused("org.example.two", &other, &other.line()), many);
+}
+
+/// The key was added by hand while the review stood open: it said something else.
+#[test]
+fn a_key_added_meanwhile_ends_the_review() {
+    let o = own();
+    let bundle = o.with_key(SHARE, QUIET, &o.key, &o.key.line());
+    let t = o.s.app.review_bundle(&bundle).unwrap();
+    let key = o.keys.check_key(&o.key.line(), LABEL, 1).unwrap();
+    o.keys.add_key(key).unwrap();
+    o.s.answers(&[true]);
+    let over = o.s.app.install(t.number, None).unwrap_err();
+    assert_eq!(over, Refusal::TicketOver);
+    assert_eq!(o.keys.read().unwrap().keys()[0].label, LABEL);
 }
 
 #[test]
@@ -2387,12 +2533,9 @@ fn removing_a_key_uninstalls_what_it_signed() {
             "delete"
         }));
 
-        // Taking away works with Developer tools off as well.
-        o.s.set(|s| s.developer = false);
         o.s.answers(&[true]);
         o.s.calls();
         o.s.app.remove_key(key, what).unwrap();
-        o.s.set(|s| s.developer = true);
         assert_eq!(o.state(0), PackageState::NotInstalled);
         assert_eq!(o.state(1), PackageState::Ready);
         let calls = o.s.calls();
@@ -2443,6 +2586,8 @@ fn a_removed_key_stops_a_plugin_that_could_not_be_removed() {
 #[test]
 fn a_changed_key_list_stops_every_private_plugin() {
     let o = own();
+    // For the plugin of StarOrg's below, from a file that no list names.
+    o.s.set(|s| s.developer = true);
     o.add(&o.key);
     let slot = o.install(&o.bundle(SHARE, "1.0.0"));
     o.save(&slot);

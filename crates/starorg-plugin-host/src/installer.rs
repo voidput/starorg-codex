@@ -37,7 +37,7 @@ use crate::package::{
     KeyId, MAX_PACKED, MAX_SIGNATURE, Package, PackageError, PluginKeys, PrivateLimits, Slot,
     read_file_package, read_package_within, read_private_package,
 };
-use crate::private::{KeyStore, PrivateError, PrivateList, Unread};
+use crate::private::{KeyStore, PrivateError, PrivateKey, PrivateList, Unread};
 use crate::review::{
     Ask, Facts, Pick, PrivateReview, Refusal, Review, asks, given, log_grant, review,
 };
@@ -137,6 +137,8 @@ struct Pending {
     package: Package,
     origin: Origin,
     read_now: bool,
+    /// Its maker's key, which came with the file and is on no list yet.
+    new_key: Option<PrivateKey>,
 }
 
 /// An installed plugin, as its page shows it.
@@ -446,9 +448,9 @@ impl Installer {
         let _files = lock(&self.files);
         let installed = Installed::read(&self.data);
         let private = (self.private.as_ref()).filter(|_| self.private_row(id).is_some());
-        // The keyring is asked only for a plugin that could run.
+        // The keyring is asked only for a plugin that is there.
         let there = installed.as_ref().is_ok_and(|i| i.get(id).is_some());
-        let list = private.map(|p| match developer && there {
+        let list = private.map(|p| match there {
             true => p.keys.read(),
             false => Ok(PrivateList::default()),
         });
@@ -507,7 +509,7 @@ impl Installer {
         )?;
         let bytes = get(row.source.package_url(entry.version), entry.size)?;
         let package = read_package_within(&bytes, &signature, &want, &row.slot)?;
-        self.pend(&mut work, package, Origin::Index, true)
+        self.pend(&mut work, package, Origin::Index, true, None)
     }
 
     /// Reviews the file the user picked in the system's file dialog.
@@ -520,13 +522,13 @@ impl Installer {
         let b = bundle::read_bundle(bytes)?;
         match read_file_package(&b.package, &b.signature, &self.slots) {
             Ok(package) => self.review_package(package),
-            // Whether another key would do says nothing while Developer tools is off.
-            Err(PackageError::UnknownKey) if self.side.developer() => self.review_private(&b),
+            Err(PackageError::UnknownKey) => self.review_private(&b),
             Err(e) => Err(e.into()),
         }
     }
 
-    /// A file that no compiled-in key signed: one of the user's keys may have.
+    /// A file that no compiled-in key signed: a key on the user's list may have, or the one that
+    /// came with it. That one is only looked at here, and on the list with the user's yes.
     fn review_private(&self, b: &bundle::Bundle) -> Result<Ticket, Refusal> {
         let unknown = || Refusal::from(PackageError::UnknownKey);
         let private = self.private.as_ref().ok_or_else(unknown)?;
@@ -534,28 +536,76 @@ impl Installer {
         let list = match private.keys.read() {
             Ok(list) => list,
             // Without a list there is no key it could be signed with.
-            Err(Unread::NoKeyring) if !private.keys.has_file() => return Err(unknown()),
+            Err(Unread::NoKeyring) if !private.keys.has_file() && b.key.is_none() => {
+                return Err(unknown());
+            }
             Err(e) => return Err(PrivateError::from(e).into()),
         };
-        let keys = list.reader_keys().ok_or_else(unknown)?;
-        let package = read_private_package(&b.package, &b.signature, &keys, &private.limits)?;
+        let known = list
+            .reader_keys()
+            .map_or(Err(PackageError::UnknownKey), |keys| {
+                read_private_package(&b.package, &b.signature, &keys, &private.limits)
+            });
+        let (package, new_key) = match (known, &b.key) {
+            (Err(PackageError::UnknownKey), Some(text)) => {
+                let (package, key) = self.new_maker_package(private, b, text)?;
+                (package, Some(key))
+            }
+            (known, _) => (known?, None),
+        };
         let mut work = self.begin()?;
         *work = None;
         self.free_unused();
         let own_id = package.own_id().ok_or_else(unknown)?;
         private.keys.check_id(own_id)?;
-        let place = private
-            .keys
-            .read()
-            .map_err(PrivateError::from)?
-            .place_over(
-                own_id,
-                package.signer.key_id(),
-                package.version(),
-                &self.private_in_use()?,
-            )?;
+        let list = Self::list_with(private, new_key.as_ref())?;
+        let place = list.place_over(
+            own_id,
+            package.signer.key_id(),
+            package.version(),
+            &self.private_in_use()?,
+        )?;
         let slot = PluginId::parse(place.slot).map_err(|_| unknown())?;
-        self.pend(&mut work, package.in_slot(&slot), Origin::Private, false)
+        let package = package.in_slot(&slot);
+        self.pend(&mut work, package, Origin::Private, false, new_key)
+    }
+
+    /// A package signed with the key that came with it, held to every rule of a key that is
+    /// added by hand. It is called by the plugin's id, as nobody has named it yet.
+    fn new_maker_package(
+        &self,
+        private: &Private,
+        b: &bundle::Bundle,
+        text: &str,
+    ) -> Result<(Package, PrivateKey), Refusal> {
+        let key = match private.keys.check_key(text, "plugin", self.side.now()) {
+            // On the list, and it did not sign this.
+            Err(PrivateError::KnownKey) => return Err(PackageError::BadSignature.into()),
+            Err(PrivateError::BadKey) => return Err(PackageError::NotABundle.into()),
+            key => key?,
+        };
+        let reader = key.reader_key().map_err(|_| PackageError::NotABundle)?;
+        let package = read_private_package(&b.package, &b.signature, &reader, &private.limits)
+            .map_err(|e| match e {
+                PackageError::UnknownKey => PackageError::BadSignature,
+                e => e,
+            })?;
+        let own_id = package.own_id().ok_or(PackageError::UnknownKey)?;
+        let key = key.named(own_id.as_str());
+        Ok((package, key))
+    }
+
+    /// The list of keys as it is now, and as it would be with `new_key`.
+    fn list_with(private: &Private, new_key: Option<&PrivateKey>) -> Result<PrivateList, Refusal> {
+        let list = private.keys.read().map_err(PrivateError::from)?;
+        match new_key {
+            None => Ok(list),
+            Some(key) => match list.with_key(key) {
+                // It was added by hand since the file was read: the review said something else.
+                Err(PrivateError::KnownKey) => Err(Refusal::TicketOver),
+                list => Ok(list?),
+            },
+        }
     }
 
     /// The private slots with a plugin or saved data in them.
@@ -580,17 +630,18 @@ impl Installer {
     }
 
     /// What the review says of a private package, from the key list as it is now.
-    fn private_review(&self, package: &Package) -> Result<Option<PrivateReview>, Refusal> {
+    fn private_review(
+        &self,
+        package: &Package,
+        new_key: Option<&PrivateKey>,
+    ) -> Result<Option<PrivateReview>, Refusal> {
         if !package.signer.is_private() {
             return Ok(None);
         }
         let unknown = || Refusal::from(PackageError::UnknownKey);
         let private = self.private.as_ref().ok_or_else(unknown)?;
         let own_id = package.own_id().ok_or_else(unknown)?;
-        if !self.side.developer() {
-            return Err(PrivateError::NeedsDeveloperTools.into());
-        }
-        let list = private.keys.read().map_err(PrivateError::from)?;
+        let list = Self::list_with(private, new_key)?;
         let key_id = package.signer.key_id();
         let key = list.key(key_id).ok_or(PrivateError::NoSuchKey)?;
         private.keys.check_id(own_id)?;
@@ -607,6 +658,7 @@ impl Installer {
             same_version: row
                 .is_some_and(|p| p.floor == version && p.floor_sha256 != package.sha256),
             over_old_list: place.over,
+            new_maker: new_key.map(PrivateKey::fingerprint),
         }))
     }
 
@@ -622,7 +674,7 @@ impl Installer {
         // Due or not. No answer does not refuse the file.
         let valid = self.refresh();
         let read_now = valid.iter().any(|i| i.as_str() == package.id().as_str());
-        self.pend(&mut work, package, Origin::File, read_now)
+        self.pend(&mut work, package, Origin::File, read_now, None)
     }
 
     fn pend(
@@ -631,8 +683,9 @@ impl Installer {
         package: Package,
         origin: Origin,
         read_now: bool,
+        new_key: Option<PrivateKey>,
     ) -> Result<Ticket, Refusal> {
-        let review = self.look(&package, origin, read_now)?.1;
+        let review = self.look(&package, origin, read_now, new_key.as_ref())?.1;
         let number = (self.numbers).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         *work = Some(Pending {
             number,
@@ -640,6 +693,7 @@ impl Installer {
             package,
             origin,
             read_now,
+            new_key,
         });
         Ok(Ticket { number, review })
     }
@@ -650,10 +704,11 @@ impl Installer {
         package: &Package,
         origin: Origin,
         read_now: bool,
+        new_key: Option<&PrivateKey>,
     ) -> Result<(Installed, Review), Refusal> {
         let (installed, index) = self.state()?;
         let row = self.known(package.id())?;
-        let private = self.private_review(package)?;
+        let private = self.private_review(package, new_key)?;
         // A copy that does not read can be updated; then every document counts as new.
         let old = installed::load(&self.data, &installed, package.id()).ok();
         let review = review(
@@ -705,7 +760,8 @@ impl Installer {
             all.extend(asks(&review.name, &on, old.map(|_| p.package.version()))?);
             Ok((given, all))
         };
-        let (installed, review) = self.look(&p.package, p.origin, p.read_now)?;
+        let new_key = p.new_key.as_ref();
+        let (installed, review) = self.look(&p.package, p.origin, p.read_now, new_key)?;
         let (approved, asks) = what(&installed, &review)?;
         let options = review.options;
         if !asks.iter().all(|a| self.side.confirm(a)) {
@@ -714,7 +770,7 @@ impl Installer {
         self.held(&id, || {
             // A dialog can stand open for a long time: a block or a listing that came meanwhile
             // decides, and what was approved must still be what is written.
-            let (mut installed, review) = self.look(&p.package, p.origin, p.read_now)?;
+            let (mut installed, review) = self.look(&p.package, p.origin, p.read_now, new_key)?;
             if what(&installed, &review)? != (approved.clone(), asks) || review.options != options {
                 return Err(Refusal::TicketOver);
             }
@@ -723,7 +779,14 @@ impl Installer {
             self.side.consent_ended(&id).map_err(Refusal::Other)?;
             if let Some(private) = &review.private {
                 let keep = review.kept_switches();
-                return self.install_private(&mut installed, &p.package, private, &keep, approved);
+                return self.install_private(
+                    &mut installed,
+                    &p.package,
+                    private,
+                    new_key,
+                    &keep,
+                    approved,
+                );
             }
             let _files = lock(&self.files);
             installed::install(&self.data, &mut installed, &p.package, approved)?;
@@ -733,12 +796,13 @@ impl Installer {
     }
 
     /// The key list first, then the files: a stop in between leaves a plugin that does not run,
-    /// never one whose id and floor are not on the list.
+    /// never one whose id and floor are not on the list. A new maker's key goes on the list with it.
     fn install_private(
         &self,
         installed: &mut Installed,
         package: &Package,
         review: &PrivateReview,
+        new_key: Option<&PrivateKey>,
         keep: &[String],
         given: Given,
     ) -> Result<(), Refusal> {
@@ -760,7 +824,8 @@ impl Installer {
             .map_err(Refusal::Other)?;
         let version = package.version();
         let over = review.over_old_list;
-        keys.record(slot, own_id, review.key_id, version, package.sha256, over)?;
+        let sha256 = package.sha256;
+        keys.record(slot, own_id, review.key_id, version, sha256, over, new_key)?;
         // Not held below: the keyring can take its time.
         let written = {
             let _files = lock(&self.files);
@@ -768,7 +833,7 @@ impl Installer {
         };
         if let Err(e) = written {
             // Else the copy that is still there would not be the one on the list.
-            let _ = keys.restore(own_id, was);
+            let _ = keys.restore(own_id, was, new_key.map(|k| k.id));
             return Err(e.into());
         }
         Ok(())
@@ -1085,7 +1150,7 @@ impl Installer {
 
     fn key_store(&self) -> Result<&KeyStore, Refusal> {
         let private = self.private.as_ref();
-        Ok(&private.ok_or(PrivateError::NeedsDeveloperTools)?.keys)
+        Ok(&private.ok_or(PrivateError::NotTaken)?.keys)
     }
 
     /// The user's keys and what they signed, for the page. `None`: this app takes no private
@@ -1110,40 +1175,33 @@ impl Installer {
     pub fn add_key(&self, text: &str, label: &str) -> Result<KeyId, Refusal> {
         let _work = self.begin()?;
         let keys = self.key_store()?;
-        let on = || match self.side.developer() {
-            true => Ok(()),
-            false => Err(PrivateError::NeedsDeveloperTools),
-        };
-        on()?;
         keys.ask_again();
         let key = keys.check_key(text, label, self.side.now())?;
         let ask = Ask {
-            title: "Add a private signing key?".into(),
+            title: "Trust this maker?".into(),
             text: format!(
                 "Key {}, \"{}\".\nFingerprint (SHA-256) {}\n\nWhoever holds the private half of this key can make plugins \
                  that this PC will install. StarOrg has not seen or checked those plugins and \
                  cannot stop them. After you approve it at install, such a plugin can read the \
                  game's log with your handle and other players' names, send that to an internet \
-                 address it names, and sign you in there.\n\nOnly add a key that you made \
-                 yourself. If someone sent you this key and asked you to add it, do not.",
+                 address it names, and sign you in there.\n\nOnly add your own key, or \
+                 one of somebody you trust.",
                 key.id,
                 key.label,
                 key.fingerprint()
             ),
-            yes: "Add this key",
+            yes: "Trust this maker",
         };
         if !self.side.confirm(&ask) {
             return Err(Refusal::Cancelled);
         }
-        on()?;
         let id = key.id;
         keys.add_key(key)?;
         self.side.changed();
         Ok(id)
     }
 
-    /// Removes a signing key and uninstalls what it signed. Works with Developer tools off too:
-    /// taking away is always possible. The version floors stay.
+    /// Removes a signing key and uninstalls what it signed. The version floors stay.
     pub fn remove_key(&self, id: KeyId, what: Saved) -> Result<(), Refusal> {
         let mut work = self.begin()?;
         *work = None;
@@ -1170,7 +1228,7 @@ impl Installer {
             ),
         };
         let ask = Ask {
-            title: "Remove a private signing key?".into(),
+            title: "Remove this maker's key?".into(),
             text: format!("Remove the key \"{label}\" ({id})?\n\n{what_goes}"),
             yes: match (signed.as_ref().is_none_or(Vec::is_empty), what) {
                 (true, _) => "Remove",
@@ -1213,12 +1271,12 @@ impl Installer {
             _ => Self::saved_text(what),
         };
         let ask = Ask {
-            title: "Start the private key list anew".into(),
+            title: "Start the list of makers anew".into(),
             text: format!(
-                "The list of your private plugin keys was changed by something else than StarOrg \
-                 Codex, or does not read. This removes every private signing key from the list and \
-                 uninstalls every private plugin; their sign-ins are deleted. {saved} You can add \
-                 your keys and install your plugins again afterwards."
+                "The list of the makers you trust was changed by something else than StarOrg \
+                 Codex, or does not read. This removes every maker from the list and \
+                 uninstalls every private plugin; their sign-ins are deleted. {saved} You can \
+                 install your plugins again afterwards."
             ),
             yes: match what {
                 Saved::Keep => "Start anew, keep saved data",

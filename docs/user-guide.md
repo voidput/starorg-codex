@@ -4048,18 +4048,19 @@ when the plugin they need is back on. Turning Live telemetry off removes its lin
 setup, because it needs a game channel. Turning on a plugin whose provider is off saves its
 switch and offers that setup.
 
-**Private plugins** (not in any released build yet: only in one you build yourself with the
-feature `sandbox`, and never in the Microsoft Store version). A plugin you, and nobody else, signed
-with a key of your own. [Private plugins](private-plugins.md) shows how to make a key, sign a file
-and try the sample.
+**Plugins from a file** (not in the Microsoft Store version). A plugin that you or somebody else made
+and signed. StarOrg has not checked it and cannot stop it: only install one from somebody you trust.
+[Plugins from a file](private-plugins.md) shows how to install one, and how to make your own.
 
-- With [Developer tools](#developer-tools) on, the list has a third part, **Private plugins**.
-  **Add a key** takes the text of your `.pub` file and your name for it; your system asks once
-  more. Up to four keys. Only add a key you made yourself.
-- **Install from a file** opens your system's file dialog, then a review: who signed it, each thing
-  it asks for, and what it may read of the game's log, which you pick. Your system asks before
-  anything is installed. Two private plugins fit. A new one is off until you switch it on.
-- They are called Private plugin 1 and 2, with your name for the key. No text of the plugin's own is
+- **Install from a file** opens your system's file dialog for a `.starorg` or `.zip` file, then a
+  review: who signed it, each thing it asks for, and what it may read of the game's log, which you
+  pick. Your system asks before anything is installed. Two such plugins fit. A new one is off until
+  you switch it on.
+- The first plugin of a maker is marked **New maker**, with the fingerprint of their key to compare
+  with the one the maker gives you. Your yes puts them on **Makers you trust**; a no stores nothing.
+- **Makers you trust** has room for four. **Add a maker by hand** takes the text of a `.pub` file, for a
+  plugin file that does not bring it.
+- They are called Private plugin 1 and 2, with the maker's name from your list. No text of the plugin's own is
   shown but its id and, in quotes, the names of its links and buttons.
 - Each has a page, also while it is off: its state and what to do about it, **Connect** and
   **Disconnect** when it signs in somewhere, its options, what it may read of the log, what it has
@@ -4077,8 +4078,7 @@ and try the sample.
   have, nothing is done.
 - **Links** on the plugin's page also has the plugin's buttons, each with the address or the screen
   it opens. Only your press opens one.
-- **Remove** at a key also uninstalls what it signed. Turning Developer tools off stops private
-  plugins and deletes nothing; your keys and saved data still show, so that you can remove them.
+- **Remove** at a maker also uninstalls their plugins.
 - They need your system's password store (GNOME Keyring, KWallet, Windows Credential Manager). While
   it is locked they wait, and nothing else does. Closed its question? **Try again** asks it once more.
 - **The list of installed plugins does not read** stops every such plugin; **Remove all sandboxed

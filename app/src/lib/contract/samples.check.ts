@@ -394,6 +394,7 @@ interface Samples {
   plugin_review: T.PluginReview;
   plugin_review_update: T.PluginReview;
   plugin_review_private: T.PluginReview;
+  plugin_review_new_maker: T.PluginReview;
   plugin_link_event: string;
   plugin_link_pending: T.PluginLinkPending;
   plugin_link_pending_off: T.PluginLinkPending;

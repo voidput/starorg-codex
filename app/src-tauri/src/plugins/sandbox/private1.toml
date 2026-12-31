@@ -3,7 +3,7 @@
 [plugin]
 id = "tools.starorg.private1"
 name = "Private plugin 1"
-description = "A plugin signed with a key you added on this PC."
+description = "A plugin you installed from a file."
 version = "0.0.0"
 api = "1"
 kind = ["sink"]

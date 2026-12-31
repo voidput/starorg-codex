@@ -33,27 +33,26 @@ const link = async (p, kind) => {
 const must = (ok, why) => {
   if (!ok) throw new Error(why);
 };
-const own = (scenario, dev = true) => `&plugins=private&private=${scenario}${dev ? '&dev=1' : ''}`;
+// Developer tools stays off: plugins from a file do not need it.
+const own = (scenario) => `&plugins=private&private=${scenario}`;
+const makers = async (p) => list(p).getByRole('button', { name: /^Makers you trust/ }).click();
+const addForm = async (p) => {
+  await makers(p);
+  await list(p).getByRole('button', { name: 'Add a maker by hand…' }).click();
+};
 
-const STATES = ['blocked_by_starorg', 'list_too_old', 'stop_list_unreadable', 'stop_list_newer', 'held_not_listed', 'not_the_published', 'withdrawn', 'older_than_published', 'needs_newer_app', 'below_minimum', 'key_not_known', 'needs_developer_tools', 'needs_keyring', 'private_keys_unreadable', 'private_keys_not_opened', 'private_key_gone', 'not_the_installed', 'changing', 'installed_list_unreadable', 'installed_list_not_opened'];
+const STATES = ['blocked_by_starorg', 'list_too_old', 'stop_list_unreadable', 'stop_list_newer', 'held_not_listed', 'not_the_published', 'withdrawn', 'older_than_published', 'needs_newer_app', 'below_minimum', 'key_not_known', 'needs_keyring', 'private_keys_unreadable', 'private_keys_not_opened', 'private_key_gone', 'not_the_installed', 'changing', 'installed_list_unreadable', 'installed_list_not_opened'];
 
 const shots = [
   ['list-no-keys', async (p) => show(list(p)), own('empty')],
-  ['list-developer-tools-off', async (p) => {
+  ['list-makers', async (p) => {
+    must((await list(p).getByRole('button', { name: 'Remove my key' }).count()) === 0, 'the makers are not folded');
+    await makers(p);
+    await list(p).getByRole('button', { name: 'Remove my key' }).waitFor();
     await show(list(p));
-    must((await list(p).getByRole('button', { name: 'Add a key…' }).count()) === 0, 'a key can be added with Developer tools off');
-    must((await list(p).getByRole('button', { name: 'Remove the key my key' }).count()) === 1, 'a key cannot be removed with Developer tools off');
-  }, own('on', false)],
-  ['list-developer-tools-off-key-only', async (p) => {
-    await show(list(p));
-    must((await list(p).getByRole('button', { name: 'Remove the key my key' }).count()) === 1, 'a key without a plugin cannot be removed with Developer tools off');
-  }, own('keys', false)],
-  ['list-developer-tools-off-nothing-installed', async (p) => {
-    await p.locator('#plugins').waitFor();
-    must((await list(p).count()) === 0, 'an empty row shows with Developer tools off');
-  }, own('empty', false)],
+  }, own('on')],
   ['list-add-key', async (p) => {
-    await list(p).getByRole('button', { name: 'Add a key…' }).click();
+    await addForm(p);
     await p.waitForFunction(() => document.activeElement?.id === 'private-key-label');
     await p.keyboard.type('my key');
     await p.keyboard.press('Tab');
@@ -61,16 +60,16 @@ const shots = [
     await show(list(p));
   }, own('empty')],
   ['list-add-key-refused', async (p) => {
-    await list(p).getByRole('button', { name: 'Add a key…' }).click();
-    await p.getByLabel('Your name for it').fill('my key');
+    await addForm(p);
+    await p.getByLabel('Your name for them').fill('my key');
     await p.getByLabel('Public key').fill('not a key');
     await p.getByRole('button', { name: 'Add this key' }).click();
     await list(p).getByRole('alert').waitFor();
     await show(list(p));
   }, own('empty')],
   ['list-add-key-secret', async (p) => {
-    await list(p).getByRole('button', { name: 'Add a key…' }).click();
-    await p.getByLabel('Your name for it').fill('my key');
+    await addForm(p);
+    await p.getByLabel('Your name for them').fill('my key');
     await p.getByLabel('Public key').fill(Buffer.from('untrusted comment: rsign encrypted secret key\nmade up\n').toString('base64'));
     await p.getByRole('button', { name: 'Add this key' }).click();
     await list(p).getByText('That was the private key').waitFor();
@@ -78,13 +77,13 @@ const shots = [
     await show(list(p));
   }, own('empty')],
   ['list-key-added', async (p) => {
-    await list(p).getByRole('button', { name: 'Add a key…' }).click();
-    await p.getByLabel('Your name for it').fill('my key');
+    await addForm(p);
+    await p.getByLabel('Your name for them').fill('my key');
     await p.getByLabel('Public key').fill(LINE);
     await p.keyboard.press('Tab');
     await p.keyboard.press('Enter');
     await list(p).getByRole('button', { name: 'Install from a file…' }).waitFor();
-    await p.waitForFunction(() => document.activeElement?.textContent?.includes('Add a key'));
+    await p.waitForFunction(() => document.activeElement?.textContent?.includes('Add a maker'));
     await show(list(p));
   }, own('empty')],
   ['list-kept-data', async (p) => {
@@ -96,7 +95,8 @@ const shots = [
   ['list-keyring-missing', async (p) => show(list(p)), own('no-keyring')],
   ['list-keyring-back', async (p) => {
     await list(p).getByRole('button', { name: 'Try again' }).click();
-    await list(p).getByRole('button', { name: 'Remove the key my key' }).waitFor();
+    await makers(p);
+    await list(p).getByRole('button', { name: 'Remove my key' }).waitFor();
     await show(list(p));
   }, own('no-keyring')],
   ['list-keys-unreadable', async (p) => show(list(p)), own('keys-unreadable')],
@@ -118,23 +118,35 @@ const shots = [
   }, own('blocklist')],
   ['list-installed-list-damaged', async (p) => show(p.locator('[data-package-notice="remove-all"]')), own('list')],
   ['list-remove-key', async (p) => {
-    await list(p).getByRole('button', { name: 'Remove the key my key' }).click();
-    must(await dialog(p).getByRole('button', { name: 'Remove key' }).isDisabled(), 'an answer was picked for the user');
+    await makers(p);
+    await list(p).getByRole('button', { name: 'Remove my key' }).click();
+    must(await dialog(p).getByRole('button', { name: 'Remove', exact: true }).isDisabled(), 'an answer was picked for the user');
     await dialog(p).getByText('Delete its data').click();
   }, own('on')],
   ['list-key-removed', async (p) => {
-    await list(p).getByRole('button', { name: 'Remove the key my key' }).click();
+    await makers(p);
+    await list(p).getByRole('button', { name: 'Remove my key' }).click();
     await dialog(p).getByText('Keep its data').click();
-    await dialog(p).getByRole('button', { name: 'Remove key' }).click();
+    await dialog(p).getByRole('button', { name: 'Remove', exact: true }).click();
     await p.locator('[data-kept]').waitFor();
     await show(list(p));
   }, own('on')],
   ['list-not-in-this-build', async (p) => {
     await p.locator('#plugins').waitFor();
-    must((await list(p).count()) === 0, 'private plugins show in a build without them');
+    must((await list(p).count()) === 0, 'plugins from a file show in a build without them');
   }, own('store')],
   ['list-official-samples', async (p) => show(p.locator('[data-plugin="com.example.feed"]')), '&plugins=packages&dev=1'],
 
+  ['review-new-maker', async (p) => {
+    await list(p).getByRole('button', { name: 'Install from a file…' }).click();
+    await dialog(p).locator('[data-new-maker] [data-fingerprint]').waitFor();
+  }, own('empty')],
+  ['review-new-maker-installed', async (p) => {
+    await list(p).getByRole('button', { name: 'Install from a file…' }).click();
+    await dialog(p).getByRole('radio').nth(1).check();
+    await dialog(p).getByRole('button', { name: 'Install…' }).click();
+    await p.locator('[data-package="ready"]').waitFor();
+  }, own('empty')],
   ['review-first', async (p) => {
     await list(p).getByRole('button', { name: 'Install from a file…' }).click();
     await dialog(p).getByText('Pick what it may read first.').waitFor();
@@ -316,7 +328,7 @@ const shots = [
     await openPlugin(p);
     // The two damaged lists have a notice with a button in its place.
     await p.locator({ stop_list_unreadable: '[data-package-notice="repair"]', installed_list_unreadable: '[data-package-notice="remove-all"]' }[s] ?? `[data-package-state="${s}"]`).waitFor();
-  }, own(s, s !== 'needs_developer_tools')]),
+  }, own(s)]),
 ];
 
 (async () => {

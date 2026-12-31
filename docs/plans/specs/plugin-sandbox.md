@@ -37,7 +37,8 @@ phases. Research items were not repeated. **Amended on 2026-12-29** (section 22)
 plugins, grants for the log stream, named hosts, storage and signals, and install from a file;
 the older rules it replaces are listed in 22.1. **Amended on 2026-12-30** (22.15): private
 plugins, signed with a key the user added, and two additions to api `"1"`; 22.15.12: overlay
-templates, and content, live values and options for private plugins; and 22.16: links into a plugin
+templates, and content, live values and options for private plugins; **amended on 2026-12-31**
+(22.15): anybody installs a plugin from a file, without Developer tools, in every build but the Store's; and 22.16: links into a plugin
 and buttons on its page. 22.17 says how the relay's slot was built (2026-12-31). Not yet on `main`:
 the Need help key's reasons (`local/2.3`: `8a4652ab`, `fb990152`, `dce96ed4`), which add a closed
 list of seven host-worded reasons and are host code in the slot.
@@ -1976,7 +1977,8 @@ sharing, See my team).
 file dialog for one `.zip`. The path comes from that dialog only: no drop on the window, no
 link, no command with a path from the window's script, no plugin can ask for it.
 
-**What the file is.** A **bundle**: a zip with exactly two entries,
+**What the file is.** A **bundle**: a zip with exactly two entries (**(12-31)** or a third,
+`<id>-<version>.pub`, its maker's public key: 22.15; the file ends in `.zip` or `.starorg`),
 `<id>-<version>.scplugin` and `<id>-<version>.scplugin.sig`, the two files a release already
 has (section 12). The packer of each plugin's repository makes it as a third release asset.
 
@@ -2991,22 +2993,39 @@ keeps a deleted file in its folder until the last reader closes it. **Only a Win
 MSVC build, real scanner locks, the file and question dialogs, the app window, and downloads with
 Windows' own certificates.
 
-### 22.15 Private plugins (amendment of 2026-12-30)
+### 22.15 Private plugins (amendment of 2026-12-30, changed on 2026-12-31)
 
-A plugin that is not published and that StarOrg never sees: its author makes a signing key, adds
-the public half to the app on their own PC, and installs the signed file there. For somebody who
-connects the app to a server of their own. Built behind the feature `sandbox`, like all of this
-section; sign-in is in 22.15.8, the page and the tools in 22.15.11.
+A plugin that is not published and that StarOrg never sees: its author signs it with a key of their
+own, and whoever trusts the author installs the file. The window calls them **Plugins from a file**.
+The feature `sandbox` is in the app's `default` since 2.3; sign-in is in 22.15.8, the page and the tools in 22.15.11.
 
 **What stays as it was.** A file without a signature is refused. No repository can be added: a
 file the user picks is the only source. No package draws anything or calls the system. The id
 prefix `tools.starorg.` belongs to this app's own plugins.
 
-**Owner's decisions (2026-12-30).**
+**Owner's change (2026-12-31): "allow users to add plugins via a zip file or a new starorg
+extension".** Until then a private plugin was for its own author: Developer tools on, and the key
+added by hand first. Now:
+
+- A plugin file ends in `.starorg` or `.zip`, one format. It may carry its maker's public key as a
+  third entry, `<name>.pub` (at most 1 KiB, same name as the package).
+- A file signed by a key that is not on this PC, and that brings this key, is reviewed as from a **new
+  maker**. The key is held to every rule of one added by hand (reserved keys, twin ids, four at
+  most), the signature must be that key's, and the private maximum, the reserved ids and the pin of
+  an id to its first key hold as ever. A key in a file never stands in for a known one.
+- Nothing is stored before the yes in the system's dialog. Then the key and the plugin's row go on
+  the list in one write; if the package cannot be written, both go again. The key is called by the
+  plugin's own id. If the key came on the list by other means during the review, the review is over.
+- Developer tools has no say in private plugins any more. It still has for plugins of the official
+  list (22.6).
+- Not done: a double click on a `.starorg` file does not open the app. That is the next step.
+
+**Owner's decisions (2026-12-30, the first two rows changed on 2026-12-31).**
 
 | Question | Decision |
 |---|---|
-| Who sees it | Only with Developer tools on |
+| Who sees it | Everybody, outside the Store build; before 12-31 only with Developer tools on |
+| Whose key | The user's own or that of somebody they trust; it may come in the file. Before 12-31 added by hand only |
 | How many | Two slots |
 | `log = "raw"` | Never for a private plugin; `redacted` at most |
 | A PC without a system keyring | No private plugins there |
@@ -3085,10 +3104,10 @@ unverified = true                   # only after "start anew", see below
 - A key can be removed, and the list started anew, also when `installed.toml` does not read. What
   could not be uninstalled then is said, and does not run without its key.
 
-**Adding a key** needs Developer tools and a yes in a system dialog that the backend opens; the
+**Adding a key by hand** needs a yes in a system dialog that the backend opens; the
 command has no field for a yes. The dialog names the key and says whose code it lets in, that
-StarOrg has not checked it and cannot stop it, and that a key somebody else sent is not to be
-added. **Removing one** asks the same way and uninstalls what it signed. The dialog is a yes or a
+StarOrg has not checked it and cannot stop it, and to add only one's own key or that of somebody one
+trusts. A key that came in a file is asked about in the install's own dialog, which says the same. **Removing one** asks the same way and uninstalls what it signed. The dialog is a yes or a
 no; whether the saved data stays is an argument the command cannot do without, and the dialog's
 button names it.
 
@@ -3096,8 +3115,9 @@ button names it.
 
 One path in: the bundle reader, the package reader, the limits and the engine of every package
 (22.6). The signature is checked with the user's keys only for a file whose key id is no
-compiled-in row's, and a file from a key that is not on this PC is refused before its manifest is
-read. Then the **private maximum** stands where a slot's ceiling stands
+compiled-in row's, and a file from a key that is neither on this PC nor in the file is refused before its
+manifest is read. **(12-31)** With a new maker's key the manifest is read after that key's signature
+holds: the signature then says only that file and key belong together, not who made them. Then the **private maximum** stands where a slot's ceiling stands
 (`within_private_maximum`):
 
 | Capability | A private plugin |
@@ -3128,7 +3148,10 @@ start.
 As for every package (22.5), with these differences:
 
 - First, in a box: "Private plugin. StarOrg has not seen or checked this file. It is signed with
-  your key "my key" (0123456789ABCDEF)." Then its own id, version and the start of its hash.
+  the key "my key" (0123456789ABCDEF), which you trust." For a new maker: "It is the first one from
+  this maker on this PC (key …). Only install it if you trust whoever gave it to you.", and a second
+  box **New maker** with the key's fingerprint. The system dialog has the fingerprint too, and what a
+  yes to the key lets in. Then its own id, version and the start of its hash.
 - **Every** install and update ends in a system dialog, also without the pair of player data and a
   way out. With the pair the louder dialog comes as well.
 - The row's name is "Private plugin 1".
@@ -3144,15 +3167,14 @@ answer for).
 
 | State | When |
 |---|---|
-| `needs_developer_tools` | Developer tools was turned off: stopped at once, and nothing is deleted. On again, it goes on without a question |
 | `needs_keyring` | the keyring does not answer |
 | `private_keys_unreadable`, `private_keys_not_opened` | see 22.15.2; the second is a file that another program holds |
 | `private_key_gone` | its key is not on the list |
 | `not_the_installed` | the entry and the list of keys do not agree |
 
-`plugins_list` leaves an empty private row out while Developer tools is off, and says nothing of
-sandboxed plugins at all when no other row is there, no list of keys and no kept data: a key and
-saved data can always be taken away. While it is off and there is no list the keyring is not asked.
+`plugins_list` has the empty private rows too, so that the window can offer Install from a file; the
+Store build leaves them out. The keyring is asked only where there is a list of keys or a private
+plugin is installed, or when the user picks a file or adds a key.
 What a row "is used by" names a private plugin only while one is installed there and shown.
 
 In the Microsoft Store build (`PRIVATE_IN_STORE`, a constant) the rows are `Unavailable`, the
@@ -3174,7 +3196,8 @@ commands refuse, and neither `private.toml` nor the keyring is read.
 
 | Threat | What stands against it |
 |---|---|
-| Somebody is talked into adding a stranger's key | The private maximum: the redacted log, never the raw one, to two named hosts, with a day's cap. Developer tools, and a system dialog whose last line names this case |
+| Somebody is talked into installing a stranger's plugin | The private maximum: the redacted log, never the raw one, to two named hosts, with a day's cap. The box **New maker** and a system dialog that say what it can do and that nobody checked it; the louder second dialog with log and net. **Accepted (12-31):** one press and a yes are enough, where before it took Developer tools and a pasted key |
+| A file carries a key to pass as a known maker's | A known key's file is read with the known key; another key for a pinned id, and a twin of a known key id, are refused. The name shown for a new maker is the plugin's own id, which anybody can choose: the fingerprint is what counts |
 | A private key is stolen | Nothing installs or updates by itself. The user removes the key, which uninstalls, and signs again with a new one |
 | A package made to do harm | The same reader, limits and engine as every package; no signature by a known key, no look at the manifest |
 | Another program, or a restored backup, plants a key or brings an old file back | The MAC and the counter, whose key is in the keyring. **Not covered:** a program that runs as the user and may read the keyring can do what the app can |
@@ -3264,15 +3287,16 @@ relay adapter (S9c) can use them with its own address.
 | `an_id_is_pinned_to_its_first_key`, `a_reserved_or_compiled_in_id_is_refused`, `the_updater_key_and_slot_keys_cannot_be_added`, `every_id_of_this_app_is_reserved` | whose id it is |
 | `floor_survives_uninstall_and_key_removal`, `lower_version_is_refused_same_version_is_reviewed` | no way back to an older version |
 | `private_maximum_table`, `raw_is_never_private`, `no_user_origin_shared_team_in_private`, `net_count_and_shared_host_rules` | each key: allowed, above, never |
-| `private_install_needs_developer_tools_key_and_dialog` | in the host and through the app's commands |
-| `developer_tools_off_stops_private_plugins`, `removing_a_key_uninstalls_what_it_signed` | |
+| `private_install_needs_key_and_dialog` | in the host and through the app's commands |
+| `the_makers_key_may_be_a_third_entry`, `a_new_makers_file_installs_after_one_yes`, `a_file_with_its_makers_key_installs_after_one_yes`, `a_failed_install_leaves_no_key`, `a_key_in_a_file_is_held_to_every_rule`, `a_key_added_meanwhile_ends_the_review` | **(12-31)** a new maker's file |
+| `private_plugins_do_not_need_developer_tools`, `removing_a_key_uninstalls_what_it_signed` | |
 | `no_request_names_a_private_slot`, `a_private_slot_is_never_listed_or_held` | the official list has no say and hears nothing |
 | `private_id_is_in_no_output` | lists, `Debug`, errors, audit, Activity, the report, file names; `nothing_that_sends_names_the_plugin_values` for the code that serves or sends |
 | `two_private_plugins_share_nothing`, `a_freed_slot_hands_nothing_to_the_next_plugin` | |
 | `an_id_is_pinned_to_the_whole_key`, `a_row_nobody_vouches_for_can_be_overruled`, `a_false_row_of_a_damaged_key_list_can_be_overruled`, `data_without_an_owner_is_not_promised_back` | twin key ids, and starting anew |
 | `a_keyring_that_waits_for_the_user_holds_nobody_up`, `a_keyring_that_waits_for_the_user_holds_up_no_other_plugin`, `try_again_asks_the_keyring_and_starts_what_waits` | the keyring's prompt |
 | `a_key_goes_also_when_the_installed_list_does_not_read`, `a_removal_does_every_step`, `a_sign_out_outlasts_a_restart` | what is taken away is gone |
-| `what_can_be_taken_away_is_never_hidden`, `an_empty_slot_uses_nothing`, `without_listed_slots_the_stop_list_is_not_read` | 22.15.5 |
+| `the_section_shows_before_anything_is_installed`, `an_empty_slot_uses_nothing`, `without_listed_slots_the_stop_list_is_not_read` | 22.15.5 |
 | `the_window_is_told_what_only_the_page_shows`, `the_page_is_told_how_a_sign_in_ends` | the page follows by itself |
 | `private_slots_fit_the_totals`, `private_is_off_in_the_store_build` | |
 | `sign_in_only_by_the_users_click`, `connect_opens_the_browser_and_nothing_else_does` | 22.15.8, step 1 and 2; the second over the real engine |
@@ -3288,8 +3312,9 @@ relay adapter (S9c) can use them with its own address.
 
 **The page** (Settings > Add-ons > Plugins). Every word on it is the app's own.
 
-- `PrivatePlugins.svelte`: the keys, the form that adds one, and Install from a file; under it the
-  rows of what is installed. It is there when a private row is, or a key to take away (22.15.5). A
+- `PrivatePlugins.svelte`: Install from a file, the rows of what is installed, and, folded, **Makers
+  you trust** with the form that adds one by hand. It is there when a private row is, or a key to
+  take away (22.15.5). A
   name for a key has 40 characters, there as in the host. The form refuses the
   private half of a key before it is sent to the backend.
 - `PluginReviewDialog.svelte`: the boxed standing, the louder line of the picked log level, one line
@@ -3307,7 +3332,7 @@ relay adapter (S9c) can use them with its own address.
   by `app/scripts/render-private-plugins.cjs`.
 
 **The tools** ([the guide](../../private-plugins.md)). `scripts/private-plugin.mjs` makes a key,
-packs and signs a folder, and checks a zip. Keys and signatures come from the Tauri CLI that signs
+packs and signs a folder into `<id>-<version>.starorg` with the `.pub` in it, and checks either kind. Keys and signatures come from the Tauri CLI that signs
 the app's releases; its `.pub` file is the key text once more in base64, which `PublicKeyLine::parse`
 takes. Packing and checking is `app/src-tauri/examples/private-plugin.rs`: the app's own
 `read_bundle`, `read_private_package`, `private::LIMITS` and `Module::load_capped`, with no network,
@@ -3454,7 +3479,7 @@ value of another type or outside its limits, and the link is dropped whole. A nu
 the id inside its package, in the signed list of 22.15.2; `tools.starorg.private1` is no plugin's
 id and finds nothing. An own id cannot begin with `tools.starorg.` or be one of the app's
 (22.15.2), and one id is in one row, so no link can reach a plugin under another's name. With
-Developer tools off, or no private plugin installed, the list is not read, so a link shows no
+no private plugin installed the list is not read, so a link shows no
 prompt of the password store then.
 
 #### 22.16.3 What happens
