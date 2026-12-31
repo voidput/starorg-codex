@@ -22979,6 +22979,285 @@
     ],
     "supported": true
   },
+  "hotkey_actions": [
+    "overlay-toggle",
+    "overlay-build",
+    "overlay-editor"
+  ],
+  "hotkey_event": "hotkey",
+  "hotkeys_event": "hotkeys-status",
+  "hotkeys_scenes": {
+    "failed": {
+      "can_configure": false,
+      "enabled": true,
+      "error": "The desktop let go of the keys. Try again.",
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "failed"
+    },
+    "none": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": null,
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "off": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "on": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "on"
+    },
+    "portal": {
+      "can_configure": true,
+      "enabled": true,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": "Ctrl+Alt+O"
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": "Meta+B"
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "on"
+    },
+    "portal-asking": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "starting"
+    },
+    "portal-off": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "taken": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": "Another program has this key. Pick a different one.",
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": null,
+          "shown": null
+        }
+      ],
+      "state": "on"
+    }
+  },
+  "hotkeys_status": {
+    "can_configure": false,
+    "enabled": false,
+    "error": null,
+    "route": null,
+    "rows": [
+      {
+        "action": "overlay-toggle",
+        "default": "Ctrl+Alt+O",
+        "error": null,
+        "key": "Ctrl+Alt+O",
+        "shown": null
+      },
+      {
+        "action": "overlay-build",
+        "default": "Ctrl+Alt+B",
+        "error": null,
+        "key": "Ctrl+Alt+B",
+        "shown": null
+      },
+      {
+        "action": "overlay-editor",
+        "default": "Ctrl+Alt+E",
+        "error": null,
+        "key": "Ctrl+Alt+E",
+        "shown": null
+      }
+    ],
+    "state": "off"
+  },
   "import_smart_citizen": {
     "ambiguous": [
       {

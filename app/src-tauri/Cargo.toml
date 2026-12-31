@@ -135,6 +135,12 @@ dbus = "0.9"
 gtk = "0.19"
 libloading = "0.9"
 
+# Global keys (src/hotkeys/, docs/plans/specs/hotkeys.md) on Windows and on an X11 desktop. Used from
+# Rust only, no webview permission. On Wayland the desktop's own portal holds the keys instead, over
+# the `dbus` crate above, and this plugin is never loaded.
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+
 # Windows: which program the starorg-codex:// link opens now (src/deeplink.rs), so a portable
 # or dev run never takes the link over from an installed copy. The same crate the deep-link
 # plugin uses to register it.

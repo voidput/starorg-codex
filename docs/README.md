@@ -106,6 +106,8 @@ updated: 2026-12-27
 - [Relay plugin (2.3): the telemetry relay leaves the app](plans/specs/relay-plugin.md)
 
 - [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)
+- [Global keys](plans/specs/hotkeys.md)
+- [Screen reader (OCR) that plugins extend (draft)](plans/specs/screen-reader.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
 - [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)

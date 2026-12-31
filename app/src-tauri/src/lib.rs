@@ -10,6 +10,7 @@ pub mod display;
 pub mod fleetlink;
 pub mod game_overlay;
 pub mod gpu;
+pub mod hotkeys;
 pub mod joysticks;
 pub mod lan;
 pub mod main_monitor;
@@ -435,6 +436,8 @@ pub fn run() {
             b.telemetry_host()
                 .game_overlay()
                 .run(app.handle(), &b, crate::game_overlay::find_game);
+            // The global keys (crate::hotkeys): none is held while their switch is off.
+            b.hotkeys_host().run(app.handle(), &b);
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {

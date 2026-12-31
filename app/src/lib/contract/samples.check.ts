@@ -407,6 +407,11 @@ interface Samples {
   game_overlay_fov: T.GameFov;
   game_overlay_event: string;
   game_overlay_page_event: string;
+  hotkeys_status: T.HotkeysStatus;
+  hotkeys_scenes: Record<string, T.HotkeysStatus>;
+  hotkeys_event: string;
+  hotkey_event: string;
+  hotkey_actions: T.HotkeyAction[];
   nav_daylight: T.NavDaylight;
   nav_daylight_places: T.NavDaylight;
   nav_read: T.NavSpot;

@@ -25,6 +25,7 @@ pub mod dialogs;
 mod dumpers;
 mod first_seen;
 mod game_overlay;
+mod hotkeys;
 pub mod jobfeed;
 mod joysticks;
 mod lan;
@@ -648,6 +649,8 @@ pub struct RealBackend {
     mcp: crate::mcp::McpHost,
     /// Live telemetry (experimental): the stream and the trigger gate (real/telemetry.rs).
     telemetry: crate::telemetry::TelemetryHost,
+    /// The global keys (crate::hotkeys), held once the app runs.
+    hotkeys: crate::hotkeys::Host,
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
@@ -889,6 +892,7 @@ impl RealBackend {
             assets: assets::AssetState::default(),
             mcp: crate::mcp::McpHost::default(),
             telemetry,
+            hotkeys: Default::default(),
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),

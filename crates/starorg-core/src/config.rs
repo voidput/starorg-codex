@@ -1349,6 +1349,53 @@ pub fn set_game_overlay_prefs(cfg: &mut Config, p: &GameOverlayPrefs) {
     }
 }
 
+/// `config.toml` `[hotkeys]`: the app's global keys (docs/plans/specs/hotkeys.md). Read by the
+/// desktop app only; an absent section is off. The app checks the names and the keys: this keeps
+/// text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HotkeyPrefs {
+    pub enabled: bool,
+    /// The player's own key by action; empty text: none. An action without an entry has its default.
+    pub keys: BTreeMap<String, String>,
+}
+
+/// The `[hotkeys]` settings (a value of the wrong kind is its default).
+pub fn hotkey_prefs(cfg: &Config) -> HotkeyPrefs {
+    let t = cfg.extra.get("hotkeys").and_then(|t| t.as_table());
+    HotkeyPrefs {
+        enabled: t
+            .and_then(|t| t.get("enabled")?.as_bool())
+            .unwrap_or_default(),
+        keys: t
+            .and_then(|t| t.get("keys")?.as_table())
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .collect(),
+    }
+}
+
+/// Set the `[hotkeys]` settings. Defaults are stored as no key; keys the app does not know stay; a
+/// section left empty is removed.
+pub fn set_hotkey_prefs(cfg: &mut Config, p: &HotkeyPrefs) {
+    let mut t = match cfg.extra.remove("hotkeys") {
+        Some(toml::Value::Table(t)) => t,
+        _ => toml::Table::new(),
+    };
+    t.remove("keys");
+    t.remove("enabled");
+    if p.enabled {
+        t.insert("enabled".into(), true.into());
+    }
+    if !p.keys.is_empty() {
+        let keys = p.keys.iter().map(|(k, v)| (k.clone(), v.clone().into()));
+        t.insert("keys".into(), toml::Value::Table(keys.collect()));
+    }
+    if !t.is_empty() {
+        cfg.extra.insert("hotkeys".into(), toml::Value::Table(t));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1386,6 +1433,34 @@ mod tests {
         let mut c = back;
         set_game_overlay_prefs(&mut c, &GameOverlayPrefs::default());
         assert!(!c.extra.contains_key("game_overlay"));
+    }
+
+    #[test]
+    fn hotkey_prefs_are_off_and_keep_what_they_do_not_know() {
+        let mut c = Config::default();
+        assert_eq!(hotkey_prefs(&c), HotkeyPrefs::default());
+        let p = HotkeyPrefs {
+            enabled: true,
+            keys: [("overlay-toggle", "Ctrl+Alt+P"), ("overlay-build", "")]
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .into(),
+        };
+        set_hotkey_prefs(&mut c, &p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(text.contains("[hotkeys.keys]"), "{text}");
+        assert_eq!(hotkey_prefs(&toml::from_str(&text).unwrap()), p);
+        set_hotkey_prefs(&mut c, &HotkeyPrefs::default());
+        assert!(!c.extra.contains_key("hotkeys"));
+        let mut odd: Config = toml::from_str(
+            "[hotkeys]\nenabled = 1\nlater = 2\n[hotkeys.keys]\na = 3\nb = \"F13\"\n",
+        )
+        .unwrap();
+        let p = hotkey_prefs(&odd);
+        assert!(!p.enabled);
+        assert_eq!(p.keys.keys().collect::<Vec<_>>(), ["b"]);
+        set_hotkey_prefs(&mut odd, &HotkeyPrefs::default());
+        let left = odd.extra["hotkeys"].as_table().unwrap();
+        assert_eq!(left.keys().collect::<Vec<_>>(), ["later"]);
     }
 
     /// One bad value never takes the good ones with it.

@@ -65,6 +65,7 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import { hotkeys } from '@/lib/stores/hotkeys.svelte';
   import GameOverlayScreen from '@/components/screens/GameOverlayScreen.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
@@ -210,6 +211,7 @@
       void plugins.ensure();
       share.ensure();
       gameOverlay.ensure();
+      hotkeys.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });

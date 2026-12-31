@@ -19,6 +19,7 @@ pub mod devices;
 pub mod finder;
 pub mod fleet;
 pub mod game_overlay;
+pub mod hotkeys;
 pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -35,6 +36,8 @@ pub mod mock_devices;
 pub mod mock_finder;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_game_overlay;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_hotkeys;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -99,7 +102,8 @@ pub const DUMPERS_OFF: &str =
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the global keys the
+/// [`hotkeys::HotkeyBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; Settings backup the [`settings_backup::SettingsBackupBackend`] half;
 /// content packs the
@@ -115,6 +119,7 @@ pub trait Backend:
     + lan::LanBackend
     + overlay::OverlayBackend
     + game_overlay::GameOverlayBackend
+    + hotkeys::HotkeyBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
@@ -973,6 +978,9 @@ macro_rules! contract_handler {
             $crate::contract::game_overlay::game_overlay_arrange_save,
             $crate::contract::game_overlay::game_overlay_arrange_end,
             $crate::contract::game_overlay::game_overlay_fov,
+            $crate::contract::hotkeys::hotkeys_status,
+            $crate::contract::hotkeys::hotkeys_set,
+            $crate::contract::hotkeys::hotkeys_configure,
             $crate::contract::packs::packs_list,
             $crate::contract::packs::packs_preview_file,
             $crate::contract::packs::packs_preview_folder,
@@ -1335,6 +1343,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "game_overlay_arrange_save",
     "game_overlay_arrange_end",
     "game_overlay_fov",
+    "hotkeys_status",
+    "hotkeys_set",
+    "hotkeys_configure",
     "packs_list",
     "packs_preview_file",
     "packs_preview_folder",
@@ -1370,6 +1381,8 @@ mod tests_dev;
 mod tests_devices;
 #[cfg(test)]
 mod tests_game_overlay;
+#[cfg(test)]
+mod tests_hotkeys;
 #[cfg(test)]
 mod tests_joysticks;
 #[cfg(test)]
