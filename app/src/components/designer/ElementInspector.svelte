@@ -285,6 +285,7 @@
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
       {:else if el.kind === 'guns'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.fill === true} onchange={(e) => onpatch({ fill: e.currentTarget.checked || undefined })} /> Fill the box: large rows, evenly spread</label>
       {:else if el.kind === 'timers'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 7, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="7" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 7, 4) })} /></div>
         <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.started === true} onchange={(e) => onpatch({ started: e.currentTarget.checked || undefined })} /> Only the timers you started, no hangars</label>

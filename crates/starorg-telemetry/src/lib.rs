@@ -49,6 +49,7 @@ pub mod replay;
 pub mod schema;
 pub mod shields;
 pub mod shipcaps;
+pub mod text;
 pub mod trigger;
 
 use starorg_core::build::GameVersion;

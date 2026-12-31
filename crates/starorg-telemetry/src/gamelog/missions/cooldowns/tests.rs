@@ -35,6 +35,7 @@ fn active(contract: &str) -> ActiveMission {
         objective: None,
         objectives_done: None,
         objectives_total: None,
+        steps: Vec::new(),
         expires_ms: None,
         expires_basis: super::super::MissionLimitBasis::None,
         tracked: Some(false),

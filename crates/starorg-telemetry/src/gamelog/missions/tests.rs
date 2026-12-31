@@ -182,9 +182,20 @@ fn each_line_kind() {
         parse(&obj),
         Some(Line::Objective {
             mid: mid.clone(),
+            objective: "o1".into(),
             title: "Go there".into()
         })
     );
+    // The step the game took back; without its id it says nothing.
+    let gone = obj.replace("New Objective: Go there", "Objective Withdrawn: Go there");
+    assert_eq!(
+        parse(&gone),
+        Some(Line::ObjectiveGone {
+            mid: mid.clone(),
+            objective: "o1".into()
+        })
+    );
+    assert_eq!(parse(&gone.replace("[o1]", "[]")), None);
     // An accept without a mission id (all zeros) is not a contract row.
     let zero = obj
         .replace("New Objective: Go there", "Contract Accepted: X")
@@ -260,6 +271,84 @@ fn the_telemetry_address_and_node_lines_are_not_read() {
 }
 
 // ---- M3: the fold ---------------------------------------------------------------------------
+
+/// The steps of a contract in log order: a text only where a toast gave one, a kind only where the
+/// id says it, no phase, and never an objective id in what is served.
+#[test]
+fn the_steps_of_a_contract() {
+    let (mut log, m) = reader();
+    fold(&mut log, &[join(0), accept(10, M1)].concat());
+    let toast = |s: i64, what: &str, oid: &str| {
+        format!(
+            "{}<SHUDEvent_OnNotification> Added notification \"{what}: \" [4] to queue. New queue size: 1, MissionId: [{M1}], ObjectiveId: [{oid}]",
+            ts(s)
+        )
+    };
+    let upsert = |s: i64, oid: &str, st: &str| {
+        format!(
+            "{}<ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id {M1} - objective_id {oid} - state MISSION_OBJECTIVE_STATE_{st} - created 1 - flags=ShowInLog",
+            ts(s)
+        )
+    };
+    fold(
+        &mut log,
+        &[
+            toast(11, "New Objective: Go there", "goto1"),
+            toast(12, "New Objective: Deliver 0/8 SCU", "dropoff_1_0"),
+            upsert(13, "pickup_1_0", "INPROGRESS"),
+            upsert(14, "phase_1", "INPROGRESS"),
+            upsert(15, "pickup_1_0", "COMPLETED"),
+            upsert(16, "dropoff_1_0", "INPROGRESS"),
+            toast(17, "New Objective: Extra", "extra1"),
+            toast(18, "Objective Withdrawn: Extra", "extra1"),
+            // No id: the text is the latest objective, and no step.
+            toast(19, "New Objective: Last word", ""),
+        ],
+    );
+    let v = m.view(at(20));
+    let a = &v.active[0];
+    let step = |text: Option<&str>, kind, state| MissionStep {
+        text: text.map(str::to_owned),
+        kind,
+        state,
+    };
+    assert_eq!(
+        a.steps,
+        [
+            step(Some("Go there"), None, StepState::Named),
+            step(
+                Some("Deliver 0/8 SCU"),
+                Some(StepKind::Dropoff),
+                StepState::Now
+            ),
+            step(None, Some(StepKind::Pickup), StepState::Done),
+            step(Some("Extra"), None, StepState::Withdrawn),
+        ]
+    );
+    assert_eq!(a.objective.as_deref(), Some("Last word"));
+    // The counts are the objectives with a state, as before.
+    assert_eq!((a.objectives_done, a.objectives_total), (Some(1), Some(2)));
+    let json = serde_json::to_string(&v).unwrap();
+    for id in ["goto1", "dropoff_1", "pickup_1", "extra1"] {
+        assert!(!json.contains(id), "{id}");
+    }
+}
+
+#[test]
+fn a_contract_keeps_a_limited_number_of_steps() {
+    let (mut log, m) = reader();
+    fold(&mut log, &[join(0), accept(10, M1)].concat());
+    let lines: Vec<String> = (0..OBJECTIVES_CAP + 10)
+        .map(|i| {
+            format!(
+                "{}<SHUDEvent_OnNotification> Added notification \"New Objective: Step {i}: \" [4] to queue. New queue size: 1, MissionId: [{M1}], ObjectiveId: [o{i}]",
+                ts(11)
+            )
+        })
+        .collect();
+    fold(&mut log, &lines);
+    assert_eq!(m.view(at(20)).active[0].steps.len(), OBJECTIVES_CAP);
+}
 
 #[test]
 fn active_then_run_and_view_shape() {
@@ -777,6 +866,7 @@ fn titles_with_quotes_are_read_whole() {
         parse(body(&line("New Objective:", "Reach \"Mock Point\""))),
         Some(Line::Objective {
             mid: M1.to_owned(),
+            objective: String::new(),
             title: "Reach \"Mock Point\"".into(),
         })
     );
@@ -940,4 +1030,17 @@ fn a_title_naming_a_player_stays_in_memory_only() {
         "the history never keeps the toast's title"
     );
     assert_eq!(rows[0].contract.as_deref(), Some("Test_Bounty_Easy"));
+}
+
+#[test]
+fn hidden_characters_of_a_title_or_an_objective_are_dropped() {
+    assert_eq!(
+        clean_title("Haul\u{202e} <EM4>[BP]</EM4> to\u{200b} A\u{1}: "),
+        ("Haul to A".to_owned(), true)
+    );
+    assert_eq!(cap("Go\u{2066} now\n"), "Go now ");
+    assert_eq!(
+        cap(&"\u{200b}é".repeat(TEXT_MAX + 5)).chars().count(),
+        TEXT_MAX
+    );
 }

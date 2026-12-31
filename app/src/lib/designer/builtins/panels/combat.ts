@@ -50,6 +50,24 @@ const threat: BannerEl = {
   ],
 };
 
+/** What the message rests on; any of them brings it up. */
+const THREAT: Rule = { any: threat.items.map((i) => i.when) };
+/**
+ * Threats with the ship under them. While nothing threatens, the ship takes the whole panel instead
+ * of an empty area; the missile lamp stays in words, so a lamp the game does not send reads as
+ * missing and never as clear. A threat takes the upper part, and shields and hull stay below it.
+ */
+const LOCK = { kind: 'readout', signal: 'ship.lamp.misl', label: 'Missile lamp', map: { off: 'Clear', nominal: 'Clear', minor: 'Warning', major: 'Locked', unknown: 'Unknown' }, tones: [{ is: 'off', tone: 'dim' }, { is: 'nominal', tone: 'dim' }, { is: 'minor', tone: 'warn' }, { is: 'major', tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
+const threatsOver = (quiet: Element[], message: Rect, below: Element[]): Element[] => [{ kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: THREAT, elements: [{ ...threat, at: message }, ...below] }], else: quiet }];
+const THREATS_DOWN: { elements: Element[] } = {
+  // One figure over the other: side by side their xl type outgrows half of a narrow tile.
+  elements: threatsOver(
+    [{ ...ship, at: [0, 0, 24, 10] }, total([1, 10, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 15, 23, 5] }, { ...LOCK, at: [1, 20, 23, 4] }],
+    [0, 0, 24, 12],
+    [total([1, 13, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 18, 23, 6] }],
+  ),
+};
+
 // The counters belong to the pilot's seat: a gunner's or crew seat always reads 0, which is no warning.
 const NOT_PILOT: Rule = { any: [{ signal: 'game.mode', is: 'gunner' }, { signal: 'game.mode', is: 'crew' }] };
 const EMPTY: ToneRule[] = [{ is: 0, tone: 'danger' }];
@@ -82,6 +100,24 @@ function gunsReady(at: Rect, ready: Rect, fitted: Rect): StackEl {
     else: figures(),
   };
 }
+/**
+ * Every gun by its name, as large as the room allows, and one small "3 of 4" for the lot. Heat and
+ * ammunition are not in the game's data.
+ */
+function gunCount(at: Rect, style: 'ring' | 'bar'): StackEl {
+  const el = (tones?: ToneRule[]): Element => ({ kind: 'progress', at, signal: 'ship.guns.ready', goal_signal: 'ship.guns.total', label: 'Ready', style, ...(tones ? { tones } : {}) });
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { signal: 'ship.guns.total', is: 0 }, elements: [{ kind: 'readout', at, signal: 'ship.guns.total', label: 'Guns fitted', format: 'int', tones: [{ is: 0, tone: 'dim' }] }] },
+      // NAV mode puts the guns away: nothing is wrong.
+      { when: { signal: 'control.master_mode', is: 'NAV' }, elements: [el([{ above: -1, tone: 'dim' }])] },
+    ],
+    else: [el([{ is: 0, tone: 'danger' }])],
+  };
+}
+const gunNames = (at: Rect): Element => ({ kind: 'guns', size: 'xl', fill: true, at });
 type Setting = Omit<ReadoutEl, 'at'>;
 const WEAPONS: Setting = { kind: 'readout', signal: 'control.power.weapons', label: 'Weapons', map: { ON: 'On', OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] };
 const GIMBALS: Setting = { kind: 'readout', signal: 'control.weapons.gimbals', label: 'Gimbals', map: { FREE: 'Free', LOCKED: 'Locked' } };
@@ -135,6 +171,28 @@ export default panels({
       size: { default: [12, 4], min: [8, 2], max: [24, 7] },
       needs: inShip,
       elements: [threat],
+    },
+    'builtin-threats-ship': {
+      name: 'Threats, or the ship',
+      title: 'Threats',
+      size: { default: [12, 6], min: [10, 4], max: [24, 12] },
+      needs: inShip,
+      elements: threatsOver(
+        [{ ...ship, at: [0, 0, 11, 24] }, total([12, 0, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [12, 9, 12, 9] }, { ...LOCK, at: [12, 18, 12, 6] }],
+        [0, 0, 24, 14],
+        [total([0, 15, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [12, 15, 12, 9] }],
+      ),
+      shapes: {
+        strip: {
+          elements: threatsOver(
+            [{ ...ship, at: [0, 0, 6, 24] }, total([6, 0, 7, 24], 'xl', 'start', 'Shields'), { ...hull, at: [13, 0, 7, 24] }, { ...LOCK, label: 'Lock', at: [20, 0, 4, 24] }],
+            [0, 0, 11, 24],
+            [total([11, 0, 7, 24], 'xl', 'start', 'Shields'), { ...hull, at: [18, 0, 6, 24] }],
+          ),
+        },
+        tall: THREATS_DOWN,
+        column: THREATS_DOWN,
+      },
     },
     'builtin-shields': {
       name: 'Shields',
@@ -194,6 +252,17 @@ export default panels({
       size: { default: [10, 4], min: [7, 2], max: [24, 8] },
       needs: gunSeat,
       elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
+    },
+    'builtin-gun-rack': {
+      name: 'Guns by name, large',
+      title: 'Guns',
+      size: { default: [12, 6], min: [10, 4], max: [24, 12] },
+      needs: gunSeat,
+      elements: [gunCount([0, 0, 24, 5], 'bar'), gunNames([0, 6, 24, 18])],
+      shapes: {
+        strip: { elements: [gunCount([0, 0, 6, 24], 'ring'), gunNames([7, 0, 17, 24])] },
+        wide: { elements: [gunCount([0, 0, 7, 24], 'ring'), gunNames([8, 0, 16, 24])] },
+      },
     },
     'builtin-countermeasures': {
       name: 'Countermeasures',
