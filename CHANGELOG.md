@@ -1,5 +1,122 @@
 # Changelog
 
+## [2.3.0](https://github.com/voidput/starorg-codex/compare/v2.2.0...v2.3.0) (2026-12-31)
+
+## StarOrg Codex 2.3
+
+Your settings, blueprints, ships, cockpits and backups stay as they are. New plugins and switches start off.
+
+**Two things to know before you update**
+
+- The Telemetry relay left the app and returns as a separate plugin, which is not out yet. Sharing and See my team stop with this update. Your relay settings and sign-in stay on your PC, unused; 2.2 finds them if you go back. Team parts stay in your cockpits and say what they need.
+- Going back to 2.2 later: export your cockpits and overlays first. Saving anything in the 2.2 Designer removes what only 2.3 knows from all of them: page groups, tabs, the header row, No box, pages after the tenth and displays after the third.
+
+### New
+
+- Plugins from a file: install a `.starorg` or `.zip` plugin that you or somebody you trust made, after one review. It runs in a sandbox and gets only what you allow. It can bring its own values, widgets, themes, cockpits and overlays. The guide "Plugins from a file" shows how to make one. Not in the Microsoft Store version.
+- Setup asks which features you want, one step at a time, and can be opened again.
+- Overlays made to play with: Visor, Dogfight, Turret, On foot and All round stand around the crosshair without boxes. Lower third is for a stream. No box works on any panel of your own overlay.
+- Overlay designer: size a part by any side or corner.
+- Everywhere, a cockpit whose main page follows what you do, with missions, stats, timers and session one press away.
+- Cockpits: page groups, shared pages, tabs, wheel menus with pages, and small keys that switch features of the app.
+- Readouts, gauges and lamps can work as buttons: tap, or push and hold.
+- Ten instrument styles, speed and altitude walls, and two themes for OLED screens.
+- Panels for turrets, contracts, the session, being on foot, and the server you are on. A countdown per shield face until it recharges.
+- Up to six cockpit displays, and Open on lists your monitors by name.
+- Search, sort and group the panels in the Designer.
+- Global keys for the game overlay on Windows and Linux.
+- Trade log plugin: what you bought and sold, with an estimated result.
+- An assistant's cockpit draft shows live while it works, and you can comment on it.
+- Keep screen on for a paired phone or tablet.
+
+### Fixed
+
+- Swiping to another page no longer presses a button, a hold or the Need help key.
+- Setup switches off only what you untick, and Set up later keeps it closed.
+- A screen reader's first press on a choice such as Off or Metrics counts.
+- A hold sends nothing once All pages opens over its button.
+- An overlay that shows only alerts no longer comes back empty after alt-tab.
+- The tray greys out Game overlay when it cannot open, and says why.
+- The Timers page reads again by itself after a fault.
+- I am here stays after you arrive, so you can correct the position on the spot.
+- Game settings copies: no "Game started" copy when the app opens during a game, and a restore that fails part way says which files stay.
+- An overlay deleted in another window can be saved as a new one, and a name field can be emptied while you type.
+- The Classic display pages are gone; displays that used one open a ready-made cockpit.
+
+### Features
+
+* **app:** flight bindings on the Joysticks page; cockpit guides in the overlay editor ([765eb5d](https://github.com/voidput/starorg-codex/commit/765eb5d946f541e816b62b3fd6856990bfa3bff4))
+* **app:** global keys for the game overlay on Windows and Linux ([8155284](https://github.com/voidput/starorg-codex/commit/815528452cd91455bcd895e277a71e182159af91))
+* **app:** install a plugin from a .starorg or .zip file after one yes, without Developer tools ([01d5ea9](https://github.com/voidput/starorg-codex/commit/01d5ea99d245aadcd183414931010023488085fd))
+* **app:** one setup wizard that asks which features you want, and can be opened again ([ecf3600](https://github.com/voidput/starorg-codex/commit/ecf3600248e2e4958287a002d76edb87af2b0517))
+* **app:** Trade log plugin: what you bought and sold, with an estimated trading result ([df3e620](https://github.com/voidput/starorg-codex/commit/df3e62009db6885cd5cde3415ebc293a406194fa))
+* **cockpit:** app switches and one header row for all pages ([b250081](https://github.com/voidput/starorg-codex/commit/b2500815c0e9133716e3ddc7daec9b8d442cae4d))
+* **cockpit:** app switches are small icon keys beside the page tabs, not a second row ([ec17c53](https://github.com/voidput/starorg-codex/commit/ec17c534f9c115e48263c5fb21b9da1afbe77769))
+* **cockpit:** Everywhere, a cockpit whose main page follows what you do, with missions, stats, team, timers and session one press away ([efff314](https://github.com/voidput/starorg-codex/commit/efff314cfc4280ae84f432f47e7e9c14463f7704))
+* **cockpit:** larger gun rows, contract lists on upright screens, no doubled cooldowns ([4e9ef3c](https://github.com/voidput/starorg-codex/commit/4e9ef3c86405907e25c973310310d98fa2a6657e))
+* **cockpit:** places, emotes, climb height and hit effects on panels; Classic display pages removed ([ce21a6b](https://github.com/voidput/starorg-codex/commit/ce21a6b4cf9cde18f70150ea09a6ab21e5c90f59))
+* **cockpit:** shield recharge countdown per face ([36e8481](https://github.com/voidput/starorg-codex/commit/36e84817e62de5a345ee74e9c76722864d714da4))
+* **cockpit:** turret, contract, session and on-foot panels ([f430f42](https://github.com/voidput/starorg-codex/commit/f430f4250e16a0333ab60f886416c5e0b53fa152))
+* **cockpit:** wheel menus with pages, groups and actions ([1359afc](https://github.com/voidput/starorg-codex/commit/1359afc7cd04565c13dc9bf3ae290678b738912f))
+* **designer:** indicators that press: a tap or a push and hold on a readout, gauge, lamp and more ([c43f701](https://github.com/voidput/starorg-codex/commit/c43f70126c58820f8bd82a1aaaf38c9e86d6af0c))
+* **designer:** page groups, shared pages, a page overview and tabs in one place ([6c94a83](https://github.com/voidput/starorg-codex/commit/6c94a83dc19c0c4b05876dbf47400284cc6f2fc6))
+* **designer:** panel parts for the server you are on, and a Server info panel ([68cfb23](https://github.com/voidput/starorg-codex/commit/68cfb23f589b5444ff3ba1941f7958d54cae0d5a))
+* **designer:** search, sort, filter and group the panels ([9d596b9](https://github.com/voidput/starorg-codex/commit/9d596b9f9b277e0c9d5019a1f5c39a448ac84d01))
+* **designer:** ten instrument styles, speed and altitude walls, and sizing by any side ([b160258](https://github.com/voidput/starorg-codex/commit/b160258a12628f64e48ffb7f1d32bdae48b4794c))
+* **designer:** two OLED themes, and fixes from the review of sizing and styles ([28adfab](https://github.com/voidput/starorg-codex/commit/28adfabc36c83d492be8c1a0fd0f5e5471149914))
+* **designs:** follow an assistant's draft live, comment on it, show it on a display ([0407b41](https://github.com/voidput/starorg-codex/commit/0407b4106ac20f30600aff168d3725c3236f24f3))
+* **displays:** up to six cockpit displays, and Open on lists the monitors by name ([77979d3](https://github.com/voidput/starorg-codex/commit/77979d36aa556cddf9902829a0b4ee0c07ec1133))
+* **fleet:** starorg-codex://fleet/import fills in the fleet import ([9e62e84](https://github.com/voidput/starorg-codex/commit/9e62e84045931d546b81352610d2ec72ff56f285))
+* **lan:** Keep screen on for a paired phone or tablet (2.3) ([34972bf](https://github.com/voidput/starorg-codex/commit/34972bfce5d698545b9eff54a836078d1cd3998a))
+* **overlay:** No box for overlay parts, and six overlays made to play and stream with ([a20088d](https://github.com/voidput/starorg-codex/commit/a20088deedd02ccc6568462a71cef2d47d314721))
+* **plugins:** links into a plugin and buttons out of it, declared, checked and asked for ([976a731](https://github.com/voidput/starorg-codex/commit/976a7318b7d53981d473e8a6c0aa7ee0521f15de))
+* **plugins:** private plugins bring themes, widgets, screens, overlays, own live values and options ([cc9215d](https://github.com/voidput/starorg-codex/commit/cc9215d2e40f095be6a372366d57eaf2c50673f8))
+* **plugins:** private plugins signed with a key of your own: install from a zip, sign-in, the Plugins page ([30ef900](https://github.com/voidput/starorg-codex/commit/30ef90073b5b17916c25c1fec25dca615097da78))
+* **plugins:** repair a damaged plugin block list; Windows fixes and a CI step for the sandbox ([c67bb0e](https://github.com/voidput/starorg-codex/commit/c67bb0ed3abcc86e740542b36fe083bdce0f7ed7))
+* **plugins:** sandbox engine, services, install, data and cockpit content ([4c963af](https://github.com/voidput/starorg-codex/commit/4c963af8c56421108c254c84ca71b00aecf31b16))
+* **relay:** the relay can run as an installed plugin in the sandbox, behind the relay-plugin build feature ([42db373](https://github.com/voidput/starorg-codex/commit/42db373b8f620219b7e7eba4290a59a9457db200))
+* **relay:** the telemetry relay leaves the default build and the Plugins list ([a2c8a56](https://github.com/voidput/starorg-codex/commit/a2c8a564db8a164cdcdb55fc5cb3d1bcfa5553e5))
+* StarOrg Codex 2.3 ([f21265b](https://github.com/voidput/starorg-codex/commit/f21265b882f07126c87d438cd5f9a6eb82753a7f))
+* **telemetry:** read commodity trades from Game.log, off until asked for ([ece0a07](https://github.com/voidput/starorg-codex/commit/ece0a07d59a4f5e553a836b11ad0a7e5dd228b31))
+* **tools:** the packer writes a .starorg file with the maker's public key ([5571ddf](https://github.com/voidput/starorg-codex/commit/5571ddf03b6334aaa486c9ae656d24f2fba5c258))
+
+
+### Bug Fixes
+
+* **app:** a plugin that reads the log keeps it read with every window closed ([71949fa](https://github.com/voidput/starorg-codex/commit/71949fa5e69f72bb511245da29ca3cabe0cb6d29))
+* **app:** blueprint import errors name no other tool; no negative circle in the ship display ([0ad6899](https://github.com/voidput/starorg-codex/commit/0ad6899b1cb870b94152e450dc3a29d50b03e80a))
+* **app:** I am here after arriving, timers that read again after a fault, and the page on show in the menu ([da8bca7](https://github.com/voidput/starorg-codex/commit/da8bca778c7d92d2b43e7f33acfdb69db1b1ab61))
+* **app:** Set up later keeps setup closed, and a screen reader's first press on a choice counts ([e19b118](https://github.com/voidput/starorg-codex/commit/e19b1180ae92c8455a184f8e2679ae57ce936b88))
+* **app:** setup and the cockpit lists offer the relay only once its plugin is installed ([83a9841](https://github.com/voidput/starorg-codex/commit/83a9841a32f5ff055256580987828e3cc1b87888))
+* **app:** the Windows build has no unused autostart text ([e0c28d6](https://github.com/voidput/starorg-codex/commit/e0c28d6eb789b5a91f79715afb8786ca54e82dc2))
+* **cockpit:** a held key sends nothing once All pages opens over it, a drag on the small header keys presses nothing, and ready-made cockpits keep their eight emotes ([4a5b0a0](https://github.com/voidput/starorg-codex/commit/4a5b0a0c529bed2bf7849aa725d9007de99b2e09))
+* **cockpit:** an interrupted slide on a wheel menu presses nothing, big rings lay out in bounded time, a blank label blocks Save ([d348bb3](https://github.com/voidput/starorg-codex/commit/d348bb373d026723ed9e531c0c35dc856fc12cb3))
+* **cockpit:** contract and session lists say only what is known, and count contracts for the right session ([fad03f1](https://github.com/voidput/starorg-codex/commit/fad03f12b76d50f502fe7ef2fb6d3c16703645a5))
+* **cockpit:** swiping a page never presses a held button or the Need help key ([df5b26d](https://github.com/voidput/starorg-codex/commit/df5b26d224a4dbf81bbbf10a601b5b5398abaa13))
+* **cockpit:** switching something on from a display asks in the app, imports name app switches, the state shown is the real one ([d4411cb](https://github.com/voidput/starorg-codex/commit/d4411cb65a4701e4b2322d8bbc38cddb6f668d6b))
+* **core:** build summaries outlive a schema that reads the same, and old folders in use are only to delete ([9995d6c](https://github.com/voidput/starorg-codex/commit/9995d6cf3691bc1e6961801883bccc008b135f6a))
+* **designer:** a page swipe never presses an indicator, and fixes from the review ([09eb736](https://github.com/voidput/starorg-codex/commit/09eb736f0ec77095ebb3eb9bee5ec669739efc5c))
+* **designer:** an overlay deleted in another window can be saved, empty name fields stay empty, no second copies from a pack ([b17c9a9](https://github.com/voidput/starorg-codex/commit/b17c9a9bb9b29141f59e700d709034a4baa747f0))
+* **designer:** page groups and tabs, findings from the review ([4287d20](https://github.com/voidput/starorg-codex/commit/4287d204f4c37ca9baa2b5355472e920c45f4ace))
+* findings of the 2.3 review of plugins from a file and setup ([a6422c0](https://github.com/voidput/starorg-codex/commit/a6422c03c8e76f2a516e2326a6da1e84c8a23909))
+* **mcp:** the overlay guide stays within its size; the test knows thirteen overlays ([3a8f858](https://github.com/voidput/starorg-codex/commit/3a8f858775de27b4ccf06fe9d2701ae67b104517))
+* **overlay:** a stopped overlay says so, no empty window after a short hide, and the tray greys out what a click cannot do ([2987062](https://github.com/voidput/starorg-codex/commit/29870629fbb55523822a134161a9558159dc72f0))
+* **overlay:** the overlay pages no longer load tailwind-merge ([4976341](https://github.com/voidput/starorg-codex/commit/497634173b5902e848086fab803e304bd1ec41ef))
+* **plugins:** a maker whose key was removed is not shown as a new one ([d5d5075](https://github.com/voidput/starorg-codex/commit/d5d50756319202265aef5d3d011ee9a641914922))
+* **plugins:** plugin links show every value, never swap a question, and labels cannot pass as the app's own words ([445fdbd](https://github.com/voidput/starorg-codex/commit/445fdbd809428acadbf82ca8d649f46fdae6411e))
+* **plugins:** the install review knows the contract and session lists ([acbefcc](https://github.com/voidput/starorg-codex/commit/acbefcc3bba8c13242db744e32c43da8f69b6f5a))
+* **plugins:** the install review reads the same text as the designer, names every control and changed switch ([5941895](https://github.com/voidput/starorg-codex/commit/5941895e6ddb744ce284b63cd078b07fa2ce057c))
+* **relay:** Need help asks for a sign-in only once the renewal failed ([5a67e63](https://github.com/voidput/starorg-codex/commit/5a67e632bd9800d67fbbe2cca7ee73215f99f506))
+* **relay:** squads are counted over the whole room, not the 12 rows shown ([4c739e6](https://github.com/voidput/starorg-codex/commit/4c739e6f3a4ced7d409c5878fec86a082f8c572c))
+* **relay:** team parts name the switch that is off, and say to share before a squad can show ([a9104b0](https://github.com/voidput/starorg-codex/commit/a9104b018433f6774aa7541ebf46ecef6949e5e6))
+* **settings-backup:** a running game is no start, files left behind are said, and 2.2 copies list no shared folder ([bf86637](https://github.com/voidput/starorg-codex/commit/bf86637711409395a94f3a7380396feab2bef19a))
+* **setup:** setup switches off only what the player unticks ([0eae62c](https://github.com/voidput/starorg-codex/commit/0eae62cb8999743d3ea305d1161dd81aee806053))
+
+
+### Performance Improvements
+
+* **overlay:** the game overlay page is 163 KB instead of 200 KB ([e9e58ce](https://github.com/voidput/starorg-codex/commit/e9e58ce11620590c2d8afe319648f2aa2e0e4857))
+
 ## [2.2.0](https://github.com/voidput/starorg-codex/compare/v2.1.1...v2.2.0) (2026-12-29)
 
 
