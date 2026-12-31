@@ -31,10 +31,22 @@ const PANEL = {
   ],
 };
 
+/** The panel's own keys: held to switch off, plain taps, dangerous, and the call for help. */
+const KEYS = {
+  ...PANEL,
+  elements: [
+    { kind: 'button', at: [0, 0, 24, 5], action: 'v_power_set_shields_off', label: 'Shields' },
+    { kind: 'button', at: [0, 5, 24, 5], action: 'v_power_toggle_shields', label: 'Toggle' },
+    { kind: 'button', at: [0, 10, 24, 4], action: 'v_lights', label: 'Lights' },
+    { kind: 'button', at: [0, 14, 24, 4], action: 'v_self_destruct', label: 'Destruct' },
+    { kind: 'help', at: [0, 18, 24, 6] },
+  ],
+};
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
   const errors = [];
-  const open = async (input, extra = '&telemetry=triggers', reducedMotion = 'reduce') => {
+  const open = async (input, extra = '&telemetry=triggers', reducedMotion = 'reduce', { panel = PANEL, touchOnly = false } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, hasTouch: true, reducedMotion });
     const p = await ctx.newPage();
     p.setDefaultTimeout(10000);
@@ -42,7 +54,7 @@ const PANEL = {
     await p.route('**/mock-cockpit.ts*', async (r) => {
       const res = await r.fetch();
       const src = await res.text();
-      const text = src.replace(/(panels:\s*\{\s*["']panel-demo0001["']:\s*)landing\b/, (_, a) => `${a}${JSON.stringify(PANEL)}`);
+      const text = src.replace(/(panels:\s*\{\s*["']panel-demo0001["']:\s*)landing\b/, (_, a) => `${a}${JSON.stringify(panel)}`);
       if (text === src) throw new Error('the demo panel was not found in mock-cockpit.ts');
       await r.fulfill({ response: res, body: text });
     });
@@ -50,8 +62,10 @@ const PANEL = {
       localStorage.setItem('starorg.cockpit.display.design', 'design-demo0001');
       localStorage.setItem('starorg.cockpit.display.input', i);
     }, input);
+    // An engine that reports a finger as touch events only (WebKitGTK may).
+    if (touchOnly) await p.addInitScript(() => ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((k) => window.addEventListener(k, (e) => e.pointerType === 'touch' && e.stopImmediatePropagation(), true)));
     await p.goto(`${base}/?window=display&backend=mock&state=ready&theme=dark&designer=demo${extra}`);
-    await p.locator('.cp-gauge, .cp-lamps').first().waitFor({ state: 'attached', timeout: 20000 });
+    await p.locator('.cp-gauge, .cp-lamps, .cp-key').first().waitFor({ state: 'attached', timeout: 20000 });
     await p.waitForTimeout(900);
     return { ctx, p, sent: () => p.evaluate(() => (window.__mockTriggers ?? []).map((x) => x.action + (x.confirmed ? '!' : ''))) };
   };
@@ -165,30 +179,35 @@ const PANEL = {
 
   // A finger that swipes between the design's two pages, begun on an indicator.
   const pages = await open('touch');
-  const cdp = await pages.ctx.newCDPSession(pages.p);
-  const at = () => pages.p.getByRole('tab', { selected: true }).innerText();
-  const swipe = async (name, dx, ms, { wait = 0, back = true } = {}) => {
-    const n = (await pages.sent()).length;
-    const b = await key(pages.p, name).boundingBox();
-    const [x, y] = [b.x + b.width - 14, b.y + b.height / 2];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    if (wait) await pages.p.waitForTimeout(wait);
-    // Quick ones in few steps: on a busy PC more would take longer than a fling.
-    const steps = ms < 100 ? 3 : 8;
-    for (let i = 1; i <= steps; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / steps, y }] });
-      if (ms >= 100) await pages.p.waitForTimeout(ms / steps);
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await pages.p.waitForTimeout(350);
-    const r = { page: (await at()).trim(), got: (await pages.sent()).slice(n).join() };
-    if (back && r.page !== 'Flight') await pages.p.getByRole('tab', { name: 'Flight' }).click();
-    await pages.p.waitForTimeout(1500);
-    return r;
+  const swiper = async (pages, find) => {
+    const cdp = await pages.ctx.newCDPSession(pages.p);
+    const at = async () => (await pages.p.getByRole('tab', { selected: true }).innerText()).trim();
+    const swipe = async (name, dx, ms, { wait = 0, log = pages.sent } = {}) => {
+      const n = (await log()).length;
+      const b = await find(name).boundingBox();
+      const [x, y] = [b.x + b.width - 14, b.y + b.height / 2];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      if (wait) await pages.p.waitForTimeout(wait);
+      // Quick ones in few steps: on a busy PC more would take longer than a fling.
+      const steps = ms < 100 ? 3 : 8;
+      for (let i = 1; i <= steps; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / steps, y }] });
+        if (ms >= 100) await pages.p.waitForTimeout(ms / steps);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await pages.p.waitForTimeout(350);
+      const r = { page: await at(), got: (await log()).slice(n).join(), asks: await pages.p.getByRole('alertdialog').or(pages.p.getByRole('dialog')).count(), width: b.width };
+      if (r.asks) await pages.p.keyboard.press('Escape');
+      if (r.page !== 'Flight') await pages.p.getByRole('tab', { name: 'Flight' }).click();
+      await pages.p.waitForTimeout(1500);
+      return r;
+    };
+    return { at, swipe };
   };
-  ok('two pages, on the first', (await at()).trim() === 'Flight', await at());
+  const { at, swipe } = await swiper(pages, (name) => key(pages.p, name));
+  ok('two pages, on the first', (await at()) === 'Flight', await at());
   const both = (what, r, page, got) => ok(what, r.page === page && r.got === got, `page ${r.page}, sent "${r.got}"`);
-  for (const [name, kind] of [['Lamp', 'tap'], ['Both', 'tap and hold'], ['Danger', 'dangerous']]) {
+  for (const [name, kind] of [['Lamp', 'tap'], ['Both', 'tap and hold'], ['Held', 'hold only'], ['Danger', 'dangerous']]) {
     both(`quick swipe on ${kind}: the page, nothing sent`, await swipe(name, -110, 60), 'Systems', '');
     both(`20 px on ${kind}: neither`, await swipe(name, -20, 60), 'Flight', '');
   }
@@ -197,6 +216,110 @@ const PANEL = {
   both('armed, then drifted off: nothing, and the page stays', await swipe('Danger', -400, 60, { wait: 1150 }), 'Flight', '');
   both('a finger held in place: the hold', await swipe('Both', -4, 60, { wait: 750 }), 'Flight', 'v_invoke_ping');
   await pages.ctx.close();
+
+  // The same over the panel's own keys, with pointer events and with touch events only (there the
+  // viewer has no swipe, so the page stays).
+  for (const touchOnly of [false, true]) {
+    const k = await open('touch', undefined, undefined, { panel: KEYS, touchOnly });
+    const s = await swiper(k, (name) => k.p.locator('.cp-key button', { hasText: new RegExp(name, 'i') }).first());
+    const how = touchOnly ? ' (touch events only)' : '';
+    const next = touchOnly ? 'Flight' : 'Systems';
+    const plain = (what, r, page, got, asks = 0) => ok(what + how, r.page === page && r.got === got && r.asks === asks, `page ${r.page}, sent "${r.got}", asked ${r.asks}`);
+    ok(`the four keys can be pressed${how}`, (await k.p.locator('.cp-key button:not([aria-disabled])').count()) === 4, (await k.p.locator('.cp-key button').evaluateAll((l) => l.map((e) => e.title))).join(' | '));
+    for (const [name, kind] of [['Shields', 'a key held to switch off'], ['Toggle', 'a held toggle'], ['Lights', 'a tap key'], ['Destruct', 'a dangerous key']]) {
+      plain(`quick swipe on ${kind}: nothing sent`, await s.swipe(name, -110, 60), next, '');
+      const slow = await s.swipe(name, -330, 1000);
+      ok(`the slow drag stays inside the key${how}`, slow.width > 344, `${Math.round(slow.width)} px wide`);
+      plain(`slow drag inside ${kind}: nothing sent`, slow, next, '');
+    }
+    plain('held to ready, then drifted: the hold, and the page stays', await s.swipe('Shields', -330, 300, { wait: 750 }), 'Flight', 'v_power_set_shields_off');
+    plain('held in place: the hold', await s.swipe('Toggle', -4, 60, { wait: 750 }), 'Flight', 'v_power_toggle_shields');
+    plain('a tap on a held key: nothing', await s.swipe('Shields', 0, 60), 'Flight', '');
+    plain('a tap on a tap key: sent once', await s.swipe('Lights', 0, 60), 'Flight', 'v_lights');
+    plain('a tap on a dangerous key: it asks', await s.swipe('Destruct', 0, 60), 'Flight', '', 1);
+    // WebKitGTK: a drag after a long touch comes as mouse events too, with a click at its end.
+    const late = await k.p.locator('.cp-key button', { hasText: /lights/i }).first().evaluate(async (el) => {
+      const n = window.__mockTriggers.length;
+      const b = el.getBoundingClientRect();
+      const y = b.top + b.height / 2;
+      const go = async (dx) => {
+        const fire = (type, x) => {
+          const t = new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+          const held = type === 'touchend' ? [] : [t];
+          el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: held, targetTouches: held, changedTouches: [t] }));
+        };
+        fire('touchstart', b.right - 14);
+        fire('touchmove', b.right - 14 + dx);
+        fire('touchend', b.right - 14 + dx);
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: b.right - 14 + dx, clientY: y }));
+        await new Promise((r) => setTimeout(r, 400));
+        return window.__mockTriggers.length - n;
+      };
+      return [await go(-200), await go(0)].join();
+    });
+    ok(`a click that follows a drag presses nothing, one after a tap does${how}`, late === '0,1', late);
+    if (!touchOnly) {
+      // The call for help is held too: it goes to the team, not to the game.
+      const helped = (help) =>
+        k.p.evaluate(async (help) => {
+          const { team } = await import('/src/lib/stores/team.svelte.ts');
+          window.__calls ??= [];
+          team.call = async (on) => (window.__calls.push(on ? 'call' : 'end'), null);
+          team.feed = { ...team.feed, state: 'ok', at: Date.now(), team: { ...team.feed.team, help } };
+        }, help);
+      const h = await swiper(k, () => k.p.locator('.cp-tm-key'));
+      const log = () => k.p.evaluate(() => [...(window.__calls ?? [])]);
+      // The part reads its team anew whenever its page comes back, so each case sets it.
+      const help = async (what, left_s, page, got, dx, ms, wait = 0) => {
+        await helped({ ready: true, left_s });
+        await k.p.waitForTimeout(100);
+        const free = (await k.p.locator('button.cp-tm-key:not([aria-disabled])').count()) === 1;
+        plain(what, await h.swipe('', dx, ms, { wait, log }), page, free ? got : 'the key to be free');
+      };
+      await help('quick swipe on the call for help: nothing', null, 'Systems', '', -110, 60);
+      await help('slow drag inside it: nothing', null, 'Systems', '', -330, 1000);
+      await help('held until it called, then drifted: one call, the page stays', null, 'Flight', 'call', -330, 300, 750);
+      await help('quick swipe on a running call: it goes on', 300, 'Systems', '', -110, 60);
+      await help('a tap on a running call: taken back', 300, 'Flight', 'end', 0, 60);
+    }
+    await k.ctx.close();
+  }
+
+  // The built-in cockpit's strip of pages on a paired phone: its held gauges the same.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    const d = await ctx.newPage();
+    d.on('pageerror', (e) => errors.push(String(e)));
+    await d.goto(`${base}/remote.html?backend=mock&state=ready&theme=dark&telemetry=triggers&actions=ready`);
+    const g = d.locator('#td-panel-cockpit button.cb-hold.cb-overlay:not([aria-disabled])').first();
+    await g.waitFor();
+    await d.waitForTimeout(2500);
+    await g.scrollIntoViewIfNeeded();
+    const cdp = await ctx.newCDPSession(d);
+    const go = async (dx, ms, wait = 0) => {
+      const b = await g.boundingBox();
+      const [x, y] = [b.x + b.width - 14, b.y + b.height / 2];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      if (wait) await d.waitForTimeout(wait);
+      for (let i = 1; i <= 8; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 8, y }] });
+        await d.waitForTimeout(ms / 8);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await d.waitForTimeout(120);
+      const said = await g.innerText();
+      const busy = (await g.getAttribute('aria-busy')) === 'true';
+      const page = await d.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.id);
+      const r = { sent: busy || /sent|sending|waiting|no change/i.test(said), inside: -dx < b.width - 14, page, said: said.replace(/\s+/g, ' ') };
+      await d.waitForTimeout(2500);
+      return r;
+    };
+    const slow = await go(-120, 1000);
+    ok('built-in cockpit, slow drag inside a held gauge: nothing sent', slow.inside && !slow.sent && slow.page === 'td-tab-cockpit', JSON.stringify(slow));
+    const held = await go(-120, 200, 750);
+    ok('built-in cockpit, held to ready, then drifted: the hold, and the page stays', held.sent && held.page === 'td-tab-cockpit', JSON.stringify(held));
+    await ctx.close();
+  }
 
   const view = await open('view');
   ok('view-only: no button and no mark', (await view.p.locator('.cp-press').count()) === 0);

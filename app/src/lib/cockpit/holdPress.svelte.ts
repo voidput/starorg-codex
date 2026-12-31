@@ -22,7 +22,7 @@ export interface HoldPressInput {
   /** This button is not held at all: touches are left alone, its own click handler presses. */
   off?: boolean;
   /**
-   * It lies on a page that a finger swipes (DesignViewer), over a wide place: a touch or pen that
+   * It lies on a page that a finger swipes (swipePage.ts): a touch or pen that
    * travels more than `SLOP_PX` is a swipe and sends nothing, also inside the control and in every
    * mode, until a hold is ready. Once ready the finger is the press's: its release is marked
    * (`preventDefault`) and turns no page.
