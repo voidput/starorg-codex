@@ -8,6 +8,8 @@ import { dragFrom, dragTo, isDragClick } from '../src/lib/cockpit/swipePage.ts';
 import { changeKind, editorIssues, canSave } from '../src/lib/designer/editor.ts';
 import { DANGEROUS_ACTIONS, MAX_LAMPS, PANEL_FORMAT, PANEL_VERSION, PRESS_KINDS, actionsOf, buttonsOf, isPressPath, parsePanel, signalsOf, toStored, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
 import { pressDoes, pressPlan, pressReading, pressSends, type PressPlan } from '../src/lib/designer/press.ts';
+import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
+import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
 import { swipeStep } from '../src/lib/designer/viewer.ts';
@@ -291,8 +293,21 @@ test('the editor: a press goes with the element to another kind that has one, an
   assert.deepEqual(touchIssues(grid as never, 80).map((x) => x.path), ['elements.0.items.0']);
 });
 
-test('no ready-made panel presses: a cockpit in use gains no live control in an update', () => {
-  for (const [id, p] of Object.entries(BUILTIN_PANELS)) assert.deepEqual(buttonsOf(p).filter((b) => isPressPath(b.path)), [], id);
+/** The only ready-made panels with a press, made for the design Everywhere (builtins/panels/everywhere.ts). */
+const PRESSING = ['builtin-press-ship', 'builtin-press-turret'];
+
+test('no ready-made panel presses but the two made for Everywhere: a cockpit in use gains no live control in an update', () => {
+  const presses = (id: string) => buttonsOf(BUILTIN_PANELS[id]!).filter((b) => isPressPath(b.path));
+  for (const id of Object.keys(BUILTIN_PANELS)) if (!PRESSING.includes(id)) assert.deepEqual(presses(id), [], id);
+  for (const id of PRESSING) {
+    assert.ok(presses(id).length > 0, id);
+    assert.deepEqual(presses(id).filter((b) => b.dangerous), [], `${id}: nothing dangerous`);
+  }
+});
+
+test('those two are on no other ready-made design, no overlay and no wheel of one', () => {
+  for (const b of BUILTIN_DESIGNS) assert.equal(PRESSING.some((id) => JSON.stringify(b.design).includes(id)), b.design.id === 'builtin-design-everywhere', b.design.id);
+  for (const o of BUILTIN_OVERLAYS) assert.ok(!PRESSING.some((id) => JSON.stringify(o).includes(id)));
 });
 
 test('pages that take no press do not load it: only CustomPanel names PressKey', () => {

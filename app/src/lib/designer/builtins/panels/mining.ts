@@ -69,6 +69,14 @@ const pairs = (...lines: [Key, Key][]): { elements: ButtonEl[] } => ({
 const words = ({ icon: _, ...k }: Key): Key => k;
 const MINE_TWO = pairs([mine, laser], [scan, use(1)], [ping, use(2)], [fly, use(3)]);
 const SALVAGE_TWO = pairs([salvage, gimbal], [left, right], [axis, both], [words(fracture), words(dust)]);
+const MINE_ROWS = rows([mine, scan, ping, fly], [laser, use(1), use(2), use(3)]);
+const SALVAGE_ROWS = rows([salvage, left, both, right], [gimbal, axis, fracture, dust]);
+const MINE_ONE = rows([mine], [scan], [ping], [fly], [laser], [use(1)], [use(2)], [use(3)]);
+const SALVAGE_ONE = rows([salvage], [left], [both], [right], [gimbal], [axis], [fracture], [dust]);
+/** The keys of the tool in use: salvage in its mode, mining otherwise. */
+const tool = (mining: { elements: ButtonEl[] }, salvaging: { elements: ButtonEl[] }): { elements: Element[] } => ({
+  elements: [{ kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'control.operator_mode', is: 'SALVAGE' }, elements: salvaging.elements }], else: mining.elements }],
+});
 
 const orders = { kind: 'readout', signal: 'alert.refinery_done', label: 'Refinery done', icon: 'package', format: 'int', tones: [{ is: 0, tone: 'dim' }] } satisfies Omit<ReadoutEl, 'at'>;
 /**
@@ -149,16 +157,25 @@ export default panels({
       title: 'Mining controls',
       size: { default: [16, 7], min: [16, 3], max: [24, 9] },
       needs: gunSeat,
-      ...rows([mine, scan, ping, fly], [laser, use(1), use(2), use(3)]),
-      shapes: { desk: MINE_TWO, tall: MINE_TWO, column: rows([mine], [scan], [ping], [fly], [laser], [use(1)], [use(2)], [use(3)]) },
+      ...MINE_ROWS,
+      shapes: { desk: MINE_TWO, tall: MINE_TWO, column: MINE_ONE },
     },
     'builtin-salvage-controls': {
       name: 'Salvage controls',
       title: 'Salvage controls',
       size: { default: [18, 7], min: [18, 4], max: [24, 9] },
       needs: gunSeat,
-      ...rows([salvage, left, both, right], [gimbal, axis, fracture, dust]),
-      shapes: { desk: SALVAGE_TWO, tall: SALVAGE_TWO, column: rows([salvage], [left], [both], [right], [gimbal], [axis], [fracture], [dust]) },
+      ...SALVAGE_ROWS,
+      shapes: { desk: SALVAGE_TWO, tall: SALVAGE_TWO, column: SALVAGE_ONE },
+    },
+    // One place for both tools, on a page for either (the Everywhere design).
+    'builtin-tool-controls': {
+      name: 'Tool controls: mining or salvage',
+      title: 'Tool controls',
+      size: { default: [18, 7], min: [18, 4], max: [24, 9] },
+      needs: gunSeat,
+      ...tool(MINE_ROWS, SALVAGE_ROWS),
+      shapes: { desk: tool(MINE_TWO, SALVAGE_TWO), tall: tool(MINE_TWO, SALVAGE_TWO), column: tool(MINE_ONE, SALVAGE_ONE) },
     },
     'builtin-refinery': {
       name: 'Refinery notices',

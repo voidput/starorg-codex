@@ -4,6 +4,7 @@ import f_combat from './designs/combat.ts';
 import f_controls_pad from './designs/controls-pad.ts';
 import f_dashboard from './designs/dashboard.ts';
 import f_dashboard_phone from './designs/dashboard-phone.ts';
+import f_everywhere from './designs/everywhere.ts';
 import f_flight from './designs/flight.ts';
 import f_ground from './designs/ground.ts';
 import f_gunner from './designs/gunner.ts';
@@ -24,6 +25,7 @@ export const DESIGN_FILES: readonly BuiltinDesign[] = [
   f_controls_pad,
   f_dashboard,
   f_dashboard_phone,
+  f_everywhere,
   f_flight,
   f_ground,
   f_gunner,

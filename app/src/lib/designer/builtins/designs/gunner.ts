@@ -6,7 +6,7 @@
  */
 import { builtinDesign, page, seatIs, seatPage } from '../_designs.ts';
 
-const gunner = page({
+export const gunner = page({
   id: 'gunner',
   name: 'Gunner',
   panels: { threats: 'builtin-threats-ship', guns: 'builtin-gun-rack', actions: 'builtin-gunner-actions', you: 'builtin-you' },
