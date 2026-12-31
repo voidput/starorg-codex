@@ -14,6 +14,7 @@
  *
  * Pure; node tests (tests/designerdrafts.test.ts).
  */
+import './wheelMenu.ts';
 import { INSTRUMENT_WORDS, type Instrument } from './instrumentStyle.ts';
 import type { CockpitObject } from '../contract/cockpit';
 import type { DesignDraft, DesignDraftKind, DesignDraftPart } from '../contract/designDrafts';

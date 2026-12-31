@@ -22,7 +22,10 @@
  */
 import { aboutAction, gridFor, sliceName } from './keys.ts';
 import { humanName } from '../telemetry.ts';
+import type { WheelMenuEl } from './panel.ts';
+import { wheelHook } from './wheelHook.ts';
 import { wheelForm, wheelTouch, type WheelName } from './wheel.ts';
+import './wheelMenu.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
 import { SHAPES, type Shape, SHAPE_RATIO, distance, shapeOf, INPUT_KINDS, type InputKind } from './screenShape.ts';
 export { SHAPES, type Shape, SHAPE_RATIO, isShape, shapeOf, INPUT_KINDS, type InputKind, pressable } from './screenShape.ts';
@@ -95,7 +98,7 @@ const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
 /** The kinds with keys to press. An indicator with a press of its own (panel.ts `press`), or a lamp of a grid with one, is measured as well. */
-const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'pages', 'sounds', 'app_switch', 'map', 'wheel', 'emotes', 'help'];
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'pages', 'sounds', 'app_switch', 'map', 'wheel', 'wheel_menu', 'emotes', 'help'];
 
 export interface TouchElement {
   kind: string;
@@ -133,7 +136,7 @@ export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: nu
     // Sub-pixel sizes are floored: 43.9 px is under 44.
     const w = Math.floor(k.w + 1e-9);
     const h = Math.floor(k.h + 1e-9);
-    if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: k.path, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
+    if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: k.path, kind: 'small_button', w, h, fix: `${k.el.kind === 'wheel_menu' ? 'It shows fewer, larger slices with "More" there. ' : ''}Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
   }
   return out;
 }
@@ -185,6 +188,9 @@ export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]
           const label = (e as { label?: unknown }).label;
           const f = wheelForm(named, cw, ch, 1, typeof label === 'string' && label !== '');
           cw = ch = wheelTouch(f);
+        } else if (e.kind === 'wheel_menu' && wheelHook.code) {
+          // The smallest slice of any ring, before "More" makes them larger (wheelMenu.ts).
+          cw = ch = wheelHook.code.touch(e as unknown as WheelMenuEl, cw, ch);
         } else if (e.kind === 'stepper') {
           // Its two keys: a side of it each, or its ends when it stands upright (controls.css).
           if (ch > cw * 1.1) ch = Math.min(ch * 0.32, cw * 0.8);

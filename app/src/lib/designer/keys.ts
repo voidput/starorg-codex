@@ -312,7 +312,7 @@ export function guardClick(s: GuardState, now: number): string | null {
 
 /** What a page button needs of the design it is on (DesignViewer.svelte gives it by context). */
 export interface PageNav {
-  pages: readonly { id: string; name: string }[];
+  pages: readonly { id: string; name: string; parent?: string; shared?: boolean }[];
   /** The page shown. */
   current: number;
   /** Following what the player does is paused by a page picked by hand. */

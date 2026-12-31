@@ -475,6 +475,10 @@ test('review: a part that is a key by itself is said, and every kind has a decis
     assert.ok(it.does.length === 1 && words.test(it.does[0]!) && !noKeys(it), kind);
   }
   assert.match(item([{ kind: 'page', at: [0, 0, 12, 12], go: 'next' }]).does[0]!, /turn the page/);
+  // A wheel menu: its actions are listed at every level, and so is that it turns pages.
+  const menu = item([{ kind: 'wheel_menu', at: [0, 0, 24, 24], items: [{ label: 'Lights', action: 'v_lights' }, { label: 'More', items: [{ label: 'Gear', action: 'v_toggle_landing_system' }, { label: 'Pages', go: 'overview' }] }] }]);
+  assert.deepEqual(menu.buttons.map((b) => b.action), ['v_lights', 'v_toggle_landing_system']);
+  assert.match(menu.does.join(), /turn the page/);
   // In a case of a stack too.
   assert.equal(item([{ kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'game.running', is: true }, elements: [{ kind: 'emotes', at: [0, 0, 24, 24] }] }] }]).does.length, 1);
   assert.ok(noKeys(item([{ kind: 'text', at: [0, 0, 24, 24], text: 'Hello' }])));

@@ -599,6 +599,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "emotes",
         "logbook",
         "pages",
+        "wheel_menu",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -735,6 +736,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
+        // Its slices press or turn pages, in rings nobody can open there.
+        "wheel_menu" => return None,
         // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
         // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
         // where the player is, or a part made to show it.
@@ -2035,6 +2038,8 @@ mod tests {
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
             {"kind": "pages", "at": [12, 12, 6, 6], "go": "overview"},
+            {"kind": "wheel_menu", "at": [0, 18, 6, 6], "items": [{"label": "Main", "page": "Main"}, {"label": "Ship", "items": [
+                {"label": "Lights", "action": "v_lights", "when": {"signal": "control.lights", "is": "ON"}}]}]},
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
             {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "relay", "label": "Relay"},

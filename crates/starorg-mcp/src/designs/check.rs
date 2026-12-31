@@ -493,6 +493,8 @@ impl Check<'_> {
                 }
             }
             "list" => self.list(path, v, f),
+            // A group's own (`fields` left out) is walked by the ring above it.
+            "slices" if f["fields"].is_object() => self.slices(path, v, f, 0, &mut 0),
             "elements" => self.elements(path, v, 0, [0, 0, 24, 24]),
             _ => {}
         }
@@ -517,6 +519,52 @@ impl Check<'_> {
                 }
             } else {
                 self.object(&path, x, table(&f["fields"]));
+            }
+        }
+    }
+
+    /// The slices of a wheel menu's ring and of every ring below it (wheelMenu.ts in the app).
+    fn slices(&mut self, path: &str, v: &Value, f: &'static Value, depth: u64, all: &mut u64) {
+        let Some(a) = v.as_array() else {
+            return self.say(path, "bad_value", "a list of slices");
+        };
+        let len = a.len() as u64;
+        if f["max"].as_u64().is_some_and(|m| len > m) {
+            self.say(path, "too_many", format!("at most {} in a ring", f["max"]));
+        }
+        let least = if depth == 0 {
+            f["min"].as_u64().unwrap_or(1)
+        } else {
+            1
+        };
+        if len < least {
+            self.say(path, "too_few", format!("at least {least}"));
+        }
+        for (i, x) in a.iter().enumerate() {
+            let path = format!("{path}.{i}");
+            *all += 1;
+            if f["all"].as_u64().is_some_and(|m| *all == m + 1) {
+                self.say(
+                    &path,
+                    "too_many",
+                    format!("at most {} slices in all rings", f["all"]),
+                );
+            }
+            self.object(&path, x, table(&f["fields"]));
+            if !x["when"].is_null() && x["action"].is_null() {
+                self.say(&join(&path, "when"), "bad_value", "only beside an action");
+            }
+            let Some(items) = x.get("items") else {
+                continue;
+            };
+            if f["deep"].as_u64().is_some_and(|m| depth >= m) {
+                self.say(
+                    &path,
+                    "too_deep",
+                    format!("at most {} rings below the first", f["deep"]),
+                );
+            } else {
+                self.slices(&join(&path, "items"), items, f, depth + 1, all);
             }
         }
     }

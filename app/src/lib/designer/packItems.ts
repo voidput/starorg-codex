@@ -11,6 +11,7 @@
  * where it stood. An installed plugin's looks, panels, screens and overlays come the same way and read the
  * same way (docs/plans/specs/plugin-sandbox.md 22.10), named "Plugin: <name>". Pure; node tests (tests/designerpackitems.test.ts).
  */
+import './wheelMenu.ts';
 import type { PackDocument } from '../contract/packs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { designLookRefs, designPanelRefs, panelsIn, placeOf, removePanel, renamePlace, type Design } from './designs.ts';

@@ -6,6 +6,7 @@
  *
  * Pure; node tests (tests/gameoverlayarrange.test.ts).
  */
+import './wheelMenu.ts';
 import type { ArrangeKit, ArrangeStart } from '../contract/gameOverlay.ts';
 import { SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { parseLook, type Look } from './look.ts';

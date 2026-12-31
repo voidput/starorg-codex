@@ -90,8 +90,8 @@ test('in another arrangement of its own, its keys must keep 44 px', () => {
  * smallest (second, where it differs from the usual).
  */
 const FAULTS = {
-  default: 'air assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink foot-more fuel g gear-lights header heading hull jump-check jump-progress link log-events log-session modes nav-light objectives operator-selector page-keys power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session session-large shields ship-notes ship-status ship-wheel signals sounds speed switched-off trends vehicle vitals you place speed-wall altitude-wall speed-altitude-walls',
-  smallest: 'alerts alerts-large assists body-figure boost clocks cooldowns countermeasures defence drive-large emotes emotes-all fleet flight-keys flight-mode foot-line fuel gear-lights gun-list guns header heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large quantum reserve-bars reserve-rings reserves-large scan-hail server-info session-large shield-chart shields ship-status ship-wheel signals sounds speed switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone qt-climb speed-wall altitude-wall speed-altitude-walls',
+  default: 'actions-wheel air altitude-wall assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink foot-more fuel g gear-lights header heading hull jump-check jump-progress link log-events log-session modes nav-light objectives operator-selector page-keys pages-wheel place power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session session-large shields ship-notes ship-status ship-wheel signals sounds speed speed-altitude-walls speed-wall switched-off trends vehicle vitals you',
+  smallest: 'alerts alerts-large altitude-wall assists body-figure boost clocks cooldowns countermeasures defence drive-large emotes emotes-all fleet flight-keys flight-mode foot-line fuel gear-lights gun-list guns header heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large qt-climb quantum reserve-bars reserve-rings reserves-large scan-hail server-info session-large shield-chart shields ship-status ship-wheel signals sounds speed speed-altitude-walls speed-wall switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone',
 };
 const faulty = (k: keyof typeof FAULTS) => new Set(FAULTS[k].split(' ').map((id) => `builtin-${id}`));
 
@@ -108,10 +108,10 @@ test('every built-in panel upright: never "reads" where the browser found a faul
     // The whole width at half its usual height: the browser found none there, and neither does this.
     assert.equal(panelFit(p, [Math.min(24, p.size.max[0]), Math.min(p.size.max[1], Math.max(2, p.size.min[1], Math.ceil(p.size.default[1] / 2)))]).fits, true, `${id} full width`);
   }
-  // Of the 119 panels at their usual size, these three read by the rule; the browser draws 66 whole
+  // Of the 121 panels at their usual size, these three read by the rule; the browser draws 66 whole
   // (the rule's false alarms are the other 63, and every smallest the browser draws whole).
   assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-foot-line default', 'builtin-party-strip default']);
-  assert.equal(Object.keys(BUILTIN_PANELS).length, 123);
+  assert.equal(Object.keys(BUILTIN_PANELS).length, 125);
 });
 
 test('every suggested size is inside the panel\'s range and the page, no narrower, and reads by the rule, in every built-in look', () => {

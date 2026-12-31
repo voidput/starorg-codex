@@ -11,6 +11,7 @@
   import { Button } from '@/components/ui/button';
   import ConfirmButton from '@/components/common/ConfirmButton.svelte';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import '@/lib/designer/wheelMenu';
   import { actionChoices } from '@/lib/designer/catalog';
   import { DANGEROUS_ACTIONS, validActionName } from '@/lib/designer/panel';
   import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';

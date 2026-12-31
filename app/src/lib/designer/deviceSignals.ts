@@ -4,6 +4,7 @@
  * panel is for some seats only, and the link. What a paired device asks the PC for
  * (components/remote/RemoteScreens.svelte). Pure; node tests (tests/remotescreens.test.ts).
  */
+import './wheelMenu.ts';
 import { designPanelRefs, type Design } from './designs.ts';
 import { signalsOf, type Panel } from './panel.ts';
 import { ruleSignals } from './rules.ts';
