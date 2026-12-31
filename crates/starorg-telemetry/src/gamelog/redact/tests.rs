@@ -616,6 +616,36 @@ const SHAPES: &[Shape] = &[
         gone: &[],
         stays: &["Player[TestPilot_1]", "Location[Test_Outpost]"],
     },
+    // trades.rs: the commodity's record id goes, so a cleaned line does not say what was traded.
+    Shape {
+        marks: &[
+            "<CEntityComponentCommodityUIProvider::",
+            "SendCommodityBuyRequest> ",
+        ],
+        line: "[Notice] <CEntityComponentCommodityUIProvider::SendCommodityBuyRequest> Sending SShopCommodityBuyRequest - playerId[1] shopId[2] shopName[SCShop_Test_Admin] kioskId[3] price[9600.000000] shopPricePerCentiSCU[1.500000] resourceGUID[00000000-0000-0000-0000-0000000000a1] autoLoading[0] quantity[6400.000000 cSCU] Cargo Box Data: boxSize[32.000000] | unitAmount[2] [Team_X]",
+        gone: &[M],
+        stays: &[
+            "shopName[SCShop_Test_Admin]",
+            "price[9600.000000]",
+            "quantity[6400.000000 cSCU]",
+        ],
+    },
+    Shape {
+        marks: &["SendCommoditySellRequest> "],
+        line: "[Notice] <CEntityComponentCommodityUIProvider::SendCommoditySellRequest> Sending SShopCommoditySellRequest - playerId[1] shopId[2] shopName[SCShop_Test_Admin] kioskId[3] amount[12800.000000] resourceGUID[00000000-0000-0000-0000-0000000000a1] autoLoading[0] quantity[64] transactionMode[Warehouse] Cargo Box Data:  [boxSize[32] | unitAmount[2]] [Team_X]",
+        gone: &[M],
+        stays: &[
+            "amount[12800.000000]",
+            "quantity[64]",
+            "transactionMode[Warehouse]",
+        ],
+    },
+    Shape {
+        marks: &["RmToken_CommodityTransactionResponse> Commodity Transaction Response Error "],
+        line: "[Error] <CEntityComponentCommodityUIProvider::RmToken_CommodityTransactionResponse> Commodity Transaction Response Error - playerId[1] result[InvalidQuantityError] type[Selling] [Team_X]",
+        gone: &[],
+        stays: &["result[InvalidQuantityError]", "type[Selling]"],
+    },
     // signals.rs
     Shape {
         marks: &["[CSessionManager::OnClientSpawned] Spawned!"],
@@ -670,7 +700,7 @@ const SHAPES: &[Shape] = &[
 ];
 
 /// Every source file of the log's reader but [`NO_PARSER`].
-const PARSERS: [(&str, &str); 20] = [
+const PARSERS: [(&str, &str); 25] = [
     ("injuries.rs", include_str!("../injuries.rs")),
     ("marks.rs", include_str!("../marks.rs")),
     ("missions.rs", include_str!("../missions.rs")),
@@ -704,6 +734,11 @@ const PARSERS: [(&str, &str); 20] = [
     ("session.rs", include_str!("../session.rs")),
     ("signals.rs", include_str!("../signals.rs")),
     ("stints.rs", include_str!("../stints.rs")),
+    ("trades.rs", include_str!("../trades.rs")),
+    ("trades/backfill.rs", include_str!("../trades/backfill.rs")),
+    ("trades/fold.rs", include_str!("../trades/fold.rs")),
+    ("trades/ledger.rs", include_str!("../trades/ledger.rs")),
+    ("trades/store.rs", include_str!("../trades/store.rs")),
     ("usage.rs", include_str!("../usage.rs")),
     ("watch.rs", include_str!("../watch.rs")),
 ];
@@ -799,7 +834,7 @@ fn every_parsed_line_shape_has_a_fixture() {
             }
         }
     }
-    assert_eq!(SHAPES.len(), 34);
+    assert_eq!(SHAPES.len(), 37);
 }
 
 /// The literals of the parsers that name a line without a tag.

@@ -19,7 +19,6 @@ import {
 import {
   emptyDraft,
   loadDraft,
-  STEPS,
 } from "../src/components/wizard/draft.svelte.ts";
 
 const plugin = (id: string, over: object = {}) => ({
@@ -161,33 +160,23 @@ test("review lists the ticked rows by name", () => {
   );
 });
 
-test("the Plugins step sits after Preferences; an older draft keeps its place", () => {
-  assert.deepEqual(
-    STEPS.map((s) => s.id),
-    [
-      "install",
-      "channels",
-      "enhancements",
-      "prefs",
-      "plugins",
-      "review",
-      "apply",
-    ],
-  );
+test("a draft from the Plugins step keeps its place and its ticks", () => {
   const store = new Map<string, string>();
   (globalThis as { localStorage?: unknown }).localStorage = {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => store.set(k, v),
     removeItem: (k: string) => store.delete(k),
   };
-  const { extras: _, ...old } = { ...emptyDraft(), reached: 4 };
+  // Before 2.3 a draft had an index for its place, and no version.
+  const { extras: _, v: _v, ...old } = { ...emptyDraft(), reached: 4 };
   store.set("starorg:setup-draft", JSON.stringify(old));
-  assert.equal(loadDraft()!.reached, 5, "old Review (4) is Review (5) now");
+  assert.equal(loadDraft()!.visited.at(-1), "review", "4 was Review then");
   assert.deepEqual(loadDraft()!.extras, {});
   store.set(
     "starorg:setup-draft",
-    JSON.stringify({ ...emptyDraft(), reached: 4 }),
+    JSON.stringify({ ...old, extras: { [RELAY]: true } }),
   );
-  assert.equal(loadDraft()!.reached, 4, "a new draft at Plugins stays there");
+  assert.equal(loadDraft()!.visited.at(-1), "prefs", "4 was Plugins then");
+  assert.deepEqual(loadDraft()!.extras, { [RELAY]: true });
   delete (globalThis as { localStorage?: unknown }).localStorage;
 });

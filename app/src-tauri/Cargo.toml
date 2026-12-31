@@ -64,10 +64,10 @@ starorg-plugin-net = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
 # The random bytes a sandboxed plugin gets at its start; same feature.
 getrandom = { workspace = true, optional = true }
-# The telemetry relay (Settings -> Live telemetry -> "Share with a relay";
-# docs/plans/specs/telemetry-relay.md): off by default, publishes only the data groups the
-# user switched on to the address the user typed. Only this crate may depend on it: the CLI
-# and the MCP server never link a WebSocket client.
+# The telemetry relay (docs/plans/specs/telemetry-relay.md): publishes only the data groups the
+# user switched on to the address the user typed, and only in a build with the feature `relay`
+# below (no shipped build since 2.3). Linked either way: the contract uses its types. Only this
+# crate may depend on it: the CLI and the MCP server never link a WebSocket client.
 starorg-relay.workspace = true
 # The telemetry bridge (docs/plans/specs/sc-telemetry-port.md, src/bridge.rs): off by default,
 # a std::net HTTP server on 127.0.0.1 only for local key-deck clients. Only this crate may
@@ -135,6 +135,12 @@ dbus = "0.9"
 gtk = "0.19"
 libloading = "0.9"
 
+# Global keys (src/hotkeys/, docs/plans/specs/hotkeys.md) on Windows and on an X11 desktop. Used from
+# Rust only, no webview permission. On Wayland the desktop's own portal holds the keys instead, over
+# the `dbus` crate above, and this plugin is never loaded.
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+
 # Windows: which program the starorg-codex:// link opens now (src/deeplink.rs), so a portable
 # or dev run never takes the link over from an installed copy. The same crate the deep-link
 # plugin uses to register it.
@@ -143,13 +149,17 @@ windows-registry = "0.6"
 # The Store build's update check (src/update/store_probe.rs, only with the `store` feature):
 # asks the Microsoft Store whether an update is waiting. In every build: whether the game is in
 # front (src/game_overlay/front.rs, `Win32_UI_WindowsAndMessaging`) and Navigation's look at the
-# clipboard (src/navlive/clipboard.rs, `Win32_System_DataExchange`, `Win32_System_Memory`). The same
-# windows 0.62 Tauri already links; only the bindings those calls need.
+# clipboard (src/navlive/clipboard.rs, `Win32_System_DataExchange`, `Win32_System_Memory`), and the
+# monitors' model names (src/monitor_models.rs, `Win32_Devices_Display`, whose lists need
+# `Win32_Graphics_Gdi`). The same windows 0.62 Tauri already links; only the bindings those calls
+# need.
 windows = { version = "0.62", features = [
   "ApplicationModel",
   "Foundation_Collections",
   "Services_Store",
+  "Win32_Devices_Display",
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_System_DataExchange",
   "Win32_System_Memory",
   "Win32_UI_Shell",
@@ -169,10 +179,10 @@ required-features = ["sandbox"]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
 # UI work without a game install. Tests always compile the mock (contract drift checks).
-# LAN view, the stream overlay and the telemetry relay are in every shipped build (the
-# installers and the Store's .msix); each stays off until the user turns it on.
-# `--no-default-features` is the build without them (CI keeps it compiling and its tests green).
-default = ["lan", "overlay", "relay"]
+# LAN view and the stream overlay are in every shipped build (the installers and the Store's
+# .msix); each stays off until the user turns it on. The telemetry relay is in none since 2.3.
+# CI keeps `--no-default-features` (neither) and `--features relay` compiling and tested.
+default = ["lan", "overlay"]
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
 # this flavour never checks GitHub for releases and never installs an update itself. With
@@ -180,15 +190,16 @@ mock-backend = []
 # waiting (src/update/store_probe.rs) and offers "Open Microsoft Store". release.yml builds it
 # for the .msix.
 store = []
-# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). In `default` above,
-# so in every shipped build since 2.0 (crate::relay::RELAY_AVAILABLE; owner decision
-# 2026-12-23): nothing is sent until the user turned the plugin on, entered a relay address, a
-# room and its password, signed in, chose data and started sharing in a 2.x build (`[relay]
-# consent`; a switch left on in 1.x is turned off at the first start and the app asks).
-# Without the feature the host spawns no publisher, makes no relay or sign-in request, reads neither `[relay]` nor the relay keyring entries and
-# refuses the starorg-codex://relay/join link; the Plugins list says "Not in this version" and
-# the window hides every other relay control. The code and its tests build and run either way
-# (tests build hosts with availability set explicitly).
+# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). In the shipped
+# builds from 2.0 to 2.2; in none since 2.3 (owner, 2026-12-30): it comes back as a separate,
+# sandboxed plugin (docs/plans/specs/relay-plugin.md), and the code stays here until then.
+# Without the feature (crate::relay::RELAY_AVAILABLE) the host spawns no publisher, makes no
+# relay or sign-in request, never opens the relay keyring entries, leaves `[relay]` in
+# config.toml as it is and ignores the starorg-codex://relay/join link; the relay is not in the
+# Plugins list and the window shows no relay control. The code and its tests build and run
+# either way (tests build hosts with availability set explicitly).
+# With it nothing is sent until the user turned the plugin on, entered a relay address, a room
+# and its password, signed in, chose data and started sharing (`[relay] consent`).
 relay = []
 # LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). In `default` above, so in
 # every shipped build (crate::lan::LAN_AVAILABLE): the server listens on a private address

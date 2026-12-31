@@ -44,23 +44,26 @@
   let w = $state(0);
   let h = $state(0);
   // The variant's own frame takes room: boxed a border and padding, row its left bar.
-  const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' || rows ? 10 : 0);
-  const at = (width: number, beside = false) =>
-    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : split.figure, unit: missing ? '' : split.unit, toneWord: drawn, labelPx, valuePx, row: beside || variant === 'row', beside, wide: width });
-  const own = $derived(at(wide));
+  const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' ? 18 : rows ? 10 : 0);
+  const at = (width: number, beside = false, row = variant === 'row') =>
+    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : split.figure, unit: missing ? '' : split.unit, toneWord: drawn, labelPx, valuePx, row: beside || row, beside, wide: width });
+  const rowFit = $derived(at(wide));
+  /** The row's name beside its value; where that would cost the name, it goes above, as in every other look. */
+  const asRow = $derived(variant === 'row' && (!(el.label || el.icon) || !h || !!rowFit.label));
+  const own = $derived(asRow ? rowFit : at(wide, false, false));
   /** A long word in a small cell: a wide face would take it under 11 px, so it is set in the plain one. */
   const plain = $derived(wide > 1 && own.valuePx < 11);
-  const above = $derived(plain ? at(1) : own);
+  const above = $derived(plain ? at(1, false, asRow) : own);
   /**
    * A low, wide row (a label above the value would be smaller than the look's): the label beside
    * it. By the cell alone, so a value that is missing sits as one that is there.
    */
-  const side = $derived(!!(el.label || el.icon) && variant !== 'row' && h > 0 && h * 0.3 < labelPx && w >= 3 * h ? at(plain ? 1 : wide, true) : null);
+  const side = $derived(!!(el.label || el.icon) && !asRow && h > 0 && h * 0.3 < labelPx && w >= 3 * h ? at(plain ? 1 : wide, true) : null);
   const beside = $derived(!!side?.label);
   const fit = $derived(beside && side ? side : above);
 </script>
 
-<div class="cp-readout" data-align={el.align ?? 'start'} data-tone={tone ?? undefined} data-beside={beside ? '' : undefined} data-unnamed={el.label && !fit.label ? el.label : undefined} style:--cp-beside-px={beside ? `${fit.labelPx}px` : undefined} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="cp-readout" data-align={el.align ?? 'start'} data-tone={tone ?? undefined} data-beside={beside ? '' : undefined} data-row={asRow || undefined} data-unnamed={el.label && !fit.label ? el.label : undefined} style:--cp-beside-px={beside ? `${fit.labelPx}px` : undefined} bind:clientWidth={w} bind:clientHeight={h}>
   {#if (el.label || el.icon) && fit.label}
     <span class="cp-label" style:font-size="{fit.labelPx}px" style:white-space={fit.lines === 2 ? 'normal' : undefined} aria-hidden={missing ? undefined : 'true'}>{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}{el.label ?? ''}</span>
   {/if}

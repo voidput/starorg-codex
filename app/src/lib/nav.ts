@@ -1,8 +1,8 @@
 /**
  * Sidebar layout, by what the player is there to do (owner, 2026-12-26;
  * docs/plans/specs/cockpit-group.md, "Sidebar groups by task"): Home · Game text (Enhancements,
- * Strings, Patches, Backups) · My stuff (Ships, Blueprints) · Game data (Shops, Commodities, Mining,
- * Loot, Wikelo, Timers, Navigation while it is on) · Live (Live telemetry, Missions & stats, Sharing ›
+ * Strings, Patches, Backups) · My stuff (Ships, Blueprints, Trade log while it is on) · Game data
+ * (Shops, Commodities, Mining, Loot, Wikelo, Timers, Navigation while it is on) · Live (Live telemetry, Missions & stats, Sharing ›
  * Programs on this PC, Team relay, Phone or tablet) · Overlays & screens (Designer, Game overlay,
  * Stream overlay, Cockpits) · Devices (Lights, Joysticks, each while its plugin is on) · Dev
  * (Explorer, Datasets, Diff, Files; only in Developer mode) · App (Activity, Settings). With
@@ -11,7 +11,7 @@
  */
 import type { TreeItem } from './navTree.ts';
 
-export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | 'timers' | 'nav' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
+export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | 'timers' | 'nav' | 'trades' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed in the Devices group. */
 export type DevicesScreenId = 'devices' | 'joysticks';
 /** The pages that show or send live data: the groups Live and Overlays & screens. Live telemetry keeps the id `telemetry`. */
@@ -118,7 +118,7 @@ export const LIVE_GROUP: NavGroup = {
     {
       id: 'tele-sharing',
       label: 'Sharing',
-      description: 'Send live telemetry to programs on this PC, your team or your phone',
+      description: 'Send live telemetry to programs on this PC, your phone or tablet, or a stream',
       key: '',
       children: [
         { id: 'share-bridge', label: 'Programs on this PC', description: 'The telemetry bridge: Stream Deck keys and dashboards read the live data', key: '' },
@@ -158,6 +158,8 @@ export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Lights', title: 'D
 export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', description: 'Which stick is in which slot, against the order you saved as good', key: '', badge: 'Experimental' };
 /** Navigation (experimental): last in the Game data group while its plugin is on. */
 export const NAVIGATION_ITEM: NavItem = { id: 'nav', label: 'Navigation', description: 'The way to a place on a planet, and where it is day or night', key: '', badge: 'Experimental' };
+/** Trade log (experimental): last in the My stuff group while its plugin is on. */
+export const TRADES_ITEM: NavItem = { id: 'trades', label: 'Trade log', description: 'What you bought and sold at commodity terminals, from your game log', key: '', badge: 'Experimental' };
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'game-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
 /** The rows of the Sharing page: the pages under it. */
 export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan'];
@@ -189,6 +191,8 @@ export interface NavParts {
   joysticks?: boolean;
   /** Navigation is on: it shows in the Game data group. */
   nav?: boolean;
+  /** Trade log is on: it shows in the My stuff group. */
+  trades?: boolean;
   /** Ways of sharing this build does not have (one that is only off is left out by `sidebarGroups` alone). */
   without: readonly ShareScreenId[];
 }
@@ -206,7 +210,8 @@ export function navGroups(dev: boolean, telemetry: boolean | null = null, parts:
   const hardware = telemetry === null ? [] : [...(telemetry && parts.devices ? [DEVICES_ITEM] : []), ...(parts.joysticks ? [JOYSTICKS_ITEM] : [])];
   const devices: NavGroup[] = hardware.length ? [{ id: 'devices', label: 'Devices', items: hardware }] : [];
   const last = dev ? { ...APP_GROUP, items: APP_GROUP.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : APP_GROUP;
-  const first = FIRST.map((g) => (parts.nav && g.id === 'data' ? { ...g, items: [...g.items, NAVIGATION_ITEM] } : g));
+  const added: Partial<Record<GroupId, NavItem>> = { ...(parts.nav && { data: NAVIGATION_ITEM }), ...(parts.trades && { mine: TRADES_ITEM }) };
+  const first = FIRST.map((g) => (g.id && added[g.id] ? { ...g, items: [...g.items, added[g.id]!] } : g));
   return [...first, ...live, ...devices, ...(dev ? [DEV_GROUP] : []), last];
 }
 
@@ -237,7 +242,7 @@ export const flatItems = (groups: readonly NavGroup[]): NavItem[] => groups.flat
 
 export const navItems = (dev: boolean, telemetry: boolean | null = null, parts: NavParts = NO_DEVICES): NavItem[] => flatItems(navGroups(dev, telemetry, parts));
 
-const EVERY_GROUP = navGroups(true, true, { devices: true, joysticks: true, nav: true, without: [] });
+const EVERY_GROUP = navGroups(true, true, { devices: true, joysticks: true, nav: true, trades: true, without: [] });
 const EVERY = [...flatItems(EVERY_GROUP), VIEW_ITEM];
 export const findNav = (id: ScreenId): NavItem => EVERY.find((i) => i.id === id) ?? EVERY[0]!;
 

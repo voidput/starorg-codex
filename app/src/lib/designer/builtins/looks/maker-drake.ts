@@ -10,7 +10,7 @@ export default makerLook(
     type: { face: 'inter', label_size: 13, value_size: 22, caps: true },
     effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },
     frame: { frame: 'bracket', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'segments', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
+    variants: { instrument: 'blade', bar: 'segments', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
   },
   { warn: '#fff04d', danger: '#ff5a4a' },
 );

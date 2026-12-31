@@ -19,6 +19,8 @@
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designer } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
+  import { TEAM_ABSENT } from '@/lib/designer/team';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
 
@@ -38,6 +40,8 @@
 
   const own = $derived(!!panelId && Object.hasOwn(designer.data.panels, panelId));
   const hasTeam = $derived(hasTeamPart(panel));
+  void partNeeds.ensure();
+  const relayGone = $derived(!!partNeeds.met.absent?.includes('relay'));
   const slot = $derived(freeSlot(designer.data.overlays));
   const packLook = $derived(Object.hasOwn(designer.data.looks, look) ? null : (designer.packItems.find((it) => it.ref === look)?.look?.look ?? null));
   const source = $derived(made ? designer.data.overlays[made] : undefined);
@@ -123,7 +127,9 @@
         </div>
         <p class="text-muted-foreground text-[11.5px]">The size of the source in OBS.</p>
         <label class="flex items-start gap-2 text-[12.5px]"><input type="checkbox" class="mt-0.5 size-4" bind:checked={crime} /> <span>Show CrimeStat on stream (off by default, as on the other overlays).</span></label>
-        {#if hasTeam}
+        {#if hasTeam && relayGone}
+          <p class="text-muted-foreground text-[12.5px]">The team parts draw nothing on stream. {TEAM_ABSENT}.</p>
+        {:else if hasTeam}
           <label class="flex items-start gap-2 text-[12.5px]"><input type="checkbox" class="mt-0.5 size-4" bind:checked={mates} /> <span>Show teammates on stream (off by default). Viewers see your teammates' names, ships, hull, shields, health and whether they are down, and the called target. Never where they are. Ask your team first.</span></label>
         {/if}
         {#if !own || packLook}<p class="text-muted-foreground text-[12px]">{own ? 'The look is a pack’s: a copy goes' : packLook ? `The panel is ${from ?? 'built-in'} and the look is a pack’s: a copy of each goes` : `The panel is ${from ?? 'built-in'}: a copy goes`} into yours, and the overlay shows that.</p>{/if}

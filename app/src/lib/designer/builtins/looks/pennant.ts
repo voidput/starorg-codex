@@ -16,5 +16,5 @@ export default themeLook('pennant', 71, 'Pennant', 'Navy with blue, yellow, whit
   type: { face: 'barlow_condensed', label_size: 14, value_size: 27, caps: true },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },
   frame: { frame: 'box', title_at: 'inside', rail: 'left', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off', rail_size: 16 },
-  variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
+  variants: { instrument: 'blade', bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
 });

@@ -54,6 +54,9 @@ fn written(d: &Design) -> Json {
     if d.follow_maker {
         j["follow_maker"] = json!(true);
     }
+    if let Some(i) = &d.instrument {
+        j["instrument"] = json!(i);
+    }
     if let Some(l) = &d.logic {
         let rules: Vec<Json> = l
             .rules

@@ -108,7 +108,7 @@ test('nothing to show says why', () => {
   assert.equal(emptyText('party', at('live'), 2), null);
   // Even if something came along.
   assert.equal(emptyText('party', { ...at('live'), state: 'device' }, 2), 'Not shown on this device');
-  assert.equal(emptyText('party', { ...at('live'), state: 'absent' }, 2), 'Not in this version');
+  assert.equal(emptyText('party', { ...at('live'), state: 'absent' }, 2), 'Needs the relay plugin, which is not part of this version');
   assert.deepEqual([linkView(at('live'))!.word, linkView(at('lost'))!.word, linkView(NO_TEAM)!.word, linkView({ ...NO_TEAM, state: 'device' })], ['LIVE', 'LINK LOST', 'OFF', null]);
 });
 

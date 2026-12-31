@@ -10,10 +10,12 @@
    * sideways drag on it must reach the strip, or a swipe would never change the page.
    */
   import type { Snippet } from 'svelte';
+  import { keepDragsQuiet, setSwipedPage } from '@/lib/cockpit/swipePage';
   import { DISPLAY_PAGES, pageAt, type DisplayPage } from '@/lib/display';
 
   let { page, onpage, pages, order = DISPLAY_PAGES }: { page: DisplayPage; onpage: (p: DisplayPage) => void; pages: Record<DisplayPage, Snippet>; order?: readonly DisplayPage[] } = $props();
 
+  setSwipedPage();
   let strip = $state<HTMLDivElement | null>(null);
   /** A tab asked for this page: scroll positions on the way there do not select pages. */
   let goingTo: DisplayPage | null = null;
@@ -93,7 +95,7 @@
   });
 </script>
 
-<div bind:this={strip} class="td-pages flex h-full min-h-0 overflow-x-auto overflow-y-hidden" onscroll={onScroll} onscrollend={settle}>
+<div bind:this={strip} {@attach keepDragsQuiet} class="td-pages flex h-full min-h-0 overflow-x-auto overflow-y-hidden" onscroll={onScroll} onscrollend={settle}>
   {#each order as p (p)}
     <div id="td-panel-{p}" role="tabpanel" aria-labelledby="td-tab-{p}" tabindex={p === page ? 0 : -1} inert={p !== page} class="td-page @container/tele focus-visible:ring-ring h-full w-full min-w-full shrink-0 px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-inset">
       {@render pages[p]()}

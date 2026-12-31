@@ -10,6 +10,7 @@ import { BUILTIN_OVERLAYS } from '../designer/builtins/overlays.ts';
 import { exportDesign, exportOverlay, exportPanel } from '../designer/share.ts';
 import { designsOf, loadLayouts } from '../designer/layouts.ts';
 import { demoCockpitDoc } from './mock-cockpit.ts';
+import { createLiveDraftsMock } from './mock-draft-live.ts';
 
 type Doc = { name: string; panels: Record<string, any>[]; layouts: Record<string, any>[] };
 
@@ -47,12 +48,25 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
   let pictures: D.DesignPicture[] = [];
   const answers: D.DesignPictureAnswer[] = [];
   const listeners = new Set<() => void>();
-  const changed = () => setTimeout(() => listeners.forEach((f) => f()), 0);
+  const changed = () => {
+    live.follow();
+    setTimeout(() => listeners.forEach((f) => f()), 0);
+  };
   const now = Math.floor(Date.now() / 1000);
   const add = (n: number, document: unknown, more: Partial<D.DesignDraft> = {}) => {
-    const d: D.DesignDraft = { id: `draft-${n.toString(16).padStart(16, '0')}`, kind: 'design', name: (document as Doc).name ?? 'Draft', created: now - 600 + n, updated: now - 240, round: 1, replaces: null, own: {}, answered: false, document: document as never, ...more };
-    drafts = [...drafts.filter((x) => x.id !== d.id), d];
+    const d: D.DesignDraft = { id: `draft-${n.toString(16).padStart(16, '0')}`, kind: 'design', name: (document as Doc).name ?? 'Draft', created: now - 600 + n, updated: now - 240, round: 1, restored: null, rounds: [], comments: { open: 0, seen: 0, answered: 0 }, waiting: false, replaces: null, own: {}, answered: false, document: document as never, ...more };
+    const before = drafts.find((x) => x.id === d.id);
+    if (before) live.keep(before);
+    drafts = [...drafts.filter((x) => x !== before), d];
   };
+  // The comments, earlier rounds and the display (mock-draft-live.ts), over the drafts here.
+  const live = createLiveDraftsMock({
+    find: (id) => (on ? drafts.find((d) => d.id === id) : undefined),
+    replace(d) {
+      drafts = drafts.map((x) => (x.id === d.id ? d : x));
+      changed();
+    },
+  });
   const change = { replaces: { id: 'design-demo0001', rev: 1 }, own: { u0: 'panel-demo0001' } };
   if (mode === 'new' || mode === 'round' || mode === 'many') add(1, document('new'));
   if (mode === 'change' || mode === 'many' || mode === 'twice') add(2, document('change'), { ...change, round: 3 });
@@ -63,7 +77,7 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
   if (mode === 'round') setTimeout(() => (add(1, { ...document('new'), name: 'Mining run 2' }, { round: 2 }), changed()), 2500);
   const find = (id: string, round: number) => (on ? drafts.find((d) => d.id === id && d.round === round) : undefined);
   const handlers = {
-    design_drafts_get: (): D.DesignDraftsView => (on ? { on, too_many: mode === 'crowded', drafts: structuredClone(drafts), pictures: structuredClone(pictures) } : { on, too_many: false, drafts: [], pictures: [] }),
+    design_drafts_get: (): D.DesignDraftsView => (on ? { on, too_many: mode === 'crowded', drafts: structuredClone(drafts.map(live.view)), pictures: structuredClone(pictures) } : { on, too_many: false, drafts: [], pictures: [] }),
     design_draft_answer: ({ req }: { req: D.DesignDraftAnswer }): boolean => {
       const d = find(req.id, req.round);
       if (!d) return false;
@@ -92,6 +106,7 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
       if (n !== pictures.length) answers.push(req);
       return n !== pictures.length;
     },
+    ...live.handlers,
   };
   return {
     handlers,
@@ -101,6 +116,17 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
       pictures = [...pictures, p];
       changed();
     },
+    /** The assistant hands in the next round of a draft, reads, answers and waits (scripts, `live`). */
+    live,
+    round(id: string, document: unknown) {
+      const d = drafts.find((x) => x.id === id);
+      if (!d) return;
+      live.keep(d);
+      drafts = drafts.map((x) => (x === d ? { ...d, name: (document as Doc).name ?? d.name, round: d.round + 1, restored: null, updated: Math.floor(Date.now() / 1000), answered: false, document: document as never } : x));
+      changed();
+    },
+    onComments: live.onComments,
+    onDisplay: live.onDisplay,
     isOn: () => on,
     setOn(v: boolean) {
       on = v;

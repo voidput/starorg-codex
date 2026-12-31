@@ -10,6 +10,6 @@ export default makerLook(
     type: { face: 'orbitron', value_face: 'inter', label_size: 12, value_size: 22, caps: true },
     effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'grid', motion: 'slide' },
     frame: { frame: 'cut', title_at: 'bar', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'solid', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ladder' },
+    variants: { instrument: 'claw', bar: 'solid', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ladder' },
   },
 );

@@ -6,8 +6,8 @@
  * - `useDisplayAutoOpen`: the main window calls it once while it initialises (App.svelte). It
  *   feeds the game status (`app.overview`), the display's open state and the stream to
  *   `autoOpenStep` and carries out what it says:
- *   - open: as "Open cockpit" does (what was opened last, a display or a set, where and
- *     how it was: `displays.openLast`), but without taking the focus from the game; close: only
+ *   - open: the display set chosen under "Which" (`displays.openSet`), or, as "Open cockpit"
+ *     does, what was opened last (a display or a set, where and how it was: `displays.openLast`), but without taking the focus from the game; close: only
  *     the displays opened here;
  *   - hold / release: the background stream for "on a server" (`telemetry.start(target,
  *     'background')` / `telemetry.release('background')`, the hold reasons in
@@ -26,17 +26,21 @@ import {
   DISPLAY_AUTO_EVERY_KEY,
   DISPLAY_AUTO_OPEN_KEY,
   DISPLAY_AUTO_TRIGGER_KEY,
+  DISPLAY_AUTO_WHAT_KEY,
   autoHoldFailed,
   autoOpenFailed,
   autoOpenStep,
   autoSwitchOn,
+  autoWhat,
   onServer,
   parseAutoSwitch,
+  parseAutoWhat,
   parseCheckEvery,
   parseTrigger,
   statusReadEveryMs,
   type AutoOpenState,
   type AutoTrigger,
+  type AutoWhatSaved,
   type CheckEvery,
 } from '@/lib/displayAutoOpen';
 import type { DisplaySlot } from '@/lib/display';
@@ -60,6 +64,8 @@ class AutoOpenSetting {
   close = $state(autoSwitchOn({ getItem: get }, DISPLAY_AUTO_CLOSE_KEY));
   trigger = $state<AutoTrigger>(parseTrigger(get(DISPLAY_AUTO_TRIGGER_KEY)));
   every = $state<CheckEvery>(parseCheckEvery(get(DISPLAY_AUTO_EVERY_KEY)));
+  /** Which: what was opened last, or a display set. */
+  what = $state<AutoWhatSaved>(parseAutoWhat(get(DISPLAY_AUTO_WHAT_KEY)));
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -68,6 +74,7 @@ class AutoOpenSetting {
       else if (e.key === DISPLAY_AUTO_CLOSE_KEY) this.close = parseAutoSwitch(e.newValue) ?? false;
       else if (e.key === DISPLAY_AUTO_TRIGGER_KEY) this.trigger = parseTrigger(e.newValue);
       else if (e.key === DISPLAY_AUTO_EVERY_KEY) this.every = parseCheckEvery(e.newValue);
+      else if (e.key === DISPLAY_AUTO_WHAT_KEY) this.what = parseAutoWhat(e.newValue);
     });
   }
 
@@ -89,6 +96,11 @@ class AutoOpenSetting {
   setTrigger(t: AutoTrigger): boolean {
     this.trigger = t;
     return this.#save(DISPLAY_AUTO_TRIGGER_KEY, t);
+  }
+
+  setWhat(w: AutoWhatSaved): boolean {
+    this.what = w;
+    return this.#save(DISPLAY_AUTO_WHAT_KEY, w);
   }
 
   setEvery(s: CheckEvery): boolean {
@@ -120,7 +132,8 @@ export function useDisplayAutoOpen(): void {
       }
       // Loaded when it is needed: it brings the screen designs, which the app's start does not.
       const { displays } = await import('@/lib/stores/displays.svelte');
-      opened = await displays.openLast();
+      const what = autoWhat(autoOpenSetting.what, displays.sets);
+      opened = what.kind === 'set' ? await displays.openSet(what.set, false) : await displays.openLast();
       // Nothing opened here (a set of phones and tablets only): no display to wait for or to close.
       if (!opened.length) {
         st = autoOpenFailed(st);

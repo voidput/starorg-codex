@@ -13,7 +13,7 @@
   import { signalWords } from '@/lib/designer/catalog';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { failureWords } from '@/lib/designer/lookEdit';
-  import { signalsOf } from '@/lib/designer/panel';
+  import { isPressPath, signalsOf } from '@/lib/designer/panel';
   import { isPositionSignal } from '@/lib/designer/values';
   import type { LookPreview, PanelPreview } from '@/lib/designer/share';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
@@ -37,7 +37,7 @@
             <span class="font-semibold">{b.actionName}</span>
             <span class="mono text-muted-foreground text-[11px]">{b.action}</span>
             {#if b.relabelled}<span class="text-warning rounded border border-current px-1 text-[10.5px] font-semibold">RELABELLED</span>{/if}
-            {#if b.dangerous}<span class="text-destructive rounded border border-current px-1 text-[10.5px] font-semibold">DANGEROUS: ASKS EVERY TIME</span>{/if}
+            {#if b.dangerous}<span class="text-destructive rounded border border-current px-1 text-[10.5px] font-semibold">DANGEROUS: {isPressPath(b.path) ? 'HELD FOR 1 SECOND FIRST' : 'ASKS EVERY TIME'}</span>{/if}
             {#if p.unlisted.includes(b.action)}<span class="text-muted-foreground text-[11px]">(the game does not list it now: shown disabled)</span>{/if}
           </li>
         {/each}

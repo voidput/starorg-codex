@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Settings > Game: Install (game folder, channels, default channel, "Always apply automatically
-   * when needed", "Show older channels", run setup again, re-scan), Launch hooks and Game data
+   * when needed", "Show older channels", open setup, re-scan), Launch hooks and Game data
    * (prebuilt datasets).
    */
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -82,7 +82,7 @@
           />
         </div>
       {:else}
-        <p class="text-muted-foreground">No game install chosen yet. Run setup to pick one.</p>
+        <p class="text-muted-foreground">No game install chosen yet. Open setup to pick one.</p>
       {/if}
       <SwitchRow
         id="set-auto-apply"
@@ -116,7 +116,7 @@
         {/if}
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button id="set-setup-again" variant="outline" size="sm" onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Run setup again</Button>
+        <Button id="set-setup-again" variant="outline" size="sm" onclick={() => app.openWizard()}><Wand aria-hidden="true" /> Open setup</Button>
         <Button id="set-rescan" variant="outline" size="sm" disabled={rescanning} onclick={rescan}><FolderSearch aria-hidden="true" /> {rescanning ? 'Looking…' : 'Re-scan for installs'}</Button>
       </div>
     </Card.Content>

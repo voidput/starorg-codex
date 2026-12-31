@@ -29,7 +29,7 @@ One list, top to bottom (`navGroups` in `app/src/lib/nav.ts`):
 |---|---|
 | no heading | Home |
 | Game text (`text`) | Enhancements, Strings, Patches, Backups (from App; keeps Alt+7) |
-| My stuff (`mine`) | Ships, Blueprints |
+| My stuff (`mine`) | Ships, Blueprints, Trade log while its plugin is on |
 | Game data (`data`) | Shops, Commodities, Mining, Loot, Wikelo, Navigation while its plugin is on |
 | Live (`live`) | Live telemetry, Missions & stats, Sharing > Programs on this PC, Team relay, Phone or tablet |
 | Overlays & screens (`screens`) | Designer, Game overlay, Stream overlay, Cockpits |

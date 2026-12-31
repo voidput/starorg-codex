@@ -3596,6 +3596,9 @@ pub struct WindowSettingsRequest {
     pub minimize_to_tray: bool,
     /// The app starts without showing its window (in the tray, else minimized).
     pub start_minimized: bool,
+    /// With `start_minimized`: on the taskbar, not in the tray.
+    #[serde(default)]
+    pub start_to_taskbar: bool,
 }
 
 /// Settings > Look and window: the saved switches and whether this desktop has a tray.
@@ -3604,6 +3607,8 @@ pub struct WindowSettings {
     pub close_to_tray: bool,
     pub minimize_to_tray: bool,
     pub start_minimized: bool,
+    #[serde(default)]
+    pub start_to_taskbar: bool,
     /// False when no tray icon can be shown here (Linux without an AppIndicator library or
     /// without a tray in the panel). Then close quits, minimize minimizes to the taskbar and
     /// "Start minimized" starts minimized to the taskbar.
@@ -3616,6 +3621,7 @@ impl WindowSettingsRequest {
             close_to_tray: self.close_to_tray,
             minimize_to_tray: self.minimize_to_tray,
             start_minimized: self.start_minimized,
+            start_to_taskbar: self.start_to_taskbar,
         }
     }
 }
@@ -3626,6 +3632,7 @@ impl WindowSettings {
             close_to_tray: p.close_to_tray,
             minimize_to_tray: p.minimize_to_tray,
             start_minimized: p.start_minimized,
+            start_to_taskbar: p.start_to_taskbar,
             tray_available,
         }
     }
@@ -3635,8 +3642,40 @@ impl WindowSettings {
             close_to_tray: self.close_to_tray,
             minimize_to_tray: self.minimize_to_tray,
             start_minimized: self.start_minimized,
+            start_to_taskbar: self.start_to_taskbar,
         }
     }
+}
+
+/// "Start StarOrg Codex when the PC starts": what the system has now ([`crate::autostart`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AutostartState {
+    /// No entry of this app.
+    Off,
+    /// The entry starts this copy.
+    On,
+    /// The entry starts another copy, or this one before it was moved.
+    OtherCopy,
+    /// The entry is there, and the desktop (or Windows) has it switched off.
+    OffInSystem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutostartStatus {
+    /// False: it cannot be changed here; `reason` says why.
+    pub available: bool,
+    pub reason: Option<String>,
+    pub state: AutostartState,
+    /// The program the entry starts; null with no entry.
+    pub command: Option<String>,
+    /// The program this copy would write; null when it cannot.
+    pub this: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutostartRequest {
+    pub on: bool,
 }
 
 /// One area of what the app keeps on this PC (Settings > Storage and help).
@@ -3668,6 +3707,9 @@ pub enum StorageAreaId {
     /// Live telemetry (experimental): the user's own alert sounds, copied in when picked
     /// (`<data>/telemetry/sounds/`; not in the cache, bounded by its writer).
     TelemetrySounds,
+    /// Trade log (experimental plugin): the commodity trades from Game.log
+    /// (`<data>/telemetry/trades/`; not in the cache, bounded by its writer).
+    TradeLog,
     /// `global.ini` backups (app data folder; not in the cache, not under its cap).
     Backups,
 }
@@ -3697,7 +3739,7 @@ pub struct StorageStatus {
     pub total_bytes: u64,
     /// In a fixed order: game data, WHERE TO GET, UEX, asset exports, temporary, live
     /// telemetry schemas, live telemetry recordings, live telemetry session history, live
-    /// telemetry mission history, live telemetry alert sounds, backups.
+    /// telemetry mission history, live telemetry alert sounds, trade log, backups.
     pub areas: Vec<StorageArea>,
     /// The asset cache's own cap.
     pub asset_cap_bytes: u64,
@@ -3805,6 +3847,7 @@ impl StorageStatus {
                         StorageAreaId::TelemetrySounds,
                         "Live telemetry alert sounds",
                     ),
+                    Area::TradeLog => (StorageAreaId::TradeLog, "Trade log"),
                     Area::Backups => (StorageAreaId::Backups, "global.ini backups"),
                 };
                 StorageArea {
@@ -3818,7 +3861,8 @@ impl StorageStatus {
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
-                        | Area::TelemetrySounds => false,
+                        | Area::TelemetrySounds
+                        | Area::TradeLog => false,
                         Area::AssetExports => assets_inside_cache,
                         _ => true,
                     },

@@ -18,13 +18,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 8] = [
     "design_guide",
     "designs_list",
     "design_read",
     "design_draft",
     "design_picture",
     "design_draft_status",
+    "design_draft_wait",
+    "design_comment_answer",
 ];
 
 struct NoExtract;
@@ -203,12 +205,14 @@ fn off_the_tools_are_neither_listed_nor_callable_and_the_switch_is_read_each_tim
 }
 
 #[test]
-fn only_design_draft_writes_and_it_says_so() {
+fn only_drafts_and_answers_write_and_they_say_so() {
     let p = Player::new(true);
     let a = stdio(&p)(&request("tools/list", json!({})));
     for t in &a["result"]["tools"].as_array().unwrap()[30..] {
         let an = &t["annotations"];
-        assert_eq!(an["readOnlyHint"], t["name"] != "design_draft", "{t}");
+        let writes =
+            ["design_draft", "design_comment_answer"].contains(&t["name"].as_str().unwrap());
+        assert_eq!(an["readOnlyHint"], !writes, "{t}");
         assert_eq!(an["destructiveHint"], false);
         assert_eq!(an["openWorldHint"], false);
         assert_eq!(t["inputSchema"]["additionalProperties"], false);
@@ -683,6 +687,49 @@ fn a_value_of_this_pc_is_drawn_and_in_no_rule() {
     assert_eq!(f["path"], "panels.0.elements.0.show.signal");
 }
 
+/// The server the player is on: a draft may show the values for it, in no rule, and the identity
+/// signals of the same thing are still refused by name.
+#[test]
+fn the_server_parts_are_accepted_and_the_identity_ones_are_not() {
+    let mut doc = guide::ready_made(Kind::Panel)["builtin-place"]["document"].clone();
+    let found = |doc: &Value| {
+        // One player each: only so many drafts may wait.
+        let p = Player::new(true);
+        let ask = stdio(&p);
+        let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+        let f = a["found"].as_array().unwrap().iter();
+        f.map(|f| {
+            let s = |k: &str| f[k].as_str().unwrap().to_owned();
+            (s("path"), s("what"))
+        })
+        .collect::<Vec<_>>()
+    };
+    let part = |id: &str| json!([{"kind": "readout", "at": [0, 0, 24, 12], "signal": id}]);
+    let at = |path: &str, what: &str| vec![(path.to_owned(), what.to_owned())];
+    for id in [
+        "pc.shard",
+        "pc.region",
+        "pc.server",
+        "pc.region.code",
+        "pc.shard.number",
+        "pc.shard.id",
+        "pc.channel",
+        "pc.server.time",
+        "pc.queue.eta",
+    ] {
+        doc["panels"][0]["elements"] = part(id);
+        assert_eq!(found(&doc), [], "{id}");
+        doc["panels"][0]["elements"][0]["show"] = json!({"signal": id, "is": "Mock"});
+        let want = at("panels.0.elements.0.show.signal", "bad_rule");
+        assert_eq!(found(&doc), want, "{id}");
+    }
+    for id in ["identity.shard", "identity.shard_id"] {
+        doc["panels"][0]["elements"] = part(id);
+        let want = at("panels.0.elements.0.signal", "identity_signal");
+        assert_eq!(found(&doc), want, "{id}");
+    }
+}
+
 #[test]
 fn dangerous_actions_identity_signals_and_unknown_parts_are_told_by_place() {
     let p = Player::new(true);
@@ -741,6 +788,46 @@ fn dangerous_actions_identity_signals_and_unknown_parts_are_told_by_place() {
         .unwrap()
         .unwrap();
     assert_eq!(stored.document, d);
+
+    // An indicator's press: one of its two actions at least, and a hold is never a dangerous one.
+    d["panels"][0]["elements"] = json!([
+        {"kind": "lamp", "at": [0, 0, 4, 4], "signal": "control.gear", "press": {}},
+        {"kind": "lamps", "at": [4, 0, 4, 4], "items": [
+            {"signal": "control.gear", "press": {"tap": "v_lights", "hold": "v_self_destruct"}},
+            {"signal": "control.gear", "press": {"tap": "v_self_destruct"}},
+            {"signal": "control.gear", "press": {"hold": "v_lights"}},
+        ]},
+    ]);
+    let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+    let press: Vec<(&str, &str, bool)> = a["found"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["path"].as_str().unwrap().contains(".press"))
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap(),
+                f["what"].as_str().unwrap(),
+                f["detail"].as_str().unwrap().contains("dropped"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        press,
+        [
+            ("panels.0.elements.0.press", "missing", true),
+            (
+                "panels.0.elements.1.items.0.press.hold",
+                "dangerous_action",
+                true
+            ),
+            (
+                "panels.0.elements.1.items.1.press.tap",
+                "dangerous_action",
+                false
+            ),
+        ]
+    );
 
     // A flood of faults stays a short answer.
     d["panels"][0]["elements"] = (0..2000).map(|_| json!({"kind": "x"})).collect();
@@ -1330,7 +1417,14 @@ fn two_assistants_on_one_draft_do_not_write_over_each_other() {
         };
         assert_eq!(next(1).unwrap()["round"], 2, "{what}");
         let e = next(1).unwrap_err();
-        assert!(e.contains("round 2 now"), "{e}");
+        assert!(
+            e.contains("round 2 now: another round was handed in"),
+            "{e}"
+        );
+        assert!(
+            e.contains("with_document true") && !e.contains("without"),
+            "{e}"
+        );
         assert_eq!(next(2).unwrap()["round"], 3);
     }
 }

@@ -35,6 +35,8 @@ export interface HelpHost {
 }
 /** How long the key is held before it calls. */
 export const HELP_HOLD_MS = 600;
+/** A finger that went further than this from where it began is no press (as hold.ts `SLOP_PX`). */
+export const HELP_SLOP_PX = 12;
 
 export const TEAM_LABEL = { party: 'PARTY', fleet: 'FLEET', target: 'TARGET', help: 'NEED HELP', squad: 'MY SQUAD' } as const;
 
@@ -427,13 +429,16 @@ export function linkView(f: TeamFeed): LinkView | null {
   return l === 'live' ? { word: 'LIVE', lamp: 'live' } : l === 'lost' ? { word: 'LINK LOST', lamp: 'left' } : l === 'connecting' ? { word: 'CONNECTING', lamp: 'stale' } : { word: 'OFF', lamp: 'dashed' };
 }
 
+/** In a build without the relay (every shipped one since 2.3): the parts stay in a design and say this. */
+export const TEAM_ABSENT = 'Needs the relay plugin, which is not part of this version';
+
 export type TeamPart = keyof typeof TEAM_LABEL;
 /**
  * Why there is nothing to draw, in words; null while there is something. `o`: a party's squad
  * options ("My squad only" on a stream lists nobody).
  */
 export function emptyText(part: TeamPart, f: TeamFeed, n: number, o: SquadOpts = {}): string | null {
-  if (f.state === 'absent') return 'Not in this version';
+  if (f.state === 'absent') return TEAM_ABSENT;
   if (f.state === 'device') return 'Not shown on this device';
   if (n > 0) return null;
   const l = f.team?.link ?? 'off';

@@ -7,7 +7,7 @@
 import type { PluginGrant, PluginInfo, PluginList, PluginParty, PluginRef } from './contract/plugins';
 import type { StatusTone } from './format';
 
-/** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
+/** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). No row in a build without it. */
 export const RELAY_PLUGIN = 'tools.starorg.relay';
 
 /** The local MCP server's plugin id: its page holds the connection details (McpPluginRow.svelte). */
@@ -62,6 +62,9 @@ export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
 export const SETTINGS_BACKUP_PLUGIN = 'tools.starorg.settingsbackup';
 
+/** The Trade log's plugin id. */
+export const TRADE_LOG_PLUGIN = 'tools.starorg.tradelog';
+
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
 
@@ -94,6 +97,16 @@ export function pluginPhase(list: PluginList | null, id: string, failed = false)
   if (!p) return 'unknown';
   if (p.state.state === 'unavailable') return 'unavailable';
   return p.enabled ? 'on' : 'off';
+}
+
+/**
+ * The plugin is not in this version: the list was read and has no row for it (the relay since 2.3),
+ * or its row says so. A host that could not build its list says nothing about it.
+ */
+export function pluginAbsent(list: PluginList | null, id: string): boolean {
+  if (!list || !Array.isArray(list.plugins)) return false;
+  const p = list.plugins.find((x) => x.id === id);
+  return p ? p.state.state === 'unavailable' : !list.error;
 }
 
 /** The plugins as a tree: each under the first plugin it needs, in the host's order. */

@@ -7,6 +7,7 @@
    * `now` and `stale` come from the caller. Buttons and history lines need the app (its press
    * book, its history ring): the caller passes `button` / `spark`; without them a button draws as
    * its state lamp and a history line as N/A.
+   * An indicator with a `press` gets the caller's `press` laid over it, else it is only read.
    *
    * - `elementsFor(panel, rule, shape)` decides what shows (rules, stacks, the arrangement for the
    *   tile's own shape); each element sits on the 24 by 24 inner grid, drawn by its own component
@@ -33,11 +34,11 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type LampItem, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { BODY_SIGNALS } from '@/lib/designer/body';
   import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
   import { QT_FLOOR_PC } from '@/lib/designer/qtFloorPart';
-  import { FACE_STACK, lookToCssVars, sureColours, type Look } from '@/lib/designer/look';
+  import { FACE_STACK, lookToCssVars, parseColour, sureColours, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { defOf, originWords } from '@/lib/designer/pluginValues';
@@ -50,13 +51,13 @@
   import { READY_TIMERS_TITLE, timersGone } from '@/lib/designer/timersPart';
   import { READY_DAYLIGHT_TITLE, daylightGone } from '@/lib/designer/daylightPart';
   import { SILENT_SHORT, neverShown, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
-  import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
   import TextElement from './elements/TextElement.svelte';
   import BarElement from './elements/BarElement.svelte';
   import GaugeElement from './elements/GaugeElement.svelte';
   import TapeElement from './elements/TapeElement.svelte';
   import CompassElement from './elements/CompassElement.svelte';
+  import type { Instrument } from '@/lib/designer/instrumentStyle';
   import LampFace from './elements/LampFace.svelte';
   import LampsElement from './elements/LampsElement.svelte';
   import ShieldElement from './elements/ShieldElement.svelte';
@@ -89,6 +90,7 @@
   import { outsideOf, outsideWords, seatNow } from '@/lib/designer/seat';
   import './customPanel.css';
   import './instruments.css';
+  import './instrumentStyle.css';
   import './palette.css';
   import './jumpView.css';
 
@@ -101,12 +103,13 @@
     stale,
     input = 'pointer',
     context = null,
-    preview = false,
+    preview = false, overlay = false,
     performance = false,
     scale = 1,
     own = 1,
     turn = 0,
     button = undefined,
+    press = undefined,
     spark = undefined,
     history = undefined,
     team = NO_TEAM,
@@ -124,7 +127,7 @@
     stale: boolean;
     input?: InputKind;
     context?: FollowPage | null;
-    preview?: boolean;
+    /** Drawn as on a stream or over the game: nothing under a bare panel. */ overlay?: boolean; preview?: boolean;
     /** The overlay's performance mode: effects and backdrops off. */
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
@@ -133,6 +136,8 @@
     own?: number;
     turn?: number;
     button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
+    /** The press laid over an indicator (or a lamp of a grid) that has one; without it, and on a view-only screen, the indicator alone is drawn. */
+    press?: Snippet<[DrawElement | LampItem, { rule: RuleValues; now: number; pressable: boolean; preview: boolean }]>;
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
     history?: ChartHistory | null;
@@ -184,6 +189,8 @@
   /** Names too long for a wide face in this panel: its body is set in the plain one. */
   const plain = $derived(namesTight(shown, w, wide, vars['--look-readout-variant']));
   const cellWide = $derived(plain ? 1 : wide);
+  /** The form of the look's scales (lib/designer/instrumentStyle.ts). */
+  const instrument = $derived((vars['--look-instrument-variant'] ?? 'classic') as Instrument);
   const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
   const title = $derived(panel.title ?? panel.name);
   /** Whose live values it shows, of every arrangement and whatever its rules show now; null: no plugin's. */
@@ -194,6 +201,8 @@
   /** The title too, where even 11 px of the wide face would cut it. */
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
+  /** Indicators take a press here, or (a preview) show that they would. */
+  const presses = $derived(!!press && (pressable || preview));
 
   /** Its text size; a team part's `size` is how much of a member it shows, not a text size. */
   const sizeOf = (e: DrawElement): TextSize | undefined => ('size' in e && e.kind !== 'party' && e.kind !== 'fleet' ? e.size : undefined);
@@ -270,8 +279,12 @@
   const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e })));
 </script>
 
+{#snippet over(e: DrawElement | LampItem)}
+  {#if press && presses && 'press' in e && e.press}{@render press(e, { rule, now, pressable: pressable && !preview, preview })}{/if}
+{/snippet}
+
 <section
-  class={cn('cp', klass)}
+  class={['cp', klass]}
   {style}
   aria-labelledby="{uid}-title"
   data-frame={vars['--look-frame']}
@@ -285,6 +298,7 @@
   data-glow-on={vars['--look-glow-on']}
   data-motion={vars['--look-motion']}
   data-bar={vars['--look-bar-variant']}
+  data-instrument={instrument}
   data-gauge={vars['--look-gauge-variant']}
   data-readout={vars['--look-readout-variant']}
   data-lamp={vars['--look-lamp-variant']}
@@ -296,6 +310,8 @@
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
+  data-ground={(bare && !overlay && game === null && !team.quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
+  data-black={/^#000000(ff)?$/i.test(look.colour.surface) || undefined}
   data-woke={woke || undefined}
   data-from={from ? '' : undefined}
 >
@@ -318,7 +334,7 @@
       {#each items as { k, e } (k)}
         <!-- Its own reading: another signal of the panel does not redraw it. -->
         {@const b = boundOf(e)}
-        <div class="cp-el" data-kind={e.kind} data-size={sizeOf(e)} style={place(e)}>
+        <div class="cp-el" data-kind={e.kind} data-at={e.at.join(' ')} data-reads={'signal' in e ? e.signal : 'action' in e ? e.action : undefined} data-size={sizeOf(e)} data-press={(presses && 'press' in e && !!e.press) || undefined} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} wide={cellWide} />
           {:else if e.kind === 'text'}
@@ -326,17 +342,17 @@
           {:else if e.kind === 'bar'}
             <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'gauge'}
-            <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} />
+            <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} />
           {:else if e.kind === 'tape'}
-            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} labelPx={typeOf(e).label} />
+            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} {instrument} flip={e.at[0] === 0 && e.at[2] < 24} labelPx={typeOf(e).label} />
           {:else if e.kind === 'compass'}
-            <CompassElement el={e} r={b.r} def={b.def} wrong={b.wrong} />
+            <CompassElement el={e} r={b.r} def={b.def} wrong={b.wrong} {instrument} />
           {:else if e.kind === 'lamp'}
             <LampFace label={e.label ?? e.signal.split('.').at(-1) ?? ''} icon={e.icon} map={e.map} r={b.r} def={b.def} tone={toneFor(b.r, undefined, b.def)} wrong={b.wrong} />
           {:else if e.kind === 'lamps'}
-            <LampsElement el={e} {values} wide={cellWide} />
+            <LampsElement el={e} {values} wide={cellWide} over={presses ? over : undefined} />
           {:else if e.kind === 'shield'}
-            <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} {values} />
+            <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} {values} {instrument} />
           {:else if e.kind === 'spark'}
             {#if spark}{@render spark(e, b.wrong || !b.def)}{:else}<MissingFace r={{ t: 'na' }} />{/if}
           {:else if e.kind === 'timer'}
@@ -366,9 +382,9 @@
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
-            <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} wide={cellWide} />
+            <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'dial'}
-            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {instrument} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'steps'}
             <StepsElement el={e} {values} {rule} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'progress'}
@@ -380,7 +396,7 @@
           {:else if e.kind === 'clock'}
             <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'ship'}
-            <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
+            <ShipElement el={e} {instrument} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'body'}
             <BodyElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'jump_view'}
@@ -392,6 +408,7 @@
           {:else}
             <PlaceholderElement el={e} />
           {/if}
+          {@render over(e)}
         </div>
       {/each}
     {/if}

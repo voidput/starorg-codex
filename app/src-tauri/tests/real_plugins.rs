@@ -155,21 +155,22 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
     assert_eq!(l.api, "1");
     assert_eq!(l.error, None);
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "tools.starorg.telemetry",
-            "tools.starorg.bridge",
-            "tools.starorg.mcp",
-            "tools.starorg.virpil",
-            "tools.starorg.relay",
-            "tools.starorg.joysticks",
-            "tools.starorg.nav",
-            "tools.starorg.settingsbackup",
-            "tools.starorg.devtools",
-            "tools.starorg.dumpers"
-        ]
-    );
+    let mut want = vec![
+        "tools.starorg.telemetry",
+        "tools.starorg.bridge",
+        "tools.starorg.mcp",
+        "tools.starorg.virpil",
+        "tools.starorg.relay",
+        "tools.starorg.joysticks",
+        "tools.starorg.nav",
+        "tools.starorg.settingsbackup",
+        "tools.starorg.tradelog",
+        "tools.starorg.devtools",
+        "tools.starorg.dumpers",
+    ];
+    // The relay is in the list only in a build with its feature (not the default one).
+    want.retain(|id| *id != "tools.starorg.relay" || cfg!(feature = "relay"));
+    assert_eq!(ids, want);
     // Nothing on in a new config: no grant, nothing started.
     assert!(l.plugins.iter().all(|p| !p.enabled && p.grants.is_empty()));
     assert!(f.backend.plugins_audit().unwrap().entries.is_empty());
@@ -412,4 +413,163 @@ fn a_new_user_turns_developer_tools_on_with_both_exports_off() {
         .unwrap();
     assert_eq!(exports(&l)[0], ("model_exports".to_string(), true));
     f.backend.plugins_host().shutdown();
+}
+
+/// A build without the relay (the default since 2.3) over what a 2.2 build left behind with
+/// sharing on and consented to: the app starts, streams and saves other settings, and the relay
+/// is neither asked nor read. `[relay]`, the signed-out marks and the kept secrets stay as they
+/// were, byte for byte, for 2.2 or the plugin to come.
+#[cfg(not(feature = "relay"))]
+mod without_the_relay {
+    use super::*;
+    use starorg_codex_app::contract::relay::RelayBackend;
+    use starorg_codex_app::contract::types::TokenStoreKind;
+    use starorg_codex_app::relay::{RelayAuth, RelayDeps, SignInFail};
+    use starorg_codex_app::tokens::{DeleteError, Slot, TokenStore};
+    use starorg_relay::{ClientToken, RelayAddress, TokenGrant};
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    const LEFT_BY_2_2: &str = "\n[relay]\nplugin = true\nenabled = true\nconsent = 2\nteam = true\n\
+        address = \"wss://relay.example.org\"\nroom = \"alpha\"\nmember_name = \"Test Pilot\"\n\
+        room_id = \"0123456789abcdef0123456789abcdef\"\non_start = \"reconnect\"\n\
+        leave_after_min = 5\nresume = [\"share\", \"team\"]\nkept_by_a_newer_build = 7\n\n\
+        [relay.groups]\nship = true\nlocation = true\n";
+
+    /// Counts every keyring call, sign-in, renewal and question to the relay.
+    struct Counts(Arc<AtomicU32>);
+
+    impl Counts {
+        fn hit(&self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    impl TokenStore for Counts {
+        fn get(&self, _: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+            self.hit();
+            Err("not to be read".into())
+        }
+        fn set(&self, _: Slot, _: &str) -> Result<TokenStoreKind, String> {
+            self.hit();
+            Err("not to be written".into())
+        }
+        fn delete(&self, _: Slot) -> Result<(), DeleteError> {
+            self.hit();
+            Ok(())
+        }
+    }
+
+    impl RelayAuth for Counts {
+        fn sign_in(
+            &self,
+            _: &RelayAddress,
+            _: &dyn Fn(&str) -> Result<(), String>,
+            _: &dyn Fn() -> bool,
+        ) -> Result<TokenGrant, SignInFail> {
+            self.hit();
+            Err(SignInFail::Cancelled)
+        }
+        fn refresh(&self, _: &RelayAddress, _: &ClientToken) -> Result<TokenGrant, String> {
+            self.hit();
+            Err("not to be asked".into())
+        }
+        fn answers(&self, _: &RelayAddress) -> Result<(), String> {
+            self.hit();
+            Err("not to be asked".into())
+        }
+        fn my_rooms(&self, _: &RelayAddress, _: &ClientToken) -> starorg_relay::MyRooms {
+            self.hit();
+            starorg_relay::MyRooms::NotSupported
+        }
+    }
+
+    fn relay_table(f: &Fake) -> toml::Value {
+        f.config().parse::<toml::Table>().unwrap()["relay"].clone()
+    }
+
+    #[test]
+    fn a_setup_left_sharing_by_2_2_sends_nothing_and_stays_as_it_was() {
+        let mut f = fake();
+        let path = f.dirs.config_toml();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, LEFT_BY_2_2).unwrap();
+        // The marks, their second copy and the secrets where a PC without a keyring keeps them.
+        let tokens = f.dirs.config.join("starorg-tokens");
+        let kept: Vec<(PathBuf, &str)> = vec![
+            (
+                f.dirs.data.join("relay-signed-out.json"),
+                "{\"relays\":[\"https://old.example.org\"]}",
+            ),
+            (tokens.join("relay-signed-out.json"), "{\"relays\":[]}"),
+            (tokens.join("relay.token"), "synthetic-token"),
+            (tokens.join("relay-room.token"), "synthetic-room"),
+        ];
+        for (p, text) in &kept {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let before = relay_table(&f);
+        let calls = Arc::new(AtomicU32::new(0));
+        let (spawned, opened) = (calls.clone(), calls.clone());
+        let deps = RelayDeps {
+            tokens: Arc::new(Counts(calls.clone())),
+            auth: Arc::new(Counts(calls.clone())),
+            spawn: Arc::new(move |_, _, _| {
+                spawned.fetch_add(1, Ordering::SeqCst);
+                panic!("no connection in a build without the relay")
+            }),
+            browser: Arc::new(move |_| {
+                opened.fetch_add(1, Ordering::SeqCst);
+                Err("not to be opened".into())
+            }),
+            // `config.toml` and the marks as the app has them.
+            ..RelayDeps::system(f.dirs.clone(), tokens.clone())
+        };
+        let backend = Arc::try_unwrap(f.backend).ok().expect("not shared yet");
+        f.backend = Arc::new(backend.with_relay(deps));
+
+        // As `crate::run`, in its order.
+        let host = f.backend.relay_host().clone();
+        host.settle_launch();
+        host.sync_telemetry_on(|| f.backend.relay_telemetry_on());
+        host.settle_update();
+        host.settle_left_on();
+        f.attach();
+        let list = f.backend.plugins_list().unwrap();
+        assert_eq!(list.error, None);
+        assert!(!list.plugins.iter().any(|p| p.id.contains("relay")));
+        assert!(!f.backend.relay_status().unwrap().available);
+        assert_eq!(relay_table(&f), before, "a start changes nothing");
+
+        // Other settings are saved: the app's, Live telemetry's, the bridge's, a plugin's switch.
+        let mut s = f.backend.get_settings().unwrap();
+        s.network.check_updates = !s.network.check_updates;
+        f.backend.save_settings(s).unwrap();
+        f.set_up_as_1x();
+        f.set("tools.starorg.bridge", false, false);
+        f.set("tools.starorg.nav", true, false);
+        host.set_telemetry_on(true);
+        host.reconcile();
+        assert_eq!(
+            relay_table(&f),
+            before,
+            "saving other settings keeps [relay]"
+        );
+        for (p, text) in &kept {
+            assert_eq!(
+                &std::fs::read_to_string(p).unwrap(),
+                text,
+                "{}",
+                p.display()
+            );
+        }
+        assert!(!host.is_running());
+        f.backend.plugins_host().shutdown();
+        host.shutdown();
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            0,
+            "nothing asked, read or sent"
+        );
+    }
 }

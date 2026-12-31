@@ -8,11 +8,12 @@
    * interface size, skip link. The setup wizard
    * takes the full window on first run.
    */
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import * as Tooltip from '@/components/ui/tooltip';
   import Sidebar from '@/components/shell/Sidebar.svelte';
   import TopBar from '@/components/shell/TopBar.svelte';
   import FlowStrip from '@/components/shell/FlowStrip.svelte';
+  import { flow } from '@/lib/designer/flow.svelte';
   import AppHeader from '@/components/shell/AppHeader.svelte';
   import FooterBar from '@/components/shell/FooterBar.svelte';
   import Toaster from '@/components/shell/Toaster.svelte';
@@ -51,6 +52,7 @@
   import DevicesScreen from '@/components/screens/DevicesScreen.svelte';
   import JoysticksScreen from '@/components/screens/JoysticksScreen.svelte';
   import NavScreen from '@/components/screens/NavScreen.svelte';
+  import TradeLogScreen from '@/components/screens/TradeLogScreen.svelte';
   import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
   import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -59,19 +61,22 @@
   import { app } from '@/lib/stores/app.svelte';
   import { keepFocus } from '@/lib/focusKeeper';
   import { whatsNew } from '@/lib/stores/whatsNew.svelte';
+  import { setupOffer } from '@/lib/stores/setupOffer.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import { hotkeys } from '@/lib/stores/hotkeys.svelte';
   import GameOverlayScreen from '@/components/screens/GameOverlayScreen.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { TEXT as DAYLIGHT } from '@/lib/daylight';
-  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
+  import { TEXT as TRADES } from '@/lib/tradelog';
+  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import PluginOff from '@/components/common/PluginOff.svelte';
   import TelemetryOff from '@/components/telemetry/TelemetryOff.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
@@ -96,7 +101,8 @@
   const devicesPhase = $derived(plugins.phase(VIRPIL_PLUGIN));
   const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
   const navPhase = $derived(plugins.phase(NAV_PLUGIN));
-  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
+  const tradesPhase = $derived(plugins.phase(TRADE_LOG_PLUGIN));
+  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', trades: tradesPhase === 'on', without: share.without });
   /** Off, or not read yet: the sidebar says neither of the other. */
   const navOff = $derived<NavOff>({
     off: [...share.off, ...(gameOverlay.status && !gameOverlay.on ? (['game-overlay'] as const) : [])],
@@ -201,7 +207,8 @@
   onMount(() => {
     void app.init().then(() => {
       whatsNew.start(app.overview?.first_run ?? null);
-      if (params.has('wizard')) app.wizard = true;
+      setupOffer.start(app.overview?.first_run ?? null);
+      if (params.has('wizard')) app.openWizard();
       // The start-up update check: Rust asks only with the switch on, at most once per 24 h.
       void updates.init();
       // Whether Live telemetry is on (the sidebar shows its screen): config.toml and USER.cfg reads.
@@ -210,10 +217,29 @@
       void plugins.ensure();
       share.ensure();
       gameOverlay.ensure();
+      hotkeys.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });
   });
+
+  // All of setup opened, from anywhere: the offer on Home has done its work.
+  $effect(() => {
+    if (app.wizard && !app.wizardOnly) untrack(() => setupOffer.close());
+  });
+  /** Setup closed: the control that opened it has the keyboard again, or the page when it is gone. */
+  function closeSetup() {
+    const from = app.wizardFrom;
+    app.wizard = false;
+    app.wizardOnly = null;
+    app.wizardFrom = null;
+    void app.refresh();
+    void tick().then(() => {
+      const back = from?.isConnected && from !== document.body ? from : null;
+      back?.focus();
+      if (!back || document.activeElement !== back) main?.focus();
+    });
+  }
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -228,12 +254,12 @@
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
-          {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view'}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
+          {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view' && !flow.live}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
             {#if app.screen === 'ships'}<FleetLinkWaiting />{/if}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
               Set up {app.channel.channel} to see its {page.label.toLowerCase()}. Setup asks before anything is written to the game.
-              {#snippet actions()}<Button onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}
+              {#snippet actions()}<Button onclick={() => app.setUpText()}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}
             </FullEmpty>
           {:else if screen === 'home'}
             <HomeScreen />
@@ -262,6 +288,12 @@
               <PluginOff plugin={NAV_PLUGIN} name="Navigation" text={DAYLIGHT.off} />
             {:else if navPhase !== 'loading'}
               <NavScreen />
+            {/if}
+          {:else if screen === 'trades'}
+            {#if tradesPhase === 'off' || tradesPhase === 'unavailable'}
+              <PluginOff plugin={TRADE_LOG_PLUGIN} name="Trade log" text={TRADES.off} />
+            {:else if tradesPhase !== 'loading'}
+              <TradeLogScreen />
             {/if}
           {:else if isCockpitScreen(screen) && telemetryOn === false && screen !== 'tele-designer'}
             <TelemetryOff {screen} />
@@ -313,7 +345,7 @@
     <FooterBar />
   </div>
   {#if app.wizard}
-    <SetupWizard onclose={() => { app.wizard = false; void app.refresh(); void tick().then(() => main?.focus()); }} />
+    <SetupWizard onclose={closeSetup} />
   {/if}
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />

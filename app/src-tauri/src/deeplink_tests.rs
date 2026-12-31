@@ -463,16 +463,28 @@ fn without_the_relay_a_link_is_ignored_with_one_line() {
 // The docs follow the release switch
 // ---------------------------------------------------------------------------------------
 
-/// Every shipped build has the relay, so no page may still say it is missing.
+/// No shipped build has the relay since 2.3 (owner, 2026-12-30): the pages that explain it say so
+/// where they start on it, and that the separate plugin is not out yet.
 #[test]
-fn no_page_says_the_relay_is_not_in_this_version() {
+fn the_pages_say_the_relay_left_the_app() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app.lines().find(|l| l.starts_with("default =")).unwrap();
-    assert!(default.contains("\"relay\""), "{default}");
-    for page in ["user-guide.md", "privacy.md", "linux.md", "windows.md"] {
+    assert!(!default.contains("relay"), "{default}");
+    assert!(default.contains("\"lan\"") && default.contains("\"overlay\""));
+    for (page, heading) in [
+        ("user-guide.md", "### Share with a relay\n"),
+        ("privacy.md", "## Telemetry relay (off by default)\n"),
+    ] {
         let text = std::fs::read_to_string(root.join("docs").join(page)).expect(page);
-        assert!(!text.contains("**Not in this version:**"), "docs/{page}");
+        let text = text.replace("\r\n", "\n");
+        let part = text.split_once(heading).expect(page).1.trim_start();
+        assert!(
+            part.starts_with("**Not in this version.** The relay left the app in 2.3"),
+            "docs/{page}"
+        );
+        let first: String = part.chars().take(1200).collect();
+        assert!(first.contains("not out yet"), "docs/{page}");
     }
 }
 

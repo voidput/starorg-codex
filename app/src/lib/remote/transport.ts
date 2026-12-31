@@ -427,6 +427,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onDesignDrafts() {
       return () => {};
     },
+    async onDesignDraftComments() {
+      return () => {};
+    },
+    async onDesignDraftDisplay() {
+      return () => {};
+    },
     async onPacks() {
       return () => {};
     },
@@ -438,6 +444,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
       return () => {};
     },
     async onGameOverlayPage() {
+      return () => {};
+    },
+    async onHotkeys() {
+      return () => {};
+    },
+    async onHotkey() {
       return () => {};
     },
     // The timers are the PC's: a paired device does not ask for them.
@@ -474,10 +486,14 @@ export function unpairedTransport(): Transport {
     onPlugins: none,
     onCockpitLayouts: none,
     onDesignDrafts: none,
+    onDesignDraftComments: none,
+    onDesignDraftDisplay: none,
     onPacks: none,
     onGameOverlay: none,
     onGameOverlayArrange: none,
     onGameOverlayPage: none,
+    onHotkeys: none,
+    onHotkey: none,
     onTimers: none,
     onTimerAlerts: none,
   };

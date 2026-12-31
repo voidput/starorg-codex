@@ -760,14 +760,22 @@ fn without_the_relay_the_row_says_so_and_nothing_is_read() {
     assert_eq!((reads.load(Ordering::SeqCst), relay.seen().spawned), (0, 0));
 }
 
-/// The build's own list follows the feature.
+/// The build's own list follows the feature: an available row, or none at all.
 #[test]
 fn the_shipped_row_follows_the_build() {
-    let p = RelayPlugin::new(BackendLink::default(), crate::relay::RELAY_AVAILABLE);
-    assert_eq!(
-        p.availability() == Availability::Available,
-        cfg!(feature = "relay")
+    let devices = crate::devices::DevicesRuntime::new(
+        starorg_devices::Registry::new(Arc::new(crate::devices::NoDevices)),
+        starorg_signals::Bus::new(),
     );
+    let sealed = super::super::builtin_registry(&BackendLink::default(), &devices)
+        .seal()
+        .unwrap_or_else(|e| panic!("{e}"));
+    let there = sealed.order().iter().any(|i| i.as_str() == RELAY_ID);
+    assert_eq!(there, cfg!(feature = "relay"));
+    for available in [true, false] {
+        let p = RelayPlugin::new(BackendLink::default(), available);
+        assert_eq!(p.availability() == Availability::Available, available);
+    }
 }
 
 /// As `crate::run` at exit: the relay first, then the plugin host. Sharing stops once.

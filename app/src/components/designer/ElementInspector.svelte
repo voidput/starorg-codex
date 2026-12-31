@@ -18,16 +18,20 @@
   import ActionPicker from './ActionPicker.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
   import InstrumentFields from './InstrumentFields.svelte';
+  import PressFields from './PressFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, PRESS_KINDS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
   import { defOf, isPluginId } from '@/lib/designer/pluginValues';
   import { PC_NOTE, isPcId } from '@/lib/designer/pcValues';
+  import { SERVER_NOTE, isServerId } from '@/lib/designer/serverValues';
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
+  import { TEAM_ABSENT } from '@/lib/designer/team';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { humanName } from '@/lib/telemetry';
   import { JUMP_STYLES } from '@/lib/designer/jumpView';
   import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
@@ -63,6 +67,10 @@
     onduplicate: () => void;
     readonly?: boolean;
   } = $props();
+
+  void partNeeds.ensure();
+  /** This version has no relay: the team parts can be placed and stay empty. */
+  const relayGone = $derived(!!partNeeds.met.absent?.includes('relay'));
 
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60';
@@ -168,7 +176,8 @@
       {#if clearable && id}<Button size="icon-sm" variant="ghost" aria-label="Clear {label.toLowerCase()}" disabled={readonly} onclick={() => onpatch({ [key]: undefined })}><X aria-hidden="true" /></Button>{/if}
     </div>
     {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{defOf(id) ? ` · ${kindWords(defOf(id)!)}` : isPluginId(id) ? ' · plugin not installed' : ' · needs a newer version'}</span>{/if}
-    {#if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
+    {#if id && isServerId(id)}<p class="text-muted-foreground text-[11.5px]">{SERVER_NOTE}.</p>
+    {:else if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
   </div>
 {/snippet}
 
@@ -254,6 +263,10 @@
               <Input id="{uid}-it-{i}" class="h-8 w-24" placeholder="Label" maxlength={MAX_LABEL} disabled={readonly} value={it.label ?? ''} oninput={(e) => onpatch({ items: el.items.map((x, k) => (k === i ? { ...x, label: txt(e.currentTarget.value, MAX_LABEL) } : x)) }, `${index}.items.${i}`)} />
               <Button size="icon-sm" variant="ghost" aria-label="Remove lamp {i + 1}" disabled={readonly} onclick={() => onpatch({ items: el.items.filter((_, k) => k !== i) })}><X aria-hidden="true" /></Button>
             </div>
+            <details class="pl-2">
+              <summary class="text-muted-foreground cursor-pointer text-[12px]">Press: {[it.press?.tap ? humanName(it.press.tap) : '', it.press?.hold ? `hold for ${humanName(it.press.hold)}` : ''].filter(Boolean).join(', ') || 'none'}<span class="sr-only"> (lamp {i + 1})</span></summary>
+              <div class="pt-1.5 pb-2"><PressFields press={it.press} name={it.label ?? signalWords(it.signal)} {values} {readonly} onchange={(p, key) => onpatch({ items: el.items.map((x, k) => { if (k !== i) return x; const { press: _p, ...rest } = x; return p ? { ...rest, press: p } : rest; }) }, key && `${index}.items.${i}.${key}`)} /></div>
+            </details>
           {/each}
           <div><Button size="sm" variant="ghost" disabled={readonly || el.items.length >= MAX_LAMPS} onclick={() => (signalFor = { key: 'item', item: el.items.length })}><Plus aria-hidden="true" /> Lamp</Button></div>
         </fieldset>
@@ -343,7 +356,7 @@
             <p id="{uid}-mine-only" class="text-muted-foreground pl-6 text-[11.5px]">Only your squad's members. In no squad, the part says so.</p>
           </fieldset>
         {/if}
-        <p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>
+        {#if relayGone}<p class="text-muted-foreground text-[11.5px]">{TEAM_ABSENT}. The part stays in your design and says so. Drawn here with a made-up team.</p>{:else}<p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>{/if}
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}
         <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}
@@ -351,6 +364,10 @@
       {/if}
       {#if 'at' in el && SIZED_KINDS.includes(el.kind as ElementKind)}
         {@render pickSelect('size', 'Text size', 'size' in el ? el.size : undefined, SIZES, { m: "The look's", l: 'Large', xl: 'Very large' })}
+      {/if}
+
+      {#if PRESS_KINDS.includes(el.kind as ElementKind)}
+        {#key index}<div class="border-t pt-3"><PressFields press={'press' in el ? el.press : undefined} {values} {readonly} onchange={(p, key) => onpatch({ press: p }, key && `${index}.${key}`)} /></div>{/key}
       {/if}
 
       <fieldset class="grid gap-1 border-t pt-3">

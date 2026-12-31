@@ -7,6 +7,7 @@ tools.starorg.relay: off, switch off
 tools.starorg.joysticks: off, switch off
 tools.starorg.nav: off, switch off
 tools.starorg.settingsbackup: off, switch off
+tools.starorg.tradelog: off, switch off
 tools.starorg.devtools: off, switch off
 com.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1
 com.example.lights: unavailable, switch off

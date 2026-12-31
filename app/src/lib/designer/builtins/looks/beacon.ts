@@ -16,5 +16,5 @@ export default themeLook('beacon', 80, 'Beacon', 'High contrast: yellow, cyan an
   type: { face: 'barlow_condensed', label_size: 17, value_size: 34, caps: true },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
   frame: { frame: 'box', title_at: 'bar', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ladder' },
+  variants: { instrument: 'slab', bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ladder' },
 });

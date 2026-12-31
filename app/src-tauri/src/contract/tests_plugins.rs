@@ -801,21 +801,22 @@ fn old_and_new_paths_agree() {
     let b = builtins();
     let l = b.plugins_list().unwrap();
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "tools.starorg.telemetry",
-            "tools.starorg.bridge",
-            "tools.starorg.mcp",
-            "tools.starorg.virpil",
-            "tools.starorg.relay",
-            "tools.starorg.joysticks",
-            "tools.starorg.nav",
-            "tools.starorg.settingsbackup",
-            "tools.starorg.devtools",
-            "tools.starorg.dumpers"
-        ]
-    );
+    let mut want = vec![
+        "tools.starorg.telemetry",
+        "tools.starorg.bridge",
+        "tools.starorg.mcp",
+        "tools.starorg.virpil",
+        "tools.starorg.relay",
+        "tools.starorg.joysticks",
+        "tools.starorg.nav",
+        "tools.starorg.settingsbackup",
+        "tools.starorg.tradelog",
+        "tools.starorg.devtools",
+        "tools.starorg.dumpers",
+    ];
+    // No row for the relay in a build without it.
+    want.retain(|id| *id != "tools.starorg.relay" || crate::relay::RELAY_AVAILABLE);
+    assert_eq!(ids, want);
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
     // default is off (tests/real_plugins.rs).
     let relay_on = |id: &str| crate::relay::RELAY_AVAILABLE && id == "tools.starorg.relay";
@@ -1037,6 +1038,88 @@ fn pc_values_are_on_no_bus_and_in_no_other_answer() {
     }
 }
 
+/// The server the player is on (`super::server_values`): in the answer for this PC's own windows
+/// and in what the overlay over the game is given, and in no other.
+#[test]
+fn the_server_is_only_on_the_players_own_screens() {
+    use super::server_values::SERVER_IDS;
+    use super::telemetry::TelemetryBackend;
+    use serde_json::Value as Json;
+    use std::collections::BTreeMap;
+    const SHARD: &str = "MARK9Z \u{b7} 777";
+    let b = MockBackend::default();
+    let host = b.telemetry_host();
+    let before = b.telemetry_signals().unwrap();
+    let none = |v: &Option<BTreeMap<String, Json>>| {
+        let v = v.as_ref().expect("always there");
+        assert_eq!(v.len(), SERVER_IDS.len());
+        assert!(v.values().all(Json::is_null), "{v:?}");
+    };
+    none(&before.server_values);
+    let _log = super::server_values::test_on_server(host, "mock_mark9z_1_777");
+
+    let on = |v: &BTreeMap<String, Json>| {
+        for (id, want) in [
+            ("pc.shard", SHARD),
+            ("pc.region", "MARK9Z"),
+            ("pc.server", "MARK9Z \u{b7} shard 777"),
+            ("pc.region.code", "MARK9Z"),
+            ("pc.shard.number", "777"),
+            ("pc.shard.id", "mock_mark9z_1_777"),
+            ("pc.channel", "LIVE"),
+        ] {
+            assert_eq!(v[id], json!(want), "{id}");
+        }
+        assert!(v["pc.server.time"].is_number());
+        assert_eq!(v.len(), SERVER_IDS.len());
+    };
+    let own = b.telemetry_signals().unwrap();
+    on(own.server_values.as_ref().unwrap());
+    assert!(own.seq > before.seq, "the window sees that it changed");
+    on(&b.telemetry_server_over_game());
+    // Not among the signals, nor in the block that stays off the overlay over the game.
+    assert!(!json!(own.values).to_string().contains("MARK9Z"));
+    assert!(!json!(own.pc_values).to_string().contains("MARK9Z"));
+    assert!(own.values.keys().all(|k| !k.starts_with("identity.")));
+
+    let device = b.telemetry_signals_device().unwrap();
+    let ask = {
+        let mut ids = SERVER_IDS.to_vec();
+        ids.extend(["identity.shard", "identity.shard_id", "ship.speed"]);
+        json!({ "ids": ids })
+    };
+    let lan = crate::lan::screens::signals(&device, &ask).unwrap();
+    // Not even from the one answer that has them.
+    let lan_own = crate::lan::screens::signals(&own, &ask).unwrap();
+    let served = b.telemetry_signals_served().unwrap();
+    let on_bus = super::signals::view(host.signal_bus(), None, 0);
+    let plugins = b.plugins_host();
+    for (who, text) in [
+        ("a device", json!(device).to_string()),
+        ("a device's own ask", lan.to_string()),
+        ("a device's ask of the wrong answer", lan_own.to_string()),
+        ("the overlays", json!(served).to_string()),
+        ("the bus", json!(on_bus).to_string()),
+        ("Navigation over the game", {
+            json!(b.telemetry_position_values(crate::navlive::Show::Overlay)).to_string()
+        }),
+        ("the plugin list and log", {
+            format!(
+                "{:?}{:?}{:?}",
+                plugins.list(),
+                plugins.audit(),
+                plugins.log_lines()
+            )
+        }),
+    ] {
+        assert!(!text.to_uppercase().contains("MARK9Z"), "{who}: a value");
+        assert!(!text.contains("\"pc."), "{who}: an id");
+        assert!(!text.contains("server_values"), "{who}: the block");
+    }
+    host.stop();
+    none(&b.telemetry_signals().unwrap().server_values);
+}
+
 /// The game overlay's window can be captured: it may not ask for the answer that has them.
 #[test]
 fn the_game_overlay_may_not_ask_for_the_signals() {
@@ -1082,10 +1165,27 @@ fn nothing_that_sends_names_the_plugin_values() {
     }
     assert!(files.len() > 40);
     for f in files {
-        // `plugin_values: None` (and `pc_values: None`) in a test's made-up answer is no read.
+        // `plugin_values: None` (and the others' `None`) in a test's made-up answer is no read.
         let text = std::fs::read_to_string(&f).unwrap();
         let text = text.replace("plugin_values: None", "");
         let text = text.replace("pc_values: None", "");
+        let text = text.replace("server_values: None", "");
+        // The server the player is on: the overlay over the game alone, by its one way.
+        // (A test may name it: some read what goes out while there is a server.)
+        let test = f
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().contains("tests"));
+        if !test && !f.components().any(|c| c.as_os_str() == "game_overlay") {
+            for word in [
+                "server_values",
+                "ServerValues",
+                "SERVER_IDS",
+                "telemetry_server_over_game",
+                ".latest_server(",
+            ] {
+                assert!(!text.contains(word), "{} names {word}", f.display());
+            }
+        }
         for word in [
             "plugin_values",
             "PluginValues",
@@ -1111,4 +1211,38 @@ fn nothing_that_sends_names_the_plugin_values() {
         let word = "telemetry_signals(";
         assert!(!text.contains(word), "{} calls {word}", f.display());
     }
+}
+
+/// The one way over the game is asked in one place, and nothing but the game overlay opens it.
+#[test]
+fn only_the_game_overlay_asks_for_the_server() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let (mut asks, mut opens, mut reads) = (Vec::new(), Vec::new(), Vec::new());
+    let mut at = vec![src.clone()];
+    while let Some(p) = at.pop() {
+        if p.is_dir() {
+            at.extend(std::fs::read_dir(p).unwrap().map(|e| e.unwrap().path()));
+            continue;
+        }
+        let name = p.file_name().unwrap().to_str().unwrap();
+        if !name.ends_with(".rs") || name.contains("tests") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).unwrap();
+        // Without the file's own tests.
+        let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+        let n = |w: &str| code.matches(w).count();
+        let file = p.strip_prefix(&src).unwrap().to_str().unwrap();
+        asks.extend(vec![
+            file.replace('\\', "/");
+            n(".telemetry_server_over_game(")
+        ]);
+        reads.extend(vec![file.replace('\\', "/"); n(".latest_server()")]);
+        opens.extend(vec![file.replace('\\', "/"); n("server: true")]);
+    }
+    // Read for those two answers alone: no recording, log, report or file has a way to it.
+    reads.retain(|f| f != "contract/server_values.rs");
+    assert_eq!(reads, ["contract/telemetry.rs"; 2]);
+    assert_eq!(asks, ["game_overlay/desk.rs"]);
+    assert_eq!(opens, ["game_overlay/host.rs"]);
 }

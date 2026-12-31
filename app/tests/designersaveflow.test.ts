@@ -116,7 +116,10 @@ test('design mode in the display window starts, joins and holds the stream and k
   assert.match(shell, /displayStartStep\(/);
   assert.match(shell, /telemetry\.start\(/);
   const app = src('../src/DisplayApp.svelte');
-  assert.match(app, /<DisplayDesignShell bar=\{designBar\}>/);
+  // It starts nothing until it is known that no draft goes on this display.
+  assert.match(app, /<DisplayDesignShell bar=\{designBar\} canStart=\{started\}>/);
+  assert.match(shell, /if \(!canStart\) return;\n\s*untrack\(\(\) => \{\n\s*const step = joinStep/);
+  assert.match(shell, /const o = \{ canStart, enabled:/);
   assert.match(app, /\{#snippet designBar\(b: ShellBar\)\}\s*<!--[^>]*-->\s*<DisplayBar/);
   assert.match(app, /ondrag=\{\(\) => void startDragging\(\)\}/);
 });

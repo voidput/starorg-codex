@@ -190,6 +190,7 @@ const FIELDS: &[&str] = &[
     "shape",
     "look",
     "follow_maker",
+    "instrument",
     "pages",
     "panels",
     "panel",
@@ -257,6 +258,10 @@ const FIELDS: &[&str] = &[
     "state",
     "states",
     "enabled",
+    // an indicator's own press: names of actions, which the page sends like any key's
+    "press",
+    "tap",
+    "hold",
     "reason",
     "off",
     "minus",
@@ -295,8 +300,19 @@ const NODES_MAX: usize = 60_000;
 /// Fields whose value is one of the page's own words or ids, never a text: anything else in one
 /// is left out here, before the page's parser looks the word up.
 const WORDS: &[&str] = &[
-    "kind", "format", "made_for", "shape", "look", "icon", "style", "tone", "align", "role", "dir",
+    "kind",
+    "format",
+    "made_for",
+    "shape",
+    "look",
+    "icon",
+    "style",
+    "tone",
+    "align",
+    "role",
+    "dir",
     "edge",
+    "instrument",
 ];
 /// The user's words on a panel. What the user called a log watch stays on the PC, as its values
 /// do, so these are left out where a watch is bound ([`names_watch`]).
@@ -342,6 +358,7 @@ fn names_watch(o: &Map<String, Value>) -> bool {
     let rule = |v: Option<&Value>| v.is_some_and(|v| rule_reads_watch(v, 0));
     o.values().any(watch_id)
         || ["when", "show", "enabled"].iter().any(|k| rule(o.get(*k)))
+        || o.get("press").is_some_and(|p| rule(p.get("enabled")))
         || ["cases", "states"].iter().any(|k| {
             o.get(*k)
                 .and_then(Value::as_array)

@@ -4,7 +4,7 @@
  */
 import type { ArrangeEnd, GameOverlayPrefs, GameOverlayStatus } from './contract/gameOverlay';
 import type { StatusTone } from './format';
-import { monitorLabel, monitorPixels, type MonitorInfo } from './display.ts';
+import { monitorLabel, monitorName, monitorPixels, monitorSize, type MonitorInfo } from './display.ts';
 
 /** What the button beside the line does. */
 export type StatusStep = 'retry' | 'check' | 'show';
@@ -111,18 +111,17 @@ const GONE = 'gone';
 /** "The main monitor", and which one that is now. */
 function mainLabel(m: MonitorInfo | undefined, i: number): string {
   if (!m) return 'The main monitor';
-  const { w, h } = monitorPixels(m);
-  return `The main monitor (now ${m.name ?? `Monitor ${i + 1}`}, ${w} x ${h})`;
+  return `The main monitor (now ${monitorName(m, i)}, ${monitorSize(m)})`;
 }
 
 /** The monitors to pick from; one that is chosen and not connected stays in the list. */
-export function monitorOptions(p: GameOverlayPrefs, list: readonly MonitorInfo[]): { options: { id: string; label: string }[]; value: string } {
+export function monitorOptions(p: GameOverlayPrefs, list: readonly MonitorInfo[], canPlace = true): { options: { id: string; label: string }[]; value: string } {
   const main = list.findIndex((m) => m.primary);
-  const options = [{ id: MAIN, label: mainLabel(list[main], main) }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i) }))];
+  const options = [{ id: MAIN, label: mainLabel(list[main], main) }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i, list, canPlace) }))];
   if (p.monitor_x === null || p.monitor_y === null) return { options, value: MAIN };
   const at = chosenMonitor(p, list);
   if (at !== null) return { options, value: String(at) };
-  return { options: [...options, { id: GONE, label: `${p.monitor_name ?? 'A monitor'} (not connected)` }], value: GONE };
+  return { options: [...options, { id: GONE, label: `${monitorName({ name: p.monitor_name })} (not connected)` }], value: GONE };
 }
 
 /** As the host finds it (game_overlay/host.rs `screen`): name and place, else the only one of that name. */

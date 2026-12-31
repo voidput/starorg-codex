@@ -95,7 +95,7 @@ test('a content pack’s overlay: read-only under its own id, its panels never t
 
 test('the file a pack is exported with: the fixture Rust reads, with the fields Rust lets out', () => {
   const at = new URL('../../fixtures/pack-export/overlay.json', import.meta.url);
-  const text = shareOverlay(design({ name: 'My stream', follow_maker: true }), '2.1.0', { mine: { panel: panel('Mine') }, 'pack-panel': { panel: panel('Speedy') } }, { 'look-p': look('Dim') }, []).text;
+  const text = shareOverlay(design({ name: 'My stream', follow_maker: true, instrument: 'blade' }), '2.1.0', { mine: { panel: panel('Mine') }, 'pack-panel': { panel: panel('Speedy') } }, { 'look-p': look('Dim') }, []).text;
   if (process.env.UPDATE_FIXTURES) writeFileSync(at, text);
   assert.equal(text, readFileSync(at, 'utf8'));
   const rs = readFileSync(new URL('../src-tauri/src/packs/export.rs', import.meta.url), 'utf8');

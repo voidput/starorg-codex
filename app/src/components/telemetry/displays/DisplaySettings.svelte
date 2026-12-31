@@ -4,7 +4,7 @@
    * docs/plans/specs/telemetry-display-window.md): how the displays open and what they show. What
    * is open now is OpenNow.svelte.
    * - Display sets (DisplaySetsCard.svelte).
-   * - The cards under them are one display's own; with "Display 1 / 2 / 3" picked above them.
+   * - The cards under them are one display's own; with "Display 1", "Display 2"... picked above them.
    * - Monitor: where it opens next time, from `telemetry_display_monitors` (centred there at its
    *   saved size), or where the desktop puts it; "Fullscreen when it opens" on that monitor. Not
    *   while it is open (it saves its own place as it moves: drag it there) and not under Wayland
@@ -38,13 +38,14 @@
   import { chooseMonitor, readSaved, setOpenFullscreen } from '@/lib/displayWindow';
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { slotsShown } from '@/lib/displaySets';
   import { displays } from '@/lib/stores/displays.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { VIEW_INPUT_KEY, parseInputChoice, viewWin } from '@/lib/designer/viewer';
   import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { followSetting } from '@/lib/stores/follow.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
-  import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, backgroundNote } from '@/lib/displayAutoOpen';
+  import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, autoWhat, backgroundNote, type AutoWhatSaved } from '@/lib/displayAutoOpen';
   import { relaySendsTo } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -108,9 +109,11 @@
     if (!isOpen) saved = readSaved(slot);
   });
   const list = $derived(Array.isArray(mons?.monitors) ? mons.monitors : []);
+  /** Three, more with more monitors, and every one that is or was in use. */
+  const offered = $derived(slotsShown(list.length, DISPLAY_SLOTS.filter((s) => displayWin.isOpen(s) || readSaved(s) !== null || displays.shows[s] !== null)));
   const canPlace = $derived(!!mons?.can_place);
   const AUTO = 'auto';
-  const options = $derived([{ id: AUTO, label: 'Where the desktop puts it' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i) }))]);
+  const options = $derived([{ id: AUTO, label: 'Where the desktop puts it' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i, list, canPlace) }))]);
   const at = $derived(monitorOf(saved, list));
   const chosen = $derived(at === null ? AUTO : String(at));
   const monitorLocked = $derived(isOpen || !canPlace);
@@ -170,6 +173,12 @@
   }
   const triggerOptions = AUTO_TRIGGERS.map((id) => ({ id, label: AUTO_TRIGGER_LABELS[id] }));
   const everyOptions = CHECK_EVERY_S.map((s) => ({ id: s, label: `${s} s` }));
+  const which = $derived(autoWhat(autoOpenSetting.what, displays.sets));
+  const whichOptions = $derived<{ id: AutoWhatSaved; label: string }[]>([
+    { id: 'last', label: 'What I opened last' },
+    ...displays.sets.map((s) => ({ id: `set:${s.id}` as const, label: s.name })),
+    ...(which.kind === 'gone' ? [{ id: autoOpenSetting.what, label: 'A set that is gone' }] : []),
+  ]);
   const notSaved = (ok: boolean) => (autoError = ok ? null : 'Not saved: this window cannot store settings.');
   // What the background read shares (relay, LAN view), as the Live telemetry settings say it.
   onMount(() => {
@@ -184,8 +193,8 @@
   <DisplaySetsCard {mons} />
 
   <div class="flex flex-wrap items-center gap-3">
-    <span class="text-[13px] font-medium">Settings of</span>
-    <Segmented ariaLabel="Display these settings are for" size="sm" options={DISPLAY_SLOTS.map((s) => ({ id: s, label: displayName(s) }))} value={slot} onchange={pickSlot} />
+    <span class="text-[13px] font-medium">Settings of{offered.length > 4 ? ' display' : ''}</span>
+    <Segmented ariaLabel="Display these settings are for" size="sm" options={offered.map((s) => ({ id: s, label: offered.length > 4 ? String(s) : displayName(s) }))} value={slot} onchange={pickSlot} />
   </div>
 
   <Card.Root aria-labelledby="{uid}-where">
@@ -288,11 +297,20 @@
           id="{uid}-auto-open"
           size="sm"
           label="Open the display when the game starts"
-          hint="Opens what you opened last, a display or a set, once per game, where and how it was, without taking the focus from the game (except when it opens fullscreen on Windows). Closed by hand, it waits for the next game start. With Live telemetry on."
+          hint="Opens what you choose under Which, once per game, where and how it was, without taking the focus from the game (except when it opens fullscreen on Windows). Closed by hand, it waits for the next game start. With Live telemetry on."
           checked={autoOpenSetting.open}
           onchange={(on) => pickAuto('open', on)}
         />
         {#if autoOpenSetting.open}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5" id="display-auto-what">
+            <div class="grid min-w-48 flex-1 gap-0.5">
+              <span class="text-[12.5px] font-medium">Which</span>
+              <span class="text-[12px] {which.kind === 'gone' ? 'text-warning' : 'text-muted-foreground'}" role={which.kind === 'gone' ? 'status' : undefined}>
+                {which.kind === 'gone' ? 'The set it opened is gone: it opens what you opened last.' : which.kind === 'set' ? 'This display set, each display on its own monitor.' : 'A display or a set, where and how it was.'}
+              </span>
+            </div>
+            <SelectField ariaLabel="Which displays open with the game" options={whichOptions} value={autoOpenSetting.what} onchange={(w) => notSaved(autoOpenSetting.setWhat(w))} />
+          </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <div class="grid min-w-48 flex-1 gap-0.5">
               <span class="text-[12.5px] font-medium">Open it</span>

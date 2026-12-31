@@ -1,5 +1,5 @@
-// A build without the relay (RelayStatus.available false; the app's `relay` cargo feature, off
-// in release builds for now): no relay control, sentence or search entry anywhere, and the
+// A build without the relay (RelayStatus.available false; the app's `relay` cargo feature, in no
+// shipped build since 2.3): no relay control, sentence or search entry anywhere, and the
 // browser mock's `?relay=unavailable` answers like the Rust host. Synthetic values only.
 // Run: npm test.
 import { test } from 'node:test';
@@ -9,6 +9,16 @@ import { indicatorView, relayAvailable, relaySendsTo, sharingNote } from '../src
 import { RELAY_NOT_AVAILABLE, createRelayMock } from '../src/lib/contract/mock-relay.ts';
 import { searchSettings } from '../src/lib/settings.ts';
 import type { RelayStatus } from '../src/lib/contract/relay.ts';
+import type { PluginList } from '../src/lib/contract/plugins.ts';
+import { NAV_PLUGIN, RELAY_PLUGIN, pluginAbsent } from '../src/lib/plugins.ts';
+import { ALL_MET, designNeeds, factsFromPlugins, gate, metFrom, overlayNeeds, readFacts, relayFacts } from '../src/lib/designer/partConditions.ts';
+import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
+import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
+import { surfaceReport } from '../src/lib/designer/surfaces.ts';
+import { TEAM_ABSENT } from '../src/lib/designer/team.ts';
+import { navItems } from '../src/lib/nav.ts';
+import { WHATS_NEW } from '../src/lib/whatsNew.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const unavailable = samples.relay_status_unavailable as RelayStatus;
@@ -102,4 +112,61 @@ test('the browser mock still has the relay without the flag', async () => {
     { fail: (_c, msg) => { throw new Error(msg); }, log: () => {}, telemetryOn: () => true },
   );
   assert.equal((await m.handlers.relay_status({})).available, true);
+});
+
+// ---- since 2.3: no row in the Plugins list ----------------------------------------------------
+
+const listed = samples.plugins_list as PluginList;
+const without: PluginList = { ...listed, plugins: listed.plugins.filter((p) => p.id !== RELAY_PLUGIN) };
+
+test('a read list without the row says the relay is not here; a missing or broken list says nothing', () => {
+  assert.equal(pluginAbsent(listed, RELAY_PLUGIN), false);
+  assert.equal(pluginAbsent(without, RELAY_PLUGIN), true);
+  assert.equal(pluginAbsent(null, RELAY_PLUGIN), false);
+  assert.equal(pluginAbsent({ ...without, plugins: [], error: 'The plugins could not be started.' }, RELAY_PLUGIN), false);
+  assert.equal(pluginAbsent(without, NAV_PLUGIN), false);
+});
+
+test('no page, palette words, search entry or news line offers it', () => {
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  // The Team relay page goes with `share.without`, which asks `pluginAbsent`; an old link to it moves on.
+  assert.ok(!navItems(true, true, { devices: true, without: ['share-relay'] }).some((i) => i.id === 'share-relay'));
+  assert.match(src('lib/stores/shareState.svelte.ts'), /pluginAbsent\(plugins\.list, id\)/);
+  assert.match(src('components/screens/SharePage.svelte'), /pluginAbsent\(plugins\.list, RELAY_PLUGIN\)\) app\.go\('tele-sharing'\)/);
+  for (const i of navItems(true, true, { devices: true, without: ['share-relay'] })) assert.doesNotMatch(i.description, /relay|your team/i, i.id);
+  for (const q of ['relay', 'team relay', 'room']) assert.ok(!searchSettings(q, true, false, true).hits.some((e) => /relay/i.test(JSON.stringify(e))), q);
+  assert.ok(!WHATS_NEW.some((n) => /relay/i.test(JSON.stringify(n))));
+});
+
+test('team parts: gated with the reason, never with "while you are in a relay room"', () => {
+  const nav = { relay_plugin: false, relay_room: false, navigation: true };
+  assert.deepEqual(relayFacts(unavailable), { relay_plugin: false, relay_room: false, relay_absent: true });
+  assert.ok(!('relay_absent' in relayFacts(null)), 'not read yet: not said');
+  const facts = factsFromPlugins(nav, without);
+  assert.equal(facts.relay_absent, true);
+  assert.ok(!('relay_absent' in factsFromPlugins(facts, listed)), 'a list with the row takes it back');
+  assert.deepEqual(readFacts(JSON.parse(JSON.stringify(facts))), facts, 'through the kit of the overlay window');
+  const met = metFrom(facts);
+  assert.deepEqual(met.absent, ['relay']);
+  const parts = gate([{ needs: ['relay'] as const }, { needs: [] }], (x) => x.needs, met);
+  assert.equal(parts.offered.length, 1);
+  assert.deepEqual(parts.foot, ['Party parts need the relay plugin, which is not part of this version.']);
+  assert.deepEqual(gate([{ needs: ['relay'] as const }], (x) => x.needs, metFrom({ ...nav })).foot, ['Party parts appear while you are in a relay room.']);
+  assert.equal(ALL_MET.absent, undefined);
+});
+
+test('the ready-made cockpits made of team parts are known, and no ready-made overlay is', () => {
+  const panelOf = (r: string) => BUILTIN_PANELS[r];
+  const team = BUILTIN_DESIGNS.filter((b) => designNeeds(b.design, panelOf).includes('relay')).map((b) => b.design.id);
+  assert.deepEqual(team, ['builtin-design-team']);
+  assert.ok(!BUILTIN_OVERLAYS.some((b) => overlayNeeds(b.design, panelOf).includes('relay')));
+});
+
+test('the panel editor says it on every surface', () => {
+  for (const r of surfaceReport(BUILTIN_PANELS['builtin-party']!, undefined, false).filter((x) => x.surface !== 'display')) {
+    assert.ok(r.reasons.some((x) => x.startsWith('The team parts need the relay plugin')), r.surface);
+    assert.ok(!r.reasons.some((x) => /Teammates switch|teammates' data/.test(x)), r.surface);
+  }
+  assert.ok(!surfaceReport(BUILTIN_PANELS['builtin-party']!).some((r) => r.reasons.some((x) => /relay plugin/.test(x))));
+  assert.match(TEAM_ABSENT, /not part of this version/);
 });

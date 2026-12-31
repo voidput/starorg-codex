@@ -14,6 +14,7 @@
 //! | Live telemetry recordings | `<data>/telemetry/recordings/*.jsonl` ([`telemetry_recordings_dir`]) | 20 files, 256 MiB (`starorg_telemetry::record::Caps`) |
 //! | Live telemetry session history | `<data>/telemetry/sessions/history.json` ([`telemetry_sessions_dir`]) | 2000 rows, 2 MiB (`starorg_telemetry::gamelog::stints`) |
 //! | Live telemetry mission history | `<data>/telemetry/missions/runs.json` ([`telemetry_missions_dir`]) | 2000 rows, 1 MiB (`starorg_telemetry::gamelog::missions::store`) |
+//! | Trade log | `<data>/telemetry/trades/trades.json` ([`trade_log_dir`]) | 5000 rows, 2 MiB (`starorg_telemetry::gamelog::trades::store`) |
 //! | Live telemetry alert sounds | `<data>/telemetry/sounds/` ([`telemetry_sounds_dir`]) | 32 files of 2 MiB ([`crate::telemetry::sound_library`]) |
 //! | Backups | `<data>/channels/<install>/<CHANNEL>/backups/`, `<data>/hooks/backups/`, `<data>/backups/` | [`crate::backup::KEEP_NEWEST`] + builds |
 //!
@@ -69,11 +70,14 @@ pub enum Area {
     /// Live telemetry (experimental): the user's own alert sounds, copied in when picked, in
     /// the data folder ([`telemetry_sounds_dir`]); not part of the cache or its cap.
     TelemetrySounds,
+    /// Trade log (experimental plugin): the commodity trades read from Game.log, in the data
+    /// folder ([`trade_log_dir`]); not part of the cache or its cap.
+    TradeLog,
     Backups,
 }
 
 impl Area {
-    pub const ALL: [Area; 11] = [
+    pub const ALL: [Area; 12] = [
         Area::GameData,
         Area::WhereToGet,
         Area::Uex,
@@ -84,6 +88,7 @@ impl Area {
         Area::TelemetrySessions,
         Area::TelemetryMissions,
         Area::TelemetrySounds,
+        Area::TradeLog,
         Area::Backups,
     ];
 }
@@ -121,6 +126,13 @@ pub fn telemetry_sessions_dir(dirs: &AppDirs) -> PathBuf {
 /// (`starorg_telemetry::gamelog::missions::store`), outside the cache folder and its cap.
 pub fn telemetry_missions_dir(dirs: &AppDirs) -> PathBuf {
     dirs.data.join(TELEMETRY).join("missions")
+}
+
+/// Where the Trade log plugin keeps the commodity trades read from Game.log
+/// (`<data>/telemetry/trades/`): one small file bounded by its writer
+/// (`starorg_telemetry::gamelog::trades::store`), outside the cache folder and its cap.
+pub fn trade_log_dir(dirs: &AppDirs) -> PathBuf {
+    dirs.data.join(TELEMETRY).join("trades")
 }
 
 /// Where live telemetry keeps the user's own alert sounds (`<data>/telemetry/sounds/`): copies
@@ -261,7 +273,8 @@ impl Report {
     }
 
     /// The cache folder, plus the asset cache when it is elsewhere, plus backups, telemetry
-    /// recordings, the telemetry session and mission histories and the alert sounds.
+    /// recordings, the telemetry session and mission histories, the alert sounds and the trade
+    /// log.
     pub fn total(&self, assets_inside_cache: bool) -> Usage {
         let mut t = [
             Area::Backups,
@@ -269,6 +282,7 @@ impl Report {
             Area::TelemetrySessions,
             Area::TelemetryMissions,
             Area::TelemetrySounds,
+            Area::TradeLog,
         ]
         .into_iter()
         .fold(self.cache, |t, a| add(t, self.area(a)));
@@ -374,6 +388,11 @@ pub fn report(dirs: &AppDirs, assets: &AssetCache) -> Report {
             area: Area::TelemetrySounds,
             path: telemetry_sounds_dir(dirs),
             usage: usage(&telemetry_sounds_dir(dirs)),
+        },
+        AreaUsage {
+            area: Area::TradeLog,
+            path: trade_log_dir(dirs),
+            usage: usage(&trade_log_dir(dirs)),
         },
         AreaUsage {
             area: Area::Backups,
@@ -578,6 +597,7 @@ mod tests {
         );
         put(&telemetry_sessions_dir(&dirs).join("history.json"), 4);
         put(&telemetry_missions_dir(&dirs).join("runs.json"), 3);
+        put(&trade_log_dir(&dirs).join("trades.json"), 6);
         let assets = AssetCache::new(crate::assetcache::default_dir(&dirs), 1 << 20);
         let b = "0000000000000000000000b1";
         assets
@@ -596,6 +616,7 @@ mod tests {
         assert_eq!(r.area(Area::TelemetryRecordings).bytes, 13);
         assert_eq!(r.area(Area::TelemetrySessions).bytes, 4);
         assert_eq!(r.area(Area::TelemetryMissions).bytes, 3);
+        assert_eq!(r.area(Area::TradeLog).bytes, 6);
         assert_eq!(
             r.area(Area::AssetExports),
             Usage {
@@ -612,8 +633,11 @@ mod tests {
         let marker = crate::assetcache::MARKER;
         let m = std::fs::metadata(assets.root().join(marker)).unwrap().len();
         assert_eq!(r.cache.bytes, 105 + 30 + 7 + 11 + 9 + 50 + m);
-        assert_eq!(r.total(true).bytes, r.cache.bytes + 42 + 13 + 4 + 3);
-        assert_eq!(r.total(false).bytes, r.cache.bytes + 42 + 13 + 4 + 3 + 50);
+        assert_eq!(r.total(true).bytes, r.cache.bytes + 42 + 13 + 4 + 3 + 6);
+        assert_eq!(
+            r.total(false).bytes,
+            r.cache.bytes + 42 + 13 + 4 + 3 + 6 + 50
+        );
     }
 
     #[cfg(unix)]

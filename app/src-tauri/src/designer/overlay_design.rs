@@ -127,6 +127,8 @@ pub struct Design {
     pub h: u32,
     pub look: String,
     pub follow_maker: bool,
+    /// Its own instruments over any look (a word of the page's list; the page checks it).
+    pub instrument: Option<String>,
     pub privacy: PanelPrivacy,
     pub sound: bool,
     pub pages: Vec<Page>,
@@ -322,12 +324,19 @@ pub fn read(id: &str, v: &Json) -> Option<Design> {
         h: dim("h", CANVAS_H, 1080),
         look: id_of(o.get("look")).unwrap_or_else(|| "hud".into()),
         follow_maker: on("follow_maker"),
+        instrument: o
+            .get("instrument")
+            .and_then(Json::as_str)
+            .filter(|w| !w.is_empty() && w.len() <= 24 && w.bytes().all(|b| b.is_ascii_lowercase()))
+            .map(str::to_owned),
         privacy: PanelPrivacy {
             crime_stat: on("crime_stat"),
             // A design has no Teammates switch: `serve` leaves those parts out of every stream.
             teammates: false,
             // Nor where the player is: only the game overlay sets it, after `read`.
             position: false,
+            // Nor the server the player is on, likewise.
+            server: false,
         },
         sound: on("sound"),
         logic: o.get("logic").and_then(|l| logic(l, &pages)),
@@ -545,6 +554,7 @@ pub fn serve(
         config: json!({
             "id": design.id, "name": design.name, "w": design.w, "h": design.h,
             "look": look(&design.look), "follow_maker": design.follow_maker,
+            "instrument": design.instrument,
             "sound": design.plays_sound(), "panels": drawn, "pages": pages,
         }),
         design,

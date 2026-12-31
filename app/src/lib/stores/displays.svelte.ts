@@ -14,13 +14,13 @@
  * - One thing at a time (`displayWin.busy`), and nothing throws: what went wrong is a toast.
  */
 import { toContractError } from '@/lib/contract/client';
-import { telemetryApi } from '@/lib/contract/telemetry';
+import { telemetryApi, type DisplayMonitors, type DisplayWindow } from '@/lib/contract/telemetry';
 import { builtinDesignOf } from '@/lib/designer/builtins/designs';
 import { missingScreen, writeScreen } from '@/lib/designer/screenChoice';
 import { readTheme, writeTheme } from '@/lib/designer/themes';
 import { designer } from '@/lib/designer/store.svelte';
 import { VIEW_CHOSEN_KEY, VIEW_DESIGN_KEY, VIEW_THEME_KEY, viewWin } from '@/lib/designer/viewer';
-import { DISPLAY_SLOTS, displayName, type DisplaySlot } from '@/lib/display';
+import { DISPLAY_SLOTS, displayName, monitorLabel, monitorName, monitorOf, perSlot, type DisplaySlot, type MonitorInfo } from '@/lib/display';
 import {
   DISPLAY_LAST_KEY,
   DISPLAY_SETS_KEY,
@@ -29,14 +29,18 @@ import {
   devicesOf,
   entriesFromDevices,
   entriesFromOpen,
+  findMonitor,
   firstOpen,
   freeSlot,
   lastValue,
+  openTargets,
   parseLast,
   pairedDevice,
   parseSets,
   placeEntry,
+  placeOnPick,
   putSet,
+  refOf,
   screenOf,
   sendDevices,
   setsJson,
@@ -48,6 +52,7 @@ import {
   type DisplaySet,
   type DisplaySets,
   type LastOpened,
+  type OpenTarget,
   type ScreensNow,
   type SetEntry,
   type WindowEntry,
@@ -55,6 +60,7 @@ import {
 import { readSaved, savedFrame, savePlaced } from '@/lib/displayWindow';
 import { app } from '@/lib/stores/app.svelte';
 import { displayWin } from '@/lib/stores/displayWin.svelte';
+import { draftDisplay } from '@/lib/stores/draftDisplay.svelte';
 import { lan } from '@/lib/stores/lan.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
 
@@ -73,8 +79,8 @@ function put(key: string, v: string): boolean {
     return false;
   }
 }
-const readShows = (): Record<DisplaySlot, string | null> => ({ 1: get(VIEW_DESIGN_KEY(viewWin(1))), 2: get(VIEW_DESIGN_KEY(viewWin(2))), 3: get(VIEW_DESIGN_KEY(viewWin(3))) });
-const readThemes = (): Record<DisplaySlot, string | null> => ({ 1: readTheme(viewWin(1)), 2: readTheme(viewWin(2)), 3: readTheme(viewWin(3)) });
+const readShows = () => perSlot((s) => get(VIEW_DESIGN_KEY(viewWin(s))));
+const readThemes = () => perSlot((s) => readTheme(viewWin(s)));
 
 /** The displays a screen was picked for, or a set opened. */
 const readChosen = (): readonly DisplaySlot[] => DISPLAY_SLOTS.filter((s) => get(VIEW_DESIGN_KEY(viewWin(s))) !== null || get(VIEW_CHOSEN_KEY(viewWin(s))) !== null);
@@ -137,6 +143,8 @@ class Displays {
 
   /** What a display shows from now on (an open one switches at once). `name`: for when it is gone. False when it was not kept (storage blocked). */
   setScreen(slot: DisplaySlot, id: string, name: string | null = null): boolean {
+    // An assistant's draft on it makes room first.
+    draftDisplay.makeRoom(slot);
     writeScreen(viewWin(slot), id, name);
     this.#read();
     return this.shows[slot] === id && this.#chosen.includes(slot);
@@ -225,6 +233,63 @@ class Displays {
     await this.openSlot(slot);
   }
 
+  // ---- "Open on…" ----------------------------------------------------------------------------
+
+  /** The monitors and where each open display is, as last read (`readDesk`); null before that. */
+  desk = $state.raw<{ mons: DisplayMonitors; windows: DisplayWindow[] } | null>(null);
+  #reads = 0;
+
+  /** Read them again: each time the menu opens, so it follows what is plugged in. */
+  async readDesk(): Promise<void> {
+    const n = ++this.#reads;
+    try {
+      const [mons, windows] = await Promise.all([telemetryApi.displayMonitors(), telemetryApi.displayWindows()]);
+      if (n === this.#reads) this.desk = { mons: { monitors: Array.isArray(mons?.monitors) ? mons.monitors : [], can_place: !!mons?.can_place }, windows: Array.isArray(windows) ? windows : [] };
+    } catch {
+      // Not told: the menu offers the open displays and a further window.
+      if (n === this.#reads) this.desk ??= { mons: { monitors: [], can_place: true }, windows: [] };
+    }
+  }
+
+  /** The menu's lines for a screen; empty until the monitors are read. */
+  targets(id: string): OpenTarget[] {
+    const d = this.desk;
+    return d ? openTargets({ monitors: d.mons.monitors, windows: d.windows, open: displayWin.openSlots, saved: readSaved, canPlace: d.mons.can_place, shows: (s) => this.opensWith(s) === id }) : [];
+  }
+
+  /** Where a further window goes: the monitor a closed display was last on, if the app may put it there. */
+  homeName(slot: DisplaySlot): string | null {
+    const d = this.desk;
+    const i = d?.mons.can_place ? monitorOf(readSaved(slot), d.mons.monitors) : null;
+    return d && i !== null ? monitorLabel(d.mons.monitors[i]!, i, d.mons.monitors, d.mons.can_place) : null;
+  }
+
+  /** A line of the menu: a screen in the display it names, on its monitor. What another display shows, and where it is, stays. */
+  async openAt(t: OpenTarget, id: string, name: string | null = null, theme?: string | null): Promise<void> {
+    const slot = t.slot;
+    const m = t.monitor === null ? undefined : this.desk?.mons.monitors[t.monitor];
+    if (slot === null || displayWin.busy) return;
+    if (t.does === 'shows' || t.does === 'replaces') return this.openOn(slot, id, name, theme);
+    // Opened since the menu was drawn (a set, the open with the game): not written over.
+    if (displayWin.isOpen(slot)) return void toast('info', `${displayName(slot)} is open now`, 'Nothing was changed. Pick again.');
+    if (!m) return this.openOn(slot, id, name, theme);
+    await this.#run(() => this.#openThere(slot, m, id, name, theme));
+  }
+
+  async #openThere(slot: DisplaySlot, m: MonitorInfo, id: string, name: string | null, theme?: string | null): Promise<void> {
+    const mons = await telemetryApi.displayMonitors();
+    const there = findMonitor(refOf(m), mons.monitors);
+    if (!there) return void toast('error', `${monitorName(m)} is not connected any more`, 'Nothing was opened.');
+    if (!this.pickScreen(slot, id, name)) return;
+    if (theme !== undefined) this.pickTheme(slot, theme);
+    const p = placeOnPick(there, readSaved(slot), savedFrame(slot), mons.monitors, mons.can_place);
+    savePlaced(slot, p.geometry, p.frame);
+    const st = await telemetryApi.displayOpen(p.req, { slot, focus: true });
+    displayWin.follow(st);
+    this.#remember({ slot });
+    if (!mons.can_place && st.open && st.mode !== 'fullscreen') toast('warning', `${displayName(slot)} opened where the desktop put it`, 'It could not go fullscreen on that monitor. Drag it there.');
+  }
+
   /** The displays that are open with this screen. */
   openWith = (id: string): DisplaySlot[] => displayWin.openSlots.filter((s) => this.opensWith(s) === id);
 
@@ -283,7 +348,7 @@ class Displays {
         const missing = missingScreen(viewWin(slot), e.screen);
         if (missing) notes.push(`${displayName(slot)}: ${missing}.`);
         const p = placeEntry(e, readSaved(slot), savedFrame(slot), list);
-        if (p.gone) notes.push(`${displayName(slot)}: ${e.monitor?.name ?? 'its monitor'} is not connected, so it opened windowed.`);
+        if (p.gone) notes.push(`${displayName(slot)}: ${e.monitor ? monitorName(e.monitor) : 'its monitor'} is not connected, so it opened windowed.`);
         const w = open.find((x) => x.slot === slot);
         if (w && staysPut(w, p, mons.can_place)) continue;
         savePlaced(slot, p.geometry, p.frame);

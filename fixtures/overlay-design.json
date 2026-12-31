@@ -4,7 +4,7 @@
     {
       "name": "a whole design",
       "input": {
-        "kind": "overlay", "id": "ignored", "name": "Stream", "w": 2560, "h": 1440, "look": "ops", "follow_maker": true, "crime_stat": true, "sound": true,
+        "kind": "overlay", "id": "ignored", "name": "Stream", "w": 2560, "h": 1440, "look": "ops", "follow_maker": true, "instrument": "blade", "crime_stat": true, "sound": true,
         "pages": [
           { "id": "fly", "name": "Flight", "look": "look-1", "parts": [
             { "id": "speed", "panel": "builtin-speed", "x": 0.02, "y": 0.8, "w": 0.2, "h": 0.15, "effect": "slide", "show": { "signal": "game.in_ship", "is": true } },
@@ -15,7 +15,7 @@
         "logic": { "on": true, "rules": [{ "when": { "signal": "game.on_foot", "is": true }, "page": "foot" }], "default": "fly", "wait_ms": 500 }
       },
       "read": {
-        "id": "overlay-1", "name": "Stream", "w": 2560, "h": 1440, "look": "ops", "follow_maker": true, "crime_stat": true, "sound": true,
+        "id": "overlay-1", "name": "Stream", "w": 2560, "h": 1440, "look": "ops", "follow_maker": true, "instrument": "blade", "crime_stat": true, "sound": true,
         "pages": [
           { "id": "fly", "name": "Flight", "look": "look-1", "parts": [
             { "id": "speed", "panel": "builtin-speed", "x": 0.02, "y": 0.8, "w": 0.2, "h": 0.15, "effect": "slide", "show": { "signal": "game.in_ship", "is": true } },
@@ -43,7 +43,7 @@
     },
     {
       "name": "wrong types, sizes out of range, switches that are not true",
-      "input": { "kind": "overlay", "name": 7, "w": 99999, "h": 1080.5, "look": "../x", "follow_maker": "yes", "crime_stat": 1, "sound": "true", "pages": "no", "logic": [], "extra": { "script": "x" } },
+      "input": { "kind": "overlay", "name": 7, "w": 99999, "h": 1080.5, "look": "../x", "follow_maker": "yes", "instrument": "../x", "crime_stat": 1, "sound": "true", "pages": "no", "logic": [], "extra": { "script": "x" } },
       "read": { "id": "overlay-1", "name": "Overlay", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
     },
     {

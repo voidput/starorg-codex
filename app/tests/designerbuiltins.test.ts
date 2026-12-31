@@ -34,6 +34,10 @@ const PC_PANELS: Readonly<Record<string, readonly string[]>> = {
   'builtin-place': ['pc.place', 'pc.destination'],
   'builtin-qt-climb': ['pc.qt.floor', 'pc.qt.body', 'pc.qt.air', 'pc.qt.min', 'pc.qt.read'],
 };
+/** The panel of the server the player is on (serverValues.ts): on their own screens only, too, but it keeps its place on a phone, and no design has it. */
+const SERVER_PANELS: Readonly<Record<string, readonly string[]>> = {
+  'builtin-server-info': ['pc.region', 'pc.shard.number', 'pc.server.time', 'pc.channel', 'pc.queue.eta'],
+};
 /** The designs made for this PC's screens, the only ones that may hold them. */
 const PC_DESIGNS = ['builtin-design-dashboard', 'builtin-design-quantum'];
 const KEPT = ['builtin-speed', 'builtin-heading', 'builtin-altitude', 'builtin-g', 'builtin-fuel', 'builtin-hull', 'builtin-shields', 'builtin-quantum', 'builtin-countermeasures', 'builtin-power', 'builtin-lamps', 'builtin-gear-lights', 'builtin-assists', 'builtin-vitals', 'builtin-alerts', 'builtin-tracker'];
@@ -73,7 +77,7 @@ for (const g of PANEL_GROUPS) {
       assert.deepEqual(r.panel, JSON.parse(JSON.stringify(panel)), 'parse keeps it as written');
       assert.ok(panel.elements.length > 0);
       const own = signalsOf(r.panel).filter(isPcId);
-      assert.deepEqual([...own].sort(), [...(PC_PANELS[id] ?? [])].sort(), 'this PC\'s own values, in the named panels only');
+      assert.deepEqual([...own].sort(), [...(PC_PANELS[id] ?? SERVER_PANELS[id] ?? [])].sort(), 'this PC\'s own values, in the named panels only');
       for (const s of signalsOf(r.panel).filter((x) => !isPcId(x))) {
         const d = signalDef(s);
         assert.ok(d, `${s} is not in the catalogue`);

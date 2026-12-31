@@ -16,6 +16,7 @@
   import AlarmClockCheck from '@lucide/svelte/icons/alarm-clock-check';
   import ChannelSwitcher from './ChannelSwitcher.svelte';
   import ApplyStatusPill from './ApplyStatusPill.svelte';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import ApplyButton from './ApplyButton.svelte';
   import JobProgress from '@/components/common/JobProgress.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -48,6 +49,7 @@
   {#if ch && app.install}
     <!-- Wraps: with the sidebar wide or the window narrow the status row went off the left edge. -->
     <div class="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+      {#if page.id === 'home'}<SetupLink label="Setup" variant="ghost" />{/if}
       {#if channelPage}<ChannelSwitcher channels={app.channels} value={ch.channel} onchange={(c) => app.selectChannel(c)} />{/if}
       {#if applyPage}<ApplyStatusPill channel={ch} class="max-lg:hidden" />{/if}
       {#if why && showApply}

@@ -16,7 +16,7 @@
  *
  * Pure; node tests (tests/designereditor.test.ts).
  */
-import { firstFree, move, resize, type GridItem, type GridOpts } from '../cockpit/grid.ts';
+import { firstFree, move, resize, type GridItem, type GridOpts, stretch, type Sides, type SizeRange } from '../cockpit/grid.ts';
 import { humanName } from '../telemetry.ts';
 import {
   MAX_ELEMENTS,
@@ -24,6 +24,7 @@ import {
   PANEL_FORMAT,
   PANEL_GRID,
   PANEL_VERSION,
+  PRESS_KINDS,
   accepts,
   parsePanel,
   toStored,
@@ -494,6 +495,46 @@ export function resizeElement(panel: Panel, ref: LayerRef, i: number, w: number,
   return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? { ...e, at } : e)) as Element[]);
 }
 
+/** The ranges of a layer's elements while one is sized: a stack is never squeezed (its children keep their places in it), only moved along. */
+const squeeze = (layer: { elements: readonly Element[] }): Record<string, SizeRange> =>
+  Object.fromEntries(layer.elements.flatMap((e, k) => (e.kind === 'stack' ? [[String(k), { min: [e.at[2], e.at[3]] as const, max: [24, 24] as const }]] : [])));
+
+/** Where every element of the layer would be with element `i` sized by its sides, the others making room; `limited`: it stopped short. */
+export function stretchRects(elements: readonly Element[], within: Rect, i: number, sides: Sides, dx: number, dy: number): { at: Rect[]; limited: boolean } {
+  const layer = { elements: elements as Element[], within };
+  const { items, opts } = gridOf(layer);
+  const ranges = squeeze(layer);
+  const el = elements[i];
+  // The one that is sized: a stack stops where a child of it begins, on the side that is pulled.
+  if (el?.kind === 'stack') ranges[String(i)] = { min: stackLeast(el, sides), max: [24, 24] };
+  else delete ranges[String(i)];
+  const r = stretch(items, String(i), sides, dx, dy, { ...opts, ranges });
+  return { at: r.items.map((it) => rectOf(layer, it)), limited: r.limited };
+}
+
+/** Element `i` sized by its sides, its neighbours making room; null when nothing changes or a stack's child would be left outside. */
+export function stretchElement(panel: Panel, ref: LayerRef, i: number, sides: Sides, dx: number, dy: number): Panel | null {
+  const layer = layerOf(panel, ref);
+  const el = layer?.elements[i];
+  if (!layer || !el) return null;
+  const { at } = stretchRects(layer.elements, layer.within, i, sides, dx, dy);
+  if (at.every((r, k) => r.every((v, n) => v === layer.elements[k]!.at[n]))) return null;
+  if (el.kind === 'stack' && !stackFits(el, at[i]!)) return null;
+  return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? { ...e, at: at[k]! } : at[k]!.every((v, n) => v === e.at[n]) ? e : shift(e, at[k]!))) as Element[]);
+}
+
+/** The least size of a stack pulled by these sides: its children stay inside. */
+function stackLeast(st: StackEl, sides: Sides): readonly [number, number] {
+  const kids = [...st.cases.flatMap((c) => c.elements), ...(st.else ?? [])];
+  const least = (k: 0 | 1, side: number) => {
+    if (!kids.length) return 1;
+    if (side === 0) return st.at[k + 2]!;
+    const far = side > 0 ? Math.max(...kids.map((e) => e.at[k]! + e.at[k + 2]!)) - st.at[k]! : st.at[k]! + st.at[k + 2]! - Math.min(...kids.map((e) => e.at[k]!));
+    return Math.max(1, far);
+  };
+  return [least(0, sides.x), least(1, sides.y)];
+}
+
 /** A stack's children inside a new place for it. */
 function stackFits(st: StackEl, at: Rect): boolean {
   const inside = (e: Element) => e.at[0] >= at[0] && e.at[1] >= at[1] && e.at[0] + e.at[2] <= at[0] + at[2] && e.at[1] + e.at[3] <= at[1] + at[3];
@@ -570,6 +611,7 @@ export function changeKind(panel: Panel, ref: LayerRef, i: number, kind: Element
   const next = newElement(kind, el.at, signal);
   if ('label' in el && el.label && kind !== 'text' && kind !== 'frame') (next as { label?: string }).label = el.label;
   if ('show' in el && el.show) (next as { show?: unknown }).show = el.show;
+  if ('press' in el && el.press && PRESS_KINDS.includes(kind)) (next as { press?: unknown }).press = el.press;
   return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? next : e)) as Element[]);
 }
 
@@ -680,8 +722,10 @@ export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: n
     const el = elementAtPath(panel, target);
     const what = el ? `${elementName(el)}: ` : i.path ? `${i.path}: ` : '';
     // A bad value of a field the element cannot be without (its lamps, cases or words) drops it too.
-    const drops = BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path)));
-    const words = i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
+    // What is wrong with an indicator's press drops the press, never the indicator.
+    const press = /\.press(\.|$)/.test(i.path);
+    const drops = !press && (BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
+    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
     return { path: i.path, text: `${what}${words}${i.detail && i.code !== 'too_many' && i.code !== 'wrong_kind' ? ` (${i.detail})` : ''}`, blocking: drops, target };
   });
   for (const n of r.newer) {

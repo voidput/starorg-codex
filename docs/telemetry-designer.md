@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -36,10 +36,41 @@ file that cannot be read is named in the Designer; the first save keeps it besid
 
 ## Panels
 
-The Panels tab lists your panels and the built-in ones, by what they are for (on foot, flight, ship
-systems, combat, quantum, missions, controls, status, team). Built-in panels are read-only: open one to
+The Panels tab lists your panels, those of your content packs and the built-in ones, each drawn small,
+in groups that fold, with a search, an order and filters ([Finding a panel](#finding-a-panel)). It
+starts by where they come from: yours first, then each pack's, then the built-in ones by what they are
+for (on foot, flight, ship systems, combat, quantum, missions, controls, status, team). Built-in panels are read-only: open one to
 look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
 deleted (a toast offers **Undo**).
+
+### Finding a panel
+
+The Panels tab and the **Panels** column of the screen design editor have the same controls; the
+column of the overlay editor has the search, the groups and the order.
+
+- **Search panels** finds a panel by its name or its group. Every word you type must match, in any
+  case, without accents. Esc or the cross clears it.
+- **Group by**: *What it shows* sorts every panel, yours and your packs' too, into the built-in groups
+  (Flight, On foot, Combat, ...); *Where from* puts yours, each pack's and the built-in ones apart;
+  *No groups* is one list. Click a group's name to fold it.
+- **Sort by**, within each group: *Name* ("Panel 2" before "Panel 10"), *Size* (the largest on a page
+  first) or *As listed*. There is no "newest": the app keeps no date for a panel.
+- **Filters**: **Yours**, **Built-in**, **Packs** (when you have some; plugins' panels too) and, in the
+  editor, **Not on this page**. In the column they are behind the button at the end of the row. A line
+  says how many panels are left ("12 of 170 panels"), and **Show all** brings the others back.
+- In the editor, **2×** on a row means the page has that panel twice.
+
+What you pick and fold is remembered on this PC, for each place by itself. It is for finding only: no
+panel, design or shared file has any of it.
+
+*What it shows* is worked out from what a panel draws: its values, its keys and its elements, in
+stacks and in every arrangement. When two thirds of it belong to one subject, the panel is in that
+group; otherwise it is under **Mixed**, and under **Other** when nothing says what it is about (only
+words, or a plugin's values). A panel's name plays no part. Panels shown only in ground vehicles are under
+Ground vehicle, those shown only while mining or salvaging under Mining. A built-in panel stays in its
+own group; your copy of one from Dashboard rows or New instruments goes where its content belongs.
+
+### The panel editor
 
 The panel editor has three columns:
 
@@ -49,8 +80,10 @@ The panel editor has three columns:
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
-  its 24 by 24 grid. Drag an element to move it, drag its corner to resize; a drop onto another
-  element snaps back. With the keyboard: Tab to an element, arrows move it one cell, Shift and
+  its 24 by 24 grid. Drag an element to move it, drag a side or corner to
+  resize: its neighbours make room, and it stops where they have no more to give; a move onto another
+  element snaps back. The bar under the canvas makes it taller or lower (double-click: fit the window),
+  **Wide canvas** gives it the whole width; both are kept, for the screen and overlay editors too. With the keyboard: Tab to an element, arrows move it one cell, Shift and
   arrows resize, Delete removes it, Escape lets go. Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and
   redo, 50 steps. Under the canvas: what drives the drawing (sample data for a chosen activity,
   or live data; the look; the screen; touch, pointer or view only), the element list (select and
@@ -119,6 +152,30 @@ Start from a template at the top of *Controls* and change its words, action and 
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
   what you do. It sends nothing to the game, so it also works on a view-only screen.
 
+#### Indicators that press
+
+A lamp, a lamp of a grid, a readout, bar, gauge, tape, compass, dial, rings and bars, shield, ship diagram,
+timer, steps or progress can also be a button. Choose it and set **Press**: a **Tap action**, a **Hold
+action**, or both, and if you like a rule for when it can be pressed. It still shows its reading, and its
+colour is only ever what it reads.
+
+- **What you see**: a thin edge and a mark at the lower right: a filled corner for a tap, a ring for a hold,
+  a ring with "!" for a dangerous action. A dashed edge means it cannot be pressed now; one dashed mark, that
+  this one action cannot be sent.
+- **Tap and hold**: a hold takes 0.6 seconds and is sent when you let go. Let go earlier, slide off or
+  press Escape and nothing is sent. A finger that swipes to another page sends nothing either; once a hold is
+  ready the page no longer turns. With only a hold action a tap sends nothing and says what to hold for.
+- **Dangerous actions** can only be the tap action. They are then held for 1 second and sent when you let
+  go, and leave no hold action beside them.
+- **Shields, weapons and G-safe off, doors open and unlocked** are held, not tapped, as on a button. Beside a
+  hold action a tap leaves that half out: use the "on" action as the tap and the "off" action as the hold.
+- **Keyboard**: Tab to it, Enter or Space for the tap, held down for the hold. A screen reader says the
+  reading, then what a press does.
+- A view-only screen, a stream, the overlay over the game and a draft show the indicator alone. A paired
+  device needs its own permission to press, as for buttons.
+- For touch make it at least 44 px each way; the editor says when it is smaller. An older version of the app
+  shows the indicator without its press.
+
 **Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
 one in force is lit. On and Critical only also choose In app + sound under
 [Notifications](#notifications), so you hear what you picked; with Off the alerts still show. It
@@ -155,8 +212,9 @@ is not what it presses says the real action under it.
 
 ### Team
 
-Five parts show the room of your relay while **See my team** is on
-([user guide](user-guide.md#see-my-team)). They read no signal of the game, so they need none.
+Five parts show the room of your relay. They need the relay plugin, which is **not part of this
+version** ([user guide](user-guide.md#share-with-a-relay)): you can place them, a design keeps them, and
+they say so instead of showing anything. In 2.0 to 2.2 they show the room while **See my team** is on. They read no signal of the game, so they need none.
 
 - **Party**: the members. **Size**: *Full* (two lines a member, bars and numbers), *Compact* (one line)
   or *Strip* (a small tile a member, for a corner). Under **Squads**: **Group by squad** (on) puts the
@@ -197,6 +255,8 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 | Quarry | moss, terracotta and bone, titles on tabs |
 | Floe | ice blue, orange and white, wide header bands |
 | Forge | orange, steel and brass, brackets |
+| OLED Black | true black (those pixels are off), dimmed white only, thin outlines, nothing glows or moves |
+| OLED Colour | the same black with outlines in blue, violet and pink |
 | Night Watch | dim and calm, for a dark room |
 | Chart Room | the light one: navy, teal and plum on paper |
 | Beacon | the highest contrast and the largest type |
@@ -220,6 +280,33 @@ a see-through background keeps 60 % unless you turn that floor off. A failure is
 tokens that cause it, and **Save** waits until none is left. Effects are off under the system's
 reduced motion setting. Each accent needs 3:1 on the surface.
 
+### Instruments
+
+The form of a look's scales is a choice of its own, `instrument` among its variants: gauges, dials,
+shield faces, rings of levels, bars, the compass and the tapes of a look all share it.
+
+| Instruments | Form |
+|---|---|
+| Needle | a pointer over a fine rim |
+| Blade | slanted cuts, stacked shield plates |
+| Hairline | one thin line and a bead |
+| Tick | fine marks, close together |
+| Scope | rows of dots |
+| Petal | rounded seeds |
+| Slab | a few big blocks |
+| Orbit | two rails and a bead between them |
+| Claw | a wedge that grows |
+| Wire | outlines only |
+
+Every built-in look names one. A look saved before 2.3 has none and keeps
+the forms it had (`classic`); a tall, narrow tape stands up in every look.
+A screen design and an overlay can have their own under **Instruments**: it goes over whatever theme
+is on, whose colours, type and frames stay. So one design works in every theme, and one theme with
+every form of instrument.
+
+What is well is quiet: healthy shields are a calm grey, a switch that is on is tinted with a lit
+edge, and lamps without a fault step back. Colour starts at caution; a lamp in danger is a solid tile.
+
 ## Screens
 
 A screen design is a named set of pages (8 at most, 24 panels a page) for one screen. Each has the
@@ -227,9 +314,13 @@ shape it is made for, a look (and a look per page if you like) and a "made for" 
 pointer or view only) that only tells someone importing it what you had in mind: every screen
 keeps its own input kind.
 
-The design editor puts panels (built-in and yours) on a page of 24 columns and 12 rows. Like
+The design editor puts panels (built-in, yours and your packs') on a page of 24 columns and 12 rows:
+click one in the **Panels** column, or drag it onto the page. The column groups them by what they show,
+and has a search, an order and filters ([Finding a panel](#finding-a-panel)). Like
 panels, each screen shape has its own arrangement, automatic (reflowed from the nearest one)
-until you customise it; a panel may be left out of a shape and put back. **On each screen**
+until you customise it; a panel may be left out of a shape and put back. Drag a panel's side or corner
+to size it: the panels in its way give up size first and then move along, so a full page can be
+rearranged; it stops at the panel's own least and largest size. **On each screen**
 previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
 **Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
 
@@ -305,9 +396,9 @@ choice is kept on this PC only.
 about your screens; a design carries the panels and the look of yours it uses.
 
 **Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
-shows what it holds before anything is saved: every button, and every state and choice of one, as what
+shows what it holds before anything is saved: every button and every press of an indicator, and every state and choice of one, as what
 it shows beside the action it really presses (relabelled ones marked), dangerous actions removed unless you tick to keep them
-(they still ask every time), signals about who you are (shown as "Not shown here" on every
+(a button still asks every time, an indicator has to be held for 1 second first), signals about who you are (shown as "Not shown here" on every
 screen), anything that needs a newer version, and a look's contrast failures. An import is always
 added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
 turns on Allow game actions or any other switch.
@@ -326,3 +417,11 @@ which keeps the version before it.
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
 - Panels draw only the signals the game sends: no radar, no contacts, no targets. The team parts
   are the one exception: they show what your relay's room shares.
+- **The server you are on** (the panel **Server info**, and the values **Server region**, **Server shard number**, **Server
+  region and shard**, **Server shard**, **Server region code**, **Full shard id**, **Game channel**, **Time on this server** and
+  **Login queue estimate**) shows on your own screens on this PC only: the app's windows and the overlay over the
+  game. A stream, a phone or tablet and everything else gets no value and reads "Not shown here"; no rule can ask
+  for them, and a shared file holds the part, never your server. They need **Read Game.log events**; without it
+  they read "Turn on Read Game.log events", but for the channel, and the shard when the game sends it.
+- A part shows one value, with a label of yours beside it (*Shard 020*). For the region and the shard in one line there
+  is **Server region and shard** (*US East · shard 020*).

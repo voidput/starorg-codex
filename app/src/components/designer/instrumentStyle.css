@@ -1,0 +1,176 @@
+/*
+ * Instrument styles (look variant `instrument`, lib/designer/instrumentStyle.ts): the form of every
+ * scale of a look. The round ones are paths the elements draw (`.cp-form`); a bar keeps its sliding
+ * fill and is cut to the same form here. Colours are the look's; nothing here moves.
+ */
+.cp-form {
+  fill: color-mix(in srgb, var(--look-text) 17%, var(--look-surface));
+  stroke: none;
+}
+.cp-form[data-line] {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-text) 17%, var(--look-surface));
+}
+.cp-form[data-round] {
+  stroke-linecap: round;
+}
+/* A face or a level in danger: what is gone is red too, so little left never reads as little there. */
+.cp-form[data-base='danger'],
+.cp-gauge[data-tone='danger'] .cp-form:not([data-lit]) {
+  fill: color-mix(in srgb, var(--look-danger) 38%, var(--look-surface));
+}
+.cp-form[data-base='danger'][data-line],
+.cp-gauge[data-tone='danger'] .cp-form[data-line]:not([data-lit]) {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-danger) 38%, var(--look-surface));
+}
+.cp-form[data-lit] {
+  --form: var(--look-accent);
+  fill: var(--form);
+}
+.cp-form[data-lit][data-line] {
+  fill: none;
+  stroke: var(--form);
+}
+.cp-form[data-zone] {
+  --form: var(--look-muted);
+  fill: color-mix(in srgb, var(--form) 48%, var(--look-surface));
+}
+.cp-form[data-zone][data-line] {
+  fill: none;
+  stroke: color-mix(in srgb, var(--form) 48%, var(--look-surface));
+}
+.cp-form[data-tone='warn'],
+.cp-gauge[data-tone='warn'] .cp-form[data-lit] {
+  --form: var(--look-warn);
+}
+.cp-form[data-tone='danger'],
+.cp-gauge[data-tone='danger'] .cp-form[data-lit] {
+  --form: var(--look-danger);
+}
+.cp-form[data-card] {
+  fill: color-mix(in srgb, var(--look-muted) 60%, var(--look-surface));
+}
+.cp-form[data-card][data-line] {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-muted) 60%, var(--look-surface));
+}
+.cp-form-tip {
+  fill: var(--look-text);
+}
+.cp-form-tip[data-line] {
+  fill: none;
+  stroke: var(--look-text);
+}
+.cp-tape-form .cp-form {
+  fill: var(--look-muted);
+}
+.cp-tape-form .cp-form[data-line] {
+  fill: none;
+  stroke: var(--look-muted);
+}
+.cp-tape-form .cp-form[data-major] {
+  fill: var(--look-text);
+}
+.cp-tape-form .cp-form[data-major][data-line] {
+  fill: none;
+  stroke: var(--look-text);
+}
+/* A dial without a needle: its figure in the middle of the open face, the unit and the name under it. */
+.cp-dial-words[data-form] {
+  transform: translateY(-50%);
+  line-height: 1;
+  gap: 2px;
+}
+.cp-dial-unit {
+  color: var(--look-muted);
+  font-weight: 600;
+}
+/* Bars. */
+.cp[data-instrument='blade'] :is(.cp-bar:not([data-dir='up']) .cp-track, .cp-progress-track:not([data-parts])) {
+  -webkit-mask: repeating-linear-gradient(110deg, #000 0 11px, transparent 11px 15px);
+  mask: repeating-linear-gradient(110deg, #000 0 11px, transparent 11px 15px);
+}
+.cp[data-instrument='blade'] .cp-bar[data-dir='up'] .cp-track {
+  -webkit-mask: repeating-linear-gradient(20deg, #000 0 8px, transparent 8px 12px);
+  mask: repeating-linear-gradient(20deg, #000 0 8px, transparent 8px 12px);
+}
+.cp[data-instrument='tick'] :is(.cp-bar:not([data-dir='up']) .cp-track, .cp-progress-track:not([data-parts])) {
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 6px);
+  mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 6px);
+}
+.cp[data-instrument='tick'] .cp-bar[data-dir='up'] .cp-track {
+  -webkit-mask: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 6px);
+  mask: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 6px);
+}
+.cp[data-instrument='scope'] :is(.cp-bar:not([data-dir='up']) .cp-track, .cp-progress-track:not([data-parts])) {
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 0 2.6px, transparent 3.1px) 0 50% / 7px 7px round;
+  mask: radial-gradient(circle at 50% 50%, #000 0 2.6px, transparent 3.1px) 0 50% / 7px 7px round;
+}
+.cp[data-instrument='scope'] .cp-bar[data-dir='up'] .cp-track {
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 0 2.6px, transparent 3.1px) 50% 100% / 7px 7px round;
+  mask: radial-gradient(circle at 50% 50%, #000 0 2.6px, transparent 3.1px) 50% 100% / 7px 7px round;
+}
+.cp[data-instrument='petal'] :is(.cp-bar:not([data-dir='up']) .cp-track, .cp-progress-track:not([data-parts])) {
+  -webkit-mask: radial-gradient(ellipse closest-side, #000 94%, transparent) 0 50% / 20px 100% round no-repeat;
+  mask: radial-gradient(ellipse closest-side, #000 94%, transparent) 0 50% / 20px 100% round no-repeat;
+}
+.cp[data-instrument='petal'] .cp-bar[data-dir='up'] .cp-track {
+  -webkit-mask: radial-gradient(ellipse closest-side, #000 94%, transparent) 50% 100% / 100% 20px no-repeat round;
+  mask: radial-gradient(ellipse closest-side, #000 94%, transparent) 50% 100% / 100% 20px no-repeat round;
+}
+.cp[data-instrument='slab'] :is(.cp-bar:not([data-dir='up']) .cp-track, .cp-progress-track:not([data-parts])) {
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(20% - 4px), transparent calc(20% - 4px) 20%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(20% - 4px), transparent calc(20% - 4px) 20%);
+}
+.cp[data-instrument='slab'] .cp-bar[data-dir='up'] .cp-track {
+  -webkit-mask: repeating-linear-gradient(0deg, #000 0 calc(20% - 4px), transparent calc(20% - 4px) 20%);
+  mask: repeating-linear-gradient(0deg, #000 0 calc(20% - 4px), transparent calc(20% - 4px) 20%);
+}
+.cp:is([data-instrument='blade'], [data-instrument='tick'], [data-instrument='scope'], [data-instrument='petal'], [data-instrument='slab']) .cp-track {
+  border-radius: 0;
+  box-shadow: none;
+}
+.cp:is([data-instrument='blade'], [data-instrument='tick'], [data-instrument='scope'], [data-instrument='petal'], [data-instrument='slab']) .cp-bar:not([data-tone='danger']) .cp-track {
+  background: color-mix(in srgb, var(--look-text) 17%, var(--look-surface));
+}
+.cp:is([data-instrument='blade'], [data-instrument='tick'], [data-instrument='scope'], [data-instrument='petal'], [data-instrument='slab']) .cp-track::before {
+  content: none;
+}
+/* A thin line in a full-height well: the fill and the track are both cut to the line. */
+.cp:is([data-instrument='hairline'], [data-instrument='orbit']) .cp-bar .cp-track {
+  box-shadow: none;
+  border-radius: 999px;
+  -webkit-mask: linear-gradient(#000, #000) 50% 50% / 100% var(--line, 4px) no-repeat;
+  mask: linear-gradient(#000, #000) 50% 50% / 100% var(--line, 4px) no-repeat;
+}
+.cp:is([data-instrument='hairline'], [data-instrument='orbit']) .cp-bar:not([data-tone='danger']) .cp-track {
+  background: color-mix(in srgb, var(--look-text) 20%, var(--look-surface));
+}
+.cp:is([data-instrument='hairline'], [data-instrument='orbit']) .cp-bar[data-dir='up'] .cp-track {
+  -webkit-mask: linear-gradient(#000, #000) 50% 50% / var(--line, 4px) 100% no-repeat;
+  mask: linear-gradient(#000, #000) 50% 50% / var(--line, 4px) 100% no-repeat;
+}
+.cp[data-instrument='orbit'] .cp-bar:not([data-dir='up']) .cp-track {
+  -webkit-mask: linear-gradient(#000 0 2px, transparent 2px calc(100% - 2px), #000 calc(100% - 2px)) 50% 50% / 100% 9px no-repeat;
+  mask: linear-gradient(#000 0 2px, transparent 2px calc(100% - 2px), #000 calc(100% - 2px)) 50% 50% / 100% 9px no-repeat;
+}
+.cp[data-instrument='claw'] .cp-bar:not([data-dir='up']) .cp-track {
+  border-radius: 0;
+  clip-path: polygon(0 82%, 100% 0, 100% 100%, 0 100%);
+}
+.cp[data-instrument='claw'] .cp-bar[data-dir='up'] .cp-track {
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 18% 100%, 0 100%);
+}
+.cp[data-instrument='wire'] .cp-bar .cp-track {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--look-text) 30%, var(--look-surface));
+}
+.cp[data-instrument='wire'] .cp-bar .cp-track::before {
+  content: none;
+}
+.cp[data-instrument='wire'] .cp-bar .cp-fill {
+  background: color-mix(in srgb, var(--cp-bar-tone) 22%, transparent);
+  box-shadow: inset 0 0 0 2px var(--cp-bar-tone);
+}

@@ -24,7 +24,7 @@ test('sizes and the cap read plainly', () => {
 
 test('the samples list every area, with a hint, and backups outside the cap', () => {
   const ids = s.areas.map((a) => a.id);
-  assert.deepEqual(ids, ['game-data', 'where-to-get', 'uex', 'asset-exports', 'temporary', 'telemetry', 'telemetry-recordings', 'telemetry-sessions', 'telemetry-missions', 'telemetry-sounds', 'backups']);
+  assert.deepEqual(ids, ['game-data', 'where-to-get', 'uex', 'asset-exports', 'temporary', 'telemetry', 'telemetry-recordings', 'telemetry-sessions', 'telemetry-missions', 'telemetry-sounds', 'trade-log', 'backups']);
   for (const a of s.areas) assert.ok(AREA_HINTS[a.id], a.id);
   const backups = s.areas.find((a) => a.id === 'backups')!;
   assert.equal(backups.in_cache, false);
@@ -37,7 +37,9 @@ test('the samples list every area, with a hint, and backups outside the cap', ()
   assert.match(AREA_HINTS['telemetry-missions'], /no mission id, title \(a title can name a player\), giver or money/);
   const sounds = s.areas.find((a) => a.id === 'telemetry-sounds')!;
   assert.equal(sounds.in_cache, false);
-  assert.equal(s.total_bytes, s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes + sounds.bytes);
+  const trades = s.areas.find((a) => a.id === 'trade-log')!;
+  assert.equal(trades.in_cache, false);
+  assert.equal(s.total_bytes, s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes + sounds.bytes + trades.bytes);
   assert.equal(s.cap_bytes, 1024 ** 3);
   assert.equal(s.backup_keep_newest, 5);
   assert.match(backupRule(s), /5 newest.*last 3 game builds/);

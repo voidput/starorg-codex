@@ -1,5 +1,6 @@
 //! StarOrg Codex desktop app: a thin Tauri 2 shell over `starorg-core` (spec 3.1, 9).
 
+pub mod autostart;
 pub mod bridge;
 pub mod commands;
 pub mod contract;
@@ -7,13 +8,16 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod draft_display;
 pub mod fleetlink;
 pub mod game_overlay;
 pub mod gpu;
+pub mod hotkeys;
 pub mod joysticks;
 pub mod lan;
 pub mod main_monitor;
 pub mod mcp;
+pub mod monitor_models;
 pub mod navlink;
 pub mod navlive;
 pub mod openlink;
@@ -30,6 +34,7 @@ pub mod telemetry_dial;
 pub mod telemetry_hub;
 pub mod timers;
 pub mod tokens;
+pub mod tradelog;
 pub mod tray;
 pub mod uiscale;
 pub mod update;
@@ -57,6 +62,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(openlink::PendingOpen::<contract::open::FleetLink>::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
+        // An assistant's draft on one of the player's displays, before it is saved.
+        .manage(draft_display::DraftDisplay::default())
         // A telemetry display and the game overlay's window may call only their own commands
         // (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
@@ -108,6 +115,8 @@ fn backend() -> (
             .unwrap_or_else(|e| panic!("StarOrg Codex cannot start: {e}"));
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
+        // "Start with the PC": only the app itself reaches this system's autostart.
+        b.autostart_slot().put(autostart::system());
         // Pre-0.3.0 `starorg-strings` folders: said once in Activity, never touched.
         b.say_old_folders(starorg_core::old_folders::find());
         // The plugin host (crate::plugins): its built-ins reach the backend from now on.
@@ -435,6 +444,8 @@ pub fn run() {
             b.telemetry_host()
                 .game_overlay()
                 .run(app.handle(), &b, crate::game_overlay::find_game);
+            // The global keys (crate::hotkeys): none is held while their switch is off.
+            b.hotkeys_host().run(app.handle(), &b);
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {

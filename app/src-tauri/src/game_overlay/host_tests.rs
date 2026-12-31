@@ -1151,6 +1151,79 @@ fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
     assert!(r.visible());
 }
 
+/// The server the player is on is drawn over the game, as the teammates are: what the app gives
+/// reaches the page while a part reads it, goes when the app has none, and a stream of the same
+/// design gets nothing even from an answer that holds it.
+#[test]
+fn the_server_shows_over_the_game_and_on_no_stream() {
+    let mut r = Rig::on();
+    {
+        let mut w = r.world();
+        w.values
+            .insert("pc.shard".into(), json!("MARK9Z \u{b7} 777"));
+        w.values.insert("pc.region".into(), json!("Mock Region"));
+        w.values
+            .insert("pc.shard.id".into(), json!("mock_mark9z_1_777"));
+        w.values.insert("pc.server.time".into(), json!(61.0));
+        // What the app never gives this window: it goes no further either.
+        w.values.insert("pc.place".into(), json!("CANARY"));
+        w.values.insert("identity.shard".into(), json!("CANARY"));
+        w.values.insert("identity.shard_id".into(), json!("CANARY"));
+        w.game = vec![7];
+        let p = w.doc.as_mut().unwrap().panels.get_mut("p-1").unwrap();
+        p["elements"] = json!([
+            {"kind": "readout", "at": [0, 0, 12, 6], "signal": "pc.shard"},
+            {"kind": "readout", "at": [0, 6, 12, 6], "signal": "pc.region"},
+            {"kind": "readout", "at": [0, 12, 12, 6], "signal": "pc.place"},
+            {"kind": "readout", "at": [12, 0, 12, 6], "signal": "pc.shard.id"},
+            {"kind": "readout", "at": [12, 6, 12, 6], "signal": "pc.server.time"},
+            {"kind": "readout", "at": [0, 18, 6, 6], "signal": "identity.shard"},
+            {"kind": "readout", "at": [6, 18, 6, 6], "signal": "identity.shard_id"},
+        ]);
+    }
+    r.go(0);
+    r.e.page_ready();
+    r.go(1_000);
+    let last = |r: &Rig| {
+        let w = r.world();
+        let (_, v) = w
+            .sent
+            .iter()
+            .rfind(|(_, d)| d.get("values").is_some())
+            .unwrap();
+        v["values"].clone()
+    };
+    let v = last(&r);
+    assert_eq!(v["pc.shard"], json!("MARK9Z \u{b7} 777"), "{v}");
+    assert_eq!(v["pc.region"], json!("Mock Region"), "{v}");
+    assert_eq!(v["pc.shard.id"], json!("mock_mark9z_1_777"), "{v}");
+    assert_eq!(v["pc.server.time"], json!(61.0), "{v}");
+    assert!(!format!("{:?}", r.world().sent).contains("CANARY"));
+    // Left the server: the page is told that there is none.
+    r.world().values.insert("pc.shard".into(), Json::Null);
+    r.world().values.insert("pc.region".into(), Json::Null);
+    r.go(1_300);
+    let v = last(&r);
+    assert_eq!(
+        (&v["pc.shard"], &v["pc.region"]),
+        (&Json::Null, &Json::Null)
+    );
+
+    // The same design as a stream serves it.
+    let w = r.world();
+    let doc = w.doc.as_ref().unwrap();
+    let d = overlay_design::read("overlay-1", &doc.overlay_designs["overlay-1"]).unwrap();
+    assert!(!d.privacy.server, "a design as read is for a stream");
+    let s = serve(d, &doc.panels, &doc.looks);
+    assert!(s.config.to_string().contains("pc.shard"), "the part stays");
+    let mut all = w.values.clone();
+    all.insert("pc.shard".into(), json!("CANARY"));
+    let (_, v) = overlay_design::view(&s, Follow::default(), &all, true, 0);
+    let sent = view_values(&s, &v, &all);
+    assert!(sent.keys().all(|k| !k.starts_with("pc.")), "{sent:?}");
+    assert!(!json!(sent).to_string().contains("CANARY"));
+}
+
 /// Identity signals never reach the page, whatever the bus says.
 #[test]
 fn no_identity_value_reaches_the_page() {

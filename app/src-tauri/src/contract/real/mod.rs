@@ -25,6 +25,7 @@ pub mod dialogs;
 mod dumpers;
 mod first_seen;
 mod game_overlay;
+mod hotkeys;
 pub mod jobfeed;
 mod joysticks;
 mod lan;
@@ -45,6 +46,7 @@ mod storage;
 mod table;
 mod telemetry;
 mod timers;
+mod trade_log;
 mod uex;
 
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
@@ -648,6 +650,8 @@ pub struct RealBackend {
     mcp: crate::mcp::McpHost,
     /// Live telemetry (experimental): the stream and the trigger gate (real/telemetry.rs).
     telemetry: crate::telemetry::TelemetryHost,
+    /// The global keys (crate::hotkeys), held once the app runs.
+    hotkeys: crate::hotkeys::Host,
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
@@ -662,6 +666,8 @@ pub struct RealBackend {
     repo_tokens: patch_repos::RepoTokens,
     /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
+    /// "Start with the PC" (crate::autostart); empty, and so not available, in tests.
+    autostart: crate::autostart::AutostartSlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
     /// Live navigation's state (crate::navlive).
@@ -679,6 +685,8 @@ pub struct RealBackend {
     devices: crate::devices::DevicesRuntime,
     /// Settings backup (real/settings_backup.rs): its lock.
     settings_backup: settings_backup::SettingsBackupHost,
+    /// The Trade log's trades and reader state (crate::tradelog).
+    trade_log: Arc<crate::tradelog::TradeLogHost>,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -845,6 +853,9 @@ impl RealBackend {
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
             Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
+        let trade_log = Arc::new(crate::tradelog::TradeLogHost::new(Some(
+            starorg_core::storage::trade_log_dir(&cfg.ctx.dirs),
+        )));
         let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
             cfg.ctx.dirs.clone(),
             cfg.ctx.dirs.config.join("starorg-tokens"),
@@ -889,6 +900,7 @@ impl RealBackend {
             assets: assets::AssetState::default(),
             mcp: crate::mcp::McpHost::default(),
             telemetry,
+            hotkeys: Default::default(),
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
@@ -898,6 +910,7 @@ impl RealBackend {
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
             repo_tokens,
             tray: crate::tray::TraySlot::default(),
+            autostart: Default::default(),
             relay,
             nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
@@ -906,6 +919,7 @@ impl RealBackend {
             plugins,
             devices,
             settings_backup: Default::default(),
+            trade_log,
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b
@@ -988,6 +1002,11 @@ impl RealBackend {
     /// Where the app puts its tray icon host once its window exists.
     pub fn tray_slot(&self) -> crate::tray::TraySlot {
         self.tray.clone()
+    }
+
+    /// Where the app puts this system's "start with the PC".
+    pub fn autostart_slot(&self) -> &crate::autostart::AutostartSlot {
+        &self.autostart
     }
 
     fn updates_on(&self) -> bool {
@@ -5066,6 +5085,16 @@ impl Backend for RealBackend {
         }
         let available = self.tray.apply(prefs);
         Ok(WindowSettings::of(prefs, available))
+    }
+
+    fn autostart_status(&self) -> CmdResult<AutostartStatus> {
+        Ok(self.autostart.status())
+    }
+
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus> {
+        self.autostart
+            .set(req.on)
+            .map_err(|m| err(ErrorCode::Invalid, m))
     }
 }
 
