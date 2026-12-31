@@ -1520,7 +1520,17 @@ pub trait TelemetryBackend {
         let (revision, seen) = self.telemetry_host().latest_whereabouts();
         s.seq += revision;
         s.pc_values = Some(super::pc_values::block(&seen));
+        let (revision, server) = self.telemetry_host().latest_server();
+        s.seq += revision;
+        s.server_values = Some(super::server_values::block(&server));
         Ok(s)
+    }
+    /// The server the player is on (`pc.shard`, `pc.region` and the rest of them), for the overlay over the game: the
+    /// player's own screen, as its team parts are. Its one caller is the game overlay's
+    /// `AppSource::values`; a stream, a device, the bridge and the relay have no way to it (tested).
+    /// Not a command.
+    fn telemetry_server_over_game(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
+        super::server_values::block(&self.telemetry_host().latest_server().1)
     }
     /// The live values of the sandboxed plugins that run, and a number that grows with every
     /// change. For [`Self::telemetry_signals`] alone: never a device, an overlay, the bridge, the

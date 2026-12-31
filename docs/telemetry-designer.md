@@ -327,3 +327,11 @@ which keeps the version before it.
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
 - Panels draw only the signals the game sends: no radar, no contacts, no targets. The team parts
   are the one exception: they show what your relay's room shares.
+- **The server you are on** (the panel **Server info**, and the values **Server region**, **Server shard number**, **Server
+  region and shard**, **Server shard**, **Server region code**, **Full shard id**, **Game channel**, **Time on this server** and
+  **Login queue estimate**) shows on your own screens on this PC only: the app's windows and the overlay over the
+  game. A stream, a phone or tablet and everything else gets no value and reads "Not shown here"; no rule can ask
+  for them, and a shared file holds the part, never your server. They need **Read Game.log events**; without it
+  they read "Turn on Read Game.log events", but for the channel, and the shard when the game sends it.
+- A part shows one value, with a label of yours beside it (*Shard 020*). For the region and the shard in one line there
+  is **Server region and shard** (*US East · shard 020*).

@@ -590,6 +590,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
                     host.keep_for_tests(&f, std::time::Duration::ZERO, None);
                     super::pc_values::block(&host.latest_whereabouts().1)
                 }),
+                server_values: Some(super::server_values::sample()),
             }),
         ),
         ("telemetry_sessions", json!(sessions)),

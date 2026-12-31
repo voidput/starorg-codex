@@ -37,6 +37,7 @@ import { SHAPES, isShape, type Shape } from './shapes.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
 import { defOf, isPluginId } from './pluginValues.ts';
 import { isPcId } from './pcValues.ts';
+import { isServerId } from './serverValues.ts';
 import { isIdentitySignal, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
 import { RECHARGE_SIGNALS, showsRecharge } from './shieldRecharge.ts';
@@ -1628,10 +1629,11 @@ export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel
 
 /**
  * A panel that shows nothing but this PC's own values (`pc.*`: place, destination, climb height), in
- * every arrangement: where they are never sent it would be a tile of "Not shown here".
+ * every arrangement: where they are never sent it would be a tile of "Not shown here". The server
+ * the player is on is not among them: its part keeps its place there and says so.
  */
 export function isPcOnly(p: Panel): boolean {
-  const only = (els: readonly Element[]): boolean => els.every((e) => e.kind === 'qt_floor' || (e.kind === 'readout' && isPcId(e.signal)) || (e.kind === 'stack' && [...e.cases.map((c) => c.elements), e.else ?? []].every(only)));
+  const only = (els: readonly Element[]): boolean => els.every((e) => e.kind === 'qt_floor' || (e.kind === 'readout' && isPcId(e.signal) && !isServerId(e.signal)) || (e.kind === 'stack' && [...e.cases.map((c) => c.elements), e.else ?? []].every(only)));
   return arrangements(p).every(([els]) => els.length > 0 && only(els));
 }
 

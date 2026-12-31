@@ -25,6 +25,7 @@
   import { MAX_MAP } from '@/lib/designer/panel';
   import { defOf, isPluginId } from '@/lib/designer/pluginValues';
   import { PC_NOTE, isPcId } from '@/lib/designer/pcValues';
+  import { SERVER_NOTE, isServerId } from '@/lib/designer/serverValues';
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
@@ -174,7 +175,8 @@
       {#if clearable && id}<Button size="icon-sm" variant="ghost" aria-label="Clear {label.toLowerCase()}" disabled={readonly} onclick={() => onpatch({ [key]: undefined })}><X aria-hidden="true" /></Button>{/if}
     </div>
     {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{defOf(id) ? ` · ${kindWords(defOf(id)!)}` : isPluginId(id) ? ' · plugin not installed' : ' · needs a newer version'}</span>{/if}
-    {#if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
+    {#if id && isServerId(id)}<p class="text-muted-foreground text-[11.5px]">{SERVER_NOTE}.</p>
+    {:else if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
   </div>
 {/snippet}
 

@@ -45,6 +45,7 @@ import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/desig
 import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
 import { PC_GROUP, pcOffered } from '../src/lib/designer/pcValues.ts';
+import { SERVER_IDS } from '../src/lib/designer/serverValues.ts';
 import { neverShown } from '../src/lib/designer/values.ts';
 import { JUMP_STYLES } from '../src/lib/designer/jumpView.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
@@ -555,7 +556,7 @@ export function guide(): Record<string, unknown> {
       },
     },
     elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
-    families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f): [string, string] => [f, FAMILY_LABEL[f]]).concat([['pc', `${PC_GROUP} ("Not shown here" on a phone, a stream and over the game; never in a rule)`]])),
+    families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f): [string, string] => [f, FAMILY_LABEL[f]]).concat([['pc', `${PC_GROUP} ("Not shown here" on a phone, a stream and over the game; the server the player is on, ${SERVER_IDS.join(", ")}, does show over the game; never in a rule)`]])),
     signals: Object.fromEntries([...usable.filter((s) => !neverShown(s)), ...pcOffered()].map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
     identity: SIGNALS.filter(neverShown).map((s) => s.id),
     uses: Object.fromEntries(USES.map((u) => [u, [...usable.filter((s) => !neverShown(s)), ...pcOffered()].filter((s) => accepts(u, s)).map((s) => s.id)])),

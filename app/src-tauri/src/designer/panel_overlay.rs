@@ -18,7 +18,8 @@
 //!   to one keeps its place and reads "Not shown here" on the page. One exception, the player's
 //!   own screen over the game only ([`PanelPrivacy::position`]): the two Navigation parts are
 //!   kept and may get `nav.*`, where the player is, when the answer holds it (it does only with
-//!   Navigation's "Show my position over the game" on). A stream never sets it.
+//!   Navigation's "Show my position over the game" on). A stream never sets it. The same goes for
+//!   the server the player is on ([`SERVER_IDS`], [`PanelPrivacy::server`]): over the game only.
 //! - [`served_ids`]: the signals a source's stream may carry, the panel's own bindings and rule
 //!   reads, minus identity-class ones, minus what the source's privacy switches keep back (CrimeStat
 //!   off by default), plus `game.link` (stale state). With CrimeStat off the alert summaries leave
@@ -137,9 +138,24 @@ fn overlaps(a: [i64; 4], b: [i64; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
+/// The server the player is on (`crate::contract::server_values`): no signals, and served only to
+/// the overlay over the game ([`PanelPrivacy::server`]).
+pub const SERVER_IDS: [&str; 9] = [
+    "pc.shard",
+    "pc.region",
+    "pc.server",
+    "pc.region.code",
+    "pc.shard.number",
+    "pc.shard.id",
+    "pc.channel",
+    "pc.server.time",
+    "pc.queue.eta",
+];
+
 /// What an element is bound to.
 enum Bound {
-    /// A catalogue id; `identity`: its element keeps its place, its value is never served.
+    /// A catalogue id or one of [`SERVER_IDS`]; `identity`: its element keeps its place, its value
+    /// is never served (but see [`Ctx::reads_bound`]).
     Known { id: &'static str, identity: bool },
     /// Shaped like an id, but not one of this build's.
     Unknown,
@@ -149,6 +165,9 @@ fn binding(v: Option<&Json>) -> Option<Bound> {
     let s = v?.as_str()?;
     if !valid_signal_id(s) {
         return None;
+    }
+    if let Some(id) = SERVER_IDS.into_iter().find(|id| *id == s) {
+        return Some(Bound::Known { id, identity: true });
     }
     Some(match SignalId::of(s) {
         Some(i) => Bound::Known {
@@ -222,6 +241,8 @@ struct Ctx {
     team: bool,
     /// The Navigation parts are kept ([`PanelPrivacy::position`]).
     position: bool,
+    /// [`PanelPrivacy::server`].
+    server: bool,
 }
 
 impl Ctx {
@@ -248,10 +269,13 @@ impl Ctx {
     }
 
     /// A bound signal: read unless it is identity class, but `nav.*` where the source shows the
-    /// player's position ([`PanelPrivacy::position`]). An estimated figure brings `nav.quality`,
+    /// player's position ([`PanelPrivacy::position`]) and [`SERVER_IDS`] where it shows the server
+    /// ([`PanelPrivacy::server`]). An estimated figure brings `nav.quality`,
     /// which says whether it is marked "≈" (`values.ts` `readSignal`).
     fn reads_bound(&mut self, id: &'static str, identity: bool) {
-        if !identity || (self.position && id.starts_with("nav.")) {
+        let own =
+            (self.position && id.starts_with("nav.")) || (self.server && SERVER_IDS.contains(&id));
+        if !identity || own {
             self.reads(id);
             if estimated(id) {
                 self.reads("nav.quality");
@@ -1209,6 +1233,7 @@ pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
         teammates,
         team: false,
         position: privacy.position,
+        server: privacy.server,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -1384,6 +1409,9 @@ pub struct PanelPrivacy {
     /// game overlay, the player's own screen, sets it; that answer holds `nav.*` only with
     /// Navigation's "Show my position over the game" on. No stream, LAN screen or relay has it.
     pub position: bool,
+    /// The server the player is on ([`SERVER_IDS`]) passes where the answer holds it. As
+    /// `position`: only the game overlay sets it, and only its answer holds it.
+    pub server: bool,
 }
 
 /// The figures of `nav.*` that move on by themselves between two readings of the position, shown
@@ -1464,6 +1492,9 @@ pub fn nav_radar_signals() -> Vec<&'static str> {
 /// A signal a source with these switches may carry: never identity class, but `nav.*` with
 /// `position`; CrimeStat only with its switch.
 pub fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
+    if SERVER_IDS.contains(&id) {
+        return privacy.server;
+    }
     SignalId::of(id).is_some_and(|i| {
         i.def().class != Class::Identity || (privacy.position && i.as_str().starts_with("nav."))
     }) && (privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id))
@@ -1704,8 +1735,9 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
                 teammates: o.get("teammates") == Some(&Json::Bool(true)),
-                // A stream: never where the player is.
+                // A stream: never where the player is, nor on which server.
                 position: false,
+                server: false,
             },
         });
     }
@@ -2081,6 +2113,7 @@ mod tests {
                     crime_stat,
                     teammates,
                     position: false,
+                    server: false,
                 },
             );
             assert!(!ids.is_empty() && ids.iter().all(|id| !id.starts_with("nav.")));
@@ -2138,6 +2171,7 @@ mod tests {
             crime_stat: true,
             teammates: true,
             position: false,
+            server: false,
         };
         let s = project_panel_for(
             &panel(json!([{"kind": "nav_strip", "at": [0, 0, 12, 6]}])),

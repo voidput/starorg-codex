@@ -57,6 +57,8 @@ class Signals {
   #plugin = new Map<string, Cell>();
   /** This PC's own values, the same way; in no rule either. */
   #pc = new Map<string, Cell>();
+  /** The server the player is on, the same way. */
+  #server = new Map<string, Cell>();
   readonly stale = $derived(this.failed || isStale(this.latest, this.okAt, this.now));
 
   #poller = new Poller<TelemetrySignals>(
@@ -96,17 +98,21 @@ class Signals {
     const sameSet = !!theirs === !!this.live?.plugin_values && holds(this.#plugin, theirs ?? {});
     const here = v.pc_values && typeof v.pc_values === 'object' ? v.pc_values : undefined;
     const samePc = !!here === !!this.live?.pc_values && holds(this.#pc, here ?? {});
+    const server = v.server_values && typeof v.server_values === 'object' ? v.server_values : undefined;
+    const sameServer = !!server === !!this.live?.server_values && holds(this.#server, server ?? {});
     // Another set of values: a plugin came, went, stopped or was updated.
     if (!sameSet) pluginValues.changed();
-    if (this.live && this.live.version === v.version && sameSet && samePc && holds(this.#cells, values)) {
+    if (this.live && this.live.version === v.version && sameSet && samePc && sameServer && holds(this.#cells, values)) {
       feed(this.#cells, values);
       if (theirs) feed(this.#plugin, theirs);
       if (here) feed(this.#pc, here);
+      if (server) feed(this.#server, server);
       return;
     }
     this.#cells = new Map(ids.map((id) => [id, new Cell(values[id])]));
     this.#plugin = new Map(Object.entries(theirs ?? {}).map(([id, w]) => [id, new Cell(w)]));
     this.#pc = new Map(Object.entries(here ?? {}).map(([id, w]) => [id, new Cell(w)]));
+    this.#server = new Map(Object.entries(server ?? {}).map(([id, w]) => [id, new Cell(w)]));
     const read: Record<string, SignalWire> = Object.create(null);
     const rule: Record<string, unknown> = Object.create(null);
     for (const [id, cell] of this.#cells) {
@@ -118,7 +124,9 @@ class Signals {
     for (const [id, cell] of this.#plugin) Object.defineProperty(plugin, id, { enumerable: true, get: () => cell.wire });
     const pc: Record<string, SignalWire> = Object.create(null);
     for (const [id, cell] of this.#pc) Object.defineProperty(pc, id, { enumerable: true, get: () => cell.wire });
-    this.live = { ...v, values: read, plugin_values: theirs && plugin, pc_values: here && pc };
+    const on: Record<string, SignalWire> = Object.create(null);
+    for (const [id, cell] of this.#server) Object.defineProperty(on, id, { enumerable: true, get: () => cell.wire });
+    this.live = { ...v, values: read, plugin_values: theirs && plugin, pc_values: here && pc, server_values: server && on };
     this.liveRule = rule;
   }
 

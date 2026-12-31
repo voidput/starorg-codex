@@ -1216,3 +1216,93 @@ fn the_where_line_is_the_views_place() {
         Some("Mock Moon \u{b7} near Mock Haven (ATC, from Game.log)")
     );
 }
+
+/// What a panel may show of the shard: never an id whole, and only while the player is on a server.
+#[test]
+fn the_server_now_is_short_and_goes_with_the_leave() {
+    use super::session::{shown_id, shown_shard};
+    let shown = |id: &str| shown_shard(id).map(|s| (s.short, s.region, s.code, s.number));
+    let all = |short: &str, region: &str, code: &str, number: Option<&str>| {
+        let s = str::to_owned;
+        Some((s(short), s(region), s(code), number.map(s)))
+    };
+    assert_eq!(
+        shown("ptu_use1b_1_020"),
+        all("USE1B \u{b7} 020", "US East", "USE1B", Some("020"))
+    );
+    assert_eq!(
+        shown("mock_zz9a_1_007"),
+        all("ZZ9A \u{b7} 007", "ZZ9A", "ZZ9A", Some("007"))
+    );
+    assert_eq!(shown("mock_euw1a"), all("EUW1A", "EU West", "EUW1A", None));
+    // A last part that is no instance number is left out.
+    assert_eq!(
+        shown("mock_use1b_0123456789abcdef"),
+        all("USE1B", "US East", "USE1B", None)
+    );
+    for odd in [
+        "",
+        "madeupidwithoutparts",
+        "mock_",
+        "mock_averylongmadeupcode_1_1",
+        "mock_a b_1_1",
+    ] {
+        assert_eq!(shown_shard(odd), None, "{odd}");
+    }
+
+    // The id itself, as written; never a text that is none.
+    assert_eq!(shown_id("ptu_use1b_1_020"), Some("ptu_use1b_1_020"));
+    for odd in ["", "a b", "203.0.113.7:64090", "<x>", &"a".repeat(65)] {
+        assert_eq!(shown_id(odd), None, "{odd}");
+    }
+
+    let mut log = GameLog::new(false);
+    let mut t = T0;
+    let mut say = |log: &mut GameLog, body: &str| {
+        t += 5_000;
+        log.fold_line(&at(t, body));
+        log.server_now().map(|(id, since)| {
+            // Since the join or the last other shard, not since a line that names the same one.
+            assert!(since.is_some_and(|at| at <= t && at > T0));
+            (shown_shard(id).unwrap().short, (t - since.unwrap()) / 1000)
+        })
+    };
+    let join = "[Notice] <Join PU> address[203.0.113.7] port[64090] shard[mock_use1b_1_020] locationId[7] [Login]";
+    let is = |s: &str| Some((s.to_owned(), 0));
+    assert_eq!(say(&mut log, "FileVersion: 1.2.3"), None);
+    assert_eq!(say(&mut log, join), is("USE1B \u{b7} 020"));
+    // Another server, then the same one named again.
+    for held in [0, 5] {
+        let moved = "[Notice] <Update Shard Id> New Shard Id: mock_euw1a_2_007.";
+        assert_eq!(
+            say(&mut log, moved),
+            Some(("EUW1A \u{b7} 007".to_owned(), held))
+        );
+    }
+    // Dropped: gone before the menu shows.
+    let drop = "[Notice] <Channel Disconnected> cause=1 reason=\"Timeout\" gamerules=\"SC_Default\" uptime_secs=125.0";
+    assert_eq!(say(&mut log, drop), None);
+    assert_eq!(say(&mut log, join), is("USE1B \u{b7} 020"));
+    // An arena match has a server of its own.
+    assert_eq!(
+        say(
+            &mut log,
+            "Loading screen for Mock_Arena : EA_Mock closed after 1.0 seconds"
+        ),
+        None
+    );
+    assert_eq!(say(&mut log, join), is("USE1B \u{b7} 020"));
+    assert_eq!(
+        say(
+            &mut log,
+            "Loading screen for Frontend_Main : abc closed after 1.0 seconds"
+        ),
+        None
+    );
+    assert_eq!(say(&mut log, join), is("USE1B \u{b7} 020"));
+    // The game started again.
+    assert_eq!(
+        say(&mut log, "Log started on Fri Jan 15 08:00:00 2027"),
+        None
+    );
+}

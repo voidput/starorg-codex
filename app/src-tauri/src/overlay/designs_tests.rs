@@ -417,3 +417,46 @@ fn at_most_four_pages_of_one_design() {
     assert_eq!(r.h.status(true, r.port, true).streams, 4);
     r.h.shutdown();
 }
+
+/// A design with the server's parts, open as a browser source: they stay, their values never come.
+#[test]
+fn the_server_never_reaches_a_stream() {
+    let mut r = rig(&json!({}));
+    let _log =
+        crate::contract::server_values::test_on_server(r.b.telemetry_host(), "mock_mark9z_1_777");
+    let given = json!(r.b.telemetry_server_over_game()).to_string();
+    assert!(given.contains("MARK9Z"), "the overlay over the game has it");
+    let mut doc = CockpitDoc::empty();
+    doc.panels.insert(
+        "p-1".into(),
+        json!({"format": "starorg-codex-panel", "version": 1, "name": "Server", "size": {"default": [8, 6]}, "elements": crate::contract::server_values::test_parts()}),
+    );
+    // Nor does the file open the way by a switch of its own.
+    let mut d = design(&json!({"crime_stat": true, "server": true, "position": true}));
+    d["pages"] = json!([{"id": "fly", "parts": [{"id": "where", "panel": "p-1", "x": 0, "y": 0, "w": 0.2, "h": 0.2}]}]);
+    doc.overlay_designs.insert("overlay-1".into(), d);
+    r.b.cockpit_layouts_save(CockpitLayoutsSave {
+        doc,
+        base_rev: r.rev,
+    })
+    .unwrap();
+    r.rev += 1;
+    let mut p = r.open();
+    let hello = p.wait("hello", "hello", |_| true).to_string();
+    assert!(hello.contains("\"signal\":\"pc.shard\""), "{hello}");
+    p.during(Duration::from_millis(1500));
+    for never in [
+        "MARK9Z",
+        "mark9z",
+        "777",
+        "\"pc.shard\":",
+        "\"pc.region\":",
+        "\"pc.server\":",
+        "\"pc.channel\":",
+        "\"pc.server.time\":",
+    ] {
+        assert!(!p.raw.contains(never), "{never}: {}", p.raw);
+    }
+    r.h.shutdown();
+    r.b.telemetry_host().stop();
+}

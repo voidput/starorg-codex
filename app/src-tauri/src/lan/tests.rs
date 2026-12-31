@@ -3412,7 +3412,7 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
     // Only what was asked for, and the link; hostile and unknown ids are left out.
     let v = screens::signals(
         &all,
-        &json!({"ids": ["ship.speed", "identity.balance", "pc.place", "pc.qt.floor", "../../x", "", "game.*", "SHIP.SPEED"]}),
+        &json!({"ids": ["ship.speed", "identity.balance", "pc.place", "pc.qt.floor", "pc.shard", "pc.region", "../../x", "", "game.*", "SHIP.SPEED"]}),
     )
     .unwrap();
     assert_eq!(
@@ -3627,6 +3627,7 @@ fn the_alert_summaries_do_not_tell_of_a_crimestat_alert() {
         values,
         plugin_values: None,
         pc_values: None,
+        server_values: None,
     };
     let v = screens::signals(
         &all,

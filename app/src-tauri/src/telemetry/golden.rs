@@ -209,6 +209,7 @@ pub(super) fn begin_mock(host: &TelemetryHost, sink: &Sink) -> u64 {
             tap_seen: 0,
             source: "mock",
             found: false,
+            behind: false,
             rotations: 0,
             backfill_pending: 0,
             missions_backfill_pending: 0,
