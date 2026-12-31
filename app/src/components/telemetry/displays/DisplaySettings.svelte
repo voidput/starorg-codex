@@ -257,7 +257,7 @@
       <div class="grid gap-2 rounded-md border px-3 py-2" id="display-header" data-setting-row>
         <div class="grid gap-0.5">
           <span class="text-[12.5px] font-medium">Header row</span>
-          <span class="text-muted-foreground text-[12px]">One panel above every page of every cockpit, such as switches for telemetry, sounds and the overlay. A paired device shows it too, but app switches are set on the PC. Any panel one row high can be one.</span>
+          <span class="text-muted-foreground text-[12px]">The same on every page of every cockpit. App switches are small icons beside the page tabs; a panel with anything else is a row under them. A paired device shows it too, but app switches are set on the PC. Any panel one row high can be one.</span>
         </div>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <label class="min-w-48 flex-1 text-[12.5px]" for="{uid}-header-all">On all displays</label>

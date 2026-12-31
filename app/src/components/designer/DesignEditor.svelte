@@ -33,9 +33,10 @@
   import OverlayPartsList from './OverlayPartsList.svelte';
   import PageCanvas from './PageCanvas.svelte';
   import DesignPage from './DesignPage.svelte';
+  import HeaderKeys from './HeaderKeys.svelte';
   import HeaderRow from './HeaderRow.svelte';
   import HeaderSelect from './HeaderSelect.svelte';
-  import { defaultHeader } from '@/lib/designer/headers';
+  import { defaultHeader, fitMicro, microParts } from '@/lib/designer/headers';
   import ShareDialog from './ShareDialog.svelte';
   import LookOptions from './LookOptions.svelte';
   import InstrumentOptions from './InstrumentOptions.svelte';
@@ -107,7 +108,8 @@
   const header = $derived.by(() => {
     const id = defaultHeader(designer.data.headers);
     return id === null ? null : panelFor(id, designer.panels);
-  });
+  });  const headerKeys = $derived(header && microParts(header));
+
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
 
   const page = $derived(d.pages[Math.min(pi, d.pages.length - 1)]!);
@@ -408,7 +410,7 @@
             <li class="grid gap-1">
               <div class="dz-frame" style:width="{(f.w / Math.max(f.w, f.h)) * 220}px" style:height="{(f.h / Math.max(f.w, f.h)) * 220}px">
                 <div class="flex origin-top-left flex-col" style:width="{f.w}px" style:height="{f.h}px" style:transform="scale({220 / Math.max(f.w, f.h)})" inert>
-                  {#if header}<HeaderRow panel={header} {look} input={previewInput} {sample} w={f.w} h={f.h} preview />{/if}
+                  {#if headerKeys}<div class="flex shrink-0 justify-end px-2 py-1.5"><HeaderKeys parts={fitMicro(headerKeys, f.w, previewInput === 'touch' ? 44 : 30)} {look} input={previewInput} preview /></div>{:else if header}<HeaderRow panel={header} {look} input={previewInput} {sample} w={f.w} h={f.h} preview />{/if}
                   <div class="min-h-0 flex-1"><DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview {missing} /></div>
                 </div>
               </div>

@@ -200,7 +200,7 @@ test('a view-only window is never held, and a switch not known is no switch to a
   assert.match(v, /const stopped = \$derived\(held && !loose\)/);
   assert.match(v, /if \(!l \|\| stopped\) return;/);
   assert.match(v, /held: stopped,/);
-  assert.match(v, /\{#if paused \|\| stopped\}/);
+  assert.match(v, /\{#if followKey\}[\s\S]{0,220}\{:else if paused \|\| stopped\}/);
   const e = read('elements/AppSwitchElement.svelte');
   assert.match(e, /role=\{view\.on === null \? undefined : 'switch'\} aria-checked=\{view\.on \?\? undefined\}/);
 });

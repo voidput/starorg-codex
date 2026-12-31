@@ -537,6 +537,6 @@ test('the review of a plugin names the app switches of its widgets, each once', 
   assert.deepEqual([a!.does, a!.buttons, noKeys(a!)], [['Turns on and off in the app: Relay sharing.'], [], false]);
   assert.deepEqual(b!.does, []);
   // The app's own header panel, placed by a layout.
-  assert.match(c!.builtins.find((x) => x.name === BUILTIN_PANELS['builtin-header']!.name)!.does.join(), /^Turns on and off in the app: .*Relay sharing/);
+  assert.match(c!.builtins.find((x) => x.name === BUILTIN_PANELS['builtin-header']!.name)!.does.join(), /^Turns on and off in the app: .*Alert sounds/);
   assert.ok(!noKeys(c!));
 });

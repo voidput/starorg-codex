@@ -1,7 +1,8 @@
 // The header row over a cockpit's pages (src/lib/designer/headers.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HEADER_ID, defaultHeader, fitHeader, forDevice, headerFor, headerRef, isRow, ownHeader, withHeader, withoutPlace } from '../src/lib/designer/headers.ts';
+import { switchesOf } from '../src/lib/designer/appSwitch.ts';
+import { HEADER_ID, defaultHeader, fitHeader, fitMicro, forDevice, headerFor, headerRef, isRow, microParts, ownHeader, withHeader, withoutPlace } from '../src/lib/designer/headers.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { docForSave, dropPanel, emptyLayouts, loadLayouts, putHeader, putPanel } from '../src/lib/designer/layouts.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
@@ -101,7 +102,7 @@ const place = (at: number[]) => ({ kind: 'readout', at, signal: 'pc.place' });
 const sw = (at: number[]) => ({ kind: 'app_switch', at, switch: 'relay' });
 
 test('the ready-made one shows no place: the cockpits under it do', () => {
-  assert.deepEqual(row.elements.map((e) => e.kind), ['app_switch', 'app_switch', 'app_switch', 'app_switch', 'app_switch', 'clock']);
+  assert.deepEqual(row.elements.map((e) => e.kind), ['app_switch', 'app_switch', 'app_switch', 'app_switch', 'clock']);
   assert.equal(withoutPlace(row), row);
 });
 
@@ -132,4 +133,19 @@ test('an indicator with a press of its own keeps a finger of room', () => {
   const lamp = (x: number, press?: object) => ({ kind: 'lamp', at: [x, 0, 12, 24], when: { signal: 'ship.boost', is: true }, label: 'Boost', ...(press ? { press } : {}) });
   assert.equal(fitHeader(of(lamp(0), lamp(12)), 150).elements.length, 2);
   assert.equal(fitHeader(of(lamp(0), lamp(12, { tap: 'v_lights' })), 150).elements.length, 1);
+});
+
+test('the ready-made header has no relay key: the relay is not part of the app, and a dead key would stand on every display', () => {
+  const ids = switchesOf(row);
+  assert.deepEqual(ids, ['telemetry', 'alert_sounds', 'game_overlay', 'page_follow']);
+});
+
+test('app switches and clocks are small keys beside the tabs; anything else is a row', () => {
+  const parts = microParts(row)!;
+  assert.equal(parts.length, 5);
+  assert.equal(microParts(of(sw([0, 0, 12, 24]), place([12, 0, 12, 24]))), null);
+  assert.equal(microParts(of({ kind: 'clock', at: [0, 0, 24, 24] })), null);
+  assert.equal(fitMicro(parts, 1707, 44).length, 5);
+  assert.deepEqual(fitMicro(parts, 390, 44).map((e) => e.kind === 'app_switch' && e.switch), ['telemetry', 'alert_sounds', 'game_overlay']);
+  assert.equal(fitMicro(parts, 60, 44).length, 1);
 });

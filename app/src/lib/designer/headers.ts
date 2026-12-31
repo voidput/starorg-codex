@@ -5,7 +5,7 @@
  * nothing there no display has one. Pure; node tests (tests/headers.test.ts).
  */
 import type { CockpitObject } from '../contract/cockpit.ts';
-import { isPcOnly, pressesOf, type Element, type Panel, type Rect } from './panel.ts';
+import { isPcOnly, pressesOf, type AppSwitchEl, type ClockEl, type Element, type Panel, type Rect } from './panel.ts';
 import { panelFor } from './viewer.ts';
 
 export const HEADER_ID = 'builtin-header';
@@ -81,6 +81,24 @@ export function forDevice(p: Panel): Panel | null {
   // The time alone is on every phone already: no row for it.
   if (kept.every((e) => e.kind === 'clock' && e.zone !== 'session')) return null;
   return kept.length === q.elements.length ? { ...q, elements: kept, shapes: undefined } : withParts(q, kept);
+}
+
+export type MicroPart = AppSwitchEl | ClockEl;
+/** A header of nothing but app switches and clocks: small keys at the end of the page tabs, no row. Null: it is a row. In the panel's own order, most important first. */
+export function microParts(p: Panel): MicroPart[] | null {
+  const parts = p.elements.filter((e): e is MicroPart => e.kind === 'app_switch' || (e.kind === 'clock' && e.zone !== 'session'));
+  return parts.length === p.elements.length && parts.some((e) => e.kind === 'app_switch') ? parts : null;
+}
+/** Those that take at most two fifths of a bar `width` px wide, from left to right as in the panel; the last listed go first. One always stays. */
+export function fitMicro(parts: readonly MicroPart[], width: number, key: number): MicroPart[] {
+  let left = width * 0.4;
+  const kept: MicroPart[] = [];
+  for (const e of parts) {
+    left -= e.kind === 'clock' ? 60 : key + 2;
+    if (left < 0 && kept.length) break;
+    kept.push(e);
+  }
+  return kept.sort((a, b) => a.at[0] - b.at[0]);
 }
 
 /** Least width of a part, CSS px: a key's name and state beside its icon still read; never under a finger's 44. */

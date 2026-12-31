@@ -13,7 +13,8 @@ that are also buttons, or push-and-hold buttons.
 
 ## What the player gets
 
-1. **Header row.** One row above the page on a display, the same on every page and design. It is an
+1. **Header row.** (Changed by the owner on 2026-12-31: app switches are small icon keys in the bar of the page
+   tabs, not a second row; only a header with other parts is a row.) One row above the page on a display, the same on every page and design. It is an
    ordinary panel one row high, so it is made, themed and shared like any other. One for all displays, and
    a display may have its own. A phone draws it without app switches. Codex's own bar (move, window mode, Close) stays beside it.
 2. **App switches.** A new part that switches something in the app and shows whether it is on: telemetry,

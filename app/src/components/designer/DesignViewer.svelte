@@ -31,7 +31,8 @@
   import { isPcOnly } from '@/lib/designer/panel';
   import type { InputKind } from '@/lib/designer/shapes';
   import { nextMaker, pageLook, type MakerSeen, panelFor, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
-  import { forDevice, headerFor, withoutPlace } from '@/lib/designer/headers';
+  import { fitMicro, forDevice, headerFor, microParts, withoutPlace } from '@/lib/designer/headers';
+  import HeaderKeys from './HeaderKeys.svelte';
   import HeaderRow from './HeaderRow.svelte';
   import { missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
@@ -102,6 +103,11 @@
   });
   let vw = $state(0);
   let vh = $state(0);
+  /** App switches: small keys in the bar of the tabs, no row. */
+  const micro = $derived(header && microParts(header));
+  const keys = $derived(micro && vw ? fitMicro(micro, vw, input === 'touch' ? 44 : 30) : null);
+  /** Its key says it and follows again: no words beside it. */
+  const followKey = $derived(!!keys?.some((e) => e.kind === 'app_switch' && e.switch === 'page_follow'));
   const missing = (ref: string) => missingLabel(design, ref);
   const controls = $derived((input !== 'view' || embedded) && design.pages.length > 1);
   let tabs = $state<HTMLDivElement | null>(null);
@@ -222,7 +228,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div bind:this={root} class="dz-view @container/dv flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey} bind:clientWidth={vw} bind:clientHeight={vh}>
-  {#if controls || bar}
+  {#if controls || bar || keys}
     <div class={cn('flex shrink-0 items-center gap-2 px-2 py-1.5', input === 'touch' && 'py-2')} style:background="color-mix(in srgb, {look.colour.surface.slice(0, 7)} 85%, transparent)" style:color={look.colour.text}>
       {#if controls}
         {#if above !== null}
@@ -256,17 +262,20 @@
         <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{design.name}{design.pages.length > 1 ? `: ${page.name}` : ''}</span>
       {/if}
       {#if following && controls}
-        {#if paused || stopped}
+        {#if followKey}
+          <span class="sr-only" role="status">{stopped ? 'Following is off' : paused ? 'Following paused' : 'Following what you do'}</span>
+        {:else if paused || stopped}
           <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">{stopped ? 'Following is off' : view.over === null ? 'Following paused' : 'This page stays'}</span>
           <button type="button" class="shrink-0 rounded-md border px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2 {input === 'touch' ? 'min-h-11' : 'min-h-8'}" style:border-color={look.colour.accent} style:color={look.colour.text} onclick={again}>Follow again</button>
         {:else}
           <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">Following what you do</span>
         {/if}
       {/if}
+      {#if keys}<HeaderKeys parts={keys} {look} {input} />{/if}
       {#if bar}{@render bar()}{/if}
     </div>
   {/if}
-  {#if header && vw}<HeaderRow panel={header} {look} {input} {context} w={vw} h={vh} hidePc={!places.on} />{/if}
+  {#if header && !micro && vw}<HeaderRow panel={header} {look} {input} {context} w={vw} h={vh} hidePc={!places.on} />{/if}
   <div class="relative min-h-0 flex-1">
   <div {@attach keepDragsQuiet} bind:this={area} tabindex="-1" id="{uid}-page" inert={all} role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="h-full p-1.5 outline-none" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} hidePc={!places.on} tabsOf="{win}|{design.id}|{page.id}" bind:dropped />

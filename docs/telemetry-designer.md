@@ -471,13 +471,16 @@ you are on foot. A page with a look of its own keeps it.
 
 ### The header row
 
-One panel can stand above every page of every cockpit: the **header row**. None is set at first. Choose it in
+One panel can stand above every page of every cockpit: the **header row**. A panel of app switches and clocks takes no
+row: it is small icons at the end of the page tabs. Lit is on, an outline is off, dashed cannot be switched now; a press
+shows the name and state for a moment, and pointing at one does too. A panel with anything else is a row under the tabs.
+ None is set at first. Choose it in
 **Cockpits > Display settings > What it shows > Header row**, or beside *On each screen* in the screen editor,
 whose previews show it.
 - **On all displays** is the one everybody gets, paired devices too. **On display 1** (2, 3...) can have the same, its own
   or none.
-- The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow, relay sharing
-  and the time. Any panel that may be one row high can be a header: make your own, or duplicate that one.
+- The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow and the
+  time. With the relay installed, add its switch in a header of your own. Any panel that may be one row high can be a header: make your own, or duplicate that one.
 - On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. A window with
   *Place and destination* off leaves out the place, if you added it.
 - A phone or tablet leaves out app switches and the place, and shows the rest. With nothing left, or only a clock
