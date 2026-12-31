@@ -181,6 +181,20 @@ use pacman, apt or dnf there; everything goes into your home folder:
 3. If it does not start, run it from Konsole with `--appimage-extract-and-run` and see
    [Troubleshooting](#troubleshooting).
 
+## Start with the PC
+
+Settings > Look and window > **Start StarOrg Codex when the PC starts** (off; setup asks it too)
+writes one file, `starorg-codex-autostart.desktop`, in `~/.config/autostart/` (in
+`$XDG_CONFIG_HOME/autostart/` when that is set). Your desktop runs it after you sign in. It names the
+AppImage file itself, or the program of a deb or rpm install.
+
+- **Moved the AppImage?** The entry still names the old place. Settings then says that it starts
+  another copy; turn the switch on to point it at this one.
+- **Remove it by hand:** `rm ~/.config/autostart/starorg-codex-autostart.desktop`. The switch does the
+  same, and never touches an entry the app did not make.
+- **Flatpak or Snap:** the switch says *Not available in this package.* Add the app in your desktop's
+  autostart settings.
+
 ## Verify the download (optional)
 
 Each release has `SHA256SUMS` over every file and a build provenance attestation per file.

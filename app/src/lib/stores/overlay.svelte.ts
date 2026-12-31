@@ -36,6 +36,12 @@ class OverlayView {
     if (!this.status) void this.read();
   }
 
+  /** The status as it is now; null when it cannot be read. */
+  refresh(): Promise<OverlayStatus | null> {
+    this.asked = true;
+    return this.read();
+  }
+
   watch(): () => void {
     this.watchers++;
     if (this.watchers === 1) this.start();

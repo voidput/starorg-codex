@@ -176,6 +176,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   storage_clean_old_caches: [{ req: T.CleanOldCachesRequest }, T.OldCachesCleaned];
   window_settings: [Record<string, never>, T.WindowSettings];
   set_window_settings: [{ req: T.WindowSettingsRequest }, T.WindowSettings];
+  autostart_status: [Record<string, never>, T.AutostartStatus];
+  set_autostart: [{ req: { on: boolean } }, T.AutostartStatus];
 }
 
 export type Command = keyof CommandMap;
@@ -360,6 +362,8 @@ export const COMMANDS = [
   'storage_clean_old_caches',
   'window_settings',
   'set_window_settings',
+  'autostart_status',
+  'set_autostart',
   'telemetry_status',
   'telemetry_configure',
   'telemetry_start',
@@ -906,6 +910,8 @@ export const api = {
   /** Settings > Look and window: the tray switches and whether this desktop has a tray. */
   windowSettings: () => call('window_settings', none),
   setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),
+  autostartStatus: () => call('autostart_status', none),
+  setAutostart: (on: boolean) => call('set_autostart', { req: { on } }),
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
   /** Live telemetry events of the running stream (Settings > Advanced > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),

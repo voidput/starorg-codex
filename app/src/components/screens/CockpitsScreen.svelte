@@ -19,6 +19,7 @@
   import DisplaySettings from '@/components/telemetry/displays/DisplaySettings.svelte';
   import OpenNow from '@/components/telemetry/displays/OpenNow.svelte';
   import OpenOn from '@/components/telemetry/displays/OpenOn.svelte';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { cn } from '@/lib/utils';
   import { tick, untrack } from 'svelte';
@@ -113,6 +114,7 @@
   <div class="dz grid gap-4">
     <div class="flex flex-wrap items-center gap-3">
       <p class="text-muted-foreground min-w-0 flex-1 text-[13px]">A cockpit is a set of live panels for one display: a second monitor, a touch strip, a tablet. Previews use made-up values.</p>
+      <SetupLink only="screens" label="Set up my screens" />
       <Button variant="outline" class="pointer-coarse:min-h-11" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button>
     </div>
     <DesignerFileNotice />

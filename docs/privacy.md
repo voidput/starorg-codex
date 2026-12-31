@@ -20,6 +20,8 @@ no crash upload and no account of its own.**
   `USER.cfg`, and its own settings, backups and cache in your user folders
   (`%APPDATA%\StarOrg Tools\Codex\` and `%LOCALAPPDATA%\StarOrg Tools\Codex\` on Windows,
   `~/.config`, `~/.local/share` and `~/.cache` under `starorg-codex` on Linux).
+- Setup turns nothing on by itself: a part is set up only when it is ticked, listed on the Review
+  step, and you press **Set up**. Starting with the PC is one entry in your user's own startup list.
 - None of this leaves your computer. Removing the app's folders and using **Remove** in the app
   deletes everything it made. Settings > Storage and help lists what is kept where and how much: the
   extracted game data cache, WHERE TO GET datasets, UEX market data, asset exports, temporary

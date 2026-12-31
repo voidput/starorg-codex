@@ -662,6 +662,8 @@ pub struct RealBackend {
     repo_tokens: patch_repos::RepoTokens,
     /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
+    /// "Start with the PC" (crate::autostart); empty, and so not available, in tests.
+    autostart: crate::autostart::AutostartSlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
     /// Live navigation's state (crate::navlive).
@@ -898,6 +900,7 @@ impl RealBackend {
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
             repo_tokens,
             tray: crate::tray::TraySlot::default(),
+            autostart: Default::default(),
             relay,
             nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
@@ -988,6 +991,11 @@ impl RealBackend {
     /// Where the app puts its tray icon host once its window exists.
     pub fn tray_slot(&self) -> crate::tray::TraySlot {
         self.tray.clone()
+    }
+
+    /// Where the app puts this system's "start with the PC".
+    pub fn autostart_slot(&self) -> &crate::autostart::AutostartSlot {
+        &self.autostart
     }
 
     fn updates_on(&self) -> bool {
@@ -5060,6 +5068,16 @@ impl Backend for RealBackend {
         }
         let available = self.tray.apply(prefs);
         Ok(WindowSettings::of(prefs, available))
+    }
+
+    fn autostart_status(&self) -> CmdResult<AutostartStatus> {
+        Ok(self.autostart.status())
+    }
+
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus> {
+        self.autostart
+            .set(req.on)
+            .map_err(|m| err(ErrorCode::Invalid, m))
     }
 }
 

@@ -151,6 +151,7 @@ fn window_switches_are_saved_in_config_toml_and_reach_the_tray() {
             close_to_tray: true,
             minimize_to_tray: true,
             start_minimized: false,
+            start_to_taskbar: false,
         })
         .unwrap();
     assert!(s.close_to_tray && s.minimize_to_tray && !s.tray_available);
@@ -167,11 +168,25 @@ fn window_switches_are_saved_in_config_toml_and_reach_the_tray() {
         close_to_tray: false,
         minimize_to_tray: false,
         start_minimized: false,
+        start_to_taskbar: false,
     };
     let s = f.backend.set_window_settings(off).unwrap();
     assert!(!s.close_to_tray && !s.minimize_to_tray);
     let text = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
     assert!(!text.contains("[window]"), "{text}");
+}
+
+#[test]
+fn start_with_the_pc_is_not_there_without_the_app() {
+    // Only the app itself puts this system's autostart into the slot: no test can write one.
+    let f = fake();
+    let s = f.backend.autostart_status().unwrap();
+    assert!(!s.available && s.reason.is_some() && s.command.is_none());
+    assert!(
+        f.backend
+            .set_autostart(AutostartRequest { on: true })
+            .is_err()
+    );
 }
 
 #[test]

@@ -88,7 +88,8 @@ Open a new terminal, then check with `starorg-codex --version` and `starorg-code
 
 ## First run
 
-The setup wizard looks for the game in this order (spec 10.1):
+Setup first asks what you want to use. Where a part needs the game, it looks for it in this order
+(spec 10.1):
 
 1. The RSI Launcher's logs, `%APPDATA%\rsilauncher\logs\log.log` and `log.old.log`: every
    install and every launch writes the library folder there, on any drive.
@@ -101,6 +102,21 @@ The setup wizard looks for the game in this order (spec 10.1):
 
 The launcher's settings file also names the library, but it is encrypted, so we do not read it.
 Paths compare without case, as Windows does. Long paths (over 260 characters) work.
+
+## Start with the PC
+
+Settings > Look and window > **Start StarOrg Codex when the PC starts** (off; setup asks it too)
+writes one value, `StarOrg Codex`, under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, for your user only. No administrator rights
+are needed.
+
+- **Switched off in Windows:** Task Manager > Startup apps and Settings > Apps > Startup have an off
+  switch of their own. The app says when it is off there and never changes it: turn it on there.
+- **A portable copy you moved:** Settings says that another copy is started; turn the switch on to
+  point it at this one.
+- **Remove it by hand:** `reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "StarOrg Codex"`
+  in a command prompt. The switch does the same.
+- **Microsoft Store version:** the switch says *Not available in the Microsoft Store version yet.*
 
 ## How apply works on Windows
 

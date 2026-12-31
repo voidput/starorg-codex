@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Ctrl/Cmd+K command palette (spec 9.3): go to a screen, switch channel, apply, re-run setup,
+   * Ctrl/Cmd+K command palette (spec 9.3): go to a screen, switch channel, apply, open setup (all of it or one part),
    * make the interface larger or smaller (Settings → Appearance → Interface size).
    * Apply is listed only when writing is allowed (not while the game runs or a job runs).
    * With Developer mode on (addendum 7.8): "Find record…" searches the explorer for the typed
@@ -24,15 +24,18 @@
   import { cn } from '@/lib/utils';
   import { share } from '@/lib/stores/shareState.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
+  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import { zoomTarget } from '@/lib/uiscale';
   import { api, toContractError } from '@/lib/contract/client';
   import type { PaletteSearch } from '@/lib/contract/types';
   import { int } from '@/lib/format';
   import { guard } from '@/lib/loadstate';
-  import { GROUP_LABEL, MIN_QUERY, PER_GROUP, SEARCH_WAIT, step, stillMatches, unread, type Unread } from '@/lib/palette';
+  import { GROUP_LABEL, MIN_QUERY, PER_GROUP, SEARCH_WAIT, SETUP_COMMANDS, step, stillMatches, unread, type Unread } from '@/lib/palette';
   import { SETTINGS_CATEGORIES, searchSettings } from '@/lib/settings';
+  import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
+  import { overlay } from '@/lib/stores/overlay.svelte';
+  import type { OnlyId } from '@/components/wizard/features';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -63,6 +66,13 @@
     const label = whereToBuyLabel(typed);
     return label ? [{ id: 'shop-item', label, hint: 'Shops', run: () => shopsState.findItem(typed, () => go('shops')) }] : [];
   });
+  /** Setup can open for it: this build has it. */
+  function canSetUp(only: OnlyId | null): boolean {
+    if (!only || only === 'strings' || only === 'startup') return true;
+    if (!telemetry.status || plugins.phase(TELEMETRY_PLUGIN) === 'unavailable') return false;
+    if (only === 'gameOverlay') return !!gameOverlay.status;
+    return only === 'streamOverlay' ? overlay.available : only === 'phone' ? lan.available : true;
+  }
   const cmds = $derived<Cmd[]>([
     // Hint: the shortcut, else the badge, else the sidebar group (only Dev screens read "Developer").
     ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, { devices: plugins.phase(VIRPIL_PLUGIN) === 'on', joysticks: plugins.phase(JOYSTICKS_PLUGIN) === 'on', nav: plugins.phase(NAV_PLUGIN) === 'on', without: share.without }).flatMap((g) =>
@@ -75,7 +85,7 @@
     ...(app.channel?.set_up && (app.channel.game_running || app.queued) && !app.busy
       ? [{ id: 'apply-queue', label: app.queued ? `Cancel apply when ${app.channel.channel} closes` : `Apply to ${app.channel.channel} when the game closes`, hint: 'Action', run: () => app.toggleQueue() }]
       : []),
-    { id: 'setup', label: 'Run setup again', hint: 'Action', run: () => (app.wizard = true) },
+    ...SETUP_COMMANDS.filter((c) => canSetUp(c.only)).map((c) => ({ id: c.id, label: c.label, hint: 'Setup', run: () => app.openWizard(c.only) })),
     ...(app.settings
       ? [
           { id: 'scale-up', label: 'Larger interface', hint: 'Ctrl+=', run: () => void app.setUiScale((cur) => zoomTarget(cur, 'in')) },
@@ -141,7 +151,7 @@
   }
   const settingHits = $derived(query ? searchSettings(query, devOn, relay.on, lan.available).hits : []);
   function fix(u: Unread) {
-    if (u.id === 'setup') app.wizard = true;
+    if (u.id === 'setup') app.setUpText();
     else if (u.id === 'shops') {
       app.settingsSection = 'network';
       go('settings');

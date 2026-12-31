@@ -1,5 +1,6 @@
 //! StarOrg Codex desktop app: a thin Tauri 2 shell over `starorg-core` (spec 3.1, 9).
 
+pub mod autostart;
 pub mod bridge;
 pub mod commands;
 pub mod contract;
@@ -108,6 +109,8 @@ fn backend() -> (
             .unwrap_or_else(|e| panic!("StarOrg Codex cannot start: {e}"));
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
+        // "Start with the PC": only the app itself reaches this system's autostart.
+        b.autostart_slot().put(autostart::system());
         // Pre-0.3.0 `starorg-strings` folders: said once in Activity, never touched.
         b.say_old_folders(starorg_core::old_folders::find());
         // The plugin host (crate::plugins): its built-ins reach the backend from now on.

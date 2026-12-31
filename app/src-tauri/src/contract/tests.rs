@@ -414,9 +414,12 @@ fn samples() -> Value {
             close_to_tray: true,
             minimize_to_tray: false,
             start_minimized: true,
+            start_to_taskbar: false,
         })
         .unwrap()
     );
+    v["autostart_status"] = json!(w.autostart_status().unwrap());
+    v["set_autostart"] = json!(w.set_autostart(AutostartRequest { on: true }).unwrap());
     v
 }
 
@@ -766,10 +769,28 @@ fn window_settings_are_off_by_default_and_round_trip_on_the_mock() {
         close_to_tray: false,
         minimize_to_tray: true,
         start_minimized: false,
+        start_to_taskbar: false,
     };
     let s = b.set_window_settings(req).unwrap();
     assert!(s.minimize_to_tray && !s.close_to_tray && !s.start_minimized);
     assert_eq!(b.window_settings().unwrap(), s);
+    // A request from before "On the taskbar" has no such key: the tray, as it was.
+    let old: WindowSettingsRequest = serde_json::from_value(
+        json!({"close_to_tray": false, "minimize_to_tray": false, "start_minimized": true}),
+    )
+    .unwrap();
+    assert!(!old.start_to_taskbar);
+}
+
+#[test]
+fn start_with_the_pc_round_trips_on_the_mock() {
+    let b = MockBackend::default();
+    let s = b.autostart_status().unwrap();
+    assert!(s.available && s.state == AutostartState::Off && s.command.is_none());
+    let s = b.set_autostart(AutostartRequest { on: true }).unwrap();
+    assert_eq!((s.state, s.command), (AutostartState::On, s.this));
+    assert_eq!(json!(AutostartState::OffInSystem), json!("off-in-system"));
+    assert_eq!(json!(AutostartState::OtherCopy), json!("other-copy"));
 }
 
 #[test]

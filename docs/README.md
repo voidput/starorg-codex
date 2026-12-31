@@ -56,6 +56,7 @@ updated: 2026-12-27
 - [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
 - [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
 - [UI/UX redesign: research and proposal](plans/specs/ui-ux-redesign.md)
+- [Setup: one wizard for every feature](plans/specs/feature-setup.md)
 - [StarOrg Instrument Design Language: overlays and MFD craft](plans/specs/instrument-design-language.md)
 - [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
 - [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)

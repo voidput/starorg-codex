@@ -297,6 +297,8 @@ export interface TelemetryMockCtx {
   openDisplay?(req: L.DisplayOpenRequest, slot: DisplaySlot): { closed: boolean; close(): void; focus(): void } | null;
   /** The desktop places windows (`&session=wayland`). */
   wayland?: boolean;
+  /** Which screens are connected (`&monitors=desk` or `one`). */
+  desk?: string | null;
 }
 
 type H<A, R> = (args: A) => R | Promise<R>;
@@ -645,7 +647,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     return st;
   };
   // A desk with a main screen and a touch panel below it (the names display.rs tests use).
-  const MONITORS: L.DisplayMonitor[] = [
+  const monitor = (name: string, x: number, y: number, width: number, height: number, primary = false): L.DisplayMonitor => ({ name, x, y, width, height, scale: 1, primary, pixel_width: width, pixel_height: height });
+  // `&monitors=desk`: an ultrawide, a strip above it and an upright one on each side; `one`: a single screen.
+  const DESKS: Record<string, L.DisplayMonitor[]> = {
+    desk: [monitor('MOCK-ULTRAWIDE', 1152, 720, 4096, 1728, true), monitor('MOCK-EDGE', 1920, 0, 2560, 720), monitor('MOCK-LEFT', 0, 560, 1152, 2048), monitor('MOCK-RIGHT', 5248, 560, 1152, 2048)],
+    one: [monitor('MOCK-MAIN', 0, 0, 2560, 1440, true)],
+  };
+  const MONITORS: L.DisplayMonitor[] = DESKS[ctx.desk ?? ''] ?? [
     { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true, pixel_width: 2560, pixel_height: 1440 },
     { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false, pixel_width: 2560, pixel_height: 720 },
   ];

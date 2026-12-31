@@ -18,32 +18,77 @@ to `USER.cfg`, and [Settings backup](#settings-backup) writes your own files bac
 
 ## First run
 
-1. Start the app. The setup wizard opens on the first start.
-2. **Install:** it finds the game through the RSI Launcher's logs and the usual folders (on Linux
-   inside your Wine prefix). Otherwise **Browse...** to the folder that contains `LIVE`.
-3. **Channels:** tick the channels to set up (LIVE, PTU, EPTU, HOTFIX, ...). Setting up a channel
-   is your consent to write into it; channels you leave out are never touched.
-4. **Enhancements:** pick a starting point, **Recommended**, **Minimal** or **Everything**, and
-   whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
-   and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
-   (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
-   placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
-   still shows the preset you picked, and picking a preset there keeps where the tags go.
-5. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
-   them on).
-6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge,
-   the local MCP server, joystick slots, Navigation, Settings backup, and also the **Stream overlay (OBS)** and
-   **LAN view**. Ticking one also ticks what it needs (most need Live telemetry). Nothing
-   changes until Apply. A plugin that needs more than its switch (telemetry's connection, the
-   MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
-   listed under **Finish setting up** when setup is done, with a button to its settings.
-7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes
-   a while; later applies use the cache.
-8. Restart the game if it was running: it reads the text file only at start.
+Setup opens on the first start. It asks what you want to use, and only the steps for that follow.
+Nothing is changed before the last step, **Review**.
 
-**Run setup again** (Settings, or Ctrl+K) to add a channel; channels already set up keep their
-settings, so the Enhancements choices (preset, text fixes, tag placement) apply only to the new
-ones. The Enhancements step and Review say which ticked channels keep theirs.
+1. **What do you want to use?** Tick what you want:
+   - **Better game text:** item stats in names, blueprint details and text fixes.
+   - **Live telemetry (cockpit):** your ship, health and shields while you play. Under it, each of
+     which needs it and ticks it too: **Extra screens and MFDs**, **Overlay over the game**
+     (experimental), **Overlay for streaming (OBS)** and **Phone or tablet**.
+   - More plugins that need setting up, such as the assistant server.
+
+   **Use the recommended setup** takes better game text with the Recommended preset and goes to
+   Review.
+2. **Find your game:** it finds the game through the RSI Launcher's logs and the usual folders (on
+   Linux inside your Wine prefix). Otherwise **Browse...** to the folder that contains `LIVE`.
+3. For **better game text**:
+   - **Choose channels:** tick the channels to set up (LIVE, PTU, EPTU, HOTFIX, ...). Setting up a
+     channel is your consent to write its game text; channels you leave out are never touched by it.
+   - **Pick enhancements:** a starting point, **Recommended**, **Minimal** or **Everything**, and
+     whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
+     and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
+     (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
+     placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
+     still shows the preset you picked, and picking a preset there keeps where the tags go.
+4. For **Live telemetry**:
+   - **Live telemetry:** which channel (game version 5.0 or newer), the one line it adds to that
+     channel's `USER.cfg`, and whether it only reads or may also press game actions.
+   - **Your cockpit:** say what you do most and pick the cockpit of the Live telemetry page.
+   - **Screens and MFDs:** a map of your screens with a cockpit suggested for each one's shape. The
+     main screen is left for the game. It is saved as a [display set](#several-displays-and-display-sets).
+   - **Overlays and phone:** which overlay shows over the game and on which screen, and what is left
+     to do for OBS or for pairing a device.
+5. **Preferences** (first run only): appearance, the update check and StarOrg Tools (both off unless
+   you switch them on).
+6. **Starting up:** start StarOrg Codex when the PC starts (off), start it minimized, in the tray or
+   on the taskbar, and what [opens with the game](#cockpit-display-second-screen): which displays,
+   when, and whether they close with it.
+7. **Review** lists everything setup will do, with a button beside each part to change it. Then **Set up and
+   apply** (**Set up** without game text). The first apply reads the game data from `Data.p4k`,
+   which takes a while; later applies use the cache.
+8. **Result** says for each part whether it worked and has a button for what is left, such as
+   adding the overlay to OBS or pairing a phone. **Try again** repeats only what failed.
+9. Restart the game if it was running: it reads the text file and `USER.cfg` only at start.
+
+Leave at any point: what you chose is kept, and setup goes on where you left it. Setup opened for
+one part closes without asking while you have chosen nothing.
+
+### Setup, any time
+
+Open it again with **Setup** on Home, **Open setup** in Settings > Game, or Ctrl+K. It shows what is
+on now and changes only what you change. **Change** beside a part goes over that part's steps again.
+
+For one part only, use the link on its own page (**Set up my screens** on Cockpits, **Set up with the
+guide** on Game overlay, Stream overlay, Phone or tablet and in Live telemetry's settings, **Set up
+starting with your PC** in Settings > Look and window), or type *set up* in Ctrl+K. **Set up LIVE**
+on Home opens the game text steps.
+
+**Unticking a part switches it off and deletes nothing:**
+
+| Unticked | What happens | What stays |
+|---|---|---|
+| Better game text | Nothing | The applied text. To take it out, use **Remove changes** on Home |
+| Live telemetry | It goes off, with what needs it, and its line leaves `USER.cfg` | Cockpits, display sets, overlays |
+| Extra screens and MFDs | Displays no longer open with the game | Saved display sets |
+| Overlay over the game, overlay for streaming | It goes off | Your overlays |
+| Phone or tablet | LAN view goes off | Paired devices |
+
+Channels already set up keep their settings when you add another one, so the Enhancements choices
+(preset, text fixes, tag placement) apply only to the new ones. The Enhancements step and Review say
+which ticked channels keep theirs.
+
+If you had the app before version 2.3, Home offers setup once. **Not now** puts it away for good.
 
 ## Applying and channel status
 
@@ -2425,9 +2470,12 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   Missions & stats is never switched. A cockpit on a display turns its pages by its own page rules,
   whether this is on or off.
 - **Open the display when the game starts.** Off by default; the switch is on Cockpits > Display
-  settings. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
-  starts while the game already runs), where and how it was, without taking the focus
-  from the game (on Windows a display set to open fullscreen still takes it). **Open it** picks
+  settings, and setup asks it under **Starting up**. With it and Live telemetry on, a display opens once per game (also when the app
+  starts while the game already runs), without taking the focus
+  from the game (on Windows a display set to open fullscreen still takes it). **Which** picks what opens:
+  **What I opened last** (the default: that display or display set, where and how it was) or one of
+  your display sets, each display on its own monitor. If that set is deleted, what you opened last
+  opens. **Open it** picks
   when: **When I am in the game on a server** (the default: once you have been in the world for
   2 seconds, not at the menu or a loading screen; with Game.log events on it waits up to 10
   seconds more for the log to name the server) or **As soon as the game starts**. For the first,
@@ -3733,18 +3781,21 @@ says how many it hides). Changes save as you make them.
   folder the app reads. Display only. A settings file from before 2.1 starts with it as Developer
   mode was, since Developer mode showed them then (`show_internal_names` under `appearance` in
   `app.json`).
-- **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
+- **Window and tray:** four switches, all off by default. *Start StarOrg Codex when the PC starts*
+  shows what your system has now, also when its entry starts another copy of the app or was switched
+  off in the system; where the entry is: [Linux](linux.md#start-with-the-pc),
+  [Windows](windows.md#start-with-the-pc). *Close to tray* (closing hides the
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
-  showing its window). While one is on, the app has an icon in the system tray: click it to
+  showing its window: *In the tray*, or *On the taskbar*). While one of the last three needs it, the app has an icon in the system tray: click it to
   show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
   Codex*, *Game overlay* or *Quit*. While the game overlay is on, the app also has the icon, even
-  with all three switches off; closing the window still quits then. *Game overlay* shows and
+  with these switches off; closing the window still quits then. *Game overlay* shows and
   hides the overlay over the game, like the command on its page; it is ticked while the overlay
   is not hidden by you, greyed as *Game overlay (waiting for the game)* while the game is not
   running, and as *Game overlay (off in the app)* when its switch is off: the tray never turns
-  it on. Starting the app with `--minimized` (for example from an autostart entry)
+  it on. Starting the app with `--minimized` (for example from a shortcut of your own)
   starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
-  (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
+  (`close_to_tray`, `minimize_to_tray`, `start_minimized`, `start_to_taskbar`). Linux needs
   `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on
   GNOME that is the AppIndicator extension. Without them Settings says "No system tray found
   on this desktop", close quits, minimize uses the taskbar and *Start minimized* starts
