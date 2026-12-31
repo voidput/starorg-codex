@@ -14,7 +14,11 @@
 //! - `design_draft_save`: the player's save of the round they saw, `cockpit_layouts_save` and the
 //!   answer as one step with the drafts locked (`Drafts::finish`). `null`: that round is no longer
 //!   the one that waits; nothing was saved.
+//!   A save or a discard also takes the draft off a display ([`crate::draft_display`]).
 //! - `design_picture_answer`: a drawing for `design_picture`, or why there is none.
+//!
+//! The watch also tells which draft's comments changed, without the drafts themselves
+//! ([`super::design_draft_live`], where the comments, earlier rounds and the display are).
 //!
 //! Main window only (the display windows and paired devices are refused by their allowlists).
 
@@ -37,6 +41,10 @@ use super::cockpit::{
     COCKPIT_LAYOUTS_EVENT, CockpitBackend, CockpitDoc, CockpitLayoutsEvent, CockpitLayoutsSave,
     CockpitLayoutsView,
 };
+use super::design_draft_live::{
+    DESIGN_DRAFT_COMMENTS_EVENT, DesignDraftCommentCounts, DesignDraftCommentsEvent,
+    DesignDraftRoundInfo, follow,
+};
 use super::types::*;
 use super::{Backend, BackendState, run};
 
@@ -58,6 +66,13 @@ pub struct DesignDraft {
     pub created: u64,
     pub updated: u64,
     pub round: u32,
+    /// The player went back: the earlier round this one is a copy of.
+    pub restored: Option<u32>,
+    /// The kept rounds before this one, newest first.
+    pub rounds: Vec<DesignDraftRoundInfo>,
+    pub comments: DesignDraftCommentCounts,
+    /// An assistant waits for the player's word on this draft now.
+    pub waiting: bool,
     /// The player's item it is a change of, and the file revision the assistant read.
     pub replaces: Option<Replaces>,
     /// With `replaces` of a design: the document's own refs (`u0`, `l0`) to the player's items.
@@ -210,19 +225,37 @@ pub trait DesignDraftsBackend: CockpitBackend {
     }
 }
 
-fn view(folder: &Drafts, d: Draft) -> DesignDraft {
+pub(super) fn view(folder: &Drafts, d: Draft) -> DesignDraft {
     let answered = matches!(folder.result(&d.id), Ok(Some(r)) if r.round == d.round);
+    let comments = folder.comments(&d.id).unwrap_or_default();
     DesignDraft {
         answered,
-        id: d.id,
-        kind: d.kind,
-        name: d.name,
-        created: d.created,
-        updated: d.updated,
-        round: d.round,
-        replaces: d.replaces,
-        own: d.own,
-        document: d.document,
+        rounds: folder.rounds(&d).into_iter().map(Into::into).collect(),
+        comments: DesignDraftCommentCounts::of(&comments.list),
+        waiting: folder.waited_for(&d.id),
+        ..DesignDraft::bare(d)
+    }
+}
+
+impl DesignDraft {
+    /// The draft alone, without what the folder says about it.
+    pub(super) fn bare(d: Draft) -> Self {
+        Self {
+            answered: false,
+            rounds: Vec::new(),
+            comments: DesignDraftCommentCounts::default(),
+            waiting: false,
+            id: d.id,
+            kind: d.kind,
+            name: d.name,
+            created: d.created,
+            updated: d.updated,
+            round: d.round,
+            restored: d.restored,
+            replaces: d.replaces,
+            own: d.own,
+            document: d.document,
+        }
     }
 }
 
@@ -240,10 +273,49 @@ fn picture(r: PictureRequest) -> DesignPicture {
 #[derive(Default)]
 pub struct DraftsWatch(Arc<Mutex<bool>>);
 
+/// What the watch tells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Change {
+    /// A draft, a round, a picture, or the switch went off.
+    Drafts,
+    /// The comments of this draft, or whether an assistant waits for them.
+    Comments(String),
+}
+
+/// How the folder looked last.
+struct Seen {
+    drafts: u64,
+    comments: BTreeMap<String, u64>,
+}
+
+impl Seen {
+    fn now(folder: &Drafts) -> Self {
+        Self {
+            drafts: folder.stamp(),
+            comments: folder.comment_stamps(),
+        }
+    }
+
+    /// What is different in `now`.
+    fn changes(&self, now: &Self) -> Vec<Change> {
+        let ids: std::collections::BTreeSet<&String> =
+            self.comments.keys().chain(now.comments.keys()).collect();
+        let comments = ids
+            .into_iter()
+            .filter(|id| self.comments.get(*id) != now.comments.get(*id))
+            .map(|id| Change::Comments(id.clone()));
+        (self.drafts != now.drafts)
+            .then_some(Change::Drafts)
+            .into_iter()
+            .chain(comments)
+            .collect()
+    }
+}
+
 impl DraftsWatch {
     /// Starts the watch when it is not running and the switch is on. `tell` is called on every
-    /// change after `seen`, and once when the switch went off.
-    fn start(&self, b: &Arc<dyn Backend>, every: Duration, tell: impl Fn() + Send + 'static) {
+    /// change from now on, and once when the switch went off.
+    fn start(&self, b: &Arc<dyn Backend>, every: Duration, tell: impl Fn(Change) + Send + 'static) {
         let mut running = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if *running {
             return;
@@ -251,7 +323,7 @@ impl DraftsWatch {
         let Some(folder) = b.design_drafts_folder() else {
             return;
         };
-        let seen = folder.stamp();
+        let seen = Seen::now(&folder);
         let flag = self.0.clone();
         let b: Weak<dyn Backend> = Arc::downgrade(b);
         *running = std::thread::Builder::new()
@@ -259,7 +331,7 @@ impl DraftsWatch {
             .spawn(move || {
                 let folder = || b.upgrade()?.design_drafts_folder();
                 watch(&folder, &flag, every, seen, &tell);
-                tell();
+                tell(Change::Drafts);
             })
             .is_ok();
     }
@@ -270,8 +342,8 @@ fn watch(
     folder: &dyn Fn() -> Option<Drafts>,
     running: &Mutex<bool>,
     every: Duration,
-    mut seen: u64,
-    tell: &dyn Fn(),
+    mut seen: Seen,
+    tell: &dyn Fn(Change),
 ) {
     let mut wait = every;
     loop {
@@ -288,16 +360,16 @@ fn watch(
                 }
             }
         };
-        let now = folder.stamp();
+        let now = Seen::now(&folder);
         wait = if folder.crowded() {
             every.max(EVERY_CROWDED)
         } else {
             every
         };
-        if now != seen {
-            seen = now;
-            tell();
+        for c in seen.changes(&now) {
+            tell(c);
         }
+        seen = now;
     }
 }
 
@@ -356,8 +428,15 @@ pub async fn design_drafts_get<R: tauri::Runtime>(
         .collect();
     let main = now.main;
     // Before the folder is read: what changes in between is told.
-    watch.start(&state.0, EVERY, move || {
-        let _ = app.emit_to("main", DESIGN_DRAFTS_EVENT, ());
+    watch.start(&state.0, EVERY, move |c| match c {
+        Change::Drafts => {
+            let _ = app.emit_to("main", DESIGN_DRAFTS_EVENT, ());
+            crate::draft_display::follow(&app);
+        }
+        Change::Comments(id) => {
+            let e = DesignDraftCommentsEvent { id };
+            let _ = app.emit_to("main", DESIGN_DRAFT_COMMENTS_EVENT, e);
+        }
     });
     run(&state, move |b| {
         if let Some(folder) = b.design_drafts_folder()
@@ -372,11 +451,17 @@ pub async fn design_drafts_get<R: tauri::Runtime>(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn design_draft_answer(
+pub async fn design_draft_answer<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, BackendState>,
     req: DesignDraftAnswer,
 ) -> CmdResult<bool> {
-    run(&state, move |b| b.design_draft_answer(req)).await
+    let over = req.state == DraftState::Discarded;
+    let r = run(&state, move |b| b.design_draft_answer(req)).await;
+    if over {
+        follow(app).await;
+    }
+    r
 }
 
 /// Saves, then tells every window, as `cockpit_layouts_save` does.
@@ -396,6 +481,7 @@ pub async fn design_draft_save<R: tauri::Runtime>(
                 rev: v.doc.rev,
             },
         );
+        follow(app).await;
     }
     r
 }
@@ -436,6 +522,18 @@ pub(crate) mod tests {
                 created: 1_767_000_000,
                 updated: 1_767_000_060,
                 round: 2,
+                restored: None,
+                rounds: vec![DesignDraftRoundInfo {
+                    round: 1,
+                    updated: 1_767_000_000,
+                    name: "Night".into(),
+                }],
+                comments: DesignDraftCommentCounts {
+                    open: 1,
+                    seen: 1,
+                    answered: 1,
+                },
+                waiting: true,
                 replaces: Some(Replaces {
                     id: "look-1".into(),
                     rev: 3,
@@ -498,7 +596,11 @@ pub(crate) mod tests {
     }
 
     /// The mock's document with a real drafts folder.
-    struct WithFolder(MockBackend, starorg_core::appdirs::AppDirs, Mutex<bool>);
+    pub(crate) struct WithFolder(
+        MockBackend,
+        pub(crate) starorg_core::appdirs::AppDirs,
+        pub(crate) Mutex<bool>,
+    );
 
     impl CockpitBackend for WithFolder {
         fn cockpit_store(&self) -> super::super::cockpit::CockpitStore<'_> {
@@ -527,7 +629,7 @@ pub(crate) mod tests {
             .unwrap()
     }
 
-    fn world(t: &tempfile::TempDir) -> WithFolder {
+    pub(crate) fn world(t: &tempfile::TempDir) -> WithFolder {
         WithFolder(
             MockBackend::default(),
             starorg_core::appdirs::AppDirs::under(t.path()),
@@ -621,7 +723,8 @@ pub(crate) mod tests {
         let running = Mutex::new(true);
         let told = std::sync::atomic::AtomicUsize::new(0);
         let count = || told.load(std::sync::atomic::Ordering::SeqCst);
-        let seen = Drafts::new(&b.1).stamp();
+        let seen = Seen::now(&Drafts::new(&b.1));
+        let comments = Mutex::new(Vec::new());
         let wait_for = |n| {
             for _ in 0..500 {
                 if count() >= n {
@@ -632,8 +735,11 @@ pub(crate) mod tests {
             panic!("told {} times, not {n}", count());
         };
         std::thread::scope(|s| {
-            let tell = || {
-                told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let tell = |c| match c {
+                Change::Drafts => {
+                    told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                Change::Comments(id) => comments.lock().unwrap().push(id),
             };
             let (running, folder) = (&running, &folder);
             let h = s.spawn(move || watch(folder, running, Duration::from_millis(10), seen, &tell));
@@ -641,6 +747,24 @@ pub(crate) mod tests {
             assert_eq!(count(), 0, "quiet while nothing changes");
             let d = put(&b, None);
             wait_for(1);
+            // A comment is told by its draft, and sends no drafts again.
+            let say = |text: &str| {
+                let n = starorg_mcp::designs::comments::NewComment {
+                    comment: None,
+                    round: 1,
+                    on: starorg_mcp::designs::comments::On::all(),
+                    text: text.into(),
+                };
+                Drafts::new(&b.1).put_comment(&d.id, n).unwrap().unwrap()
+            };
+            say("Bigger");
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            while comments.lock().unwrap().is_empty() {
+                assert!(std::time::Instant::now() < until, "comments are told");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(*comments.lock().unwrap(), std::slice::from_ref(&d.id));
+            assert_eq!(count(), 1);
             put(&b, Some(d.id));
             wait_for(2);
             *on.lock().unwrap() = false;

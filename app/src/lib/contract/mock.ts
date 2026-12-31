@@ -1357,6 +1357,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
   // For the picture check (scripts/check-design-picture.cjs).
   if (params.has('drafts')) Object.assign(globalThis, { __designDrafts: designDrafts });
+  // `&drafton=1`: the display's page opens with the first draft on it.
+  const onDisplayNow = params.has('drafton') ? designDrafts.handlers.design_drafts_get().drafts[0] : undefined;
+  if (onDisplayNow) designDrafts.handlers.design_draft_show({ req: { id: onDisplayNow.id, slot: 1, live: params.get('drafton') === 'live' } });
 
   // A ship list that came by link: `&fleetlink=Kite,2x Lantern` waits from the start, and the
   // keyboard check sends later ones, as a second start of the app would.
@@ -2649,6 +2652,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onDesignDrafts(cb) {
       return designDrafts.onChange(cb);
+    },
+    async onDesignDraftComments(cb) {
+      return designDrafts.onComments(cb);
+    },
+    async onDesignDraftDisplay(cb) {
+      return designDrafts.onDisplay(cb);
     },
     async onPacks(cb) {
       return packsMock.onChange(cb);

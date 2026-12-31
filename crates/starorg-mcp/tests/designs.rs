@@ -18,13 +18,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 8] = [
     "design_guide",
     "designs_list",
     "design_read",
     "design_draft",
     "design_picture",
     "design_draft_status",
+    "design_draft_wait",
+    "design_comment_answer",
 ];
 
 struct NoExtract;
@@ -203,12 +205,14 @@ fn off_the_tools_are_neither_listed_nor_callable_and_the_switch_is_read_each_tim
 }
 
 #[test]
-fn only_design_draft_writes_and_it_says_so() {
+fn only_drafts_and_answers_write_and_they_say_so() {
     let p = Player::new(true);
     let a = stdio(&p)(&request("tools/list", json!({})));
     for t in &a["result"]["tools"].as_array().unwrap()[30..] {
         let an = &t["annotations"];
-        assert_eq!(an["readOnlyHint"], t["name"] != "design_draft", "{t}");
+        let writes =
+            ["design_draft", "design_comment_answer"].contains(&t["name"].as_str().unwrap());
+        assert_eq!(an["readOnlyHint"], !writes, "{t}");
         assert_eq!(an["destructiveHint"], false);
         assert_eq!(an["openWorldHint"], false);
         assert_eq!(t["inputSchema"]["additionalProperties"], false);
@@ -1330,7 +1334,14 @@ fn two_assistants_on_one_draft_do_not_write_over_each_other() {
         };
         assert_eq!(next(1).unwrap()["round"], 2, "{what}");
         let e = next(1).unwrap_err();
-        assert!(e.contains("round 2 now"), "{e}");
+        assert!(
+            e.contains("round 2 now: another round was handed in"),
+            "{e}"
+        );
+        assert!(
+            e.contains("with_document true") && !e.contains("without"),
+            "{e}"
+        );
         assert_eq!(next(2).unwrap()["round"], 3);
     }
 }

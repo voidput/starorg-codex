@@ -7,12 +7,16 @@
 //!   draft is saved or discarded, so the assistant can ask;
 //! - `picture-<hex>.request.json` and `.answer.json`: a drawing asked for and given
 //!   ([`super::pictures`]), there for seconds;
+//! - `<id>.comments.json`, `<id>.round-<n>.json`, `<id>.waiting.json`: the player's comments with the
+//!   assistant's answers ([`super::comments`]), the rounds before the current one
+//!   ([`super::rounds`]) and that an assistant waits for the player now ([`super::wait`]). Versions
+//!   before 2.3 know none of these names and leave the files alone;
 //! - `monitor.json`: a [`MonitorSize`], the pixels of the monitor the game overlay shows on, as the
 //!   app last saw them (no name, no place), for an assistant that drafts an overlay over the game.
 //!
 //! For the app: [`Drafts::list`] and [`Drafts::read`], [`Drafts::write_result`] (saved and
 //! discarded also take the draft away), [`Drafts::remove`], [`Drafts::clean_up`]; for its watcher
-//! [`Drafts::stamp`] and [`Drafts::crowded`].
+//! [`Drafts::stamp`], [`Drafts::comment_stamps`] and [`Drafts::crowded`].
 //!
 //! The folder is hostile input: any program of this user can write there. File names come only from
 //! ids of a strict grammar, links and other non-files are never read, sizes are checked before
@@ -21,6 +25,8 @@
 use super::check::{self, Finding};
 use super::layouts::valid_id;
 use super::pictures;
+use super::rounds::round_number;
+use super::wait;
 use crate::store::{ToolError, ToolResult, tool_err};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -41,7 +47,7 @@ pub const MAX_WAITING: usize = 16;
 /// A draft and an answer older than this are removed.
 pub const MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// A draft file: the document's own cap and room for the rest.
-const MAX_DRAFT_BYTES: u64 = check::MAX_BYTES as u64 + 64 * 1024;
+pub(super) const MAX_DRAFT_BYTES: u64 = check::MAX_BYTES as u64 + 64 * 1024;
 const MAX_RESULT_BYTES: u64 = 256 * 1024;
 /// Entries of the folder looked at, whatever is in there.
 pub const MAX_SCAN: usize = 4096;
@@ -137,6 +143,9 @@ pub struct Draft {
     pub updated: u64,
     /// 1, and one more each time the assistant hands it in again.
     pub round: u32,
+    /// The player went back: the earlier round this one is a copy of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<Replaces>,
     /// With `replaces` of a design: which of the document's own panels and looks (`u0`, `l0`...)
@@ -238,7 +247,12 @@ pub fn valid_draft_id(s: &str) -> bool {
 }
 
 pub(super) fn hex16(h: &str) -> bool {
-    h.len() == 16
+    hex(h, 16)
+}
+
+/// `n` lower-case hex digits.
+pub(super) fn hex(h: &str, n: usize) -> bool {
+    h.len() == n
         && h.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
@@ -295,7 +309,7 @@ impl Drafts {
         }
     }
 
-    fn file(&self, id: &str, result: bool) -> ToolResult<PathBuf> {
+    pub(super) fn file(&self, id: &str, result: bool) -> ToolResult<PathBuf> {
         if !valid_draft_id(id) {
             return tool_err("that is not a draft id (design_draft gives one)");
         }
@@ -381,6 +395,28 @@ impl Drafts {
         h.finish()
     }
 
+    /// By draft, what changes when its comments do or when an assistant starts or stops waiting for
+    /// the player. For a watcher, beside [`Self::stamp`]: one folder listing, no file is opened.
+    pub fn comment_stamps(&self) -> BTreeMap<String, u64> {
+        let (files, _) = self
+            .files(|n| side_name(n).filter(|(_, s)| !matches!(s, Side::Round(_))))
+            .unwrap_or_default();
+        let mut out: BTreeMap<String, u64> = BTreeMap::new();
+        for ((id, side), m) in files {
+            let mut h = DefaultHasher::new();
+            match side {
+                // Written again and again while a wait runs: only that it is fresh counts.
+                Side::Waiting if !wait::fresh(modified(&m)) => continue,
+                Side::Waiting => 1u8.hash(&mut h),
+                _ => (2u8, m.len(), m.modified().ok()).hash(&mut h),
+            }
+            // The order of a listing is nobody's promise.
+            let e = out.entry(id).or_default();
+            *e = e.wrapping_add(h.finish());
+        }
+        out
+    }
+
     /// A file's bytes when it is a plain file within its cap.
     pub(super) fn bytes(path: &Path, cap: u64) -> ToolResult<Option<Vec<u8>>> {
         match std::fs::symlink_metadata(path) {
@@ -442,19 +478,23 @@ impl Drafts {
         let Some(b) = Self::bytes(&path, MAX_DRAFT_BYTES)? else {
             return Ok(None);
         };
-        let bad = || ToolError("that draft cannot be read".into());
-        let d: Draft = serde_json::from_slice(&b).map_err(|_| bad())?;
+        let Some(d) = Self::parsed(&b, id) else {
+            return tool_err("that draft cannot be read");
+        };
+        let done = matches!(self.result(id), Ok(Some(r)) if r.round == d.round && r.state.done());
+        Ok((!done).then_some(d))
+    }
+
+    /// A draft's file (the current round's or an earlier one's) when all of it fits.
+    pub(super) fn parsed(b: &[u8], id: &str) -> Option<Draft> {
+        let d: Draft = serde_json::from_slice(b).ok()?;
         let fits = d.format == DRAFT_FORMAT
             && d.version == VERSION
             && d.id == id
             && d.replaces.as_ref().is_none_or(|r| valid_id(&r.id))
             && d.own.values().all(|v| valid_id(v))
             && check::document(&d.document).is_ok();
-        if !fits {
-            return Err(bad());
-        }
-        let done = matches!(self.result(id), Ok(Some(r)) if r.round == d.round && r.state.done());
-        Ok((!done).then_some(d))
+        fits.then_some(d)
     }
 
     /// The app's answer to a draft, also after the draft is gone.
@@ -483,6 +523,7 @@ impl Drafts {
         }
         self.sweep()?;
         let now = fsutil::unix_now();
+        let mut before = None;
         let (id, created, round) = match n.id {
             Some(id) => {
                 let Some(b) = self.read(&id)? else {
@@ -491,12 +532,24 @@ impl Drafts {
                     );
                 };
                 if n.round.is_some_and(|r| r != b.round) {
+                    let why = match b.restored {
+                        Some(to) => format!(
+                            "the player went back to version {to}, which is round {} now",
+                            b.round
+                        ),
+                        None => format!(
+                            "that draft is at round {} now: another round was handed in",
+                            b.round
+                        ),
+                    };
                     return tool_err(format!(
-                        "that draft is at round {} now: somebody handed it in again since. Look at it (design_picture) or hand yours in without `draft`",
+                        "{why}. Read it (design_draft_status, with_document true), go on from there and hand that in with round {}",
                         b.round
                     ));
                 }
-                (id, b.created, b.round.saturating_add(1))
+                let next = (id, b.created, b.round.saturating_add(1));
+                before = Some(b);
+                next
             }
             None => {
                 if self.crowded() {
@@ -519,13 +572,22 @@ impl Drafts {
             created,
             updated: now,
             round,
+            restored: None,
             replaces: n.replaces,
             own: n.own,
             found: n.found,
             document: n.document,
         };
-        self.write(&self.file(&d.id, false)?, &d, MAX_DRAFT_BYTES)?;
+        if let Some(b) = &before {
+            let _ = self.keep_round(b);
+        }
+        self.write_draft(&d)?;
         Ok(d)
+    }
+
+    /// The current round. The caller holds the lock.
+    pub(super) fn write_draft(&self, d: &Draft) -> ToolResult<()> {
+        self.write(&self.file(&d.id, false)?, d, MAX_DRAFT_BYTES)
     }
 
     pub(super) fn write<T: Serialize>(&self, path: &Path, v: &T, cap: u64) -> ToolResult<()> {
@@ -550,6 +612,7 @@ impl Drafts {
         self.write(&path, &r, MAX_RESULT_BYTES)?;
         if r.state.done() {
             self.delete(&self.file(&r.id, false)?)?;
+            self.drop_sides(&r.id, false);
         }
         Ok(true)
     }
@@ -579,6 +642,7 @@ impl Drafts {
             .file(id, true)
             .and_then(|p| self.write(&p, &answer, MAX_RESULT_BYTES));
         let _ = self.file(id, false).and_then(|p| self.delete(&p));
+        self.drop_sides(id, false);
         Ok(Finished::Saved(out))
     }
 
@@ -591,13 +655,27 @@ impl Drafts {
         }
     }
 
-    /// Removes a draft and its answer, readable or not.
+    /// A draft is over: its earlier rounds and its waiting file go, with `comments` those too (the
+    /// assistant may still read the last ones after a save). What stays goes with a later sweep.
+    fn drop_sides(&self, id: &str, comments: bool) {
+        let mine = |n: &str| {
+            side_name(n)
+                .filter(|(i, s)| i == id && (comments || !matches!(s, Side::Comments)))
+                .map(|_| n.to_string())
+        };
+        for (name, _) in self.files(mine).unwrap_or_default().0 {
+            let _ = self.delete(&self.dir.join(name));
+        }
+    }
+
+    /// Removes a draft with its answer, comments and earlier rounds, readable or not.
     pub fn remove(&self, id: &str) -> ToolResult<()> {
         let (draft, result) = (self.file(id, false)?, self.file(id, true)?);
         let _lock = self.locked()?;
         if self.there()? {
             self.delete(&draft)?;
             self.delete(&result)?;
+            self.drop_sides(id, true);
         }
         Ok(())
     }
@@ -625,7 +703,33 @@ impl Drafts {
                 self.delete(&self.file(&f.id, f.result)?)?;
             }
         }
+        self.sweep_sides()?;
         self.sweep_temporary()
+    }
+
+    /// Side files whose draft is gone: comments stay as long as the draft's answer does.
+    fn sweep_sides(&self) -> ToolResult<()> {
+        // Asked of the file itself: a crowded folder's listing may miss it.
+        let there = |id: &str, result: bool| {
+            self.file(id, result)
+                .is_ok_and(|p| std::fs::symlink_metadata(p).is_ok())
+        };
+        for ((name, id, side), m) in self
+            .files(|n| side_name(n).map(|(id, side)| (n.to_string(), id, side)))?
+            .0
+        {
+            let stays = match side {
+                Side::Comments => there(&id, false) || there(&id, true),
+                Side::Round(_) => there(&id, false),
+                Side::Waiting => {
+                    there(&id, false) && modified(&m).elapsed().is_ok_and(|a| a < MAX_WRITE)
+                }
+            };
+            if !stays {
+                self.delete(&self.dir.join(name))?;
+            }
+        }
+        Ok(())
     }
 
     /// What an interrupted write of ours left (`.draft-….json.tmp-…`). The caller holds the lock,
@@ -633,7 +737,8 @@ impl Drafts {
     fn sweep_temporary(&self) -> ToolResult<()> {
         let (files, _) = self.files(|n| {
             let (of, _) = n.strip_prefix('.')?.split_once(".tmp-")?;
-            let ours = entry_name(of).is_some() || pictures::file_name(of);
+            let ours =
+                entry_name(of).is_some() || side_name(of).is_some() || pictures::file_name(of);
             ours.then(|| n.to_string())
         })?;
         for (name, m) in files {
@@ -653,6 +758,24 @@ fn entry_name(name: &str) -> Option<(String, bool)> {
         None => (name, false),
     };
     valid_draft_id(id).then(|| (id.into(), result))
+}
+
+/// A file beside a draft, which versions before 2.3 do not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Comments,
+    Round(u32),
+    Waiting,
+}
+
+fn side_name(name: &str) -> Option<(String, Side)> {
+    let (id, what) = name.strip_suffix(".json")?.split_once('.')?;
+    let side = match what {
+        "comments" => Side::Comments,
+        "waiting" => Side::Waiting,
+        n => Side::Round(round_number(n)?),
+    };
+    valid_draft_id(id).then(|| (id.into(), side))
 }
 
 pub(super) fn modified(m: &std::fs::Metadata) -> SystemTime {
@@ -676,13 +799,16 @@ fn tidy(mut r: DraftResult) -> DraftResult {
     r
 }
 
+/// Control, direction and other characters that change a text without being seen.
+pub(super) fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
 /// One line without control and direction characters, at most `max` characters.
 pub(super) fn clean_text(s: &str, max: usize) -> String {
     s.chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-        })
+        .filter(|c| !hidden(*c))
         .take(max)
         .collect::<String>()
         .trim()

@@ -160,6 +160,8 @@ pub struct MockBackend {
     assets: Mutex<super::mock_assets::AssetMock>,
     mcp: crate::mcp::McpHost,
     mcp_design_drafts: std::sync::atomic::AtomicBool,
+    /// Tests: an assistant's drafts folder in these app folders, while the switch is on.
+    drafts_in: Option<starorg_core::appdirs::AppDirs>,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
     /// Settings -> Look and window, in memory.
@@ -566,6 +568,7 @@ impl MockBackend {
             assets: Mutex::new(Default::default()),
             mcp: crate::mcp::McpHost::default(),
             mcp_design_drafts: Default::default(),
+            drafts_in: None,
             memory_gb: Mutex::new(None),
             window: Mutex::new(Default::default()),
             tray: crate::tray::TraySlot::default(),
@@ -592,6 +595,14 @@ impl MockBackend {
             "Found 2 installs: LUG Helper config, Lutris game entry",
         );
         me
+    }
+
+    /// An assistant's drafts folder in `dirs`, with the player's switch on.
+    #[cfg(test)]
+    pub fn with_drafts_in(mut self, dirs: starorg_core::appdirs::AppDirs) -> Self {
+        self.drafts_in = Some(dirs);
+        self.mcp_design_drafts = true.into();
+        self
     }
 
     /// A new relay host (stand-ins) with sharing available or not, whatever the build
@@ -5033,10 +5044,14 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
     out
 }
 
-/// No folder: the mock has no assistant.
+/// No folder: the mock has no assistant, unless a test gives it one.
 impl super::design_drafts::DesignDraftsBackend for MockBackend {
     fn design_drafts_folder(&self) -> Option<starorg_mcp::designs::drafts::Drafts> {
-        None
+        let on = self
+            .mcp_design_drafts
+            .load(std::sync::atomic::Ordering::SeqCst);
+        let dirs = self.drafts_in.as_ref().filter(|_| on)?;
+        Some(starorg_mcp::designs::drafts::Drafts::new(dirs))
     }
 }
 

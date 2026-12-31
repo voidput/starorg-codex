@@ -13,6 +13,7 @@
 
 pub mod assets;
 pub mod cockpit;
+pub mod design_draft_live;
 pub mod design_drafts;
 pub mod dev;
 pub mod devices;
@@ -992,6 +993,15 @@ macro_rules! contract_handler {
             $crate::contract::design_drafts::design_draft_answer,
             $crate::contract::design_drafts::design_draft_save,
             $crate::contract::design_drafts::design_picture_answer,
+            $crate::contract::design_draft_live::design_draft_round,
+            $crate::contract::design_draft_live::design_draft_go_back,
+            $crate::contract::design_draft_live::design_draft_comments,
+            $crate::contract::design_draft_live::design_draft_comment_put,
+            $crate::contract::design_draft_live::design_draft_comment_reopen,
+            $crate::contract::design_draft_live::design_draft_comments_delete,
+            $crate::contract::design_draft_live::design_draft_show,
+            $crate::contract::design_draft_live::design_draft_hide,
+            $crate::contract::design_draft_live::design_draft_on_display,
             $crate::contract::refinery::refinery_orders_get,
             $crate::contract::refinery::refinery_orders_save,
             $crate::contract::timers::timers_get,
@@ -1354,6 +1364,15 @@ pub const COMMAND_NAMES: &[&str] = &[
     "design_draft_answer",
     "design_draft_save",
     "design_picture_answer",
+    "design_draft_round",
+    "design_draft_go_back",
+    "design_draft_comments",
+    "design_draft_comment_put",
+    "design_draft_comment_reopen",
+    "design_draft_comments_delete",
+    "design_draft_show",
+    "design_draft_hide",
+    "design_draft_on_display",
     "refinery_orders_get",
     "refinery_orders_save",
     "timers_get",

@@ -10,4 +10,4 @@ import { FIRST_TABS, type DesignerTab, type LastTabs } from '@/lib/designer/flow
 export { STEP_TABS, FIRST_TABS, stepOfTab, tabsOfStep, tabForStep, parseTab, startTab } from '@/lib/designer/flow';
 export type { FlowStep, DesignerTab, TabStep, LastTabs } from '@/lib/designer/flow';
 
-export const flow = $state<{ tab: DesignerTab; ask: DesignerTab | null; last: LastTabs }>({ tab: 'panels', ask: null, last: { ...FIRST_TABS } });
+export const flow = $state<{ tab: DesignerTab; ask: DesignerTab | null; last: LastTabs; /** The live view of a draft is open: the strip gives it its place. */ live: boolean }>({ tab: 'panels', ask: null, last: { ...FIRST_TABS }, live: false });

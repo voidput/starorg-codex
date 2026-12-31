@@ -427,6 +427,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onDesignDrafts() {
       return () => {};
     },
+    async onDesignDraftComments() {
+      return () => {};
+    },
+    async onDesignDraftDisplay() {
+      return () => {};
+    },
     async onPacks() {
       return () => {};
     },
@@ -474,6 +480,8 @@ export function unpairedTransport(): Transport {
     onPlugins: none,
     onCockpitLayouts: none,
     onDesignDrafts: none,
+    onDesignDraftComments: none,
+    onDesignDraftDisplay: none,
     onPacks: none,
     onGameOverlay: none,
     onGameOverlayArrange: none,

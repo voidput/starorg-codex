@@ -127,9 +127,9 @@
 <div class="dz-page" style:height={tall > h ? `${tall}px` : undefined} style:gap="{gap}px" style:grid-template-rows={rows} style:background={look.colour.bg} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
   {#each arrangement?.items ?? [] as it (`${it.p} ${refOf(it.p)}`)}
     {#if lines.includes(it)}
-      <div class="dz-cell dz-line" data-y={it.y} style={place(it)} use:warns={{ y: it.y, px: warnPx, key: [arrangement, look] }}>{@render tile(it.p)}</div>
+      <div class="dz-cell dz-line" data-panel-id={it.p} data-y={it.y} style={place(it)} use:warns={{ y: it.y, px: warnPx, key: [arrangement, look] }}>{@render tile(it.p)}</div>
     {:else}
-      <div class="dz-cell" data-y={it.y} style={place(it)}>{@render tile(it.p)}</div>
+      <div class="dz-cell" data-panel-id={it.p} data-y={it.y} style={place(it)}>{@render tile(it.p)}</div>
     {/if}
   {/each}
 </div>

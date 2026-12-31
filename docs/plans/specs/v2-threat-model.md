@@ -470,6 +470,13 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   examples that the app's parser reads too), `contract/design_drafts.rs` (rounds, the watch ending with the
   switch), `app/tests/designerdrafts.test.ts` (Replace, bring back, a wrong `own`),
   `app/scripts/render-design-drafts.cjs` (the page, and pictures under the app's CSP).
+- Since 2.3 the player can comment on a draft, go back a round and put a draft on one display
+  ([threats and rules](mcp-cockpit-designs.md#live-drafts-comments-and-a-draft-on-a-display-23-2026-12-30)).
+  R36 stays: a tool reads and answers comments and can neither write nor delete one, and none shows a draft or
+  hears where it is shown. A draft on a display presses nothing: `display::guard` refuses that display's
+  acting commands in Rust until it has heard of the stop. It is in memory only, and no overlay, paired device, bridge or
+  plugin has a route to it. Check: `crates/starorg-mcp/tests/live_drafts.rs`,
+  `contract/tests_design_draft_live.rs`.
 - Residual: text in an imported design is given to the assistant as data and the tools say so, but
   what a model does with it is not ours to enforce; it can at worst hand in a draft here, and use whatever
   other tools the player gave it.
