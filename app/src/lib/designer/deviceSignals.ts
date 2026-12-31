@@ -4,7 +4,7 @@
  * panel is for some seats only, and the link. What a paired device asks the PC for
  * (components/remote/RemoteScreens.svelte). Pure; node tests (tests/remotescreens.test.ts).
  */
-import type { Design } from './designs.ts';
+import { designPanelRefs, type Design } from './designs.ts';
 import { signalsOf, type Panel } from './panel.ts';
 import { ruleSignals } from './rules.ts';
 import { signalDef } from './signals.ts';
@@ -14,7 +14,7 @@ export function signalsForDesign(d: Design, user: Readonly<Record<string, { pane
   const out = new Set(['game.link']);
   if (d.hints.follow_maker || theme === THEME_MAKER) out.add('ship.class');
   for (const r of d.logic?.rules ?? []) ruleSignals(r.when).forEach((s) => out.add(s));
-  for (const ref of new Set(d.pages.flatMap((p) => p.panels.map((x) => x.panel)))) {
+  for (const ref of designPanelRefs(d)) {
     const p = panelFor(ref, user);
     if (p) signalsOf(p).forEach((s) => out.add(s));
     // A panel for some seats only reads the seat (lib/designer/seat.ts), though it binds no signal for it.

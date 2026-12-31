@@ -18,7 +18,7 @@
 
 <div class="dz" style:width="{plan.w}px" style:height="{plan.h}px" style:background="#05070a" style:overflow="hidden">
   {#if plan.what === 'design'}
-    <DesignPage page={plan.design.pages[plan.page]!} look={pageLook(plan.design, plan.page, plan.looks, SAMPLE_MAKER)} panelOf={plan.panelOf} {sample} shape={plan.shape} input="pointer" gap={8} preview />
+    <DesignPage page={plan.design.pages[plan.page]!} look={pageLook(plan.design, plan.page, plan.looks, SAMPLE_MAKER)} panelOf={plan.panelOf} {sample} shape={plan.shape} input="pointer" gap={8} preview tab={plan.tab} />
   {:else if plan.what === 'overlay'}
     <OverlayFace design={plan.design} page={plan.page} width={plan.w} {sample} hidden="faint" panels={plan.panels} looks={plan.looks} team={ARRANGE_TEAM} />
   {:else if plan.what === 'panel'}

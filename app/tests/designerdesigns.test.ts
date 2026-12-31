@@ -64,11 +64,11 @@ test('a panel left out of one shape stays out after a round trip; put back retur
   assert.ok(!Object.values(d.pages[0]!.forms).some((f) => f!.some((it) => it.p === 'p2')));
 });
 
-test('pages: add up to 10, remove keeps one; duplicate makes a variant', () => {
+test('pages: add up to the limit, remove keeps one; duplicate makes a variant', () => {
   let d = make();
-  for (let i = 0; i < 12; i++) d = addPage(d, `P${i}`) ?? d;
+  for (let i = 0; i < MAX_PAGES + 2; i++) d = addPage(d, `P${i}`) ?? d;
   assert.equal(d.pages.length, MAX_PAGES);
-  for (let i = 0; i < 12; i++) d = removePage(d, 0);
+  for (let i = 0; i < MAX_PAGES + 2; i++) d = removePage(d, 0);
   assert.equal(d.pages.length, 1);
   const v = duplicateDesign(make(), 'd2', 'Flight deck, phone', 'tall');
   assert.equal(v.hints.shape, 'tall');
@@ -90,7 +90,7 @@ test('parse: allowlist, caps, overlaps packed, unknown fields and bad refs dropp
         panels: [{ id: 'p1', panel: 'builtin-speed' }, { id: 'p1', panel: 'dupe' }, { id: 'p2', panel: '../etc' }, { id: 'p3', panel: 'builtin-fuel' }],
         forms: { wide: [{ p: 'p1', x: 0, y: 0, w: 8, h: 6 }, { p: 'p3', x: 4, y: 0, w: 8, h: 6 }, { p: 'gone', x: 0, y: 0, w: 1, h: 1 }, { p: 'p1', x: 1.5, y: 0, w: 1, h: 1 }], huge: [] },
       },
-      ...Array.from({ length: 12 }, (_, i) => ({ id: `q${i}`, name: `Q${i}`, panels: Array.from({ length: 30 }, (_, k) => ({ id: `k${k}`, panel: 'builtin-g' })) })),
+      ...Array.from({ length: MAX_PAGES + 2 }, (_, i) => ({ id: `q${i}`, name: `Q${i}`, panels: Array.from({ length: 30 }, (_, k) => ({ id: `k${k}`, panel: 'builtin-g' })) })),
     ],
   };
   const r = parseDesign(raw)!;

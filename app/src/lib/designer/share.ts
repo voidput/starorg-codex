@@ -29,7 +29,7 @@
  * Pure apart from the code's (de)compression streams; node tests (tests/designershare.test.ts).
  */
 import { BUILTIN_PANELS } from './builtins/index.ts';
-import { DESIGN_KIND, designLookRefs, designPanelRefs, parseDesign, type Design, type DesignIssue } from './designs.ts';
+import { DESIGN_KIND, designLookRefs, designPanelRefs, panelsIn, parseDesign, placeOf, renamePlace, type Design, type DesignIssue } from './designs.ts';
 import { copyName, freshId } from './editor.ts';
 import { BUILTIN_LOOKS, LOOK_FORMAT, checkLook, isBuiltinLookId, parseLook, type Look, type LookFailure, type LookIssue } from './look.ts';
 import { overlayLookRefs, overlayPanelRefs, parseOverlay, renameRefs, type OverlayDesign, type OverlayIssue } from './overlayDesigns.ts';
@@ -41,7 +41,7 @@ export const SHARE_VERSION = 1;
 export type ShareKind = 'panel' | 'look' | 'mfd' | 'overlay';
 export const FILE_MAX_BYTES = 256 * 1024;
 /** The panels and looks one design brings along (more are not read). */
-export const MAX_FILE_PANELS = 64;
+export const MAX_FILE_PANELS = 96;
 export const MAX_FILE_LOOKS = 8;
 export const CODE_MAX_CHARS = 64 * 1024;
 export const INFLATED_MAX_BYTES = 512 * 1024;
@@ -54,6 +54,8 @@ const own = (o: Raw, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefi
 export interface ShareFile {
   fileName: string;
   text: string;
+  /** Why an import would not take all of it, in sentences; left out when it would. */
+  problems?: string[];
 }
 
 /** A file name from an item's name: lower-case words joined by `-`, never empty. */
@@ -84,7 +86,19 @@ function cleanLook(l: Look): Look {
 
 function envelope(kind: ShareKind, name: string, app: string, body: { panels?: Panel[]; looks?: Look[]; layouts?: Raw[]; overlays?: Raw[] }): ShareFile {
   const doc = { format: SHARE_FORMAT, version: SHARE_VERSION, kind, name, app, ...body };
-  return { fileName: fileNameFor(name), text: `${JSON.stringify(doc, null, 2)}\n` };
+  const text = `${JSON.stringify(doc, null, 2)}\n`;
+  // Many pages, laid out for reading, can pass the size an import takes: then without the layout.
+  const out = byteLength(text) > FILE_MAX_BYTES ? `${JSON.stringify(doc)}\n` : text;
+  const problems: string[] = [];
+  const over = (items: readonly { name: string }[] = [], cap: number, what: string) => {
+    const lost = items.slice(cap).map((x) => x.name);
+    if (lost.length) problems.push(`It uses ${items.length} ${what} that are not ready-made, and an import reads ${cap}. These will be missing: ${lost.join(', ')}.`);
+  };
+  over(body.panels, MAX_FILE_PANELS, 'panels');
+  over(body.looks, MAX_FILE_LOOKS, 'looks');
+  const kb = Math.ceil(byteLength(out) / 1024);
+  if (byteLength(out) > FILE_MAX_BYTES) problems.push(`The file has ${kb} KB, and an import takes ${FILE_MAX_BYTES / 1024} KB at most: nobody can import it. Split it into two designs with fewer pages each.`);
+  return { fileName: fileNameFor(name), text: out, ...(problems.length ? { problems } : {}) };
 }
 
 export function exportPanel(p: Panel, app: string): ShareFile {
@@ -144,7 +158,9 @@ export function exportDesign(d: Design, app: string, userPanel: (id: string) => 
         id: `page-${i + 1}`,
         name: p.name,
         ...(p.look ? { look: lookIdx.get(p.look) ?? p.look } : {}),
-        panels: p.panels.map((x) => ({ id: ids.get(x.id)!, panel: panelIdx.get(x.panel) ?? x.panel })),
+        ...(p.parent && pageIdx.has(p.parent) ? { parent: pageIdx.get(p.parent)! } : {}),
+        ...(p.shared ? { shared: true } : {}),
+        panels: p.panels.map((x) => placeOf(ids.get(x.id)!, panelsIn(x).map((r) => panelIdx.get(r) ?? r))),
         forms,
       };
     }),
@@ -338,7 +354,7 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
     const missing: string[] = [];
     const pages = r.design.pages.map((pg) => ({
       name: pg.name,
-      panels: pg.panels.map((x) => nameOf(x.panel, missing)),
+      panels: pg.panels.map((x) => panelsIn(x).map((r) => nameOf(r, missing)).join(' / ')),
     }));
     design = { design: r.design, pages, missing, issues: r.issues };
   }
@@ -423,7 +439,7 @@ export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => nu
     d.hints = { ...d.hints, look: look(d.hints.look) };
     for (const pg of d.pages) {
       if (pg.look) pg.look = look(pg.look);
-      for (const x of pg.panels) x.panel = pmap.get(x.panel) ?? x.panel;
+      for (const x of pg.panels) renamePlace(x, (r) => pmap.get(r) ?? r);
     }
     design = d;
   }
