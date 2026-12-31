@@ -543,6 +543,12 @@ impl Package {
         if caps.values.unwrap_or_default() as usize != manifest.values.len() {
             return Err(PackageError::Manifest(Rule::Values));
         }
+        if caps.links == manifest.links.is_empty() {
+            return Err(PackageError::Manifest(Rule::Links));
+        }
+        if caps.opens == manifest.opens.is_empty() {
+            return Err(PackageError::Manifest(Rule::Opens));
+        }
         if !content::check_kinds(&caps.content, &files.content) {
             return Err(PackageError::ContentKinds);
         }

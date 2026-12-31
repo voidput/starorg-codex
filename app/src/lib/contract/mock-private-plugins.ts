@@ -79,7 +79,7 @@ function installed(over: Partial<T.PluginInstalled> = {}): T.PluginInstalled {
     update: null,
     not_offered: false,
     yanked: false,
-    grants: ['data:209715200', 'log:events', 'net:api.example.org', 'secrets:token', 'sign_in', 'storage:65536'],
+    grants: ['data:209715200', 'links', 'log:events', 'net:api.example.org', 'opens', 'secrets:token', 'sign_in', 'storage:65536'],
     log: { now: 'events', asked: 'redacted' },
     memory: null,
     content: { looks: 0, panels: 0, mfds: 0 },

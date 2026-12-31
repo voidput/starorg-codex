@@ -7,7 +7,7 @@
  * "Own countdown, 45 min". Pure; tests/designertimers.test.ts.
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
-import { clockLeft } from '../timers.ts';
+import { clockLeft } from '../spans.ts';
 import type { Tone } from './panel.ts';
 import { isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
 import { MIN_WORD_PX, textWidth } from './fit.ts';

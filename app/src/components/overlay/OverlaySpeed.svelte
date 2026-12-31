@@ -7,8 +7,9 @@
    * so it draws the track only (no fill) with the number and its unit. G as a small meter beside
    * it (full at 9 G, warning tone over 6 G).
    */
-  import { arcPath, clamp01, dash, G_FULL, G_WARN, speedFull } from '@/lib/overlay/graphic';
-  import { fixed } from '@/lib/telemetry';
+  import { G_FULL, G_WARN, speedFull } from '@/lib/overlay/graphic';
+  import { arcPath, clamp01, dash } from '@/lib/overlay/arcs';
+  import { fixed } from '@/lib/telemetryFormat';
 
   let { speed, g, peak, size }: { speed: number | null; g: number | null; peak: number; size: 'mini' | 'big' } = $props();
 

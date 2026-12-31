@@ -3,7 +3,8 @@
  * all, a fade, or a slide from its nearest edge of the canvas, 0.2 s; with reduced motion, at once.
  * A Svelte transition (opacity and transform only).
  */
-import { EFFECT_MS, slideFrom, type Effect, type PartRect } from './overlayDesigns.ts';
+import type { Effect } from './overlayDesigns.ts';
+import { EFFECT_MS, slideFrom, type PartRect } from './overlayCanvas.ts';
 
 export function partMotion(_node: Element, o: { part: PartRect & { effect: Effect }; w: number; h: number; still: boolean }): { duration: number; css?: (t: number, u: number) => string } {
   const { part, w, h } = o;

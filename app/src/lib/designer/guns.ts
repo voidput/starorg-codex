@@ -68,16 +68,18 @@ const GAP_EM = 1.4;
 const MIN_PX = 11;
 /** Room to spare draws the rows larger, up to this much. */
 const GROW = 1.6;
+/** `fill` is a list to read from afar: the rows fill the box, up to this much. */
+const GROW_LARGE = 3;
 /** How wide an entry is in its own type size (estimated, as fit.ts does): number, name, state. */
-const rowEm = (r: GunRow): number => ((r.n > 1 ? 3 : 0) + r.name.length) * 0.53 + 0.6 + r.word.length * 0.58;
+const rowEm = (r: GunRow): number => ((r.n > 1 ? 4 : 0) + r.name.length) * 0.6 + 0.6 + r.word.length * 0.6;
 
 /**
  * How many of the entries are drawn in a box, in one column or two; the guns of the rest are
  * "+3 more" in the last cell. `px`: the type size, the look's own; larger where every row still
- * fits, smaller (to 11 px) where a long name would be cut.
+ * fits, smaller (to 11 px) where a long name would be cut. `large`: as large as the box allows. `wide`: how wide the look's face runs.
  */
-export function gunsFit(o: { w: number; h: number; px: number; rows: readonly GunRow[]; total: number; max: number }): { shown: number; more: number; columns: 1 | 2; px: number } {
-  const em = Math.max(12, ...o.rows.map(rowEm));
+export function gunsFit(o: { w: number; h: number; px: number; rows: readonly GunRow[]; total: number; max: number; large?: boolean; wide?: number }): { shown: number; more: number; columns: 1 | 2; px: number } {
+  const em = Math.max(12, ...o.rows.map(rowEm)) * (o.wide ?? 1);
   const wide = (columns: number) => o.w / (em * columns + GAP_EM * (columns - 1));
   const base = (columns: number) => Math.max(Math.min(o.px, MIN_PX), Math.min(o.px, wide(columns)));
   const lines = (px: number) => Math.max(1, Math.floor(o.h / (px * LINE)));
@@ -91,5 +93,5 @@ export function gunsFit(o: { w: number; h: number; px: number; rows: readonly Gu
   const shown = cellsFor <= cells ? listed : Math.max(1, Math.min(listed, cells - 1));
   const more = o.total - guns(shown);
   const rows = Math.ceil((shown + (more ? 1 : 0)) / columns);
-  return { shown, more, columns, px: Math.max(px, Math.floor(Math.min(o.px * GROW, o.h / (rows * LINE), wide(columns)))) };
+  return { shown, more, columns, px: Math.max(px, Math.floor(Math.min(o.px * (o.large ? GROW_LARGE : GROW), o.h / (rows * LINE), wide(columns)))) };
 }

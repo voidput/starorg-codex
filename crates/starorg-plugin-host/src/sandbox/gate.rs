@@ -28,6 +28,7 @@ const NET: Need = Need::AnyOf(&[("net", None)]);
 const STORAGE: Need = Need::AnyOf(&[("storage", None)]);
 const DATA: Need = Need::AnyOf(&[("data", None)]);
 const VALUES: Need = Need::AnyOf(&[("values", None)]);
+const LINKS: Need = Need::AnyOf(&[("links", None)]);
 const HELP: Need = Need::AnyOf(&[("shared", Some("help"))]);
 
 pub fn action(a: &Action) -> Need {
@@ -78,6 +79,7 @@ pub fn event(e: &EventKind) -> Need {
         | EventKind::StoreKeys { .. }
         | EventKind::StoreFailed { .. } => STORAGE,
         EventKind::SqlRows { .. } | EventKind::SqlDone { .. } | EventKind::SqlFailed { .. } => DATA,
+        EventKind::Link { .. } => LINKS,
     }
 }
 

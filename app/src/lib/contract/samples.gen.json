@@ -36275,6 +36275,120 @@
     "install": "inst-7f3a",
     "warnings": []
   },
+  "plugin_link_answer": {
+    "page": "tools.starorg.private1"
+  },
+  "plugin_link_event": "plugin-link",
+  "plugin_link_pending": {
+    "id": "tools.starorg.private1",
+    "label": "Add a note",
+    "link": "add_note",
+    "opens_page": false,
+    "own_id": "org.example.notes",
+    "plugin": "Private plugin 1",
+    "t": "ask",
+    "ticket": 3,
+    "values": [
+      {
+        "name": "note",
+        "text": "Meet at the test station"
+      },
+      {
+        "name": "count",
+        "text": "2"
+      }
+    ]
+  },
+  "plugin_link_pending_ignored": {
+    "t": "ignored"
+  },
+  "plugin_link_pending_none": null,
+  "plugin_link_pending_off": {
+    "id": "tools.starorg.private1",
+    "own_id": "org.example.notes",
+    "plugin": "Private plugin 1",
+    "t": "off",
+    "ticket": 4
+  },
+  "plugin_link_pending_page": {
+    "id": "tools.starorg.private1",
+    "t": "page"
+  },
+  "plugin_links": {
+    "file": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+    "links": [
+      {
+        "always": false,
+        "label": "Add a note",
+        "name": "add_note",
+        "opens_page": false,
+        "params": [
+          {
+            "kind": {
+              "max_length": 80,
+              "t": "text"
+            },
+            "name": "note",
+            "required": true
+          },
+          {
+            "kind": {
+              "max": 99.0,
+              "min": 0.0,
+              "t": "number"
+            },
+            "name": "count",
+            "required": false
+          },
+          {
+            "kind": {
+              "choices": [
+                "short",
+                "long"
+              ],
+              "t": "choice"
+            },
+            "name": "kind",
+            "required": false
+          },
+          {
+            "kind": {
+              "t": "bool"
+            },
+            "name": "loud",
+            "required": false
+          }
+        ]
+      },
+      {
+        "always": false,
+        "label": "Show the notes",
+        "name": "show",
+        "opens_page": true,
+        "params": []
+      }
+    ],
+    "opens": [
+      {
+        "address": "docs.example.org/notes",
+        "label": "Read the manual",
+        "name": "manual",
+        "screen": null
+      },
+      {
+        "address": null,
+        "label": "Where to mine",
+        "name": "mining",
+        "screen": "mining"
+      }
+    ]
+  },
+  "plugin_open": {
+    "screen": "mining"
+  },
+  "plugin_open_web": {
+    "screen": null
+  },
   "plugin_retry": {
     "api": "1",
     "error": null,
@@ -68154,6 +68268,13 @@
         "objectives_done": 0,
         "objectives_total": 1,
         "shared": false,
+        "steps": [
+          {
+            "kind": null,
+            "state": "now",
+            "text": "Reach the wreck near Mock Harbor"
+          }
+        ],
         "title": "Mock Salvage Job",
         "tracked": false
       },
@@ -68586,6 +68707,13 @@
           "unsure": 0
         },
         "shared": false,
+        "steps": [
+          {
+            "kind": null,
+            "state": "now",
+            "text": "Reach the wreck near Mock Harbor"
+          }
+        ],
         "title": "Mock Salvage Job",
         "tracked": true
       },

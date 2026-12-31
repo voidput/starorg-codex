@@ -1477,6 +1477,10 @@
   display: grid;
   column-gap: 1.4em;
 }
+.cp-guns ul[data-spread] {
+  height: 100%;
+  align-content: space-evenly;
+}
 .cp-guns ul[data-columns='2'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

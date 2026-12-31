@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
-use starorg_plugin_api::wasm::{Event, EventKind, StopReason};
+use starorg_plugin_api::wasm::{Event, EventKind, LinkValue, Opaque, StopReason};
 
 use super::gate::{self, Need};
 use super::grants::{GrantError, Granted, needs_no_service};
@@ -112,6 +112,16 @@ fn carried(kind: &EventKind) -> usize {
         EventKind::SqlRows { columns, body, .. } => {
             let names = columns.iter().map(|c| size_of_val(c) + c.0.len());
             body.0.len() + names.sum::<usize>()
+        }
+        EventKind::Link { name, values } => {
+            let one = |(k, v): (&String, &Opaque<LinkValue>)| {
+                let text = match &v.0 {
+                    LinkValue::Text(t) => t.len(),
+                    LinkValue::Number(_) | LinkValue::Bool(_) => 0,
+                };
+                size_of_val(k) + size_of_val(v) + k.len() + text
+            };
+            name.len() + values.iter().map(one).sum::<usize>()
         }
         EventKind::StoreKeys { keys, .. } => keys.iter().map(|k| size_of_val(k) + k.0.len()).sum(),
         // Small and capped, or the runner's own.

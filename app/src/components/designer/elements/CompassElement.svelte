@@ -3,7 +3,7 @@
   import type { CompassEl } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
-  import { polar } from '@/lib/overlay/graphic';
+  import { polar } from '@/lib/overlay/arcs';
   import { Turn } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
   import { scalePart, type Instrument } from '@/lib/designer/instrumentStyle';

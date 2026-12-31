@@ -212,3 +212,58 @@ fn markup_and_a_blueprint_tag_in_the_frames_title() {
     assert!(a.blueprint && a.contract.is_none() && a.accepted_ms.is_none());
     assert_eq!((a.objectives_done, a.objectives_total), (Some(1), Some(2)));
 }
+
+fn objective(st: &mut MissionsState, sec: i64, mid: &str, id: &str, words: &str) {
+    st.line(
+        &format!(
+            "[Notice] <SHUDEvent_OnNotification> Added notification \"New Objective: {words}: \" [3] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [{id}] [Team_X][Missions]"
+        ),
+        Some(BASE + sec * 1000),
+    );
+}
+
+#[test]
+fn of_two_contracts_with_one_title_the_objective_or_the_id_tells_which() {
+    let mut st = MissionsState::default();
+    accept(&mut st, 10, M1, "Test Haul");
+    accept(&mut st, 12, M2, "Test Haul");
+    objective(&mut st, 13, M1, "dropoff_a", "Deliver 0/8 SCU to A");
+    objective(&mut st, 14, M2, "dropoff_b", "Deliver 0/8 SCU to B");
+    let base = st.view();
+    let of = |d: serde_json::Value| {
+        let v = apply(base.clone(), Some(&tracked(Some(d))));
+        let on = |m: &str| {
+            v.active
+                .iter()
+                .find(|a| a.key == key_of(m))
+                .unwrap()
+                .tracked
+        };
+        assert_eq!(v.active.len(), 2);
+        ((on(M1), on(M2)), v.tracked_contract.matched)
+    };
+    let yes = Some(TrackedMatch::Title);
+    let at = |t: &str| json!({"title": "Test Haul", "current_objective": {"text": t}});
+    assert_eq!(
+        of(at("Deliver 3/8 SCU to A")),
+        ((Some(true), Some(false)), yes)
+    );
+    assert_eq!(
+        of(at("Deliver 3/8 SCU to B")),
+        ((Some(false), Some(true)), yes)
+    );
+    assert_eq!(
+        of(json!({"title": "Test Haul", "contract_id": M1})),
+        ((Some(true), Some(false)), yes)
+    );
+    // Nothing tells which: no guess, and no row is invented.
+    assert_eq!(of(at("Go home")), ((None, None), None));
+    assert_eq!(of(json!({"title": "Test Haul"})), ((None, None), None));
+}
+
+#[test]
+fn an_objective_is_the_same_whatever_its_count() {
+    assert_eq!(uncounted("Deliver 3/8 SCU: "), "deliver 8 scu");
+    assert_eq!(uncounted("Bay 12 and/or 3"), "bay 12 and/or 3");
+    assert_eq!(uncounted("Kill 10"), "kill 10");
+}

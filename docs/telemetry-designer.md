@@ -75,7 +75,7 @@ own group; your copy of one from Dashboard rows or New instruments goes where it
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 46 kinds in six groups, each with a
+  with its type and the value it reads now. *Elements*: the 47 kinds in eight groups, each with a
   drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
@@ -131,6 +131,22 @@ asked whether to write yours over it or keep theirs.
 - **Clock**: this PC's time, UTC, or how long the session has run.
 - **Ship diagram**: the ship seen from above with its shield faces, its hull as the fill and up to six
   warnings.
+
+- **Logbook**: one list from your own log. *Steps of the followed contract* (done, now, in progress, open,
+  failed or withdrawn, each with a sign and a word), *Open contracts*, *Cooldowns*, *Earlier sessions* or *Totals*.
+  Ready-made panels: **Contract steps**, **Open contracts**, **Cooldowns by contract**, **Earlier sessions**
+  and **Totals**, under Missions. A list grows with its panel, a long name takes two lines before it is cut,
+  and the cooldowns say on top when the next one is ready: "about" for an estimate, "within" for the latest time.
+
+The logbook needs "Read Game.log events" with "Missions" or "Shard history", and says which one is off.
+What it cannot know it does not guess: the game names a step only once it comes up and never says which
+is next, so "1 of 3 done" is shown only with the game's own total from the live link, and otherwise "1 done so
+far". A time left exists for the followed contract only. An earlier session shows a dash for its contracts when
+they were not counted (before the oldest contract kept, before a Clear, or with Missions off), and Totals gives a
+counter its own date when it began on another day. Deaths and ships lost are counted for the
+running session only. No list shows money. It names contracts, so it is drawn in this PC's windows only: a
+paired device leaves such a panel out (the others take its room), a stream and the game overlay leave out
+the part, and a window with **Place and destination** off shows "Contract 1" and "Step 2" in place of the names.
 
 Distances show metres below 10 km, then km, Mm and Gm with three figures. An empty gauge keeps its
 start mark and its scale marks, so 0 % does not look like nothing.
@@ -211,7 +227,7 @@ it out. There is a ready-made panel of it too, under Controls.
 **Contract on the map** opens the place of the contract you track on StarOrg Lab's map, in this PC's
 browser: one key per place (up to three), or **Open system map** when only its system is known. Without
 one it says why: *No contract*, *Place not known* or *LIVE and PTU only*. It never shows the place's name,
-since a panel shows no names or places, and sends nothing to the game. A paired device draws it as
+and sends nothing to the game. A paired device draws it as
 *On the PC*, and a stream overlay leaves it out. The ready-made panel **Current contract**, under
 Missions, has it beside the steps done and the time left.
 
@@ -413,8 +429,11 @@ Best first:
 - **Ship systems**: what is left, the warning lights, every power switch, the last ten minutes.
 - **On foot**: your body, the air, the law and the everyday keys.
 - **Mining controls**: height, speed and the mining keys. The game sends no laser or rock data, so none is shown.
-- **Missions**: steps and time left, cooldowns, the session in counts. Contract names stay out of panels.
-- **Gunner**: threats, guns, defence and a gunner's keys.
+- **Missions**: the steps of your contract, the open ones and the cooldowns by name, the session in counts, and
+  a second page with earlier sessions and totals. On a paired device: counts and times, no names, and the
+  rest shares the room of the lists.
+- **Gunner**: every gun by name with its state, as large as the panel allows, how many are ready, your vitals and a gunner's keys. The threats area shows the
+  ship's shields and hull until something threatens it. The game sends no gun heat and no ammunition.
 - **Ground vehicle**: speed, hull, fuel, the air and the warnings.
 - **Session and server**: connection, frame rate, alerts, clocks and the law.
 

@@ -8,7 +8,7 @@
   import type { StepsEl } from '@/lib/designer/panel';
   import type { RuleValues } from '@/lib/designer/rules';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { stateIndex, unreadable } from '@/lib/designer/keys';
+  import { stateIndex, unreadable } from '@/lib/designer/keyState';
   import { stepsLayout } from '@/lib/designer/instruments';
   import { MISSING_WORD } from '@/lib/designer/values';
   import MissingFace from './MissingFace.svelte';
