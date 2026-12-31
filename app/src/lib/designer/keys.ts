@@ -8,12 +8,14 @@
  * - The action is fixed when the finger goes down (`guardDown`); if it changed under the finger in
  *   the last 300 ms before that, the press is ignored and said so.
  */
-import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
+import { evalRule, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
 import type { SignalDef } from './signals.ts';
-import { MISSING_WORD, defaultTone, keyWord, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
+import { MISSING_WORD, defaultTone, keyWord, isMissing, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import type { ButtonView } from '../cockpit/press.ts';
+import { stateIndex, unreadable } from './keyState.ts';
+export { stateIndex, unreadable } from './keyState.ts';
 
 /** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
 export type KeyLook = 'on' | 'off' | 'moving' | 'unknown' | 'plain';
@@ -235,27 +237,6 @@ export function keyFace(o: { label: string; icon?: IconName; action: string; r: 
   }
   const on = r.t === 'bool' ? r.v : r.t === 'state' ? (r.on ?? !quiet(r)) : false;
   return { ...base, look: on ? 'on' : 'off', tone, word: key };
-}
-
-/** The first state whose rule holds, or -1. */
-export function stateIndex(states: readonly { when: Rule }[], rule: RuleValues): number {
-  return states.findIndex((s) => evalRule(s.when, rule));
-}
-
-/**
- * Why nothing can be said: every signal the rules read is missing now. Null while at least one is
- * there (then "no rule holds" is an answer), and for rules over nothing.
- */
-export function unreadable(rules: readonly Rule[], sig: TelemetrySignals | null): MissingReading | null {
-  const ids = [...new Set(rules.flatMap((r) => ruleSignals(r)))];
-  if (!ids.length) return null;
-  let first: MissingReading | null = null;
-  for (const id of ids) {
-    const r = readSignal(sig, id);
-    if (!isMissing(r)) return null;
-    first ??= r;
-  }
-  return first;
 }
 
 export interface ButtonNow {

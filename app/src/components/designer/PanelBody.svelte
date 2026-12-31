@@ -40,7 +40,7 @@
   import { QT_FLOOR_PC } from '@/lib/designer/qtFloorPart';
   import { FACE_STACK, lookToCssVars, parseColour, sureColours, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
-  import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
+  import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/screenShape';
   import { defOf, originWords } from '@/lib/designer/pluginValues';
   import type { SignalDef } from '@/lib/designer/signals';
   import { bannerSilent, type ChartHistory } from '@/lib/designer/instruments';

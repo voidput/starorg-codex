@@ -7,11 +7,11 @@
   import type { DialEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { arcPath } from '@/lib/overlay/graphic';
+  import { arcPath } from '@/lib/overlay/arcs';
   import { DIAL_SWEEP, dialAngle, marksOn, scaleOf, ticksOf, toneBands } from '@/lib/designer/instruments';
   import { readoutFit, textWidth, wordPx } from '@/lib/designer/fit';
   import { TONE_WORD, isMissing, readSignal, readingText, unitOf, type Reading } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { inUtc } from '@/lib/designer/zone';
   import { scalePart, tipPart, type Instrument, type Round } from '@/lib/designer/instrumentStyle';
   import MissingFace from './MissingFace.svelte';

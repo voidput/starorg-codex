@@ -7,7 +7,7 @@
  * part there). Pure; tests/designertimers.test.ts.
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
-import { span } from '../daylight.ts';
+import { span } from '../spans.ts';
 import { isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
 
 export const DAYLIGHT_SIGNALS: readonly string[] = ['nav.step', 'nav.dest', 'nav.dest.body', 'nav.sun', 'nav.sun.rise', 'nav.sun.set', 'nav.sun.day'];

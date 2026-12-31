@@ -30,70 +30,13 @@
  *   app.css values) and the accent by lightness, the same way as the accent, until it reads on
  *   the tinted card and the plain one; maker-borders.css sets them on the glass card only.
  */
-
-export const MAKER_IDS = ['aegis', 'anvil', 'drake', 'esperia', 'gatac', 'kruger', 'mirai', 'origin', 'rsi', 'misc'] as const;
-export type MakerId = (typeof MAKER_IDS)[number];
-/** A ship seen: one of the styled makers, or `other` (a ship whose maker has no style). */
-export type MakerSeen = MakerId | 'other';
-
-/** How a widget's frame is drawn (app/src/styles/maker-borders.css, `data-maker-border`). */
-export type MakerBorder = 'rail' | 'brackets' | 'brackets-dots' | 'round' | 'hex-top' | 'rounded' | 'slant' | 'notched';
+import { type MakerId, type MakerSeen, type MakerStyle, MAKER_STYLES, isMakerId, makerOfClass } from './makerStyles.ts';
+import { type Rgb, hexToRgb, rgbToHex, contrast, onAccent, mixHex } from './hexColour.ts';
+export { hexToRgb, rgbToHex, contrast, onAccent, mixHex } from './hexColour.ts';
+export { MAKER_IDS, type MakerId, type MakerSeen, type MakerBorder, type MakerStyle, MAKER_STYLES, isMakerId, makerOfClass } from './makerStyles.ts';
 
 /** The Appearance setting: the normal accent, or the ship maker's while telemetry knows a ship. */
 export type MakerAccentMode = 'default' | 'auto';
-
-export interface MakerStyle {
-  id: MakerId;
-  name: string;
-  border: MakerBorder;
-  /** Line weight in CSS px. */
-  weight: number;
-  /** The HUD colour, `#RRGGBB`. */
-  color: string;
-  /** Drake's amber glass behind the cards, `#RRGGBB` at `glassAlpha`; null: none. */
-  glass: string | null;
-  glassAlpha: number;
-  /** In words, for the guide and the setting's hint. */
-  shape: string;
-}
-
-/** The reference sheet "Maker border styles, v2" (credit: AdobeWan AVS). Values exactly as given. */
-export const MAKER_STYLES: Record<MakerId, MakerStyle> = {
-  aegis: { id: 'aegis', name: 'Aegis', border: 'rail', weight: 1, color: '#6EDFF3', glass: null, glassAlpha: 0, shape: 'Rail; the thick side follows the position' },
-  anvil: { id: 'anvil', name: 'Anvil', border: 'brackets', weight: 1.5, color: '#5FFAEE', glass: null, glassAlpha: 0, shape: 'Brackets' },
-  drake: { id: 'drake', name: 'Drake', border: 'brackets-dots', weight: 2.5, color: '#E59A3C', glass: '#C47412', glassAlpha: 0.3, shape: 'Brackets with corner dots, amber glass' },
-  esperia: { id: 'esperia', name: 'Esperia', border: 'round', weight: 2, color: '#FC7057', glass: null, glassAlpha: 0, shape: 'Round brackets' },
-  gatac: { id: 'gatac', name: 'Gatac', border: 'hex-top', weight: 1, color: '#776EFF', glass: null, glassAlpha: 0, shape: 'Hexagon with a full top bar' },
-  kruger: { id: 'kruger', name: 'Kruger', border: 'rounded', weight: 2, color: '#95FDDC', glass: null, glassAlpha: 0, shape: 'Rounded, all sides' },
-  mirai: { id: 'mirai', name: 'Mirai', border: 'slant', weight: 1, color: '#3AC2EE', glass: null, glassAlpha: 0, shape: 'Slanted by position' },
-  origin: { id: 'origin', name: 'Origin', border: 'round', weight: 1, color: '#92C7FB', glass: null, glassAlpha: 0, shape: 'Round brackets' },
-  rsi: { id: 'rsi', name: 'RSI', border: 'notched', weight: 2, color: '#C3E4FF', glass: null, glassAlpha: 0, shape: 'Notched, left and right' },
-  misc: { id: 'misc', name: 'MISC', border: 'round', weight: 3, color: '#F1D256', glass: null, glassAlpha: 0, shape: 'Round brackets' },
-};
-
-/** The game's manufacturer code at the start of a ship class -> maker. */
-const PREFIX: Record<string, MakerId> = {
-  AEGS: 'aegis',
-  ANVL: 'anvil',
-  DRAK: 'drake',
-  ESPR: 'esperia',
-  GAMA: 'gatac',
-  KRIG: 'kruger',
-  MRAI: 'mirai',
-  ORIG: 'origin',
-  RSI: 'rsi',
-  MISC: 'misc',
-};
-
-export const isMakerId = (v: unknown): v is MakerId => typeof v === 'string' && (MAKER_IDS as readonly string[]).includes(v);
-
-/** The maker of a ship class (`DRAK_Cutlass_Black` -> drake); `other` for a ship without a style; null: no ship. */
-export function makerOfClass(cls: string | null | undefined): MakerSeen | null {
-  const c = (cls ?? '').trim();
-  if (!c) return null;
-  const code = c.split('_', 1)[0]!.toUpperCase();
-  return PREFIX[code] ?? 'other';
-}
 
 /**
  * The ship telemetry knows now: the frame's ship, else the context's while seated in a vehicle.
@@ -161,32 +104,6 @@ export function parseRemoteMaker(v: unknown): { mode: MakerAccentMode; seen: Mak
 
 // ---- Colour -------------------------------------------------------------------------------
 
-type Rgb = [number, number, number];
-
-export function hexToRgb(hex: string): Rgb {
-  const h = hex.replace('#', '');
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
-}
-
-export function rgbToHex([r, g, b]: Rgb): string {
-  return '#' + [r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('').toUpperCase();
-}
-
-function luminance([r, g, b]: Rgb): number {
-  const ch = (v: number) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
-}
-
-/** WCAG contrast ratio of two `#RRGGBB` colours. */
-export function contrast(a: string, b: string): number {
-  const la = luminance(hexToRgb(a));
-  const lb = luminance(hexToRgb(b));
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
 function toHsl([r, g, b]: Rgb): [number, number, number] {
   const [R, G, B] = [r / 255, g / 255, b / 255];
   const max = Math.max(R, G, B);
@@ -232,11 +149,6 @@ export const darkAccent = (color: string): string => readable(color, SURFACES.da
 /** The accent on the light theme: the same hue darkened until it reads at 4.5:1 on white and the page. */
 export const lightAccent = (color: string): string => readable(color, SURFACES.light, -1);
 
-/** Text on a filled accent: near-black or white, whichever reads better. */
-export function onAccent(color: string): string {
-  return contrast(color, '#020617') >= contrast(color, '#FFFFFF') ? '#020617' : '#FFFFFF';
-}
-
 // ---- Glass ink ----------------------------------------------------------------------------
 
 export type ThemeName = 'light' | 'dark';
@@ -252,13 +164,6 @@ export const INK: Record<ThemeName, Record<string, string>> = {
 export const INK_TOKENS = Object.keys(INK.light);
 /** The card backgrounds (`--card`) per theme: void and the OLED palette on dark. */
 export const CARDS: Record<ThemeName, readonly string[]> = { light: ['#FFFFFF'], dark: ['#0F172A', '#0A0A0C'] };
-
-/** `over` at `alpha` on `base`, as the browser composites it. */
-export function mixHex(base: string, over: string, alpha: number): string {
-  const a = hexToRgb(base);
-  const b = hexToRgb(over);
-  return rgbToHex([0, 1, 2].map((i) => a[i]! * (1 - alpha) + b[i]! * alpha) as Rgb);
-}
 
 /** The tinted cards of a glass maker, per theme (empty without glass). */
 export function glassSurfaces(s: MakerStyle, theme: ThemeName): string[] {
