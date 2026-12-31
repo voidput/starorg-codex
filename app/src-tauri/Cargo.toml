@@ -147,7 +147,7 @@ tauri-plugin-global-shortcut = "2"
 # or dev run never takes the link over from an installed copy. The same crate the deep-link
 # plugin uses to register it.
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6"
+windows-registry = "0.101"
 # The Store build's update check (src/update/store_probe.rs, only with the `store` feature):
 # asks the Microsoft Store whether an update is waiting. In every build: whether the game is in
 # front (src/game_overlay/front.rs, `Win32_UI_WindowsAndMessaging`) and Navigation's look at the
