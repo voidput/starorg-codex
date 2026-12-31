@@ -3,7 +3,7 @@
 // line per unmet need; the Build on screen kit carries the needs and the facts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_MET, NEEDS, NEED_TABLE, NO_FACTS, factsFromPlugins, factsFromRelay, gate, metFrom, navigationOn, overlayNeeds, panelNeeds, readFacts, readNeeds, relayFacts, type NeedsMet } from '../src/lib/designer/partConditions.ts';
+import { ALL_MET, NEEDS, NEED_TABLE, NO_FACTS, designNeeds, factsFromPlugins, factsFromRelay, gate, metFrom, navigationOn, overlayNeeds, panelNeeds, readFacts, readNeeds, relayFacts, type NeedsMet } from '../src/lib/designer/partConditions.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { panelOffers } from '../src/lib/designer/overlayEdit.ts';
@@ -122,4 +122,11 @@ test('a player who only watches the team (See my team on, not sharing) is in the
   // Over the game a team part goes only while the link is not live: a view's link is live.
   const team = { ...SAMPLE_TEAM, me: null, link: 'live' as const };
   assert.equal(teamHidden('target', { state: 'ok', team, at: 0, quiet: true }, null), false);
+});
+
+test('a cockpit needs what a panel behind a tab needs', () => {
+  const team = { elements: [{ kind: TEAM_KINDS[0], at: [0, 0, 24, 24] }] } as never;
+  const d = { pages: [{ id: 'p', name: 'P', forms: {}, panels: [{ id: 'x', panel: 'plain', tabs: ['team'] }] }] };
+  assert.deepEqual(designNeeds(d, (r) => (r === 'team' ? team : { elements: [] })), ['relay']);
+  assert.deepEqual(designNeeds(d, () => ({ elements: [] })), []);
 });

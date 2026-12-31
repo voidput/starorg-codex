@@ -28,7 +28,7 @@ import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { FAMILY_LABEL, kindWords, signalWords } from '../src/lib/designer/catalog.ts';
-import { DESIGN_KIND, MAX_DESIGNS, MAX_PAGES, MAX_PAGE_PANELS, PAGE_ROWS, SHAPE_LABEL, SHAPE_SIZE, parseDesign } from '../src/lib/designer/designs.ts';
+import { DESIGN_KIND, MAX_DESIGNS, MAX_PAGES, MAX_PAGE_PANELS, MAX_TABS, PAGE_ROWS, SHAPE_LABEL, SHAPE_SIZE, parseDesign } from '../src/lib/designer/designs.ts';
 import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
@@ -38,7 +38,7 @@ import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
+  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
   PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PRESS_KINDS, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
@@ -56,10 +56,10 @@ import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
 /**
  * One field. `t` says what it holds; `req`: the part is dropped without it; `one`: exactly one of
  * the fields with this mark; `ex`: the value the check of the tables uses when the first allowed one
- * will not do.
+ * will not do (`undefined`: none does alone; tests/pagegroups.test.ts reads it).
  */
 export interface Field {
-  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'at' | 'object' | 'list' | 'elements';
+  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'ids' | 'at' | 'object' | 'list' | 'elements';
   req?: true;
   one?: true;
   /** `object`: at least one of these fields, or it is dropped. */
@@ -157,6 +157,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   stepper: { about: 'Minus and plus with the value between.', fields: { minus: req(action), plus: req(action), signal: signal('readout'), label, unit: text(MAX_UNIT), format, enabled } },
   wheel: { about: 'Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.', fields: { items: req(list(MAX_SLICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, MIN_SLICES)), label, enabled } },
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
+  pages: { about: 'Opens the overview of all pages, or goes back to the page above. Sends nothing to the game.', fields: { go: req(oneOf(PAGES_GOES)), label, icon } },
   emotes: { about: 'Every emote the game lists (its own category of emotes), by name, as keys of at least 44 px: as many as fit, with Previous, Next and "2 / 5" where they do not all. One press sends one emote. While the list is not read it says what it waits for. Nothing over the game and on a stream. Binds no signal; for a few chosen ones use button or wheel.', fields: {} },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
@@ -227,7 +228,9 @@ export const DESIGN: Fields = {
     id: { t: 'id', ex: 'page-1' },
     name: req(text(MAX_NAME)),
     look: { t: 'id', about: 'For this page only.', ex: 'hud' },
-    panels: req(list(MAX_PAGE_PANELS, { id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'p1' }), panel: req({ t: 'id', about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-gear-key' }) })),
+    parent: { t: 'id', about: 'The page it belongs under, one level deep: it leaves the top row of tabs.', ex: undefined },
+    shared: { ...bool('Always one press away, whatever the player does. Top level only.'), ex: true },
+    panels: req(list(MAX_PAGE_PANELS, { id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'p1' }), panel: req({ t: 'id', about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-gear-key' }), tabs: { t: 'ids', max: MAX_TABS - 1, about: 'More panels in the same place, as tabs, by id.', ex: ['builtin-speed'] } })),
     forms: req(object(Object.fromEntries(SHAPES.map((s) => [s, place])), 'Where each panel sits, per screen shape. A shape left out is reflowed from the nearest one.')),
   }, undefined, 1)),
   logic: object({ on: bool('Follow what the player does.'), rules: list(MAX_LOGIC_RULES, { when: req(rule()), page: req({ t: 'id', about: 'A page\'s id.', ex: 'page-1' }) }, 'The first that holds picks the page.'), default: { t: 'id', null: true, about: 'The page otherwise; null: the page stays.', ex: 'page-1' }, wait_ms: int(0, WAIT_MS_MAX) }, 'Page logic.'),
@@ -278,7 +281,7 @@ const RULE = { signal: 'game.in_ship', is: true };
 
 /** A value for a field, every field of an object filled in; `seen` gets each key the parser asks for. */
 function sample(f: Field, seen: Seen, path: string): unknown {
-  if (f.ex !== undefined) return structuredClone(f.ex);
+  if (Object.hasOwn(f, 'ex')) return structuredClone(f.ex);
   switch (f.t) {
     case 'text': return 'Words';
     case 'enum': return f.of![0];
@@ -653,6 +656,10 @@ export function exportFixture(): Record<string, unknown> {
   src.pages[1]!.panels[0]!.panel = 'panel-7f3a';
   src.pages[1]!.panels[1]!.panel = 'panel-gone';
   src.pages[1]!.look = 'look-9c';
+  // Page groups and tabs in one place: their ids are renamed too.
+  src.pages[2]!.parent = src.pages[0]!.id;
+  src.pages[3]!.shared = true;
+  src.pages[3]!.panels[1]!.tabs = ['panel-7f3a', 'builtin-speed', 'panel-b2'];
   const read = parseDesign(src);
   if (!read || read.issues.length) throw new Error(`the design fixture: ${JSON.stringify(read?.issues)}`);
   const d = read.design;

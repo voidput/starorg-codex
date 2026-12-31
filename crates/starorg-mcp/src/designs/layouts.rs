@@ -235,7 +235,10 @@ impl Layouts {
         let panel_refs = pages
             .iter()
             .flat_map(|p| p["panels"].as_array().into_iter().flatten())
-            .filter_map(|x| x["panel"].as_str())
+            .flat_map(|x| {
+                std::iter::once(&x["panel"]).chain(x["tabs"].as_array().into_iter().flatten())
+            })
+            .filter_map(Value::as_str)
             .collect();
         let look_refs = std::iter::once(&d["hints"]["look"])
             .chain(pages.iter().map(|p| &p["look"]))
@@ -275,6 +278,13 @@ impl Layouts {
                 }
                 x["id"] = id.into();
                 rename(x, "panel", &pmap);
+                // Not by index: that would write an empty field into a place without tabs.
+                let tabs = x.get_mut("tabs").and_then(Value::as_array_mut);
+                for t in tabs.into_iter().flatten() {
+                    if let Some(id) = t.as_str().and_then(|t| pmap.get(t)) {
+                        *t = id.as_str().into();
+                    }
+                }
             }
             for items in p["forms"]
                 .as_object_mut()
@@ -283,6 +293,16 @@ impl Layouts {
             {
                 for it in items.as_array_mut().into_iter().flatten() {
                     rename(it, "p", &places);
+                }
+            }
+        }
+        for p in out["pages"].as_array_mut().into_iter().flatten() {
+            match p["parent"].as_str().and_then(|x| page_ids.get(x)) {
+                Some(id) => p["parent"] = id.as_str().into(),
+                None => {
+                    if let Some(o) = p.as_object_mut() {
+                        o.remove("parent");
+                    }
                 }
             }
         }
@@ -466,7 +486,7 @@ fn field(f: &'static Value, x: &Value) -> Option<Value> {
         "object" => {
             (x.is_object() && f["fields"].is_object()).then(|| prune(x, guide::table(&f["fields"])))
         }
-        "at" | "numbers" | "colours" => entries(&scalar),
+        "at" | "numbers" | "colours" | "ids" => entries(&scalar),
         "map" => {
             let kept = x.as_object()?.iter().filter(|(_, v)| v.is_string());
             Some(Value::Object(

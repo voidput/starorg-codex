@@ -36,7 +36,7 @@ const WHOLE: u16 = 1000;
 /// The least side of an area the player drew.
 const MIN_AREA: u16 = 10;
 /// Pages of a design (the app's `MAX_PAGES`), and cells of a panel's own grid.
-const PAGES: u8 = 10;
+const PAGES: u8 = 24;
 const GRID: u8 = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -70,6 +70,12 @@
           <label class="flex items-start gap-2 pointer-coarse:min-h-11"><input type="checkbox" class="mt-0.5 size-4" bind:checked={withPacks} onchange={() => ((code = null), (tooLong = false))} /> <span>Include their looks and panels</span></label>
         </div>
       {/if}
+      {#if out.problems}
+        <div class="border-warning grid gap-1 rounded-md border p-3 text-[12.5px]" role="alert" data-share-problems>
+          <p class="text-warning font-medium">Not all of this can be imported</p>
+          {#each out.problems as p (p)}<p class="[overflow-wrap:anywhere]">{p}</p>{/each}
+        </div>
+      {/if}
       <p class="mono text-[12px]">{out.fileName}</p>
       <label for="{uid}-text" class="sr-only">File text</label>
       <textarea id="{uid}-text" readonly class="mono bg-background h-56 w-full resize-none rounded-md border p-2 text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{out.text}</textarea>

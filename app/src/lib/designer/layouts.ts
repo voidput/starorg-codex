@@ -3,7 +3,8 @@
  * Rust keeps the file, contract/cockpit.rs, and checks only its envelope): every panel and look
  * is rebuilt by allowlist on each load (`parsePanel` / `parseLook` with `source: 'stored'`, so a
  * dangerous button the user kept stays), and the document for a save is built from the parsed
- * items only. Pure; node tests (tests/designerstore.test.ts).
+ * items only. An item nobody changed goes back as it came, so that what a later version of the app
+ * wrote into it is still there after a save by this one. Pure; node tests (tests/designerstore.test.ts).
  */
 import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } from '../contract/cockpit';
 import { parseLook, type Look } from './look.ts';
@@ -49,6 +50,19 @@ export function emptyLayouts(): LoadedLayouts {
   return { rev: 0, state: 'none', panels: Object.create(null), looks: Object.create(null), layouts: [], overlays: {}, overlayDesigns: {}, dropped: [], unread: { panels: Object.create(null), looks: Object.create(null), overlayDesigns: {} }, before: null };
 }
 
+/** What a parsed item was in the file, and what it is as text: written back while that is the same. */
+const asRead = new WeakMap<object, { raw: CockpitObject; text: string }>();
+function came<T extends object>(item: T, raw: unknown, stored: unknown = item): T {
+  asRead.set(item, { raw: raw as CockpitObject, text: JSON.stringify(stored) });
+  return item;
+}
+/** The item for the file: as it came, or when it was changed, as it is now. */
+function forFile(item: object, stored: object = item): CockpitObject {
+  const text = JSON.stringify(stored);
+  const was = asRead.get(item);
+  return was?.text === text ? was.raw : (JSON.parse(text) as CockpitObject);
+}
+
 /** A layouts answer read into parsed panels and looks. */
 export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
   const out = emptyLayouts();
@@ -57,7 +71,7 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
   out.state = view.state;
   for (const [id, raw] of entries(view.doc.panels)) {
     const r = parsePanel(raw, { source: 'stored' });
-    if (r.ok) out.panels[id] = { panel: r.panel, issues: r.issues, newer: r.newer };
+    if (r.ok) out.panels[id] = { panel: came(r.panel, raw, toStored(r.panel)), issues: r.issues, newer: r.newer };
     else {
       out.dropped.push({ kind: 'panel', id, error: r.error, newer: r.newer });
       out.unread.panels[id] = raw as CockpitObject;
@@ -65,14 +79,16 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
   }
   for (const [id, raw] of entries(view.doc.looks)) {
     const r = parseLook(raw);
-    if (r.ok) out.looks[id] = r.look;
+    if (r.ok) out.looks[id] = came(r.look, raw);
     else {
       out.dropped.push({ kind: 'look', id, error: r.error, newer: r.newer });
       out.unread.looks[id] = raw as CockpitObject;
     }
   }
   out.overlays = parseOverlaySources(view.doc.overlays);
+  for (const [k, v] of Object.entries(out.overlays)) if (v) came(v, view.doc.overlays![k]);
   const od = parseOverlays(view.doc.overlay_designs);
+  for (const [k, v] of Object.entries(od.designs)) if (v) came(v, view.doc.overlay_designs![k]);
   out.overlayDesigns = od.designs;
   out.unread.overlayDesigns = od.unread as Record<string, CockpitObject>;
   const b = view.doc.before;
@@ -89,14 +105,14 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
 export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays']; overlayDesigns?: LoadedLayouts['overlayDesigns']; before?: LoadedLayouts['before'] }): CockpitDoc {
   const panels: Record<string, CockpitObject> = {};
   for (const [id, raw] of Object.entries(l.unread?.panels ?? {})) if (ID.test(id)) panels[id] = raw;
-  for (const [id, p] of Object.entries(l.panels)) if (ID.test(id)) panels[id] = JSON.parse(JSON.stringify(toStored(p.panel))) as CockpitObject;
+  for (const [id, p] of Object.entries(l.panels)) if (ID.test(id)) panels[id] = forFile(p.panel, toStored(p.panel));
   const looks: Record<string, CockpitObject> = {};
   for (const [id, raw] of Object.entries(l.unread?.looks ?? {})) if (ID.test(id)) looks[id] = raw;
-  for (const [id, k] of Object.entries(l.looks)) if (ID.test(id)) looks[id] = JSON.parse(JSON.stringify(k)) as CockpitObject;
+  for (const [id, k] of Object.entries(l.looks)) if (ID.test(id)) looks[id] = forFile(k);
   const overlays: Record<string, CockpitObject> = {};
-  for (const [k, v] of Object.entries(l.overlays ?? {})) if (v) overlays[k] = { ...v } as unknown as CockpitObject;
+  for (const [k, v] of Object.entries(l.overlays ?? {})) if (v) overlays[k] = forFile(v);
   const designs: Record<string, CockpitObject> = { ...l.unread?.overlayDesigns };
-  for (const [k, v] of Object.entries(l.overlayDesigns ?? {})) if (v) designs[k] = JSON.parse(JSON.stringify(v)) as CockpitObject;
+  for (const [k, v] of Object.entries(l.overlayDesigns ?? {})) if (v) designs[k] = forFile(v);
   return { v: 1, rev: l.rev, panels, looks, layouts: l.layouts.map((x) => JSON.parse(JSON.stringify(x)) as CockpitObject), overlays, ...(Object.keys(designs).length ? { overlay_designs: designs } : {}), ...(l.before ? { before: l.before } : {}) };
 }
 
@@ -143,17 +159,17 @@ export function designsOf(l: Pick<LoadedLayouts, 'layouts'>): { designs: Design[
   return { designs: r.designs, others: r.others as CockpitObject[] };
 }
 
-/** The document with a design put in (replacing the one with its id, else added at the end). */
+/** The document with a design put in (replacing the one with its id, else added at the end); the others as they came. */
 export function putDesign(l: LayoutsParts, design: Design): LayoutsParts {
-  const { designs, others } = designsOf(l);
+  const { designs, raws, others } = parseDesigns(l.layouts);
   const i = designs.findIndex((d) => d.id === design.id);
-  const next = i >= 0 ? designs.map((d, k) => (k === i ? design : d)) : [...designs, design];
+  const next = i >= 0 ? raws.map((d, k) => (k === i ? design : d)) : [...raws, design];
   return { ...partsOf(l), layouts: layoutsFor(next, others) as CockpitObject[] };
 }
 
 export function dropDesign(l: LayoutsParts, id: string): LayoutsParts {
-  const { designs, others } = designsOf(l);
-  return { ...partsOf(l), layouts: layoutsFor(designs.filter((d) => d.id !== id), others) as CockpitObject[] };
+  const { designs, raws, others } = parseDesigns(l.layouts);
+  return { ...partsOf(l), layouts: layoutsFor(raws.filter((_, k) => designs[k]!.id !== id), others) as CockpitObject[] };
 }
 
 /** Every panel id in the file, unread ones included (a new id must be none of them). */

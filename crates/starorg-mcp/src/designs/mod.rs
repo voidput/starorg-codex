@@ -112,6 +112,7 @@ pub fn definitions() -> Vec<ToolDef> {
                     "id": {"type": "string", "description": "From designs_list."},
                     "shape": {"type": "string", "enum": pictures::SHAPES, "description": "For a design: the screen shape. Default: the one it is made for. An overlay has its own size."},
                     "page": {"type": "integer", "minimum": 1, "maximum": pictures::MAX_PAGE, "description": "For a design or an overlay: which page. Default: 1."},
+                    "tab": {"type": "integer", "minimum": 1, "maximum": pictures::MAX_TAB, "description": "For a design: which tab is open in each place that has `tabs` (one with fewer shows its last). Default: 1, the place's `panel`."},
                     "width": {"type": "integer", "minimum": pictures::MIN_WIDTH, "maximum": pictures::MAX_SIDE, "description": "In pixels. Default: 960; the height is at most 1280, so an upright shape comes out narrower, and nothing is drawn larger than its own size. A large overlay (a monitor's pixels, up to 7680 wide) is drawn whole and made smaller: the answer says by how much."}
                 }),
                 &[],
@@ -660,6 +661,7 @@ fn picture(dirs: &AppDirs, a: &Args<'_>, wait: std::time::Duration) -> ToolResul
         }
     };
     let page = whole(a, "page", 1, pictures::MAX_PAGE, 1)?;
+    let tab = Some(whole(a, "tab", 1, pictures::MAX_TAB, 1)?).filter(|t| *t > 1);
     let width = whole(
         a,
         "width",
@@ -691,10 +693,13 @@ fn picture(dirs: &AppDirs, a: &Args<'_>, wait: std::time::Duration) -> ToolResul
         .as_f64()
         .zip(document["overlays"][0]["h"].as_f64())
         .filter(|_| document["kind"] == "overlay");
-    let id = store.ask_picture(document, shape, page, width)?;
+    let id = store.ask_picture(document, shape, page, tab, width)?;
     match store.await_picture(&id, wait)? {
         Some(pictures::PictureAnswer { png: Some(png), .. }) => {
             let mut out = json!({"png": png, "page": page, "note": "Sample values and made-up teammates, not the player's. A part the app left out is not drawn: design_draft_status names it."});
+            if let Some(t) = tab {
+                out["tab"] = t.into();
+            }
             if let Some((w, h)) = size.filter(|(w, h)| *w > 0.0 && *h > 0.0) {
                 let max = f64::from(pictures::MAX_SIDE);
                 let k = (f64::from(width) / w).min(max / w).min(max / h).min(1.0);
