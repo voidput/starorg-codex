@@ -14,9 +14,10 @@ use starorg_plugin_api::{
     ContentGrant, MAX_STORAGE, Manifest, SecretGrant, SharedGrant, UserOriginGrant,
 };
 
-/// Kinds that gate no action and no event: kept for the review of an update.
+/// Kinds that gate no action and no event: kept for the review of an update. What `opens` allows
+/// is done by the app, at the user's press.
 pub(crate) fn needs_no_service(name: &str) -> bool {
-    matches!(name, "content" | "memory")
+    matches!(name, "content" | "memory" | "opens")
 }
 
 /// Why a list of grants is refused. Names a grant's kind, never its value.
@@ -125,6 +126,8 @@ const GRAMMAR: &[(&str, Form)] = &[
     ),
     ("content", Form::One(content_ok)),
     ("memory", Form::One(|v| number(v, MAX_MEMORY).is_some())),
+    ("links", Form::Flag),
+    ("opens", Form::Flag),
     // Specified for S9d.
     ("net_ws", Form::Later),
     ("signals", Form::Later),
@@ -298,7 +301,12 @@ impl Granted {
         let origins = c.user_origin.iter();
         out.extend(origins.map(|g| format!("user_origin:{}", g.as_str())));
         out.extend(c.secrets.iter().map(|g| format!("secrets:{}", g.as_str())));
-        for (name, on) in [("sign_in", c.sign_in), ("team", c.team)] {
+        for (name, on) in [
+            ("sign_in", c.sign_in),
+            ("team", c.team),
+            ("links", c.links),
+            ("opens", c.opens),
+        ] {
             out.extend(on.then(|| name.to_string()));
         }
         out.extend(c.data.map(|bytes| format!("data:{bytes}")));
@@ -327,6 +335,8 @@ impl Granted {
                 "sign_in" => c.sign_in,
                 "secrets" => c.secrets.iter().any(|g| g.as_str() == v),
                 "team" => c.team,
+                "links" => c.links,
+                "opens" => c.opens,
                 "data" => c.data >= number(v, MAX_DATA),
                 "values" => c.values.map(u64::from) >= number(v, MAX_VALUES.into()),
                 "content" => content_kinds(v).is_some_and(|k| k == c.content),

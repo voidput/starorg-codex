@@ -11,8 +11,8 @@ use starorg_core::source::plugin_index::{
     StateError, VersionRange,
 };
 use starorg_plugin_api::wasm::{
-    Action, Event, EventKind, HttpFailClass, LogItem, LogLevel, Opaque, StatusState, StopReason,
-    StoreFailClass, WasmError, parse_answer,
+    Action, Event, EventKind, HttpFailClass, LinkValue, LogItem, LogLevel, Opaque, StatusState,
+    StopReason, StoreFailClass, WasmError, parse_answer,
 };
 use starorg_plugin_api::{Manifest, PluginId, Readiness};
 
@@ -160,6 +160,7 @@ impl Service for Probe {
 }
 
 const ALL_KINDS: &[&str] = &[
+    "links",
     "shared",
     "user_origin",
     "sign_in",
@@ -303,6 +304,8 @@ fn grant_strings() {
         "values:32",
         "content:looks+panels+mfds",
         "memory:67108864",
+        "links",
+        "opens",
     ]);
     assert_eq!(g.log(), Some(LogGrant::Redacted));
     assert!(LogGrant::Events < LogGrant::Redacted && LogGrant::Redacted < LogGrant::Raw);
@@ -687,6 +690,13 @@ fn event_without_its_grant_is_never_sent() {
             },
             &["storage:1024"],
         ),
+        (
+            EventKind::Link {
+                name: "show".into(),
+                values: Default::default(),
+            },
+            &["links"],
+        ),
         (frame("{}"), &["shared:frame"]),
         (EventKind::Signals { data: None }, &["shared:signals"]),
         (EventKind::Session { data: None }, &["shared:session"]),
@@ -723,7 +733,8 @@ fn event_without_its_grant_is_never_sent() {
             &["sign_in"],
         ),
     ];
-    const EVERY: [&str; 10] = [
+    const EVERY: [&str; 11] = [
+        "links",
         "shared:frame",
         "shared:signals",
         "shared:session",
@@ -898,10 +909,14 @@ fn a_queue_of_big_heads_is_full_by_size() {
     let signals = EventKind::Signals {
         data: Some(Opaque(serde_json::json!({ "a": mib }))),
     };
-    for big in [value, keys, items, signals] {
+    let link = EventKind::Link {
+        name: "add".into(),
+        values: [("note".into(), Opaque(LinkValue::Text("x".repeat(1 << 20))))].into(),
+    };
+    for big in [value, keys, items, signals, link] {
         let clock = TestClock::new();
         let options = Options {
-            grants: vec!["storage:1048576", "log:events", "shared:signals"],
+            grants: vec!["storage:1048576", "log:events", "shared:signals", "links"],
             ..Options::default()
         };
         let mut s = setup(&clock, &Totals::new(), options, quiet);

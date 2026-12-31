@@ -89,7 +89,7 @@ pub fn is_fleet_link(raw: &str) -> bool {
 
 /// Characters a ship name never needs that draw nothing, next to [`is_hidden_format`]: fillers,
 /// joiners and variation selectors.
-fn is_blank_filler(c: char) -> bool {
+pub(crate) fn is_blank_filler(c: char) -> bool {
     matches!(
         c,
         '\u{034F}'
@@ -108,7 +108,7 @@ fn is_blank_filler(c: char) -> bool {
 }
 
 /// Percent-decode once; `None` for a bad escape or bytes that are no UTF-8. `+` stays.
-fn decode(s: &str) -> Option<String> {
+pub(crate) fn decode(s: &str) -> Option<String> {
     let mut out = Vec::with_capacity(s.len());
     let mut bytes = s.bytes();
     while let Some(b) = bytes.next() {

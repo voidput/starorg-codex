@@ -19,6 +19,7 @@ use starorg_plugin_host::sandbox::{
 use super::engine::EngineGuest;
 use super::packages::Packages;
 use super::services::data::DataStart;
+use super::services::links::HandError;
 use super::services::signin::{ClickError, SignInPhase};
 use super::services::{Services, Start};
 use super::slots::{SWITCH, SlotDef};
@@ -161,6 +162,20 @@ impl SlotPlugin {
         gone
     }
 
+    /// The user said yes to a link: the running plugin gets its name and checked values.
+    pub fn hand_link(
+        &self,
+        name: &str,
+        values: crate::pluginlink::Values,
+    ) -> Result<(), HandError> {
+        self.services.hand_link(self.slot, name, values)
+    }
+
+    /// The user pressed a button of the plugin's page that leads to a web address.
+    pub fn open_in_browser(&self, url: &str) -> Result<(), String> {
+        self.services.open_in_browser(url)
+    }
+
     /// What reads the game's log for the plugins.
     #[cfg(all(test, not(feature = "store")))]
     pub(super) fn logs(&self) -> &Arc<super::services::log::LogHub> {
@@ -224,10 +239,14 @@ impl Plugin for SlotPlugin {
         let stub = Manifest::parse(self.slot.stub)
             .map_err(|_| PluginError::new("this app has no valid slot for the plugin"))?;
         let grants = self.packages.grants(&stub.id);
-        if !grants.is_empty() && grants.iter().all(|g| g.starts_with("content:")) {
+        if !grants.is_empty()
+            && grants
+                .iter()
+                .all(|g| g.starts_with("content:") || g == "opens")
+        {
             let checked = self.packages.check(self.slot, &stub);
             if !checked.map_err(failed)?.has_code() {
-                // Themes, widgets and layouts are all it is: nothing runs.
+                // Themes, widgets, layouts and buttons are all it is: nothing runs.
                 return Ok(());
             }
         }

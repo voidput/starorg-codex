@@ -2622,6 +2622,7 @@ export type * from './cockpit';
 export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
+export type * from './pluginlinks';
 export type * from './devices';
 export type * from './gameOverlay';
 export type * from './hotkeys';

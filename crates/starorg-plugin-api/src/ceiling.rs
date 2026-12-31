@@ -19,7 +19,9 @@ use std::fmt;
 
 use starorg_signals::Source;
 
-use crate::manifest::{LogGrant, Manifest, PluginKind, SecretGrant, net_entry, net_within};
+use crate::manifest::{
+    LogGrant, Manifest, OpenTarget, PluginKind, SecretGrant, net_entry, net_within,
+};
 
 /// Why a package's manifest is above its slot's ceiling. A closed list; `&'static str` is the
 /// dotted key it is about.
@@ -141,6 +143,16 @@ pub fn within_ceiling(package: &Manifest, stub: &Manifest) -> Result<(), Ceiling
         // Without the key a plugin gets the default, or the row's cap when that is lower: a stub
         // that names no memory allows no package to name one.
         ("capabilities.memory", p.memory <= s.memory),
+        ("capabilities.links", !p.links || s.links),
+        ("capabilities.opens", !p.opens || s.opens),
+        // The stub names the addresses; a screen of the app needs no naming.
+        (
+            "opens",
+            package.opens.iter().all(|o| {
+                matches!(o.target, OpenTarget::Screen(_))
+                    || stub.opens.iter().any(|c| o.target.within(&c.target))
+            }),
+        ),
     ] {
         if !ok {
             return Err(CeilingError::AboveCeiling(key));
@@ -219,6 +231,15 @@ pub fn within_private_maximum(
         (
             "capabilities.memory",
             p.memory.is_none_or(|n| n <= PRIVATE_MEMORY),
+        ),
+        // `links` and `opens` may be asked for: a link asks the user first, and a button opens
+        // something only at the user's press. An address is held to the rule of `net`.
+        (
+            "opens",
+            package.opens.iter().all(|o| match &o.target {
+                OpenTarget::Web { host, path } => path != "/" || !shared_host(host),
+                OpenTarget::Screen(_) => true,
+            }),
         ),
     ] {
         if !ok {
