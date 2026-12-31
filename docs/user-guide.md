@@ -2129,6 +2129,24 @@ still shown, at once.
 Cockpits > Display settings; the monitor and the first page are set there only (Settings links
 there). Settings search and links into Settings land where they did.
 
+### Finding a panel in the Designer
+
+With many panels of your own, **Overlays & screens > Designer > Panels** and the **Panels** column
+of the screen editor help you find one:
+
+- **Search panels** by name or group.
+- **Group by** *What it shows* puts yours and your packs' panels in with the built-in ones: Flight, On
+  foot, Combat and so on, **Mixed** for a panel about several things and **Other** when nothing says
+  what it is about. *Where from* keeps yours apart. The screen editor starts with the first, the
+  Panels page with the second.
+- **Sort by** name or size.
+- Show only **Yours**, **Built-in**, **Packs** or, in the screen editor, what is **Not on this page**
+  (behind the filter button). A line says how many are left; **Show all** brings the rest back.
+- **2×** beside a panel: it is on this page twice.
+
+The app remembers your choices on this PC, for each place by itself. More in
+[Designer](telemetry-designer.md#finding-a-panel).
+
 ### Game log watches
 
 What the game writes to its log can drive your panels, alert sounds, stream overlays and lights. It
@@ -2989,7 +3007,8 @@ like, placed anywhere.
    Your panels, then the built-in ones by kind (Dashboard rows, On foot, Flight, ...) and those of
    packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
    its name or its group, without accents and in any case; every word you type must match. Esc or
-   the cross clears it. Parts that cannot work right now are not in the list at all: the party parts
+   the cross clears it. Under it you pick the groups (**Where from**, **What it shows** or **No
+   groups**) and the order (**As listed**, **Name** or **Size**). Parts that cannot work right now are not in the list at all: the party parts
    (Party, My squad, Fleet list, Called target, Need help) need the
    [relay plugin](#share-with-a-relay), which is not part of this version, and the Navigation parts
    appear only while Navigation is on. A line at the foot of the list says so, and

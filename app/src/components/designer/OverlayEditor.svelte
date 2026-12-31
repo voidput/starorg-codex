@@ -59,7 +59,8 @@
     type OverlaySlot,
     type PartRect,
   } from '@/lib/designer/overlayDesigns';
-  import { addOffer, panelOffers, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
+  import { panelRows } from '@/lib/designer/panelTopic';
+  import { addOffer, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { gate, panelNeeds } from '@/lib/designer/partConditions';
   import { cockpitZones, coversZone } from '@/lib/designer/cockpitZones';
   import { cockpitGuide } from '@/lib/stores/cockpitGuide.svelte';
@@ -120,14 +121,14 @@
   const others = $derived(otherSounds(saved, designer.overlays, status?.views ?? []));
   const DRAFT = 'This overlay';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
-  const catalogue = $derived(panelOffers(designer.data.panels, designer.packItems));
+  const catalogue = $derived(panelRows(designer.data.panels, designer.packItems));
   /**
    * The Parts column's rows: the alerts in words, then every panel that can work now, with where it
    * comes from (lib/designer/partConditions.ts); the foot says when the others come back. The parts
    * already placed are not touched.
    */
   void partNeeds.ensure();
-  const offered = $derived(gate([{ ref: null, name: 'Alerts in words', cells: [1, 1] as const, from: 'cards, only while an alert shows', needs: [] }, ...catalogue.map((c) => ({ ref: c.ref, name: c.panel.name, cells: c.panel.size.default, from: c.from, needs: panelNeeds(c.panel) }))], (r) => r.needs, partNeeds.met));
+  const offered = $derived(gate([{ ref: null, name: 'Alerts in words', cells: [1, 1] as const, from: 'cards, only while an alert shows', needs: [] }, ...catalogue.map((c) => ({ ref: c.ref, name: c.name, cells: c.cells, from: c.from, topic: c.topic, needs: panelNeeds(c.panel) }))], (r) => r.needs, partNeeds.met));
 
   $effect(() => {
     let live = true;
@@ -200,6 +201,8 @@
     const p = pending;
     if (p && carry) {
       dragged = true;
+      // The click of this same press comes before a timer; a later one, by keyboard too, is a new pick.
+      setTimeout(() => (dragged = false));
       const where = canvas?.pointAt(e.clientX, e.clientY);
       if (where) add(p.it, where);
       else say = 'Dropped outside the canvas: nothing added.';
@@ -361,7 +364,7 @@
 
   <div class="dz-shell">
     <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
-      <OverlayPartsList list={offered.offered} foot={offered.foot} headingId="{uid}-cat-h" ongrab={grab} onpick={(it) => (dragged ? (dragged = false) : add(it))} />
+      <OverlayPartsList list={offered.offered} foot={offered.foot} place="overlay" headingId="{uid}-cat-h" hint="Click to add, or drag onto the canvas. A button draws as its lamp: nothing on a stream presses." ongrab={grab} onpick={(it) => (dragged ? (dragged = false) : add(it))} />
     </aside>
 
     <section class="dz-main grid gap-3" aria-label="Canvas">

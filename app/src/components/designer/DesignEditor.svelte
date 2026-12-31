@@ -26,6 +26,7 @@
   import { Input } from '@/components/ui/input';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
+  import OverlayPartsList from './OverlayPartsList.svelte';
   import PageCanvas from './PageCanvas.svelte';
   import DesignPage from './DesignPage.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -57,8 +58,9 @@
   } from '@/lib/designer/designs';
   import { SHAPES, INPUT_KINDS, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { MAX_NAME, type Panel } from '@/lib/designer/panel';
-  import { itemFrom, lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
-  import { PANEL_GROUPS } from '@/lib/designer/builtins/index';
+  import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
+  import { countUsed } from '@/lib/designer/partList';
+  import { panelRows } from '@/lib/designer/panelTopic';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { lookFor, panelFor, sampleValues } from '@/lib/designer/viewer';
@@ -106,11 +108,8 @@
     const ref = page.panels.find((p) => p.id === pid)?.panel ?? '';
     return panelOf(ref)?.name ?? missing(ref);
   };
-  const catalogue = $derived([
-    ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, from: 'yours' })),
-    ...PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([k, p]) => ({ ref: k, panel: p, from: `built-in, ${g.label}` }))),
-    ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: itemFrom(it) }] : [])),
-  ]);
+  const catalogue = $derived(panelRows(designer.data.panels, designer.packItems));
+  const onPage = $derived(countUsed(page.panels));
 
   function commit(next: Design | null, words = '', key: string | null = null): boolean {
     if (!next) {
@@ -164,6 +163,8 @@
     const p = pending;
     if (p && carry) {
       dragged = true;
+      // The click of this same press comes before a timer; a later one, by keyboard too, is a new pick.
+      setTimeout(() => (dragged = false));
       const at = canvas?.cellAt(e.clientX, e.clientY);
       if (at) add(p.ref, p.p, at);
       else say = 'Dropped outside the page: nothing added.';
@@ -275,25 +276,7 @@
 
   <div class="dz-shell">
     <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
-      <div class="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2">
-        <h3 id="{uid}-cat-h" class="text-[13px] font-semibold">Panels</h3>
-        <p class="text-muted-foreground text-[11.5px]">Click to add, or drag onto the page.</p>
-        <ul class="grid grid-cols-[minmax(0,1fr)] gap-1">
-          {#each catalogue as c (c.ref)}
-            <li>
-              <button
-                type="button"
-                class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
-                onpointerdown={(e) => grab(e, c.ref, c.panel)}
-                onclick={() => (dragged ? (dragged = false) : add(c.ref, c.panel))}
-              >
-                <span class="block truncate text-[12.5px] font-medium">{c.panel.name}</span>
-                <span class="text-muted-foreground block truncate text-[10.5px]">{c.from} · {c.panel.size.default[0]}x{c.panel.size.default[1]}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </div>
+      <OverlayPartsList list={catalogue} place="cockpit" used={onPage} headingId="{uid}-cat-h" title="Panels" hint="Click to add, or drag onto the page." noun={['panel', 'panels']} ongrab={(e, c) => grab(e, c.ref, c.panel)} onpick={(c) => (dragged ? (dragged = false) : add(c.ref, c.panel))} />
     </aside>
 
     <section class="dz-main grid gap-3" aria-label="Page">
