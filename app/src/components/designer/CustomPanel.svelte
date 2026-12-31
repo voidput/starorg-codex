@@ -8,7 +8,7 @@
    */
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { SPARK_SERIES, TEAM_KINDS, walk, type ControlEl, type Panel } from '@/lib/designer/panel';
+  import { SPARK_SERIES, TEAM_KINDS, walk, type ControlEl, type LogbookEl, type Panel } from '@/lib/designer/panel';
   import { CHART_SCALE, sampleHistory, type ChartHistory } from '@/lib/designer/instruments';
   import type { RuleValues } from '@/lib/designer/rules';
   import type { TelemetrySeriesKey } from '@/lib/contract/telemetry';
@@ -26,6 +26,7 @@
   import ControlsElement from './elements/ControlsElement.svelte';
   import EmotesElement from './elements/EmotesElement.svelte';
   import SoundsElement from './elements/SoundsElement.svelte';
+  import LogbookElement from './elements/LogbookElement.svelte';
   import MapElement from './elements/MapElement.svelte';
   import SparkElement from './elements/SparkElement.svelte';
 
@@ -112,11 +113,13 @@
   const stale = $derived(live ? signals.stale : isStale(sample ?? null, sample ? sample.at_ms : null, sample?.at_ms ?? 0));
 </script>
 
-{#snippet button(e: ControlEl, x: { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number })}
+{#snippet button(e: ControlEl | LogbookEl, x: { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number })}
   {#if e.kind === 'button'}
     <ButtonElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'sounds'}
     <SoundsElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'logbook'}
+    <LogbookElement el={e} now={x.now} sampled={live && !x.preview ? undefined : x.values !== null} names={!live || !(hidePc ?? !mainPlaces.on)} px={x.px} wide={x.wide} />
   {:else if e.kind === 'emotes'}
     <EmotesElement pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'map'}

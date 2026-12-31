@@ -69,7 +69,7 @@ const MIN_PX = 11;
 /** Room to spare draws the rows larger, up to this much. */
 const GROW = 1.6;
 /** How wide an entry is in its own type size (estimated, as fit.ts does): number, name, state. */
-const rowEm = (r: GunRow): number => ((r.n > 1 ? 3 : 0) + r.name.length) * 0.53 + 0.6 + r.word.length * 0.58;
+const rowEm = (r: GunRow): number => ((r.n > 1 ? 4 : 0) + r.name.length) * 0.53 + 0.6 + r.word.length * 0.58;
 
 /**
  * How many of the entries are drawn in a box, in one column or two; the guns of the rest are

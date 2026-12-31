@@ -287,6 +287,8 @@ const FIELDS: &[&str] = &[
     "plain",
     // timers: only the timers the player started
     "started",
+    // logbook: which list
+    "of",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;
@@ -309,6 +311,7 @@ const WORDS: &[&str] = &[
     "dir",
     "edge",
     "instrument",
+    "of",
 ];
 /// The user's words on a panel. What the user called a log watch stays on the PC, as its values
 /// do, so these are left out where a watch is bound ([`names_watch`]).

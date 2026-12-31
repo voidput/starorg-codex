@@ -232,9 +232,16 @@ enum Line {
     Shared {
         title: String,
     },
+    /// `New Objective:` with the objective's id (empty when the line names none).
     Objective {
         mid: String,
+        objective: String,
         title: String,
+    },
+    /// `Objective Withdrawn:`: the game took that step back.
+    ObjectiveGone {
+        mid: String,
+        objective: String,
     },
     Marker {
         mid: String,
@@ -449,21 +456,29 @@ fn toast_open(rest: &str) -> Option<Line> {
 /// toast tag) -> the contract line it is, if any.
 fn toast(rest: &str) -> Option<Line> {
     const QUEUE: &str = "] to queue. New queue size: ";
-    let (text, mid) = rest.match_indices("\" [").find_map(|(i, _)| {
+    let (text, mid, oid) = rest.match_indices("\" [").find_map(|(i, _)| {
         let after = &rest[i + 3..];
         let n = after.bytes().take_while(u8::is_ascii_digit).count();
         let tail = after[n..].strip_prefix(QUEUE).filter(|_| n > 0)?;
         let m = tail.bytes().take_while(u8::is_ascii_digit).count();
         let tail = tail[m..].strip_prefix(", MissionId: [").filter(|_| m > 0)?;
         let (mid, tail) = tail.split_once(']')?;
-        tail.strip_prefix(", ObjectiveId: [")?.find(']')?;
-        Some((&rest[..i], mid))
+        let (oid, _) = tail.strip_prefix(", ObjectiveId: [")?.split_once(']')?;
+        Some((&rest[..i], mid, oid))
     })?;
     let mid = (is_uuid(mid) && mid.bytes().any(|b| b != b'0' && b != b'-'))
         .then(|| mid.to_ascii_lowercase());
     // A blueprint reward (no mission id in the line): its name, folded as a title.
     if let Some(t) = text.strip_prefix("Received Blueprint:") {
         return blueprint_name(t);
+    }
+    if text.starts_with("Objective Withdrawn:") {
+        return mid
+            .filter(|_| !oid.is_empty())
+            .map(|mid| Line::ObjectiveGone {
+                mid,
+                objective: cap(oid),
+            });
     }
     for (prefix, which) in [
         ("Contract Accepted:", 0),
@@ -485,7 +500,11 @@ fn toast(rest: &str) -> Option<Line> {
                 blueprint,
             }),
             1 => Some(Line::Shared { title }),
-            _ => mid.map(|mid| Line::Objective { mid, title }),
+            _ => mid.map(|mid| Line::Objective {
+                mid,
+                objective: cap(oid),
+                title,
+            }),
         };
     }
     None
@@ -547,6 +566,38 @@ impl MissionCounts {
     }
 }
 
+/// How far a step of an open contract is, as far as Game.log says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    /// Named, and no state logged for it: it can be to do, or done without a word.
+    Named,
+    /// In progress.
+    Now,
+    Done,
+    Failed,
+    /// The game took it back.
+    Withdrawn,
+}
+
+/// The kind of a step, only where the game's own objective id says it (`pickup_`, `dropoff_`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepKind {
+    Pickup,
+    Dropoff,
+}
+
+/// One step of an open contract, in the order Game.log brought them. The game says neither how
+/// many are still to come nor their order; its objective id stays in this module.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MissionStep {
+    /// The text of its `New Objective` toast; many steps never get one.
+    pub text: Option<String>,
+    pub kind: Option<StepKind>,
+    pub state: StepState,
+}
+
 /// An open contract as the view shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ActiveMission {
@@ -570,6 +621,9 @@ pub struct ActiveMission {
     pub objective: Option<String>,
     pub objectives_done: Option<u32>,
     pub objectives_total: Option<u32>,
+    /// The steps Game.log named, at most [`OBJECTIVES_CAP`]; left out when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<MissionStep>,
     /// Accept time + the contract's time limit, Unix ms; `None` without a known limit.
     pub expires_ms: Option<i64>,
     pub expires_basis: MissionLimitBasis,
@@ -679,6 +733,38 @@ struct Open {
     objective: Option<String>,
     /// Objective id -> state (the ids stay here).
     objectives: BTreeMap<String, String>,
+    /// The same objectives and those only a toast named, by id in log order.
+    steps: Vec<(String, MissionStep)>,
+}
+
+impl Open {
+    /// The step of an objective id, made when new; `None` for a phase, no id, or past the cap.
+    fn step(&mut self, id: &str) -> Option<&mut MissionStep> {
+        if id.is_empty() || id.starts_with("phase_") {
+            return None;
+        }
+        let at = match self.steps.iter().position(|(o, _)| o == id) {
+            Some(i) => i,
+            None if self.steps.len() >= OBJECTIVES_CAP => return None,
+            None => {
+                let kind = if id.starts_with("pickup_") {
+                    Some(StepKind::Pickup)
+                } else if id.starts_with("dropoff_") {
+                    Some(StepKind::Dropoff)
+                } else {
+                    None
+                };
+                let step = MissionStep {
+                    text: None,
+                    kind,
+                    state: StepState::Named,
+                };
+                self.steps.push((id.to_owned(), step));
+                self.steps.len() - 1
+            }
+        };
+        self.steps.get_mut(at).map(|(_, s)| s)
+    }
 }
 
 /// The missions fold over one app run's Game.log reader. Memory only. Its `Debug` prints
@@ -973,6 +1059,7 @@ impl MissionsState {
                     objective: m.objective.clone(),
                     objectives_done: (total > 0).then_some(done as u32),
                     objectives_total: (total > 0).then_some(total as u32),
+                    steps: m.steps.iter().map(|(_, s)| s.clone()).collect(),
                     expires_ms: exp,
                     expires_basis: if exp.is_some() {
                         MissionLimitBasis::Gamedata
@@ -1273,11 +1360,27 @@ impl MissionsState {
                     m.giver = giver.or(org);
                 }
             }
-            Line::Objective { mid, title } => {
+            Line::Objective {
+                mid,
+                objective,
+                title,
+            } => {
                 let Some(m) = self.active.get_mut(&mid) else {
                     return false;
                 };
+                if let Some(s) = m.step(&objective) {
+                    s.text = Some(title.clone());
+                }
                 m.objective = Some(title);
+            }
+            Line::ObjectiveGone { mid, objective } => {
+                let Some(m) = self.active.get_mut(&mid) else {
+                    return false;
+                };
+                let Some((_, s)) = m.steps.iter_mut().find(|(o, _)| *o == objective) else {
+                    return false;
+                };
+                s.state = StepState::Withdrawn;
             }
             Line::Upsert {
                 mid,
@@ -1292,6 +1395,15 @@ impl MissionsState {
                 }
                 if !m.objectives.contains_key(&objective) && m.objectives.len() >= OBJECTIVES_CAP {
                     return false;
+                }
+                if let Some(s) = m.step(&objective) {
+                    s.state = match state.as_str() {
+                        "COMPLETED" => StepState::Done,
+                        "INPROGRESS" => StepState::Now,
+                        "FAILED" => StepState::Failed,
+                        "WITHDRAWN" => StepState::Withdrawn,
+                        _ => StepState::Named,
+                    };
                 }
                 m.objectives.insert(objective, state);
             }

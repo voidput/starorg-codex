@@ -50,6 +50,24 @@ const threat: BannerEl = {
   ],
 };
 
+/** What the message rests on; any of them brings it up. */
+const THREAT: Rule = { any: threat.items.map((i) => i.when) };
+/**
+ * Threats with the ship under them. While nothing threatens, the ship takes the whole panel instead
+ * of an empty area; the missile lamp stays in words, so a lamp the game does not send reads as
+ * missing and never as clear. A threat takes the upper part, and shields and hull stay below it.
+ */
+const LOCK = { kind: 'readout', signal: 'ship.lamp.misl', label: 'Missile lamp', map: { off: 'Clear', nominal: 'Clear', minor: 'Warning', major: 'Locked', unknown: 'Unknown' }, tones: [{ is: 'off', tone: 'dim' }, { is: 'nominal', tone: 'dim' }, { is: 'minor', tone: 'warn' }, { is: 'major', tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
+const threatsOver = (quiet: Element[], message: Rect, below: Element[]): Element[] => [{ kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: THREAT, elements: [{ ...threat, at: message }, ...below] }], else: quiet }];
+const THREATS_DOWN: { elements: Element[] } = {
+  // One figure over the other: side by side their xl type outgrows half of a narrow tile.
+  elements: threatsOver(
+    [{ ...ship, at: [0, 0, 24, 10] }, total([1, 10, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 15, 23, 5] }, { ...LOCK, at: [1, 20, 23, 4] }],
+    [0, 0, 24, 12],
+    [total([1, 13, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 18, 23, 6] }],
+  ),
+};
+
 // The counters belong to the pilot's seat: a gunner's or crew seat always reads 0, which is no warning.
 const NOT_PILOT: Rule = { any: [{ signal: 'game.mode', is: 'gunner' }, { signal: 'game.mode', is: 'crew' }] };
 const EMPTY: ToneRule[] = [{ is: 0, tone: 'danger' }];
@@ -82,6 +100,8 @@ function gunsReady(at: Rect, ready: Rect, fitted: Rect): StackEl {
     else: figures(),
   };
 }
+/** Ready of fitted over or beside every gun by its name. Heat and ammunition are not in the game's data. */
+const GUN_RACK_DOWN: { elements: Element[] } = { elements: [gunsReady([0, 0, 24, 7], [0, 0, 12, 7], [12, 0, 12, 7]), { kind: 'guns', size: 'l', at: [0, 8, 24, 16] }] };
 type Setting = Omit<ReadoutEl, 'at'>;
 const WEAPONS: Setting = { kind: 'readout', signal: 'control.power.weapons', label: 'Weapons', map: { ON: 'On', OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] };
 const GIMBALS: Setting = { kind: 'readout', signal: 'control.weapons.gimbals', label: 'Gimbals', map: { FREE: 'Free', LOCKED: 'Locked' } };
@@ -135,6 +155,28 @@ export default panels({
       size: { default: [12, 4], min: [8, 2], max: [24, 7] },
       needs: inShip,
       elements: [threat],
+    },
+    'builtin-threats-ship': {
+      name: 'Threats, or the ship',
+      title: 'Threats',
+      size: { default: [12, 6], min: [10, 4], max: [24, 12] },
+      needs: inShip,
+      elements: threatsOver(
+        [{ ...ship, at: [0, 0, 11, 24] }, total([12, 0, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [12, 9, 12, 9] }, { ...LOCK, at: [12, 18, 12, 6] }],
+        [0, 0, 24, 14],
+        [total([0, 15, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [12, 15, 12, 9] }],
+      ),
+      shapes: {
+        strip: {
+          elements: threatsOver(
+            [{ ...ship, at: [0, 0, 6, 24] }, total([6, 0, 7, 24], 'xl', 'start', 'Shields'), { ...hull, at: [13, 0, 7, 24] }, { ...LOCK, label: 'Lock', at: [20, 0, 4, 24] }],
+            [0, 0, 11, 24],
+            [total([11, 0, 7, 24], 'xl', 'start', 'Shields'), { ...hull, at: [18, 0, 6, 24] }],
+          ),
+        },
+        tall: THREATS_DOWN,
+        column: THREATS_DOWN,
+      },
     },
     'builtin-shields': {
       name: 'Shields',
@@ -194,6 +236,17 @@ export default panels({
       size: { default: [10, 4], min: [7, 2], max: [24, 8] },
       needs: gunSeat,
       elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
+    },
+    'builtin-gun-rack': {
+      name: 'Guns by name, large',
+      title: 'Guns',
+      size: { default: [12, 6], min: [10, 4], max: [24, 12] },
+      needs: gunSeat,
+      elements: GUN_RACK_DOWN.elements,
+      shapes: {
+        strip: { elements: [gunsReady([0, 0, 7, 24], [0, 0, 4, 24], [4, 0, 3, 24]), { kind: 'guns', size: 'l', at: [8, 0, 16, 24] }] },
+        wide: { elements: [gunsReady([0, 0, 7, 24], [0, 0, 7, 13], [0, 13, 7, 11]), { kind: 'guns', size: 'l', at: [8, 0, 16, 24] }] },
+      },
     },
     'builtin-countermeasures': {
       name: 'Countermeasures',

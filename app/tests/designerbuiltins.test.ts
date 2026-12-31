@@ -32,6 +32,12 @@ const ACTIONS = new Set(Object.values(FULL_ACTIONS).flat());
  */
 const PC_PANELS: Readonly<Record<string, readonly string[]>> = {
   'builtin-place': ['pc.place', 'pc.destination'],
+  // Contracts and history (`logbook`): no signal at all.
+  'builtin-contract-steps': [],
+  'builtin-contracts-open': [],
+  'builtin-cooldown-list': [],
+  'builtin-sessions': [],
+  'builtin-totals': [],
   'builtin-qt-climb': ['pc.qt.floor', 'pc.qt.body', 'pc.qt.air', 'pc.qt.min', 'pc.qt.read'],
 };
 /** The panel of the server the player is on (serverValues.ts): on their own screens only, too, but it keeps its place on a phone, and no design has it. */
@@ -39,7 +45,7 @@ const SERVER_PANELS: Readonly<Record<string, readonly string[]>> = {
   'builtin-server-info': ['pc.region', 'pc.shard.number', 'pc.server.time', 'pc.channel', 'pc.queue.eta'],
 };
 /** The designs made for this PC's screens, the only ones that may hold them. */
-const PC_DESIGNS = ['builtin-design-dashboard', 'builtin-design-quantum'];
+const PC_DESIGNS = ['builtin-design-dashboard', 'builtin-design-quantum', 'builtin-design-missions'];
 const KEPT = ['builtin-speed', 'builtin-heading', 'builtin-altitude', 'builtin-g', 'builtin-fuel', 'builtin-hull', 'builtin-shields', 'builtin-quantum', 'builtin-countermeasures', 'builtin-power', 'builtin-lamps', 'builtin-gear-lights', 'builtin-assists', 'builtin-vitals', 'builtin-alerts', 'builtin-tracker'];
 
 test('the generated lists are the files in the folders', () => {

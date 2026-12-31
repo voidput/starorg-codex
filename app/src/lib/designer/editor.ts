@@ -31,6 +31,7 @@ import {
   type Element,
   type ElementKind,
   type IssueCode,
+  type LogList,
   type Panel,
   type PanelIssue,
   type Rect,
@@ -62,6 +63,7 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'qt_floor', 'shield', 'clock'] },
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
+  { label: 'Missions and sessions', kinds: ['logbook'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
@@ -101,6 +103,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   stepper: 'Less and more',
   page: 'Page button',
   emotes: 'All emotes',
+  logbook: 'Logbook',
   sounds: 'Alert sounds',
   map: 'Contract on the map',
   wheel: 'Wheel',
@@ -149,6 +152,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   stepper: 'Minus and plus round a value',
   page: 'Goes to a page of your design; nothing goes to the game',
   emotes: 'Every emote the game lists, as keys, with pages where they do not fit',
+  logbook: 'A list of your contracts, their steps, the cooldowns or your sessions; on this PC\'s windows only',
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
@@ -162,6 +166,9 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   help: 'Who called for help, and the key that calls',
   squad: 'Your squad in the room: its type, who it reports to, members up and down',
 };
+
+/** The lists of a logbook, as the editor names them. */
+export const LOG_LIST_LABEL: Readonly<Record<LogList, string>> = { steps: 'Steps of the followed contract', contracts: 'Open contracts', cooldowns: 'Cooldowns', sessions: 'Earlier sessions', totals: 'Totals since counting began' };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
 export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
@@ -195,6 +202,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
+  logbook: [24, 16],
   emotes: [24, 16], page: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
   nav_strip: [24, 12],
@@ -310,6 +318,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'jump_view':
     case 'qt_floor':
       return { kind, at };
+    case 'logbook':
+      return { kind, at, of: 'steps' };
     case 'button':
       return { kind, at, action: '' };
     case 'lamps':
@@ -653,6 +663,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
   if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'logbook') return `${kind}: ${LOG_LIST_LABEL[el.of].toLowerCase()}`;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;
   return kind;

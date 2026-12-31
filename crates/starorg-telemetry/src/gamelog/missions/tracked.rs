@@ -163,6 +163,7 @@ pub fn overlay(view: &mut MissionsView, tracked: Option<&Value>) {
                     objective: None,
                     objectives_done: None,
                     objectives_total: None,
+                    steps: Vec::new(),
                     expires_ms: None,
                     expires_basis: MissionLimitBasis::None,
                     tracked: Some(true),

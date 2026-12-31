@@ -1,0 +1,100 @@
+/* The Logbook part (elements/LogbookElement.svelte): one grid for the whole list, so its columns line up. */
+.cp-log {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--look-label-size);
+  line-height: 1.3;
+}
+.cp-log-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(var(--cols), max-content);
+  column-gap: 1em;
+  max-width: 46em;
+}
+.cp-log-rows[data-marks] {
+  grid-template-columns: 0.9em minmax(0, 1fr) repeat(var(--cols), max-content);
+}
+.cp-log-head,
+.cp-log-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.cp-log-row {
+  padding-block: 0.175em;
+  color: var(--look-text);
+}
+.cp-log-head {
+  font-size: 0.85em;
+  line-height: 1.3;
+  color: var(--look-muted);
+}
+.cp-log-rows[data-marks] .cp-log-head > :first-child,
+.cp-log-rows[data-marks] .cp-log-row:not([data-mark]) > :first-child {
+  grid-column: 2;
+}
+.cp-log-head > :not(:first-child),
+.cp-log-row > b {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cp-log-row > b {
+  font-weight: 600;
+}
+.cp-log-title {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  margin: 0;
+  padding-bottom: 0.35em;
+  white-space: nowrap;
+  color: var(--look-muted);
+}
+.cp-log-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-log-title > b {
+  flex: none;
+  color: var(--look-text);
+  font-weight: 600;
+}
+.cp-log-name {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  line-clamp: var(--lines);
+  overflow-wrap: anywhere;
+}
+.cp-log-mark {
+  width: 0.85em;
+  height: 0.85em;
+  align-self: start;
+  margin-top: 0.22em;
+}
+.cp-log-row[data-mark='now'] > .cp-log-mark {
+  color: var(--look-accent);
+}
+.cp-log-row[data-mark='now'] > .cp-log-name {
+  font-weight: 600;
+}
+.cp-log-row[data-tone='dim'] > * {
+  color: var(--look-muted);
+}
+.cp-log-row[data-tone='danger'] > :not(.cp-log-name) {
+  color: var(--look-danger);
+}
+.cp-log-rows > .cp-list-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+}

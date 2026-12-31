@@ -596,6 +596,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "jump_view",
         "qt_floor",
         "emotes",
+        "logbook",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -739,6 +740,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "page" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
             return None;
         }
+        // Contracts and history stay in the windows of the PC.
+        "logbook" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -2009,6 +2012,7 @@ mod tests {
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
+            {"kind": "logbook", "at": [12, 12, 6, 6], "of": "sessions"},
             {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},
             {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"},
             {"kind": "wheel", "at": [18, 12, 6, 6], "label": "Ship", "items": [

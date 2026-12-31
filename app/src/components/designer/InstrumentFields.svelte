@@ -14,14 +14,15 @@
   import RuleBuilder from './RuleBuilder.svelte';
   import SignalPicker from './SignalPicker.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
+  import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, LOG_LISTS, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type LogbookEl, type Mark, type SignalUse } from '@/lib/designer/panel';
   import { defOf } from '@/lib/designer/pluginValues';
+  import { LOG_LIST_LABEL } from '@/lib/designer/editor';
   import { signalWords } from '@/lib/designer/catalog';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
-  type Inst = Extract<Element, { kind: 'levels' | 'dial' | 'steps' | 'progress' | 'chart' | 'banner' | 'clock' | 'ship' }> | ControlEl;
+  type Inst = Extract<Element, { kind: 'levels' | 'dial' | 'steps' | 'progress' | 'chart' | 'banner' | 'clock' | 'ship' }> | ControlEl | LogbookEl;
   let { el, values, onpatch, readonly = false }: { el: Inst; values: TelemetrySignals | null; onpatch: (patch: Record<string, unknown>, key?: string) => void; readonly?: boolean } = $props();
 
   const uid = $props.id();
@@ -267,6 +268,9 @@
   <p class="text-muted-foreground text-[11.5px]">Moves between the pages of the design it is on. Nothing goes to the game.</p>
 {:else if el.kind === 'emotes'}
   <p class="text-muted-foreground text-[11.5px]">Every emote the game lists, as keys. As many as fit are shown at once; Previous and Next turn the page. One press sends one emote. The list comes from the game once you have spawned, with "Allow game actions" on. A stream and the game overlay leave it out.</p>
+{:else if el.kind === 'logbook'}
+  {@render choose(`${uid}-of`, 'Lists', el.of, LOG_LISTS, (v) => onpatch({ of: v ?? 'steps' }), LOG_LIST_LABEL, LOG_LIST_LABEL.steps)}
+  <p class="text-muted-foreground text-[11.5px]">Read from Game.log and from the histories this app keeps, with "Read Game.log events", "Missions" and "Shard history" on. As many rows as fit. The game names a step only once it comes up, and never says which one is next. No money. On this PC's windows only: a paired device, a stream and the game overlay leave it out. A window that hides places shows numbers for the names.</p>
 {:else if el.kind === 'sounds'}
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">On, Critical only or Off for the alert sounds of this PC. On and Critical only also turn on In app + sound. Alerts still show while it is off. A paired device shows it but cannot change it.</p>

@@ -184,7 +184,8 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
       { kind: 'nav_radar', at: [10, 0, 4, 24] },
       { kind: 'daylight', at: [14, 0, 5, 14] },
       { kind: 'qt_floor', at: [14, 14, 5, 10] },
-      { kind: 'timers', at: [19, 0, 5, 24] },
+      { kind: 'timers', at: [19, 0, 5, 12] },
+      { kind: 'logbook', at: [19, 12, 5, 12], of: 'cooldowns' },
     ]),
   },
   {

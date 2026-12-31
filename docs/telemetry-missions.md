@@ -38,6 +38,11 @@ data instead (`MissionsIndex::title_for`). The synthesised tracked row has no gi
 wallet balance is used only to work out the next change; payouts are estimates (any rise
 from 5 s before to 2 min after an own completed run counts), and the panel says so.
 
+Steps: `ActiveMission.steps` lists the objectives Game.log named, in the order they came: the text of the
+"New Objective" notice, whether it is a pickup or a drop-off, and the last state logged (`named` when none
+was). The log never says how many are still to come. Phase markers and entries without an id are left
+out. Like the title, a step's text can name a place: it stays in memory, and the LAN view drops it.
+
 Bounds: at most 200 open contracts (the oldest accept goes) and 64 objectives each; the
 reader prunes stale ones at every poll. When Game.log has not been written for 5 minutes
 (`CLOSED_LOG_AGE_MS`) and no fresh frame of the game's own stream comes, the panel's read and
