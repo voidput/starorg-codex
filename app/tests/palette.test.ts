@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROUP_LABEL, MIN_QUERY, screenOf, step, stillMatches, unread } from '../src/lib/palette.ts';
+import { GROUP_LABEL, MIN_QUERY, SETUP_COMMANDS, screenOf, step, stillMatches, unread } from '../src/lib/palette.ts';
+import { FEATURES } from '../src/components/wizard/features.ts';
 import { fold, group, rank } from '../src/lib/contract/mock-palette.ts';
 
 test('every kind of hit has a label and a screen', () => {
@@ -28,6 +29,15 @@ test('what was not read is said with the way to read it', () => {
   assert.equal(unread({ game_data: 'ready', shops: 'ready', loot: 'outdated' }, 'LIVE')[0]!.text, 'Loot of LIVE not read yet');
   // Setup comes before any reading.
   assert.deepEqual(unread({ game_data: 'not-set-up', shops: 'ready', loot: 'missing' }, 'PTU').map((u) => u.id), ['setup']);
+});
+
+test('setup opens from here, all of it or one part', () => {
+  assert.deepEqual(SETUP_COMMANDS[0], { id: 'setup', label: 'Open setup', only: null });
+  // Every feature of setup, and starting up, has its command.
+  assert.deepEqual(SETUP_COMMANDS.slice(1).map((c) => c.only).sort(), [...FEATURES, 'startup'].sort());
+  assert.equal(new Set(SETUP_COMMANDS.map((c) => c.id)).size, SETUP_COMMANDS.length);
+  // The row for a channel that is not set up says the same words.
+  assert.equal(unread({ game_data: 'not-set-up', shops: 'ready', loot: 'missing' }, 'PTU')[0]!.action, SETUP_COMMANDS[0]!.label);
 });
 
 test('the keys stay inside the list', () => {

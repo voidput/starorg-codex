@@ -2624,6 +2624,7 @@ export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
 export type * from './gameOverlay';
+export type * from './hotkeys';
 export type * from './joysticks';
 export type * from './settingsbackup';
 export type * from './tradelog';
@@ -2719,11 +2720,28 @@ export interface StorageArea {
   in_cache: boolean;
 }
 
-/** Settings > Look and window: the tray switches (`config.toml` `[window]`, all off by default). */
+/** Settings > Look and window: the tray switches and how the app starts (`config.toml` `[window]`, all off by default). */
 export interface WindowSettingsRequest {
   close_to_tray: boolean;
   minimize_to_tray: boolean;
   start_minimized: boolean;
+  /** With `start_minimized`: on the taskbar, not in the tray. */
+  start_to_taskbar: boolean;
+}
+
+/** `other-copy`: the entry starts another copy; `off-in-system`: the desktop or Windows has it switched off. */
+export type AutostartState = 'off' | 'on' | 'other-copy' | 'off-in-system';
+
+/** "Start StarOrg Codex when the PC starts", as the system has it now. */
+export interface AutostartStatus {
+  /** False: it cannot be changed here; `reason` says why. */
+  available: boolean;
+  reason: string | null;
+  state: AutostartState;
+  /** The program the entry starts; null with no entry. */
+  command: string | null;
+  /** The program this copy would write; null when it cannot. */
+  this: string | null;
 }
 
 /** Settings > Look and window: the saved switches and whether this desktop can show a tray icon. */

@@ -56,8 +56,10 @@ export interface DisplayModeRequest {
 
 /** One monitor (display.rs `DisplayMonitor`): rectangle in physical px, its scale factor. */
 export interface DisplayMonitor {
-  /** On Linux the model, not the connector; null when it has none. */
+  /** What saved places are matched by: on Linux the model, on Windows a device path (never shown: display.ts `monitorName`); null when it has none. */
   name: string | null;
+  /** What the player reads (monitor_models.rs); null when nothing names it. */
+  model?: string | null;
   x: number;
   y: number;
   width: number;
@@ -1493,7 +1495,7 @@ export type SignalWire =
   | number
   | string
   | number[]
-  | { special: 'na' | 'no_ship' }
+  | { special: 'na' | 'no_ship' | 'needs_log' }
   | { key: string; on: boolean | null; pending: boolean; caution: boolean }
   | { active: boolean; value: number | null }
   | { count: number };
@@ -1517,6 +1519,12 @@ export interface TelemetrySignals {
    * quantum floor there; `null` no data. Only this PC's own windows get the block; no signals.
    */
   pc_values?: Record<string, SignalWire>;
+  /**
+   * The server the player is on by id (`pc.shard`, `pc.region`, lib/designer/serverValues.ts); `null` on
+   * none, `{special: 'needs_log'}` while "Read Game.log events" is off. Only the player's own screens on
+   * this PC get the block: the app's windows and the overlay over the game.
+   */
+  server_values?: Record<string, SignalWire>;
 }
 
 /** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */

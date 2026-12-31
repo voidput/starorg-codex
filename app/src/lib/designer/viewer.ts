@@ -15,6 +15,7 @@
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { mockSignals, type MockSignalStep } from '../contract/mock-signals.ts';
 import { samplePcValues } from './pcValues.ts';
+import { sampleServerValues } from './serverValues.ts';
 import { samplePluginValues } from './pluginValues.ts';
 import { builtinDesignOf } from './builtins/designs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
@@ -104,6 +105,7 @@ export const CONTEXT_LABEL: Readonly<Record<MockSignalStep, string>> = { ship: '
 export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_000_000): TelemetrySignals {
   const s = mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
   s.pc_values = samplePcValues();
+  s.server_values = sampleServerValues();
   // Read when drawn: what the plugins declare may come in after the sample was made.
   return Object.defineProperty(s, 'plugin_values', { enumerable: true, get: samplePluginValues });
 }
@@ -116,7 +118,7 @@ export const SAMPLE_MAKER: MakerSeen = 'drake';
 
 /** A display's name in the keys below: the first keeps `display`, from when there was one. */
 export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);
-/** localStorage keys, per window (`main`, `display`, `display-2`, `display-3`: `viewWin`). */
+/** localStorage keys, per window (`main`, `display`, `display-2` and so on: `viewWin`). */
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;

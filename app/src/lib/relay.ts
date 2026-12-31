@@ -7,7 +7,7 @@ import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkChec
 import type { StatusTone } from './format';
 
 /**
- * Sharing with a relay is part of this build (`RelayStatus.available`; every shipped build
+ * Sharing with a relay is part of this build (`RelayStatus.available`; no shipped build since 2.3
  * has it). Fails closed: no status yet, or one without the field, counts as not available, so no
  * relay control or relay sentence shows until the backend said it may.
  */

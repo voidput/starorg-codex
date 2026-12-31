@@ -176,10 +176,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Rust crates
 
-- MIT License: 489 crate(s)
+- MIT License: 494 crate(s)
 - ISC License: 25 crate(s)
 - Unicode License v3: 19 crate(s)
-- Apache License 2.0: 16 crate(s)
+- Apache License 2.0: 17 crate(s)
 - BSD 3-Clause "New" or "Revised" License: 13 crate(s)
 - Mozilla Public License 2.0: 5 crate(s)
 - zlib License: 2 crate(s)
@@ -1310,6 +1310,7 @@ Used by:
 ### Apache License 2.0
 
 Used by:
+- gethostname 1.1.0
 - prost-derive 0.14.6
 - prost-types 0.14.6
 - prost 0.14.6
@@ -5529,6 +5530,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
+- keyboard-types 0.7.0
 - keyboard-types 0.8.3
 
 ```text
@@ -6844,6 +6846,34 @@ THE SOFTWARE.
 ### MIT License
 
 Used by:
+- xkeysym 0.2.1
+
+```text
+Copyright (c) 2022-2023 John Nunley
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+### MIT License
+
+Used by:
 - inout 0.2.6
 
 ```text
@@ -7552,6 +7582,41 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+```
+
+### MIT License
+
+Used by:
+- x11rb-protocol 0.13.2
+- x11rb 0.13.2
+
+```text
+Copyright 2019 x11rb Contributers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ```
 
@@ -8606,6 +8671,7 @@ SOFTWARE.
 ### MIT License
 
 Used by:
+- global-hotkey 0.8.0
 - muda 0.22.3
 - tray-icon 0.27.0
 
@@ -8788,6 +8854,7 @@ Used by:
 - tauri-plugin-deep-link 2.6.3
 - tauri-plugin-dialog 2.9.0
 - tauri-plugin-fs 2.8.0
+- tauri-plugin-global-shortcut 2.4.1
 - tauri-plugin-single-instance 2.5.5
 - tauri-plugin-updater 2.14.1
 - wasmi 2.0.6
@@ -8808,7 +8875,6 @@ Used by:
 - windows-registry 0.6.1
 - windows-result 0.4.1
 - windows-strings 0.5.1
-- windows-sys 0.52.0
 - windows-sys 0.59.0
 - windows-sys 0.60.2
 - windows-sys 0.61.2

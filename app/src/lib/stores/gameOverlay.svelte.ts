@@ -4,7 +4,8 @@
  * Read once (`ensure`), then kept by the host's own event and the answers of the changes.
  *
  * Build on screen (it was Arrange on screen; the code keeps that name) starts here and nowhere else
- * (`arrange` from the player's button, `buildNew` from New overlay on screen), and what was built is
+ * (`arrange` from the player's button, `buildNew` from New overlay on screen, `buildChosen` from the
+ * player's own global key), and what was built is
  * saved here: the overlay's window only hands it over (lib/designer/arrangeSave.ts). Open in editor
  * comes back here too: the editor opens on that overlay.
  */
@@ -95,7 +96,7 @@ class GameOverlayState {
     return (await this.set({ design: slot, enabled: true })) && (await this.preview());
   }
 
-  /** Build on screen: only from the player's own button. Goes on with what was not saved, if any. */
+  /** Build on screen: only from the player's own button or key. Goes on with what was not saved, if any. */
   async arrange(slot: string): Promise<boolean> {
     this.error = null;
     try {
@@ -160,6 +161,24 @@ class GameOverlayState {
   #openEditor(slot: string): void {
     designer.editNext = slot;
     app.go('tele-designer');
+  }
+
+  /**
+   * The player's global key (stores/hotkeys.svelte.ts): Build on screen on the chosen overlay. The
+   * host ends a running one by itself before it asks here.
+   */
+  async buildChosen(): Promise<void> {
+    if (!this.status) await this.read();
+    const slot = this.status?.prefs.design;
+    if (slot && (await this.arrange(slot))) return;
+    toast('error', 'Not built on screen', slot ? this.error : 'Choose an overlay on the Game overlay page first.', { label: 'Game overlay', run: () => app.go('game-overlay') });
+  }
+  /** The other key: the editor on the chosen overlay, or the page to choose one. */
+  async editChosen(): Promise<void> {
+    if (!this.status) await this.read();
+    const slot = this.status?.prefs.design;
+    if (slot) this.#openEditor(slot);
+    else app.go('game-overlay');
   }
 
   stopArranging(): Promise<boolean> {

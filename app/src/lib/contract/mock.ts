@@ -30,7 +30,7 @@
  * `&bpnotice=1` (two characters share a name: the notice).
  * Memory limit: `&memory=1.5` (that limit in GB instead of the default).
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
- * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
+ * (game actions allowed too), `&telemetry=old` (no channel runs 5.0), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
@@ -49,6 +49,7 @@
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
  * Game overlay (off by default): `&gameoverlay=<state>` starts it in that state (mock-game-overlay.ts).
+ * Global keys (off by default): `&hotkeys=<state>` starts them in that state (mock-hotkeys.ts).
  * `&fov=none`: the game's settings file says no field of view (the overlay editor's cockpit guides).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Settings backup (off by default): `&settingsbackup=on|empty|running|folder` (mock-settingsbackup.ts).
@@ -60,6 +61,7 @@
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
  * `&whatsnew=1` shows the one-time "What is new in 2.0" on Home (without it, as if closed).
+ * `&setupoffer=1` shows the one-time offer of the new setup on Home (without it, as if closed).
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -73,6 +75,7 @@ import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
 import { WHATS_NEW_KEY } from '../whatsNew';
+import { SETUP_OFFER_KEY } from '../setupOffer';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, mockMaterials, ownedCount, seedOwned } from './mock-finder';
@@ -90,10 +93,12 @@ import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import { sampleValuesOf } from '../designer/pluginValues';
 import { samplePcValues } from '../designer/pcValues';
+import { sampleServerValues } from '../designer/serverValues';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
 import { mockArrangePage } from './mock-arrange';
+import { createHotkeysMock } from './mock-hotkeys';
 import { createJoysticksMock } from './mock-joysticks';
 import { createSettingsBackupMock } from './mock-settingsbackup';
 import { createTradeLogMock } from './mock-tradelog';
@@ -156,6 +161,8 @@ const SAMPLES = samples as unknown as {
   storage_status: T.StorageStatus;
   storage_old_caches: T.OldCaches;
   window_settings: T.WindowSettings;
+  autostart_status: T.AutostartStatus;
+  set_autostart: T.AutostartStatus;
   obtain_status: T.ObtainStatus;
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
@@ -242,6 +249,7 @@ const SAMPLES = samples as unknown as {
   game_overlay_status?: T.GameOverlayStatus;
   game_overlay_fov?: T.GameFov;
   game_overlay_scenes?: Record<string, T.GameOverlayStatus>;
+  hotkeys_scenes?: Record<string, T.HotkeysStatus>;
   nav_daylight?: T.NavDaylight;
   nav_daylight_places?: T.NavDaylight;
   nav_read?: T.NavSpot;
@@ -746,6 +754,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const delay = opts.delay ?? (params.has('delay') ? Number(params.getAll('delay').at(-1)) : 250);
   if (params.get('state') === 'ready') globalThis.localStorage?.setItem(WHATS_NEW_KEY, params.has('whatsnew') ? '0' : '1');
+  // The offer of the new setup on Home the same way: `&setupoffer` shows it.
+  if (params.get('state') === 'ready') globalThis.localStorage?.setItem(SETUP_OFFER_KEY, params.has('setupoffer') ? '0' : '1');
   const startReady = opts.ready ?? params.get('state') === 'ready';
 
   /** Every command this page called: the display renders check the display window's against
@@ -820,6 +830,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
   // `?tray=none`: a desktop without a system tray (Settings > Look and window says so).
   let windowSettings: T.WindowSettings = { ...SAMPLES.window_settings, tray_available: params.get('tray') !== 'none' };
+  // `?autostart=on`: the PC starts it; `other`: another copy; `none`: a package that cannot.
+  let autostart: T.AutostartStatus = clone(params.get('autostart') === 'on' ? SAMPLES.set_autostart : SAMPLES.autostart_status);
+  if (params.get('autostart') === 'other') autostart = { ...autostart, state: 'other-copy', command: '/home/pilot/Downloads/StarOrg-Codex-2.2.0.AppImage' };
+  if (params.get('autostart') === 'none') autostart = { available: false, reason: "Not available in this package. Add it in your desktop's autostart settings.", state: 'off', command: null, this: null };
   let memory: T.MemoryStatus = memoryView(SAMPLES.memory_status, Number(params.get('memory')) || null);
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
@@ -1142,12 +1156,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), seatDemo: seatDemo(params.get('seat')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, position: params.get('nav') === 'shown', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    { status: params.get('telemetry') === 'old' ? { ...SAMPLES.telemetry_status, channels: SAMPLES.telemetry_status.channels.map((c) => ({ ...c, offered: false, game_version: '4.10.0', reason: 'this channel runs 4.10.0; live telemetry needs 5.0 or newer' })) } : SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), seatDemo: seatDemo(params.get('seat')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, position: params.get('nav') === 'shown', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
       // The display page with the same mock parameters, in a popup of its last size.
       wayland: params.get('session') === 'wayland',
+      desk: params.get('monitors'),
+      monitors: Math.min(6, Number(params.get('monitors')) || 0),
       openDisplay: (req, slot) => {
         if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
         const q = new URLSearchParams(window.location.search);
@@ -1224,7 +1240,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
   // Without `relay=` (or with `&relay=off`) the relay plugin is off, as in a new install;
   // `&relay=on`: on, nothing set up.
-  // `&relay=unavailable`: a build without the relay (no relay control anywhere).
+  // `&relay=unavailable`: a build without the relay, as every shipped one since 2.3 (no row in the
+  // Plugins list, no relay control anywhere).
   const relay = createRelayMock(
     { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
@@ -1348,6 +1365,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+  const hotkeysMock = createHotkeysMock(SAMPLES.hotkeys_scenes, params.get('hotkeys'));
   const gameOverlayMock = createGameOverlayMock(params.get('fov') === 'none' ? { ...SAMPLES, game_overlay_fov: { vertical: null } } : SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
   // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.
   if (params.has('arrange')) {
@@ -1386,11 +1404,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...lan.handlers,
     ...overlayMock.handlers,
     ...gameOverlayMock.handlers,
+    ...hotkeysMock.handlers,
     ...pluginsMock.handlers,
-    // As the app: both blocks are always there for this PC's windows, one with values of the plugins that are on.
+    // As the app: these blocks are always there for this PC's windows, one with values of the plugins that are on.
     telemetry_signals: () => {
       const on = new Set(pluginsMock.handlers.plugins_list().plugins.flatMap((p) => (p.enabled ? [p.id] : [])));
-      return { ...telemetry.handlers.telemetry_signals({}), plugin_values: sampleValuesOf(pluginsMock.handlers.plugin_values().filter((x) => on.has(x.id))), pc_values: samplePcValues() };
+      return { ...telemetry.handlers.telemetry_signals({}), plugin_values: sampleValuesOf(pluginsMock.handlers.plugin_values().filter((x) => on.has(x.id))), pc_values: samplePcValues(), server_values: sampleServerValues() };
     },
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
@@ -2349,6 +2368,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       windowSettings = { ...req, tray_available: windowSettings.tray_available };
       return clone(windowSettings);
     },
+    autostart_status: () => clone(autostart),
+    set_autostart: ({ req }) => {
+      if (!autostart.available) fail('invalid', autostart.reason ?? 'Not available on this system.');
+      autostart = clone(req.on ? SAMPLES.set_autostart : SAMPLES.autostart_status);
+      return clone(autostart);
+    },
     storage_status: () => storageView(),
     storage_measure: () => storageView(),
     storage_clear_assets: () => {
@@ -2665,6 +2690,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onGameOverlayArrange(cb) {
       return gameOverlayMock.onArrange(cb);
+    },
+    async onHotkeys(cb) {
+      return hotkeysMock.onChange(cb);
+    },
+    async onHotkey(cb) {
+      return hotkeysMock.onRun(cb);
     },
     async onGameOverlayPage(cb) {
       return gameOverlayMock.onPage(cb);

@@ -946,6 +946,13 @@
       }
     ]
   },
+  "autostart_status": {
+    "available": true,
+    "command": null,
+    "reason": null,
+    "state": "off",
+    "this": "/home/pilot/Apps/StarOrg-Codex.AppImage"
+  },
   "backup_now": {
     "build": {
       "branch": "sc-alpha-4.10.0-hotfix",
@@ -22978,6 +22985,285 @@
       }
     ],
     "supported": true
+  },
+  "hotkey_actions": [
+    "overlay-toggle",
+    "overlay-build",
+    "overlay-editor"
+  ],
+  "hotkey_event": "hotkey",
+  "hotkeys_event": "hotkeys-status",
+  "hotkeys_scenes": {
+    "failed": {
+      "can_configure": false,
+      "enabled": true,
+      "error": "The desktop let go of the keys. Try again.",
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "failed"
+    },
+    "none": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": null,
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "off": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "on": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "on"
+    },
+    "portal": {
+      "can_configure": true,
+      "enabled": true,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": "Ctrl+Alt+O"
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": "Meta+B"
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "on"
+    },
+    "portal-asking": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "starting"
+    },
+    "portal-off": {
+      "can_configure": false,
+      "enabled": false,
+      "error": null,
+      "route": "portal",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": null,
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": "Ctrl+Alt+E",
+          "shown": null
+        }
+      ],
+      "state": "off"
+    },
+    "taken": {
+      "can_configure": false,
+      "enabled": true,
+      "error": null,
+      "route": "direct",
+      "rows": [
+        {
+          "action": "overlay-toggle",
+          "default": "Ctrl+Alt+O",
+          "error": "Another program has this key. Pick a different one.",
+          "key": "Ctrl+Alt+O",
+          "shown": null
+        },
+        {
+          "action": "overlay-build",
+          "default": "Ctrl+Alt+B",
+          "error": null,
+          "key": "Ctrl+Alt+B",
+          "shown": null
+        },
+        {
+          "action": "overlay-editor",
+          "default": "Ctrl+Alt+E",
+          "error": null,
+          "key": null,
+          "shown": null
+        }
+      ],
+      "state": "on"
+    }
+  },
+  "hotkeys_status": {
+    "can_configure": false,
+    "enabled": false,
+    "error": null,
+    "route": null,
+    "rows": [
+      {
+        "action": "overlay-toggle",
+        "default": "Ctrl+Alt+O",
+        "error": null,
+        "key": "Ctrl+Alt+O",
+        "shown": null
+      },
+      {
+        "action": "overlay-build",
+        "default": "Ctrl+Alt+B",
+        "error": null,
+        "key": "Ctrl+Alt+B",
+        "shown": null
+      },
+      {
+        "action": "overlay-editor",
+        "default": "Ctrl+Alt+E",
+        "error": null,
+        "key": "Ctrl+Alt+E",
+        "shown": null
+      }
+    ],
+    "state": "off"
   },
   "import_smart_citizen": {
     "ambiguous": [
@@ -46746,6 +47032,13 @@
     },
     "warnings": []
   },
+  "set_autostart": {
+    "available": true,
+    "command": "/home/pilot/Apps/StarOrg-Codex.AppImage",
+    "reason": null,
+    "state": "on",
+    "this": "/home/pilot/Apps/StarOrg-Codex.AppImage"
+  },
   "set_blueprint_owned": {
     "changed": true,
     "channel": "LIVE",
@@ -47179,6 +47472,7 @@
     "close_to_tray": true,
     "minimize_to_tray": false,
     "start_minimized": true,
+    "start_to_taskbar": false,
     "tray_available": true
   },
   "settings_backup_compare": {
@@ -70292,6 +70586,17 @@
     },
     "plugin_values": {},
     "seq": 3,
+    "server_values": {
+      "pc.channel": "MOCK",
+      "pc.queue.eta": 90.0,
+      "pc.region": "Mock Region",
+      "pc.region.code": "MOCK1A",
+      "pc.server": "Mock Region · shard 001",
+      "pc.server.time": 4980.0,
+      "pc.shard": "MOCK1A · 001",
+      "pc.shard.id": "mock_mock1a_00000000_001",
+      "pc.shard.number": "001"
+    },
     "values": {},
     "version": 9
   },
@@ -72440,6 +72745,7 @@
     "close_to_tray": false,
     "minimize_to_tray": false,
     "start_minimized": false,
+    "start_to_taskbar": false,
     "tray_available": true
   }
 }

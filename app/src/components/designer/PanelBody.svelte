@@ -50,7 +50,6 @@
   import { READY_TIMERS_TITLE, timersGone } from '@/lib/designer/timersPart';
   import { READY_DAYLIGHT_TITLE, daylightGone } from '@/lib/designer/daylightPart';
   import { SILENT_SHORT, neverShown, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
-  import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
   import TextElement from './elements/TextElement.svelte';
   import BarElement from './elements/BarElement.svelte';
@@ -271,7 +270,7 @@
 </script>
 
 <section
-  class={cn('cp', klass)}
+  class={['cp', klass]}
   {style}
   aria-labelledby="{uid}-title"
   data-frame={vars['--look-frame']}

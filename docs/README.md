@@ -56,6 +56,7 @@ updated: 2026-12-27
 - [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
 - [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
 - [UI/UX redesign: research and proposal](plans/specs/ui-ux-redesign.md)
+- [Setup: one wizard for every feature](plans/specs/feature-setup.md)
 - [StarOrg Instrument Design Language: overlays and MFD craft](plans/specs/instrument-design-language.md)
 - [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
 - [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)
@@ -107,6 +108,8 @@ updated: 2026-12-27
 - [Relay plugin (2.3): the telemetry relay leaves the app](plans/specs/relay-plugin.md)
 
 - [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)
+- [Global keys](plans/specs/hotkeys.md)
+- [Screen reader (OCR) that plugins extend (draft)](plans/specs/screen-reader.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
 - [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)

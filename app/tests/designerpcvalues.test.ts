@@ -9,6 +9,7 @@ import type { SignalWire, TelemetryPlace, TelemetrySignals } from '../src/lib/co
 import { pickableSignals, signalWords } from '../src/lib/designer/catalog.ts';
 import { addPanel, newDesign } from '../src/lib/designer/designs.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
+import { SERVER_IDS } from '../src/lib/designer/serverValues.ts';
 import { overlaySample } from '../src/lib/designer/overlayUse.ts';
 import { parseLogic } from '../src/lib/designer/pageLogic.ts';
 import { accepts, isBare, parsePanel, signalsOf, type Panel } from '../src/lib/designer/panel.ts';
@@ -109,12 +110,12 @@ test('no rule may name one: an editor rule, page logic, and no rule value has on
   assert.match(src('../src/components/designer/RuleBuilder.svelte'), /<SignalPicker[^\n]*plugins=\{false\}/);
 });
 
-test('the picker: a group of their own with the five a part can show; never where a rule asks', () => {
+test('the picker: a group of their own with the five a part can show, then those of the server; never where a rule asks', () => {
   assert.ok(!pickableSignals().some((x) => x.signals.some((d) => isPcId(d.id))), 'the list a rule picks from');
   const g = pickableSignals(() => true, '', true).find((x) => x.family === 'pc')!;
   assert.equal(g.label, PC_GROUP);
-  assert.deepEqual(g.signals.map((d) => d.id), ['pc.place', 'pc.place.full', 'pc.destination', 'pc.qt.floor', 'pc.qt.body']);
-  assert.deepEqual(g.signals.map((d) => signalWords(d.id)), ['Place', 'Full place', 'Destination', 'Quantum floor height', 'Quantum floor body']);
+  assert.deepEqual(g.signals.map((d) => d.id), ['pc.place', 'pc.place.full', 'pc.destination', 'pc.qt.floor', 'pc.qt.body', ...SERVER_IDS]);
+  assert.deepEqual(g.signals.slice(0, 5).map((d) => signalWords(d.id)), ['Place', 'Full place', 'Destination', 'Quantum floor height', 'Quantum floor body']);
   assert.deepEqual(pcOffered().map((d) => d.id), g.signals.map((d) => d.id));
   assert.ok(accepts('readout', pcDef('pc.place')!) && !accepts('bar', pcDef('pc.place')!));
 });

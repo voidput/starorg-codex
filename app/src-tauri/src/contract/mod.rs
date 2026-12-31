@@ -19,6 +19,7 @@ pub mod devices;
 pub mod finder;
 pub mod fleet;
 pub mod game_overlay;
+pub mod hotkeys;
 pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -35,6 +36,8 @@ pub mod mock_devices;
 pub mod mock_finder;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_game_overlay;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_hotkeys;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -70,6 +73,7 @@ pub mod real;
 pub mod refinery;
 pub mod relay;
 pub mod schema;
+pub(crate) mod server_values;
 pub mod settings_backup;
 pub mod signals;
 pub mod strings_query;
@@ -102,7 +106,8 @@ pub const DUMPERS_OFF: &str =
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the global keys the
+/// [`hotkeys::HotkeyBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; Settings backup the [`settings_backup::SettingsBackupBackend`] half;
 /// the Trade log the [`trade_log::TradeLogBackend`] half;
@@ -119,6 +124,7 @@ pub trait Backend:
     + lan::LanBackend
     + overlay::OverlayBackend
     + game_overlay::GameOverlayBackend
+    + hotkeys::HotkeyBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
@@ -449,6 +455,10 @@ pub trait Backend:
     fn window_settings(&self) -> CmdResult<WindowSettings>;
     /// Save the switches; the tray icon is added or removed at once.
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings>;
+    /// "Start StarOrg Codex when the PC starts", as the system has it now (crate::autostart).
+    fn autostart_status(&self) -> CmdResult<AutostartStatus>;
+    /// Write this copy's entry, or take the app's own entry out.
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus>;
 }
 
 /// Managed state: the selected backend.
@@ -609,6 +619,8 @@ commands! {
     storage_clean_old_caches(req: CleanOldCachesRequest) -> OldCachesCleaned;
     window_settings() -> WindowSettings;
     set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
+    autostart_status() -> AutostartStatus;
+    set_autostart(req: AutostartRequest) -> AutostartStatus;
 }
 
 /// Saves the settings, then zooms the window's webview to the saved interface size
@@ -822,6 +834,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_clean_old_caches,
             $crate::contract::window_settings,
             $crate::contract::set_window_settings,
+            $crate::contract::autostart_status,
+            $crate::contract::set_autostart,
             $crate::contract::telemetry::telemetry_status,
             $crate::contract::telemetry::telemetry_configure,
             $crate::contract::telemetry::telemetry_start,
@@ -981,6 +995,9 @@ macro_rules! contract_handler {
             $crate::contract::game_overlay::game_overlay_arrange_save,
             $crate::contract::game_overlay::game_overlay_arrange_end,
             $crate::contract::game_overlay::game_overlay_fov,
+            $crate::contract::hotkeys::hotkeys_status,
+            $crate::contract::hotkeys::hotkeys_set,
+            $crate::contract::hotkeys::hotkeys_configure,
             $crate::contract::packs::packs_list,
             $crate::contract::packs::packs_preview_file,
             $crate::contract::packs::packs_preview_folder,
@@ -1187,6 +1204,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_clean_old_caches",
     "window_settings",
     "set_window_settings",
+    "autostart_status",
+    "set_autostart",
     "telemetry_status",
     "telemetry_configure",
     "telemetry_start",
@@ -1346,6 +1365,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "game_overlay_arrange_save",
     "game_overlay_arrange_end",
     "game_overlay_fov",
+    "hotkeys_status",
+    "hotkeys_set",
+    "hotkeys_configure",
     "packs_list",
     "packs_preview_file",
     "packs_preview_folder",
@@ -1381,6 +1403,8 @@ mod tests_dev;
 mod tests_devices;
 #[cfg(test)]
 mod tests_game_overlay;
+#[cfg(test)]
+mod tests_hotkeys;
 #[cfg(test)]
 mod tests_joysticks;
 #[cfg(test)]

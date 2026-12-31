@@ -70,6 +70,7 @@
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import Empty from '@/components/common/Empty.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
@@ -486,7 +487,7 @@
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
     Turn it on under Settings > Add-ons > Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
-    {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
+    {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button><SetupLink only="telemetry" label="Set it up step by step" />{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
   <FullEmpty icon={Gauge} title="No 5.0 channel">None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.</FullEmpty>

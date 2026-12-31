@@ -53,6 +53,7 @@ updated: 2026-12-27
 - [[plans/specs/sc-telemetry-port|Port sc-telemetry and its local bridge into the app]] ([plain](plans/specs/sc-telemetry-port.md))
 - [[plans/specs/telemetry-relay|Telemetry relay: share chosen live data with a team's own relay]] ([plain](plans/specs/telemetry-relay.md))
 - [[plans/specs/ui-ux-redesign|UI/UX redesign: research and proposal]] ([plain](plans/specs/ui-ux-redesign.md))
+- [[plans/specs/feature-setup|Setup: one wizard for every feature]] ([plain](plans/specs/feature-setup.md))
 - [[plans/specs/instrument-design-language|StarOrg Instrument Design Language: overlays and MFD craft]] ([plain](plans/specs/instrument-design-language.md))
 - [[plans/specs/telemetry-xeon-port|Live telemetry page: more live info (ship, location, farm, session, long-term stats)]] ([plain](plans/specs/telemetry-xeon-port.md))
 - [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
@@ -104,6 +105,8 @@ updated: 2026-12-27
 - [[plans/specs/relay-plugin|Relay plugin (2.3): the telemetry relay leaves the app]] ([plain](plans/specs/relay-plugin.md))
 
 - [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
+- [[plans/specs/hotkeys|Global keys]] ([plain](plans/specs/hotkeys.md))
+- [[plans/specs/screen-reader|Screen reader (OCR) that plugins extend (draft)]] ([plain](plans/specs/screen-reader.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
 

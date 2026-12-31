@@ -474,6 +474,19 @@ impl GameLog {
         self.watches.set(defs);
     }
 
+    /// The shard's id the player is on now, and since when: `None` in the menu, after a disconnect
+    /// until the next join, and in an arena match.
+    pub fn server_now(&self) -> Option<(&str, Option<i64>)> {
+        let on = self.place == Some(marks::LogPlace::Game);
+        let shard = self.session.brief().shard.as_deref().filter(|_| on)?;
+        Some((shard, self.session.shard_ms()))
+    }
+
+    /// The login queue's own estimate (s), while the player waits in it.
+    pub fn queue_eta_s(&self) -> Option<i64> {
+        self.session.brief().queue_eta_s
+    }
+
     /// Counts, times and states only ([`marks`]): nothing of it names anything.
     pub fn log_now(&self) -> marks::LogNow {
         let s = self.session.brief();

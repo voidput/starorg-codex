@@ -5,9 +5,11 @@
  * (`TelemetrySignals.pc_values`, app/src-tauri/src/contract/pc_values.rs, the same ids); a stream, an
  * overlay, a phone, the relay, the bridge and a recording never do, and a part on one reads "Not
  * shown here" there. No rule may name one (rules.ts). A window can hide them (`hidePc`, viewer.ts
- * `VIEW_PLACES_KEY`). Pure; node tests (tests/designerpcvalues.test.ts).
+ * `VIEW_PLACES_KEY`). The server the player is on (`pc.shard`, `pc.region`) has a block of its own
+ * (serverValues.ts): the overlay over the game shows it too, and that switch leaves it alone. Pure; node tests (tests/designerpcvalues.test.ts).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry.ts';
+import { SERVER_IDS, SERVER_VALUES } from './serverValues.ts';
 import type { Family, SignalDef, SignalKind } from './signals.ts';
 
 const PREFIX = 'pc.';
@@ -40,7 +42,7 @@ export const PC_GROUP = 'This PC only';
 /** What the inspector says of a part bound to one. */
 export const PC_NOTE = "Shown on this PC's windows only";
 
-const entry = (id: string): PcValue | undefined => (Object.hasOwn(PC_VALUES, id) ? PC_VALUES[id] : undefined);
+const entry = (id: string): { kind: SignalKind; label: string; search?: string } | undefined => (Object.hasOwn(PC_VALUES, id) ? PC_VALUES[id] : Object.hasOwn(SERVER_VALUES, id) ? SERVER_VALUES[id] : undefined);
 
 /** What a `pc.*` id is; undefined for one this build lacks. */
 export function pcDef(id: string): SignalDef | undefined {
@@ -49,8 +51,10 @@ export function pcDef(id: string): SignalDef | undefined {
   return v && { id, family: 'pc' as string as Family, kind: v.kind, identity: false, since: 0, retired: null, verified: true, needsShip: false };
 }
 export const pcLabel = (id: string): string => entry(id)?.label ?? id;
+/** What else the picker's search finds it by. */
+export const pcSearch = (id: string): string => entry(id)?.search ?? '';
 /** Those the picker offers. */
-export const pcOffered = (): SignalDef[] => PC_IDS.filter((id) => entry(id)!.offered).map((id) => pcDef(id)!);
+export const pcOffered = (): SignalDef[] => [...PC_IDS.filter((id) => PC_VALUES[id]!.offered), ...SERVER_IDS].map((id) => pcDef(id)!);
 
 /** Stands for a block this window hides; told by identity, so no answer can look like it. */
 const HIDDEN: Record<string, SignalWire> = Object.freeze({});

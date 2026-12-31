@@ -505,6 +505,9 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   session, and KDE behaviour is not checked yet; X11 lets any program read the screen, so the
   focus rule is the app's own. How the "game in front" check works on each desktop
   ([game overlay](game-overlay.md) already reads it on KDE through KWin).
+- Proposed (2026-12-30, not agreed): the owner wants plugins to extend text reading. The
+  [screen reader](screen-reader.md) keeps this rule: the app reads the picture, a plugin names the
+  fields and gets checked numbers and listed words, never a picture or free text.
 - Residual: any program with the user's rights can already take pictures of the screen on X11
   and Windows; this rule only keeps the app and its plugins from adding one more way.
 

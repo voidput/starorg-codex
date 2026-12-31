@@ -118,7 +118,7 @@ export const LIVE_GROUP: NavGroup = {
     {
       id: 'tele-sharing',
       label: 'Sharing',
-      description: 'Send live telemetry to programs on this PC, your team or your phone',
+      description: 'Send live telemetry to programs on this PC, your phone or tablet, or a stream',
       key: '',
       children: [
         { id: 'share-bridge', label: 'Programs on this PC', description: 'The telemetry bridge: Stream Deck keys and dashboards read the live data', key: '' },

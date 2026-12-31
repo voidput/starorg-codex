@@ -2,7 +2,7 @@
 title: "Relay plugin (2.3): the telemetry relay leaves the app"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 
 # Relay plugin (2.3): the telemetry relay leaves the app
@@ -22,6 +22,13 @@ below was read again, and what came after the first draft is placed: room ids an
 the room check, the question before rejoining and the leave clock, squads. It also closes a hole
 in the migration (section 6, "Going back to 2.1 or 2.2"). A second, independent pass the same
 day is worked in (sandbox spec, header).
+
+**2026-12-30: the default changed ahead of the plugin** (owner). `relay` is out of `default` in
+`app/src-tauri/Cargo.toml`: a shipped build has no relay row, no page and no request, and leaves
+`[relay]`, the keyring entries and the signed-out marks as they are. The code is still there behind
+`--features relay`, and CI tests it. The plugin is not built, and neither is the note at the first
+start (section "At the first start of 2.3"): until then the app does not tell a 2.2 user that
+sharing stopped; the user guide and the release notes do.
 
 ## 1. The cut
 

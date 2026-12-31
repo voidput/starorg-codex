@@ -9,6 +9,8 @@
 import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
+import type { OnlyId } from '@/components/wizard/features';
+import { setupDone } from '@/lib/setupDone';
 import { screenOf } from '@/lib/palette';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
@@ -58,8 +60,22 @@ class AppState {
   channelName = $state<string | null>(null);
   job = $state<T.JobProgress | null>(null);
   busy = $state(false);
-  /** The wizard is open (first run, or re-run from Settings). */
+  /** The wizard is open (first run, or opened again at any time). */
   wizard = $state(false);
+  /** The one thing setup is open for ("Change" beside a feature); null: all of it. */
+  wizardOnly = $state<OnlyId | null>(null);
+  /** What had the keyboard when setup opened: it gets it back (App.svelte), unless setup closes to go somewhere else. */
+  wizardFrom: HTMLElement | null = null;
+  /** Open setup: all of it, or straight at one thing. */
+  openWizard(only: OnlyId | null = null): void {
+    this.wizardFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.wizardOnly = only;
+    this.wizard = true;
+  }
+  /** "Set up LIVE": the game text only. Someone who never finished the first setup goes on with that one, where it was left. */
+  setUpText(): void {
+    this.openWizard(this.overview?.first_run && !setupDone() ? null : 'strings');
+  }
   /** Current screen; `?screen=` deep-links it (headless renders). */
   screen = $state<ScreenId>(FIRST.screen);
   /** Cockpits opens its "Display settings" part on its next open (a link to the older Display window page). */
@@ -142,7 +158,8 @@ class AppState {
       this.job = p.phase === 'running' ? p : null;
     });
     await Promise.all([this.refresh(), this.loadSettings()]);
-    if (this.overview?.first_run) this.wizard = true;
+    // Someone who set up without the game text has no channel set up, and is done all the same.
+    if (this.overview?.first_run && !setupDone()) this.openWizard();
     else this.stepQueue();
   }
 

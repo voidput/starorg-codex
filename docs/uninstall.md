@@ -131,6 +131,13 @@ The app never edits your AI client's settings; you added the entry yourself
   `claude_desktop_config.json` (on Windows `%APPDATA%\Claude\claude_desktop_config.json`), then
   restart Claude Desktop.
 
+### Started with the PC?
+
+Only if you turned on **Settings > Look and window > Start StarOrg Codex when the PC starts**. Turn it
+off before you uninstall: that removes the entry. If you skipped it, delete it by hand:
+`~/.config/autostart/starorg-codex-autostart.desktop` on [Linux](linux.md#start-with-the-pc), or the
+value `StarOrg Codex` in the user's Run key on [Windows](windows.md#start-with-the-pc).
+
 ## 2. Remove the program
 
 ### Windows
