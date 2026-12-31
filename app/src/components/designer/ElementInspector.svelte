@@ -18,8 +18,9 @@
   import ActionPicker from './ActionPicker.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
   import InstrumentFields from './InstrumentFields.svelte';
+  import PressFields from './PressFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, PRESS_KINDS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
@@ -262,6 +263,10 @@
               <Input id="{uid}-it-{i}" class="h-8 w-24" placeholder="Label" maxlength={MAX_LABEL} disabled={readonly} value={it.label ?? ''} oninput={(e) => onpatch({ items: el.items.map((x, k) => (k === i ? { ...x, label: txt(e.currentTarget.value, MAX_LABEL) } : x)) }, `${index}.items.${i}`)} />
               <Button size="icon-sm" variant="ghost" aria-label="Remove lamp {i + 1}" disabled={readonly} onclick={() => onpatch({ items: el.items.filter((_, k) => k !== i) })}><X aria-hidden="true" /></Button>
             </div>
+            <details class="pl-2">
+              <summary class="text-muted-foreground cursor-pointer text-[12px]">Press: {[it.press?.tap ? humanName(it.press.tap) : '', it.press?.hold ? `hold for ${humanName(it.press.hold)}` : ''].filter(Boolean).join(', ') || 'none'}<span class="sr-only"> (lamp {i + 1})</span></summary>
+              <div class="pt-1.5 pb-2"><PressFields press={it.press} name={it.label ?? signalWords(it.signal)} {values} {readonly} onchange={(p, key) => onpatch({ items: el.items.map((x, k) => { if (k !== i) return x; const { press: _p, ...rest } = x; return p ? { ...rest, press: p } : rest; }) }, key && `${index}.items.${i}.${key}`)} /></div>
+            </details>
           {/each}
           <div><Button size="sm" variant="ghost" disabled={readonly || el.items.length >= MAX_LAMPS} onclick={() => (signalFor = { key: 'item', item: el.items.length })}><Plus aria-hidden="true" /> Lamp</Button></div>
         </fieldset>
@@ -359,6 +364,10 @@
       {/if}
       {#if 'at' in el && SIZED_KINDS.includes(el.kind as ElementKind)}
         {@render pickSelect('size', 'Text size', 'size' in el ? el.size : undefined, SIZES, { m: "The look's", l: 'Large', xl: 'Very large' })}
+      {/if}
+
+      {#if PRESS_KINDS.includes(el.kind as ElementKind)}
+        {#key index}<div class="border-t pt-3"><PressFields press={'press' in el ? el.press : undefined} {values} {readonly} onchange={(p, key) => onpatch({ press: p }, key && `${index}.${key}`)} /></div>{/key}
       {/if}
 
       <fieldset class="grid gap-1 border-t pt-3">

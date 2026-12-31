@@ -39,7 +39,7 @@ import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/design
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
   MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
-  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
+  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PRESS_KINDS, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
@@ -62,6 +62,10 @@ export interface Field {
   t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'ids' | 'at' | 'object' | 'list' | 'elements';
   req?: true;
   one?: true;
+  /** `object`: at least one of these fields, or it is dropped. */
+  some?: readonly string[];
+  /** `action`: never a dangerous one; it is dropped, kept or not. */
+  mild?: true;
   /** `null` says something here (elsewhere it is a value the parser refuses). */
   null?: true;
   about?: string;
@@ -102,6 +106,12 @@ const tones = list(MAX_TONES, {
 const marks = (about: string) => list(MAX_MARKS, { at: req(number(-1e9, 1e9)), tone: oneOf(TONES) }, about);
 const enabled = object({ when: req(rule()), reason: text(MAX_BANNER_TEXT, 'Why it cannot be pressed now.') }, 'Pressable only while the rule holds.');
 const format = oneOf(FORMATS);
+/** An indicator's own press (PRESS_KINDS, and each lamp of `lamps`). */
+const press: Field = { some: ['tap', 'hold'], ...object({
+  tap: { ...action, about: 'Sent by a tap. A dangerous one is held 1 s to arm instead and leaves no `hold`.' },
+  hold: { ...action, mild: true, about: 'Sent by letting go after 0.6 s. Never a dangerous one.' },
+  enabled,
+}, 'The indicator is also a button: `tap`, `hold` or both, one action a press. It shows its reading as before, with a thin edge and a corner mark; at least 44 px each way for touch. Never pressed on a stream, over the game or in a draft. Prefer a `button` where nothing is read.') };
 const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
 
 /** Every element kind this build draws: what it is for, and its own fields. */
@@ -113,7 +123,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   tape: { about: 'A moving scale (heading, speed, height).', fields: { signal: req(signal('tape')), step: number(0.1, 10_000), span: number(1, 100_000, 'How much of the scale shows.') } },
   compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
   lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },
-  lamps: { about: 'Several lamps in columns.', fields: { items: req(list(MAX_LAMPS, lamp, undefined, 1)), columns: int(1, 8) } },
+  lamps: { about: 'Several lamps in columns.', fields: { items: req(list(MAX_LAMPS, { ...lamp, press }, undefined, 1)), columns: int(1, 8) } },
   shield: { about: 'The shield faces around the ship.', fields: { signal: req(signal('shield')), total: bool('Also the total.'), recharge: bool('false hides the seconds until each face starts to recharge after a hit. Shown without it, where the part is large enough.') } },
   spark: { about: 'One value over time, small.', fields: { signal: req(signal('spark')), window_s: int(10, 3600) } },
   timer: { about: 'Time left or a moment.', fields: { signal: req(signal('timer')), label, done_text: text(MAX_LABEL) } },
@@ -165,6 +175,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   qt_floor: { about: 'How high to climb before quantum travel can start: in SCM a quiet line ("QT min 21 km est."), in NAV the climb left with a bar and why no jump starts ("Too low", "Blocked by atmosphere (est.)"), "QT clear est." above it. An estimate from the game data this PC read. This PC\'s own windows only: "Not shown here" on a paired device, over the game and on a stream, and "Hidden on this window" where the player turned places off. Binds no signal.', fields: {} },
   jump_view: { about: 'A quantum jump as a picture, from `ship.quantum.*` (binds no signal): while the drive calibrates a dot draws a portal\'s outline (the spool fills its faint track first); calibrated, it closes and flares once ("Ready to jump"); on engage it opens into a tunnel with the time left under it, and distance and progress where the build sends them; in the last 12 seconds a marker grows in the middle; in the cooldown it dims. Drive off or no data: the quiet face, no portal. Moves only while calibrating or in quantum, at most 30 frames a second, never over the game, on a stream, in a look without motion or under reduced motion: there it is a still picture with the same words.', fields: { style: oneOf(JUMP_STYLES, 'The portal\'s shape: `auto` (or absent) the maker\'s of a ship maker look and a neutral ring for any other look; `ring` or a maker id for that one always.') } },
 };
+
+for (const k of PRESS_KINDS) ELEMENTS[k].fields.press = press;
 
 /** The fields every element has. */
 export const COMMON: Fields = {

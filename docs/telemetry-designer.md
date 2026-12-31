@@ -153,6 +153,30 @@ Start from a template at the top of *Controls* and change its words, action and 
   what you do. It can also open the overview of all pages, or go **Back to the page above**. It sends
   nothing to the game, so it also works on a view-only screen.
 
+#### Indicators that press
+
+A lamp, a lamp of a grid, a readout, bar, gauge, tape, compass, dial, rings and bars, shield, ship diagram,
+timer, steps or progress can also be a button. Choose it and set **Press**: a **Tap action**, a **Hold
+action**, or both, and if you like a rule for when it can be pressed. It still shows its reading, and its
+colour is only ever what it reads.
+
+- **What you see**: a thin edge and a mark at the lower right: a filled corner for a tap, a ring for a hold,
+  a ring with "!" for a dangerous action. A dashed edge means it cannot be pressed now; one dashed mark, that
+  this one action cannot be sent.
+- **Tap and hold**: a hold takes 0.6 seconds and is sent when you let go. Let go earlier, slide off or
+  press Escape and nothing is sent. A finger that swipes to another page sends nothing either; once a hold is
+  ready the page no longer turns. With only a hold action a tap sends nothing and says what to hold for.
+- **Dangerous actions** can only be the tap action. They are then held for 1 second and sent when you let
+  go, and leave no hold action beside them.
+- **Shields, weapons and G-safe off, doors open and unlocked** are held, not tapped, as on a button. Beside a
+  hold action a tap leaves that half out: use the "on" action as the tap and the "off" action as the hold.
+- **Keyboard**: Tab to it, Enter or Space for the tap, held down for the hold. A screen reader says the
+  reading, then what a press does.
+- A view-only screen, a stream, the overlay over the game and a draft show the indicator alone. A paired
+  device needs its own permission to press, as for buttons.
+- For touch make it at least 44 px each way; the editor says when it is smaller. An older version of the app
+  shows the indicator without its press.
+
 **Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
 one in force is lit. On and Critical only also choose In app + sound under
 [Notifications](#notifications), so you hear what you picked; with Off the alerts still show. It
@@ -403,9 +427,9 @@ choice is kept on this PC only.
 about your screens; a design carries the panels and the look of yours it uses.
 
 **Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
-shows what it holds before anything is saved: every button, and every state and choice of one, as what
+shows what it holds before anything is saved: every button and every press of an indicator, and every state and choice of one, as what
 it shows beside the action it really presses (relabelled ones marked), dangerous actions removed unless you tick to keep them
-(they still ask every time), signals about who you are (shown as "Not shown here" on every
+(a button still asks every time, an indicator has to be held for 1 second first), signals about who you are (shown as "Not shown here" on every
 screen), anything that needs a newer version, and a look's contrast failures. An import is always
 added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
 turns on Allow game actions or any other switch.

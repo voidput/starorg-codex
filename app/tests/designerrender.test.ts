@@ -9,7 +9,7 @@ import { ELEMENT_KINDS } from '../src/lib/designer/panel.ts';
 const dir = new URL('../src/components/designer/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), 'utf8');
 const elements = readdirSync(new URL('elements/', dir)).filter((f) => f.endsWith('.svelte'));
-const CSS = ['customPanel.css', 'controls.css', 'instruments.css', 'team.css', 'jumpView.css'];
+const CSS = ['customPanel.css', 'controls.css', 'press.css', 'instruments.css', 'team.css', 'jumpView.css'];
 const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), ...CSS.map(read), ...elements.map((f) => read(`elements/${f}`))].join('\n');
 
 test('styles come only from the look: no app theme colour in the renderer', () => {
@@ -20,10 +20,16 @@ test('styles come only from the look: no app theme colour in the renderer', () =
   for (const m of css.matchAll(/#[0-9a-f]{3,8}\b/gi)) assert.equal(m[0], '#000', m[0]);
 });
 
-test('no new way to press: buttons are the existing ActionButton; nothing calls a trigger', () => {
+test('no new way to press: buttons are the existing ActionButton, an indicator\'s press the same gate; nothing calls a trigger', () => {
   const key = read('elements/ControlKey.svelte');
   assert.match(key, /import ActionButton from '@\/components\/telemetry\/controls\/ActionButton.svelte'/);
-  assert.doesNotMatch(all, /telemetryApi|\.trigger\(|controls\.tap\(|invoke\(/);
+  const press = read('elements/PressKey.svelte');
+  assert.doesNotMatch(all.replace(press, ''), /telemetryApi|\.trigger\(|controls\.(tap|arm)\(|invoke\(/);
+  // An indicator's press carries two actions, so it is no ActionButton: it takes the same hold machine and controls store, and sends in one place.
+  assert.match(press, /new HoldPress\(/);
+  assert.doesNotMatch(press, /telemetryApi|\.trigger\(|invoke\(|setInterval/);
+  assert.equal(press.match(/controls\.(tap|arm)\(/g)!.length, 2);
+  assert.match(press, /\{#if !pressable\}\s*<span class="cp-press" data-still/);
   // The one component that holds ActionButton is ControlKey; a preview and a view-only screen draw KeyStill.
   for (const f of elements) if (f !== 'ControlKey.svelte') assert.doesNotMatch(read(`elements/${f}`), /<ActionButton/, f);
   assert.match(read('elements/ButtonElement.svelte'), /\{#if preview \|\| !pressable\}\s*<KeyStill(?:(?!ControlKey)[\s\S])*\{:else\}\s*<ControlKey/);

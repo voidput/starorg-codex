@@ -401,6 +401,17 @@ impl Check<'_> {
             }
             "bool" if !v.is_boolean() => bad(self, "true or false".into()),
             "signal" => self.signal(path, v, f["use"].as_str()),
+            // A press's hold: the parser drops a dangerous one, whatever the player ticks.
+            "action"
+                if f["mild"] == true
+                    && part("dangerous").as_array().is_some_and(|a| a.contains(v)) =>
+            {
+                self.say(
+                    path,
+                    "dangerous_action",
+                    format!("{}: dropped, also when the player keeps dangerous ones; only the tap may be dangerous", shown(v)),
+                );
+            }
             "action" => self.action(path, v),
             "icon" => {
                 if !part("icons").as_array().is_some_and(|a| a.contains(v)) {
@@ -464,7 +475,23 @@ impl Check<'_> {
             },
             // Said by `elements`, which knows what it has to be inside of.
             "at" => {}
-            "object" if f["fields"].is_object() => self.object(path, v, table(&f["fields"])),
+            "object" if f["fields"].is_object() => {
+                self.object(path, v, table(&f["fields"]));
+                let some = f["some"].as_array().map_or(&[][..], Vec::as_slice);
+                if let Some(o) = v.as_object()
+                    && !some.is_empty()
+                    && !some
+                        .iter()
+                        .any(|k| k.as_str().is_some_and(|k| o.contains_key(k)))
+                {
+                    let names: Vec<&str> = some.iter().filter_map(Value::as_str).collect();
+                    self.say(
+                        path,
+                        "missing",
+                        format!("at least one of {}: dropped without", names.join(", ")),
+                    );
+                }
+            }
             "list" => self.list(path, v, f),
             "elements" => self.elements(path, v, 0, [0, 0, 24, 24]),
             _ => {}

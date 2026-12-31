@@ -24,6 +24,7 @@ import {
   PANEL_FORMAT,
   PANEL_GRID,
   PANEL_VERSION,
+  PRESS_KINDS,
   accepts,
   parsePanel,
   toStored,
@@ -616,6 +617,7 @@ export function changeKind(panel: Panel, ref: LayerRef, i: number, kind: Element
   const next = newElement(kind, el.at, signal);
   if ('label' in el && el.label && kind !== 'text' && kind !== 'frame') (next as { label?: string }).label = el.label;
   if ('show' in el && el.show) (next as { show?: unknown }).show = el.show;
+  if ('press' in el && el.press && PRESS_KINDS.includes(kind)) (next as { press?: unknown }).press = el.press;
   return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? next : e)) as Element[]);
 }
 
@@ -726,8 +728,10 @@ export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: n
     const el = elementAtPath(panel, target);
     const what = el ? `${elementName(el)}: ` : i.path ? `${i.path}: ` : '';
     // A bad value of a field the element cannot be without (its lamps, cases or words) drops it too.
-    const drops = BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path)));
-    const words = i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
+    // What is wrong with an indicator's press drops the press, never the indicator.
+    const press = /\.press(\.|$)/.test(i.path);
+    const drops = !press && (BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
+    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
     return { path: i.path, text: `${what}${words}${i.detail && i.code !== 'too_many' && i.code !== 'wrong_kind' ? ` (${i.detail})` : ''}`, blocking: drops, target };
   });
   for (const n of r.newer) {

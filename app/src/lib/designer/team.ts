@@ -35,6 +35,8 @@ export interface HelpHost {
 }
 /** How long the key is held before it calls. */
 export const HELP_HOLD_MS = 600;
+/** A finger that went further than this from where it began is no press (as hold.ts `SLOP_PX`). */
+export const HELP_SLOP_PX = 12;
 
 export const TEAM_LABEL = { party: 'PARTY', fleet: 'FLEET', target: 'TARGET', help: 'NEED HELP', squad: 'MY SQUAD' } as const;
 

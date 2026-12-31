@@ -18,6 +18,7 @@
    * or not, the "Following what you do" words are for screen readers only.
    */
   import { setContext, tick, untrack, type Snippet } from 'svelte';
+  import { keepDragsQuiet, setSwipedPage } from '@/lib/cockpit/swipePage';
   import type { PageNav } from '@/lib/designer/keys';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -158,6 +159,7 @@
     }
   }
 
+  setSwipedPage();
   // Swipe between pages on touch (a horizontal fling or a drag past a fifth of the width).
   let start: { x: number; y: number; t: number; id: number } | null = null;
   function down(e: PointerEvent) {
@@ -167,7 +169,8 @@
   function up(e: PointerEvent) {
     const s = start;
     start = null;
-    if (!s || s.id !== e.pointerId) return;
+    // Prevented: an indicator's or key's hold was ready under this finger (holdPress.svelte.ts `swiped`), so it is no swipe.
+    if (!s || s.id !== e.pointerId || e.defaultPrevented) return;
     const by = swipeStep(e.clientX - s.x, e.clientY - s.y, (e.currentTarget as HTMLElement).clientWidth, e.timeStamp - s.t);
     if (by) step(by);
   }
@@ -220,7 +223,7 @@
     </div>
   {/if}
   <div class="relative min-h-0 flex-1">
-  <div id="{uid}-page" inert={all} role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="h-full p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
+  <div {@attach keepDragsQuiet} id="{uid}-page" inert={all} role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="h-full p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} hidePc={!places.on} tabsOf="{win}|{design.id}|{page.id}" bind:dropped />
   </div>
   {#if all}<PageOverview pages={design.pages} current={ids[pi]!} {look} name={design.name} history={win === 'device'} onpick={(id) => open(id)} onclose={() => (all = false)} />{/if}
