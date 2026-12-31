@@ -24,12 +24,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Version of what a summary holds and how it is worked out. Bump it when a kept value
-/// changes meaning: summaries of another version (or of another [`GAMEDATA_SCHEMA`]) are
-/// dropped, so an app update never shows as a change of the game.
+/// changes meaning: summaries of another version (or of a [`GAMEDATA_SCHEMA`] that gives other
+/// values, see [`EARLIER_SCHEMA_FROM`]) are dropped, so an app update never shows as a change of
+/// the game.
 pub const FACTS: u32 = 2;
 /// The oldest [`GAMEDATA_SCHEMA`] whose game data gives the same summary as today's for the
-/// same build: a cache entry from it on can stand in as the build before
-/// (`cache::earlier_entry`). Schemas 12 and 13 only added values no summary reads (a
+/// same build: summaries made from it on are kept ([`File::load`]), and a cache entry can stand in
+/// as the build before (`cache::earlier_entry`). Schemas 12 and 13 only added values no summary reads (a
 /// contract's ace chance; bombs, countermeasures and bomb rack figures). Raise it to the new
 /// number with any schema bump that changes a value [`Summary::of`] reads.
 pub const EARLIER_SCHEMA_FROM: u32 = 11;
@@ -506,7 +507,10 @@ impl File {
             .flatten()
             .and_then(|b| gz::decompress(&b, MAX_PLAIN).ok())
             .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
-            .filter(|f| f.facts == (FACTS, GAMEDATA_SCHEMA))
+            .filter(|f| {
+                let (facts, schema) = f.facts;
+                facts == FACTS && (EARLIER_SCHEMA_FROM..=GAMEDATA_SCHEMA).contains(&schema)
+            })
             .unwrap_or_default()
     }
 

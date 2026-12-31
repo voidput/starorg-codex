@@ -383,6 +383,16 @@ fn the_file_round_trips_drops_other_rules_and_keeps_to_its_cap() {
     old.facts.0 += 1;
     old.save(&p).unwrap();
     assert_eq!(File::load(&p), File::default(), "made by other rules");
+    // Another game data schema: kept while it summarises the same, as a cache entry is.
+    let of_schema = |schema| {
+        let mut o = f.clone();
+        o.facts.1 = schema;
+        o.save(&p).unwrap();
+        File::load(&p).has("1.0", "1.0")
+    };
+    assert!(of_schema(EARLIER_SCHEMA_FROM));
+    assert!(!of_schema(EARLIER_SCHEMA_FROM - 1), "it gave other values");
+    assert!(!of_schema(GAMEDATA_SCHEMA + 1), "a newer app's");
     std::fs::write(&p, b"not gzip").unwrap();
     assert_eq!(File::load(&p), File::default());
 
