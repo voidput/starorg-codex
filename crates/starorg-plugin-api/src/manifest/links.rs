@@ -158,6 +158,12 @@ fn in_a_label(c: char) -> bool {
     ) || (c.is_alphanumeric() && !no_letter(c))
 }
 
+/// Only what a label may have, and no `''`. The words of a private plugin's options are held to it
+/// too: the review shows them in quotes as well.
+pub fn plain_label(text: &str) -> bool {
+    text.chars().all(in_a_label) && !text.contains("''") && text.chars().any(char::is_alphanumeric)
+}
+
 /// A label stands in quotes beside the app's own words: nothing in it looks like the end of them,
 /// draws nothing, or reorders text.
 fn label(t: &Table, at: &str, rule: Rule) -> Result<String, ManifestError> {

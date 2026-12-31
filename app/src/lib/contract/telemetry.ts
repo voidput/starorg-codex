@@ -1507,7 +1507,7 @@ export type SignalWire =
   | number
   | string
   | number[]
-  | { special: 'na' | 'no_ship' | 'needs_log' }
+  | { special: 'na' | 'no_ship' | 'needs_log' | 'stale' }
   | { key: string; on: boolean | null; pending: boolean; caution: boolean }
   | { active: boolean; value: number | null }
   | { count: number };
@@ -1523,7 +1523,7 @@ export interface TelemetrySignals {
   values: Record<string, SignalWire>;
   /**
    * The live values of the plugins that run, by id (`plugin.<slug>.<name>`), encoded as a signal's:
-   * `null` not set yet, `{special: 'na'}` not available. Only this PC's own windows get the block; no signals.
+   * `null` not set yet, `{special: 'na'}` not available, `{special: 'stale'}` not set again in time. Only this PC's own windows get the block; no signals.
    */
   plugin_values?: Record<string, SignalWire>;
   /**

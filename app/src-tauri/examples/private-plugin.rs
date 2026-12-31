@@ -15,10 +15,12 @@ use std::sync::Arc;
 
 use starorg_codex_app::plugins::sandbox::private::LIMITS;
 use starorg_codex_app::plugins::sandbox::slots::DEFAULT_MEMORY;
-use starorg_plugin_api::Manifest;
+use starorg_plugin_api::{ContentGrant, Manifest};
 use starorg_plugin_host::bundle;
+use starorg_plugin_host::content::check_values;
 use starorg_plugin_host::package::{Member, hex, read_private_package, sha256};
 use starorg_plugin_host::private::{KeySafe, KeyStore, Reserved, SafeError};
+use starorg_plugin_host::review::content_counts;
 use starorg_plugin_host::sandbox::Granted;
 use starorg_plugin_wasm::Module;
 
@@ -62,27 +64,65 @@ fn pack(folder: &Path, out: &Path) -> Done<()> {
     let text = String::from_utf8(read(&folder.join("plugin.toml"))?)?;
     let manifest = Manifest::parse(&text).map_err(|e| format!("plugin.toml: {e}"))?;
     let mut files = vec![("plugin.toml", text.into_bytes())];
-    // The code as it is, or its text form.
-    let code = folder.join("plugin.wasm");
-    let wasm = if code.exists() {
-        read(&code)?
-    } else {
-        wat::parse_file(folder.join("plugin.wat"))?
-    };
-    files.push(("plugin.wasm", wasm));
+    // The code as it is, or its text form. A plugin of cockpit content alone has none.
+    let (code, source) = (folder.join("plugin.wasm"), folder.join("plugin.wat"));
+    if code.exists() {
+        files.push(("plugin.wasm", read(&code)?));
+    } else if source.exists() || !manifest.capabilities.is_content_only() {
+        files.push(("plugin.wasm", wat::parse_file(source)?));
+    }
+    let content = documents(folder, &manifest)?;
     for member in [Member::License, Member::Notices, Member::Icon] {
         let path = folder.join(member.path());
         if member.required() || path.exists() {
             files.push((member.path(), read(&path)?));
         }
     }
-    let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (*n, b.as_slice())).collect();
+    let members = files.iter().map(|(n, b)| (*n, b.as_slice()));
+    let documents = content.iter().map(|(n, b)| (n.as_str(), b.as_slice()));
+    let files: Vec<(&str, &[u8])> = members.chain(documents).collect();
     std::fs::create_dir_all(out)?;
     let name = format!("{}-{}.scplugin", manifest.id, manifest.version);
     let path = out.join(name);
     std::fs::write(&path, zip(&files)?)?;
     println!("{}\n{}", manifest.version, path.display());
     Ok(())
+}
+
+/// `content/<kind>/<name>.json` of every kind the manifest names. Everything in those folders
+/// goes in, so that a file the app refuses is said by the check and not left out.
+fn documents(folder: &Path, manifest: &Manifest) -> Done<Vec<(String, Vec<u8>)>> {
+    let mut out = Vec::new();
+    for kind in &manifest.capabilities.content {
+        let at = folder.join("content").join(kind.as_str());
+        let files = std::fs::read_dir(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+        for file in files {
+            let path = file?.path();
+            let name = path.file_name().and_then(|n| n.to_str());
+            let name = name.ok_or("a file in content/ has no plain name")?;
+            let body = read(&path)?;
+            serde_json::from_slice::<serde::de::IgnoredAny>(&body)
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+            let at = format!("content/{}/{name}", kind.as_str());
+            // The app refuses it as well, without the name of the file.
+            if !check_values(&body, &manifest.values) {
+                let why = "every live value has to be `plugin.self.<name>`, with a name that \
+                           plugin.toml declares";
+                return Err(format!("{at}: {why}").into());
+            }
+            out.push((at, body));
+        }
+    }
+    out.sort();
+    for kind in ContentGrant::ALL {
+        let there = folder.join("content").join(kind.as_str()).exists();
+        if there && !manifest.capabilities.content.contains(&kind) {
+            let kind = kind.as_str();
+            let why = format!("content/{kind} is there, and `content` in plugin.toml lacks it");
+            return Err(why.into());
+        }
+    }
+    Ok(out)
 }
 
 fn put_together(package: &Path, out: &Path) -> Done<()> {
@@ -127,8 +167,10 @@ fn check(zip: &Path, key: &Path) -> Done<()> {
     if !package.manifest.fits_app(app) {
         return Err(format!("It needs a newer version of StarOrg Codex than {app}.").into());
     }
-    let wasm = package.member(Member::Wasm).ok_or("it has no code")?;
-    Module::load_capped(wasm, DEFAULT_MEMORY).map_err(|e| format!("plugin.wasm: {e}"))?;
+    let wasm = package.member(Member::Wasm);
+    if let Some(wasm) = wasm {
+        Module::load_capped(wasm, DEFAULT_MEMORY).map_err(|e| format!("plugin.wasm: {e}"))?;
+    }
 
     println!(
         "Good: the app takes this file from somebody who has added the key {}.",
@@ -141,7 +183,10 @@ fn check(zip: &Path, key: &Path) -> Done<()> {
         "File     {} (SHA-256 of the package)",
         hex(&sha256(&bundle.package))
     );
-    println!("Code     {} bytes", wasm.len());
+    match wasm {
+        Some(wasm) => println!("Code     {} bytes", wasm.len()),
+        None => println!("Code     none: cockpit content alone"),
+    }
     println!("It asks for:");
     let asks = Granted::asked(&package.manifest);
     for grant in &asks {
@@ -149,6 +194,15 @@ fn check(zip: &Path, key: &Path) -> Done<()> {
     }
     if asks.is_empty() {
         println!("  nothing");
+    }
+    if !package.content().is_empty() {
+        println!("It brings {}:", content_counts(package.content()));
+        for item in package.content() {
+            println!("  {}", item.path());
+        }
+    }
+    for f in &package.manifest.settings {
+        println!("Its option {:?} is off at first.", f.label);
     }
     Ok(())
 }

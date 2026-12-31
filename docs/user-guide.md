@@ -3985,6 +3985,11 @@ server or Developer tools first notes the memory their workers use.
 **Options** on its page while it is on, such as Developer tools' **Model exports**. They are
 kept in `config.toml` under `[plugins."<plugin id>"]` and never start or stop the plugin.
 
+**Cockpit content.** In a build that can install plugins, one may bring themes, widgets, screens and
+overlay templates. While it is on they are in the designer's lists under **Plugin: <name>**. An
+overlay is used as a copy of your own; a screen can also be opened as it is. Off or uninstalled, a design that uses its widget keeps the
+place and says what is missing ([private plugins](private-plugins.md)).
+
 A plugin that is **off** is its switch and one line. Everything else of it is gone from the app, or
 is one line such as "Telemetry bridge is off." with a link to that switch. Turn it **on** and its
 page shows its state and its own settings, as closed parts with a line each that says what is set;

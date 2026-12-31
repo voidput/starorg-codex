@@ -1150,7 +1150,7 @@ fn options_hold_only_declared_keys() {
     let slots = with_switches();
     let (rt, plugin) = runtime_and_plugin(slots, data.path(), &options);
     let stub = Manifest::parse(slots[0].stub).unwrap();
-    let got: Vec<_> = plugin.switches(&stub).into_iter().collect();
+    let got: Vec<_> = plugin.switches(&stub, &[]).into_iter().collect();
     assert_eq!(
         got,
         [("sharing".to_string(), true), ("sounds".to_string(), true)]
@@ -1232,7 +1232,9 @@ fn private_slots_fit_the_totals() {
         let stub = Manifest::parse(slot.stub).unwrap();
         assert_eq!(stub.id.as_str(), slot.id);
         assert_eq!(stub.name, format!("Private plugin {}", n + 1));
-        assert_eq!(within_private_maximum(&stub, |_| true), Ok(()));
+        let mut bare = stub.clone();
+        bare.settings.clear();
+        assert_eq!(within_private_maximum(&bare, |_| true), Ok(()));
         assert!(stub.capabilities.storage <= Some(MAX_SLOT_STORAGE));
         assert!(
             stub.capabilities.net.is_empty(),

@@ -346,7 +346,10 @@ impl Registry {
                 if !id.as_str().starts_with(PRIVATE_SLOT_PREFIX) {
                     refuse("this is not the id of a private slot".into());
                 }
-                if let Err(e) = within_private_maximum(&manifest, |_| true) {
+                // Its switches are the app's own ("Sharing"), whose names no package may take.
+                let mut stub = manifest.clone();
+                stub.settings.clear();
+                if let Err(e) = within_private_maximum(&stub, |_| true) {
                     refuse(e.to_string());
                 }
             } else if p.origin.party(manifest.party) != Party::First {

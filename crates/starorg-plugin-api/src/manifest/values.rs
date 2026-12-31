@@ -16,6 +16,8 @@ pub const MAX_VALUE_KEYS: usize = 8;
 pub const MAX_VALUE_KEY: usize = 16;
 /// Longest text of a `text` value, in characters.
 pub const MAX_VALUE_CHARS: u16 = 48;
+/// Longest `stale_after`, in seconds: a day.
+pub const MAX_STALE_AFTER: u32 = 86_400;
 
 /// What a value is. A closed list: alerts, pulses, times and ratio lists mean something in the
 /// app that a plugin must not borrow.
@@ -43,6 +45,9 @@ pub enum ValueKind {
 pub struct ValueDecl {
     pub name: String,
     pub kind: ValueKind,
+    /// Seconds after which a value that was not set again is not shown any more. `None`: it
+    /// counts until the plugin sets another or ends.
+    pub stale_after: Option<u32>,
 }
 
 /// 1 to [`MAX_VALUE_NAME`] of `a-z 0-9 _`.
@@ -83,12 +88,32 @@ pub(super) fn parse(
             let Value::Table(f) = v else {
                 return Err(wrong_type(at, "a table", v));
             };
+            // Every kind may have it; `kind` knows its own keys only.
+            let mut own = f.clone();
+            own.remove("stale_after");
             Ok(ValueDecl {
                 name: name.clone(),
-                kind: kind(f, &at)?,
+                kind: kind(&own, &at)?,
+                stale_after: stale_after(f, &at)?,
             })
         })
         .collect()
+}
+
+fn stale_after(f: &Table, at: &str) -> Result<Option<u32>, ManifestError> {
+    let key = path(at, "stale_after");
+    match f.get("stale_after") {
+        None => Ok(None),
+        Some(Value::Integer(n)) => u32::try_from(*n)
+            .ok()
+            .filter(|n| (1..=MAX_STALE_AFTER).contains(n))
+            .map(Some)
+            .ok_or_else(|| {
+                let why = format!("must be 1 to {MAX_STALE_AFTER} seconds");
+                err(key, Rule::Values, why)
+            }),
+        Some(other) => Err(wrong_type(key, "a whole number", other)),
+    }
 }
 
 fn kind(f: &Table, at: &str) -> Result<ValueKind, ManifestError> {

@@ -13,7 +13,7 @@ use starorg_plugin_host::content::ContentItem;
 use starorg_plugin_host::installed::{self, Installed, InstalledError, installed_path};
 use starorg_plugin_host::package::{KeyId, Member, Package, PackageError};
 use starorg_plugin_host::private::{KeyStore, Unread, is_private_slot};
-use starorg_plugin_host::sandbox::{Failure, PackageFacts, PackageState, package_state};
+use starorg_plugin_host::sandbox::{Failure, PackageFacts, PackageState, package_state, values};
 use starorg_plugin_wasm::{LoadError, Module};
 
 use super::engine::{Loaded, load_failure};
@@ -61,6 +61,8 @@ pub struct Checked {
     /// `None`: a package of content only.
     wasm: Option<Vec<u8>>,
     content: Vec<ContentItem>,
+    /// The id inside a private plugin's package.
+    own: Option<PluginId>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -272,6 +274,7 @@ impl Packages {
         Ok(Checked {
             sha256: package.sha256,
             content: package.content().to_vec(),
+            own: package.own_id().cloned(),
             manifest: package.manifest,
             wasm,
         })
@@ -319,6 +322,23 @@ impl Checked {
 
     pub fn data_schema(&self) -> u32 {
         self.manifest.capabilities.data_schema
+    }
+
+    /// Whose its value ids are.
+    pub fn slug(&self) -> Option<String> {
+        values::slug_of(self.own.as_ref(), &self.manifest.id)
+    }
+
+    /// What the ids of its documents are made of: a private plugin's own id, so that a design
+    /// finds them again in the other place.
+    pub fn names_documents(&self) -> &str {
+        self.own.as_ref().unwrap_or(&self.manifest.id).as_str()
+    }
+
+    /// The keys of a private plugin's own switches.
+    pub fn switches(&self) -> Vec<String> {
+        let own = self.own.is_some().then_some(&self.manifest.settings);
+        own.into_iter().flatten().map(|f| f.key.clone()).collect()
     }
 
     /// The live values it declares, in name order.

@@ -81,6 +81,9 @@ impl Desk {
 }
 
 impl Side for Desk {
+    fn keep_switches(&self, _: &PluginId, _: &[String]) -> Result<(), String> {
+        Ok(())
+    }
     fn now(&self) -> u64 {
         lock(&self.0).now
     }
@@ -909,7 +912,7 @@ fn lines_for_data_values_content_memory() {
     assert_eq!(shown, ["p", "m"]);
     s.app.install(t.number, None).unwrap();
     let asks = s.app.view(&id(LIGHTS)).unwrap().asks.unwrap();
-    assert_eq!((asks.content, asks.memory), ([2, 1, 1], Some(64 << 20)));
+    assert_eq!((asks.content, asks.memory), ([2, 1, 1, 0], Some(64 << 20)));
     // What every plugin gets is not worth a line.
     let small = s.review(&pack_of(OTHER, "1.0.0", "memory = \"16MiB\"", "", &[]));
     assert!(small.unwrap().review.lines.is_empty());
@@ -2243,6 +2246,54 @@ fn links_and_buttons_are_said_and_asked_again_when_they_change() {
     for (caps, rule) in [("links = true", Rule::Links), ("opens = true", Rule::Opens)] {
         let want = Refusal::Package(PackageError::Manifest(rule));
         assert_eq!(refused(caps), want, "{caps}");
+    }
+}
+
+/// A package with everything of its own: an update marks what is new, and only that.
+#[test]
+fn an_update_marks_each_kind_by_itself() {
+    const ALL: &str = "values = 1\ncontent = [\"looks\"]\nlinks = true\nopens = true\n\
+        [values.a]\nkind = \"count\"\n\
+        [settings.loud]\ntype = \"bool\"\nlabel = \"Loud\"\ndefault = false\n\
+        [links.show]\nlabel = \"Show it\"\nopens_page = true\n\
+        [opens.mine]\nlabel = \"Mining\"\nscreen = \"mining\"\n";
+    let o = own();
+    o.add(&o.key);
+    let bundle = |version: &str, caps: &str| {
+        let toml = toml(SHARE, version, caps);
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("plugin.toml", toml.as_bytes()),
+            ("plugin.wasm", b"\0asm\x01\0\0\0"),
+            ("LICENSE", b"MIT"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+            ("content/looks/a.json", b"{}"),
+        ];
+        if caps.contains("overlays") {
+            files.push(("content/overlays/a.json", b"{}"));
+        }
+        o.key.bundle(version, &files)
+    };
+    let marks = |bundle: &[u8]| {
+        let r = o.s.app.review_bundle(bundle).unwrap().review;
+        r.lines.iter().map(|l| (l.kind, l.more)).collect::<Vec<_>>()
+    };
+    let kinds = ["values", "content", "options", "links", "opens"];
+    assert_eq!(marks(&bundle("1.0.0", ALL)), kinds.map(|k| (k, true)));
+    o.install(&bundle("1.0.0", ALL));
+    assert_eq!(marks(&bundle("1.1.0", ALL)), kinds.map(|k| (k, false)));
+    for (kind, old, new) in [
+        ("values", "values = 1", "values = 2"),
+        ("content", "[\"looks\"]", "[\"looks\", \"overlays\"]"),
+        ("options", "\"Loud\"", "\"Louder\""),
+        ("links", "Show it", "Show"),
+        ("opens", "\"Mining\"", "\"Mine\""),
+    ] {
+        let mut caps = ALL.replace(old, new);
+        if kind == "values" {
+            caps += "[values.b]\nkind = \"count\"\n";
+        }
+        let want = kinds.map(|k| (k, k == kind));
+        assert_eq!(marks(&bundle("1.1.0", &caps)), want, "{kind}");
     }
 }
 

@@ -152,6 +152,7 @@ impl Rig {
                 schema: 3,
             }),
             values: declared(),
+            slug: Some("sandboxtest".into()),
             sign_in,
         };
         let clock = Arc::new(TestClock(Mutex::new((Instant::now(), T0))));
@@ -241,6 +242,7 @@ fn declared() -> Vec<ValueDecl> {
     let decl = |name: &str, kind| ValueDecl {
         name: name.into(),
         kind,
+        stale_after: None,
     };
     vec![
         decl("done", ValueKind::Count),

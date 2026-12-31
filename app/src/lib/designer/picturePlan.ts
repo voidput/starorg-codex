@@ -4,13 +4,14 @@
  * given out. Pure; node tests (tests/designerpicture.test.ts). The drawing is picture.ts.
  */
 import type { DesignPicture } from '../contract/designDrafts';
+import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { SHAPE_SIZE, panelsIn, type Design } from './designs.ts';
 import type { OverlayDesign } from './overlayDesigns.ts';
 import { BUILTIN_LOOKS, type Look } from './look.ts';
 import { walk, type Panel } from './panel.ts';
 import { buildPreview } from './share.ts';
 import { isShape, type Shape } from './shapes.ts';
-import { panelFor } from './viewer.ts';
+import { panelFor, sampleValues } from './viewer.ts';
 
 /** `PICTURE_MAX_SIDE` of the contract (a test compares them; that module needs the app's client). */
 export const PICTURE_MAX_SIDE = 1280;
@@ -97,4 +98,13 @@ export function planPicture(p: DesignPicture, panels: Readonly<Record<string, { 
 /** The app's rules without fonts, imports and anything that names a file or an address: the picture loads nothing. */
 export function cssForPicture(css: string): string {
   return css.replace(/@import[^;]*;/g, '').replace(/url\(\s*(?!["']?(?:data:|#))(?:"[^"]*"|'[^']*'|[^)]*)\)/g, 'none');
+}
+
+/**
+ * The made-up values of a picture. It goes to the assistant, so without a plugin's: what a private
+ * plugin declares (its state words) is its maker's text. Its parts read "Not shown here".
+ */
+export function pictureSample(): TelemetrySignals {
+  const { plugin_values: _own, ...s } = sampleValues('ship', 40);
+  return s;
 }

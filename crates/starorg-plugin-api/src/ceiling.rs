@@ -20,7 +20,8 @@ use std::fmt;
 use starorg_signals::Source;
 
 use crate::manifest::{
-    LogGrant, Manifest, OpenTarget, PluginKind, SecretGrant, net_entry, net_within,
+    LogGrant, Manifest, OpenTarget, PluginKind, SecretGrant, SettingField, SettingType,
+    SettingValue, net_entry, net_within,
 };
 
 /// Why a package's manifest is above its slot's ceiling. A closed list; `&'static str` is the
@@ -180,8 +181,19 @@ pub const PRIVATE_STORAGE: u64 = 1 << 20;
 pub const PRIVATE_MEMORY: u64 = 16 << 20;
 /// The game's log without what is recognised as an account, address or secret. Never raw.
 pub const PRIVATE_LOG: LogGrant = LogGrant::Redacted;
+/// Its own on/off options, shown on its page.
+pub const PRIVATE_OPTIONS: usize = 8;
+/// The keys of its place's own switches, which no option of it may be called.
+pub const PRIVATE_SWITCHES: [&str; 2] = ["enabled", "sharing"];
 /// The only plugin it may need.
 pub const PRIVATE_REQUIRES: &str = "tools.starorg.telemetry";
+
+/// A switch that is off until the user turns it on.
+fn is_option(f: &SettingField) -> bool {
+    f.ty == SettingType::Bool
+        && f.default == SettingValue::Bool(false)
+        && !PRIVATE_SWITCHES.contains(&f.key.as_str())
+}
 
 /// Checks the manifest of a private plugin against the compiled maximum. Its id is the caller's
 /// to check. `shared_host`: is a host name one that anybody can have a place on? Such a host
@@ -226,8 +238,12 @@ pub fn within_private_maximum(
         ("capabilities.log", p.log <= Some(PRIVATE_LOG)),
         // `sign_in` and `data` may be asked for: the first opens the browser only at the user's
         // press, the second has the user's own limit.
-        ("capabilities.values", p.values.is_none()),
-        ("capabilities.content", p.content.is_empty()),
+        // `values` and `content` too: this PC's own windows alone read the first, the designer
+        // reads the second as it reads a shared file, and both have the limits of every package.
+        (
+            "settings",
+            package.settings.len() <= PRIVATE_OPTIONS && package.settings.iter().all(is_option),
+        ),
         (
             "capabilities.memory",
             p.memory.is_none_or(|n| n <= PRIVATE_MEMORY),

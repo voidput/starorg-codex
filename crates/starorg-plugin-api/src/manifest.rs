@@ -18,7 +18,7 @@ mod values;
 pub use links::{
     LinkDecl, LinkParam, LinkParamKind, MAX_LINK_CHOICES, MAX_LINK_LABEL, MAX_LINK_NAME,
     MAX_LINK_NUMBER, MAX_LINK_PARAMS, MAX_LINK_TEXT, MAX_LINKS, MAX_OPENS, OPEN_SCREENS, OpenDecl,
-    OpenTarget, valid_link_name,
+    OpenTarget, plain_label, valid_link_name,
 };
 pub use values::{
     MAX_VALUE_CHARS, MAX_VALUE_KEY, MAX_VALUE_KEYS, MAX_VALUE_NAME, ValueDecl, ValueKind,
@@ -476,13 +476,16 @@ pub enum ContentGrant {
     Panels,
     /// Layouts.
     Mfds,
+    /// Overlay designs: templates the player copies, never shown by themselves.
+    Overlays,
 }
 
 impl ContentGrant {
-    pub const ALL: [ContentGrant; 3] = [
+    pub const ALL: [ContentGrant; 4] = [
         ContentGrant::Looks,
         ContentGrant::Panels,
         ContentGrant::Mfds,
+        ContentGrant::Overlays,
     ];
 
     /// The name in the manifest, which is also the folder below `content/`.
@@ -491,6 +494,7 @@ impl ContentGrant {
             ContentGrant::Looks => "looks",
             ContentGrant::Panels => "panels",
             ContentGrant::Mfds => "mfds",
+            ContentGrant::Overlays => "overlays",
         }
     }
 
@@ -1300,7 +1304,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         "content",
         Rule::Content,
         ContentGrant::parse,
-        "looks, panels or mfds",
+        "looks, panels, mfds or overlays",
     )?;
     content.sort();
     let memory = opt_size(t, "memory", Rule::Memory, MAX_PLUGIN_MEMORY)?;

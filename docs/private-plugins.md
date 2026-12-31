@@ -6,9 +6,10 @@ updated: 2026-12-30
 
 # Private plugins: make a key, sign and install your own
 
-A private plugin is a small WebAssembly program that you sign with a key of your own and install on
-your own PC. StarOrg never sees it. Use it, for example, to connect StarOrg Codex to a server you
-run.
+A private plugin is a file that you sign with a key of your own and install on your own PC. StarOrg
+never sees it. It can hold a small WebAssembly program, for example one that connects StarOrg Codex
+to a server you run, and cockpit content: themes, widgets, screens and overlay templates. Content
+alone needs no code.
 
 **Not in any released build yet.** Private plugins are behind the cargo feature `sandbox`. Without
 it the page has no such part, and the Microsoft Store version never takes them.
@@ -47,7 +48,8 @@ A plugin is a folder:
 | File | |
 |---|---|
 | `plugin.toml` | The manifest: id, version and what it asks for |
-| `plugin.wasm`, or `plugin.wat` | The code, or its text form |
+| `plugin.wasm`, or `plugin.wat` | The code, or its text form. Left out when `content` is all the plugin asks for |
+| `content/<kind>/<name>.json` | Cockpit content ([below](#cockpit-content)) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Both have to be there |
 | `assets/icon.svg` | Optional |
 
@@ -62,7 +64,7 @@ the package (`.scplugin`) and its signature (`.scplugin.sig`).
 To check a zip again, or somebody else's:
 
 ```sh
-node scripts/private-plugin.mjs check ~/plugins/com.example.logcounter-1.0.0.zip ~/keys/my-plugins.key.pub
+node scripts/private-plugin.mjs check ~/plugins/com.example.logcounter-1.1.0.zip ~/keys/my-plugins.key.pub
 ```
 
 It prints the key with its fingerprint, the id, the version, the hash and what the plugin asks for. It cannot know what is on your
@@ -82,7 +84,9 @@ installed first.
 
 `examples/private-plugin` counts what happens in the game: a ship arrives, you respawn, a zone
 notice. It asks for the game's events without names, and 4 KiB to keep its number. It has no
-internet access.
+internet access. It also brings one theme (**Ember desk**), one widget that shows its count (**Event
+counter**), one screen (**Counter desk**), one overlay template (**Ember strip**) and one option of its
+own (**Start at zero**). It takes [two links and has one button](#links-and-buttons).
 
 After installing it, turn it on and look at the line under its name:
 
@@ -93,8 +97,9 @@ After installing it, turn it on and look at the line under its name:
 | Connected | It has counted something, now or before a restart |
 | Game.log reading is off | Live telemetry does not read the log |
 
-**Saved on this PC** on its page then shows a few bytes: the number. The number itself is not shown,
-because a private plugin cannot bring cockpit panels or live values.
+**Saved on this PC** on its page then shows a few bytes: the number. To see the number itself, open the
+designer: its items are under **Plugin: Private plugin 1** in the lists of parts, themes, screens and
+overlays. Put **Event counter** on a page of yours, or use a copy of **Counter desk**.
 
 ## What a private plugin may ask for
 
@@ -105,7 +110,11 @@ because a private plugin cannot bring cockpit panels or live values.
 | `sign_in`, `secrets = ["token"]` | A sign-in at one of those hosts, started by your press of Connect |
 | `storage` | 1 MiB of small values |
 | `data` | A database of up to 10 GiB; it starts with 50 MiB until you allow more |
+| `values` | 32 live values of its own, shown in widgets on this PC |
+| `content` | Any of `"looks"`, `"panels"`, `"mfds"`, `"overlays"`: 24 documents, 256 KiB each and 2 MiB together |
 | `links`, `opens` | 8 links that websites and programs can open, and 8 buttons on its page ([below](#links-and-buttons)) |
+
+Besides these it may have up to 8 [options of its own](#options-of-its-own).
 
 `kind` is `["sink"]`, and `[depends]` may name Live telemetry (`tools.starorg.telemetry`) alone. The
 code may have 1 MiB and use 16 MiB of memory, and it may send 16 MiB a day. Anything else is refused
@@ -128,6 +137,86 @@ token      = "/auth/token"         # turns the code into a sign-in
 callback   = "/api/demo/callback"  # the way back on this PC; left out: "/cb"
 token_body = "form"                # or "json"
 ```
+
+## Cockpit content
+
+| Folder | Holds | The file is what you get from |
+|---|---|---|
+| `content/looks/` | Themes | **Share** of a theme |
+| `content/panels/` | Widgets | **Share** of a panel |
+| `content/mfds/` | Screens (whole cockpits) | **Share** of a screen design |
+| `content/overlays/` | Overlay templates | **Share** of an overlay |
+
+So: make it in the designer, share it to a file, and put that file into the folder. A name has `a-z`,
+`0-9` and `-`. `content` in the manifest lists exactly the folders that are there. A screen or an
+overlay carries its own widgets and theme inside its file, as the share does.
+
+- It is data. The app draws it; there is no code, script, web address, picture or font in it.
+- It is read like a file somebody shared with you: **dangerous actions are taken out**, a whole press
+  or button at a time, and the review lists every button and what it really does before you install,
+  also those of the app's own panels in it.
+- It shows in the designer's lists while the plugin is on. A screen can be opened as it is or
+  duplicated; an overlay template is only used as a copy, and is never on a stream or over the game by
+  itself. A copy is yours: no update of the plugin changes it.
+- Turn the plugin off or uninstall it, and a design of yours that uses one of its widgets or themes
+  keeps its place and says what is missing. It is back when the plugin is, also after a reinstall
+  and in the other of the two places.
+
+## Live values
+
+A plugin can show numbers and words it worked out itself. Declare each, and put the count into
+`values`:
+
+```toml
+[capabilities]
+values = 2
+
+[values.queue]
+kind = "number"      # "bool", "number", "count", "state" or "text"
+unit = "s"
+min = 0
+max = 3600
+stale_after = 60     # seconds, 1 to 86400; left out: a value counts until the next one
+
+[values.mode]
+kind = "state"
+keys = ["IDLE", "BUSY"]
+```
+
+In a widget, write `"plugin.self.queue"` where a signal's name goes. The app puts the plugin's real
+name there when it reads the file. A file that names a value you did not declare, or another plugin's,
+is refused: by `check` and `pack`, and by the app. The code sets values with
+`{"t":"value_set","values":[{"name":"queue","v":12}]}`.
+
+When there is nothing to show, the widget says why, and never shows 0 or the last number instead:
+
+| It says | When |
+|---|---|
+| Plugin is off | The plugin is off, stopped or held |
+| Value is too old | Older than `stale_after` |
+| No data from the plugin | It runs and has not set the value |
+| Plugin not installed | It is not on this PC, or no longer has this value |
+| Not shown here | On a stream, over the game, on a phone or tablet: a plugin's values are shown in the app's own windows on this PC only |
+
+A text value has at most 48 characters, without hidden ones, and is drawn as text only. A value
+cannot switch a page, hide a part or play a sound.
+
+## Options of its own
+
+```toml
+[settings.from_zero]
+type = "bool"
+label = "Start at zero"
+help = "Off: it goes on from the number it had."
+default = false
+```
+
+At most 8, on/off only, and always off at first. A label and a help text have the same signs as a
+[link's label](#links-and-buttons). They are on the plugin's page under **Sharing**, marked
+as the plugin's own words. The code gets them in `start` (`"options":{"sharing":false,"from_zero":true}`);
+changing one starts the plugin anew. A plugin without code cannot have any. An option is kept over
+updates while its label and help stay as they are. A new one, or one with other words, is off after the
+update, and the review says so. They are taken away with the plugin.
 
 ## Links and buttons
 
@@ -163,9 +252,8 @@ screen = "mining"                 # or: url = "https://docs.example.org/notes"
 ```
 
 - StarOrg Codex asks you before the plugin gets anything, and shows every value, in the order your
-  `plugin.toml` has them. A link that does
-  not fit its declaration is ignored. After your yes the plugin gets the event `link` with the name
-  and the values, not the link itself.
+  `plugin.toml` has them. A link that does not fit its declaration is ignored. After your yes
+  the plugin gets the event `link` with the name and the values, not the link itself.
 - The plugin must be on. A link never turns it on, installs or signs in anything.
 - **Always allow this link** is there only with `opens_page = true`; the plugin does not hear of
   those. An update asks again. **Ask me again** on the plugin's page takes it back.
@@ -177,7 +265,7 @@ are in small letters. Six links a minute and 15 in ten minutes are looked at, an
 at a time.
 
 A label has letters and digits of any script, spaces, and `. , ' ( ) - / & : ! ? + %`. A plugin of
-cockpit content only, without code, can have buttons, but no links.
+cockpit content only, without code, can have buttons, but no links, live values or options.
 
 ## What the code looks like
 
@@ -198,5 +286,6 @@ whole plugin with comments. Every event and action, and all limits, are in the
 ## Updating
 
 Raise `version` in `plugin.toml`, pack it with the same key, and press **Update from a file** on the
-plugin's page. You see what is new before you say yes. A lower version is refused, also after an
+plugin's page. You see what is new before you say yes, item by item for its content. Templates change
+with the update; the copies you made of them do not. A lower version is refused, also after an
 uninstall. The same version with other content is taken, and the review says so.

@@ -34,6 +34,10 @@
                 ? 'Names and the wallet are never shown in a panel'
               : r.t === 'no_plugin'
                 ? 'No installed plugin of this app has this value. Settings > Add-ons > Plugins'
+              : r.t === 'plugin_off'
+                ? 'The plugin this value is from does not run now. Settings > Add-ons > Plugins'
+              : r.t === 'plugin_old'
+                ? 'The plugin has not said a new value for a while'
               : r.t === 'not_here'
                 ? "This value stays in the app's own windows on this PC"
               : r.t === 'hidden_here'

@@ -37132,6 +37132,7 @@
     "previous": null,
     "private": {
       "label": "my key",
+      "options": [],
       "own_id": "org.example.bridge",
       "same_version": false
     },
@@ -42033,6 +42034,7 @@
             "content": {
               "looks": 1,
               "mfds": 0,
+              "overlays": 1,
               "panels": 2
             },
             "data": {
@@ -42042,7 +42044,7 @@
               "used": 12582912
             },
             "grants": [
-              "content:looks+panels",
+              "content:looks+panels+overlays",
               "data:209715200",
               "log:events",
               "net:api.example.org"
@@ -42101,6 +42103,7 @@
             "content": {
               "looks": 0,
               "mfds": 0,
+              "overlays": 0,
               "panels": 0
             },
             "data": null,
@@ -42166,6 +42169,7 @@
             "content": {
               "looks": 0,
               "mfds": 0,
+              "overlays": 0,
               "panels": 0
             },
             "data": null,

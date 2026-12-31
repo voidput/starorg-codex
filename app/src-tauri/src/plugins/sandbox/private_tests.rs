@@ -46,6 +46,8 @@ struct MemKeyring {
 struct Switches {
     kept: MemOptions,
     refuses: AtomicBool,
+    /// No switch of a package can be written.
+    stuck: AtomicBool,
 }
 
 impl OptionStore for Switches {
@@ -56,7 +58,13 @@ impl OptionStore for Switches {
         if key == "sharing" && self.refuses.load(Ordering::SeqCst) {
             return Err("made up".into());
         }
+        if !["sharing", "enabled"].contains(&key) && self.stuck.load(Ordering::SeqCst) {
+            return Err("made up".into());
+        }
         self.kept.set(plugin, key, on)
+    }
+    fn keys(&self, plugin: &str) -> Vec<String> {
+        self.kept.keys(plugin)
     }
 }
 
@@ -1009,32 +1017,98 @@ fn a_sign_in_without_a_host_is_not_installed() {
 
 // --- The sample ------------------------------------------------------------------------------
 
-/// `examples/private-plugin` as its packer packs it, signed with this run's key.
-fn sample(key: &TestKey) -> Vec<u8> {
-    let wasm = wat::parse_str(include_str!(
-        "../../../../../examples/private-plugin/plugin.wat"
-    ))
-    .unwrap();
-    let members: [(&str, &[u8]); 4] = [
-        (
-            "plugin.toml",
-            include_bytes!("../../../../../examples/private-plugin/plugin.toml"),
-        ),
-        ("plugin.wasm", &wasm),
-        (
-            "LICENSE",
-            include_bytes!("../../../../../examples/private-plugin/LICENSE"),
-        ),
-        (
-            "THIRD_PARTY_NOTICES.md",
-            include_bytes!("../../../../../examples/private-plugin/THIRD_PARTY_NOTICES.md"),
-        ),
-    ];
-    key.bundle("1.0.0", &members)
+/// `examples/private-plugin` as its packer packs it, signed with this run's key. `newer`: a
+/// higher version, whose widget has another title.
+fn sample(key: &TestKey, newer: bool) -> Vec<u8> {
+    let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/private-plugin");
+    let read = |name: &str| std::fs::read_to_string(at.join(name)).unwrap();
+    let mut files: Vec<(String, Vec<u8>)> = vec![(
+        "plugin.wasm".into(),
+        wat::parse_str(read("plugin.wat")).unwrap(),
+    )];
+    for name in ["plugin.toml", "LICENSE", "THIRD_PARTY_NOTICES.md"] {
+        files.push((name.into(), read(name).into()));
+    }
+    for name in [
+        "content/looks/ember-desk.json",
+        "content/panels/event-counter.json",
+        "content/mfds/counter-desk.json",
+        "content/overlays/ember-strip.json",
+    ] {
+        files.push((name.into(), read(name).into()));
+    }
+    let version = if newer { "1.2.0" } else { "1.1.0" };
+    if newer {
+        for (name, body) in &mut files {
+            let change = |old: &str, new: &str| {
+                let text = String::from_utf8(body.clone()).unwrap();
+                assert!(text.contains(old));
+                text.replace(old, new).into_bytes()
+            };
+            match name.as_str() {
+                "plugin.toml" => *body = change("\"1.1.0\"", "\"1.2.0\""),
+                "content/panels/event-counter.json" => {
+                    *body = change("\"title\": \"Events\"", "\"title\": \"Events so far\"");
+                }
+                _ => {}
+            }
+        }
+    }
+    let files: Vec<_> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+    key.bundle(version, &files)
 }
 
-/// The click path of the sample, from the key to a number that is there again after a restart.
-fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
+const KINDS: [PackKind; 4] = [
+    PackKind::Look,
+    PackKind::Panel,
+    PackKind::Mfd,
+    PackKind::Overlay,
+];
+
+impl Own {
+    fn docs(&self) -> Vec<crate::contract::packs::PackDocument> {
+        let store = &self.a.store;
+        KINDS.iter().flat_map(|k| store.documents(*k)).collect()
+    }
+
+    fn sources(&self) -> Vec<PluginValueSource> {
+        self.a.plugins_packages().unwrap().value_sources()
+    }
+
+    /// The one live value there is.
+    fn value(&self) -> Option<serde_json::Value> {
+        let all = self.a.plugins_packages().unwrap().values().1;
+        assert!(all.len() < 2);
+        all.into_values().next()
+    }
+
+    fn option(&self, key: &str, on: bool) -> crate::contract::types::CmdResult<PluginList> {
+        self.a.plugin_set_option(PluginOptionRequest {
+            id: PRIVATE_SLOTS[0].into(),
+            key: key.into(),
+            on,
+            value: None,
+        })
+    }
+
+    fn options(&self) -> Vec<(String, bool)> {
+        let row = self.row(0).unwrap();
+        row.options.into_iter().map(|o| (o.key, o.on)).collect()
+    }
+
+    fn uninstall(&self, n: usize) {
+        self.a
+            .plugin_uninstall(PluginUninstallRequest {
+                id: PRIVATE_SLOTS[n].into(),
+                saved: PluginSavedAnswer::Delete,
+            })
+            .unwrap();
+    }
+}
+
+/// The click path of the sample, from the key to a number that is there again after a restart,
+/// and its cockpit content over an update, a removal and a reinstall.
+fn the_sample_runs(o: &Own, key: &str, bundle: &[u8], newer: &[u8]) {
     o.a.answer(&[true]);
     o.a.private_key_add(PrivateKeyAddRequest {
         key: key.into(),
@@ -1047,13 +1121,24 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
         "com.example.logcounter"
     );
     let kinds: Vec<_> = review.lines.iter().map(|l| l.kind.as_str()).collect();
-    assert_eq!(kinds, ["log", "storage", "links", "links", "opens"]);
+    let all = [
+        "log", "storage", "values", "content", "options", "links", "links", "opens",
+    ];
+    assert_eq!(kinds, all);
+    let content = &review.lines[3].text;
+    assert!(
+        content.contains("1 theme, 1 widget, 1 layout and 1 overlay template"),
+        "{content}"
+    );
+    let named: Vec<_> = review.content.iter().map(|c| c.name.as_str()).collect();
+    let all = ["ember-desk", "event-counter", "counter-desk", "ember-strip"];
+    assert_eq!(named, all);
     assert_eq!(review.louder, None, "it has no way out");
     // The one dialog every private install has.
     o.a.answer(&[true]);
     let ticket = review.ticket;
-    let log = Some(PluginLogPick::Events);
-    o.a.plugin_install(PluginInstallRequest { ticket, log })
+    let pick = Some(PluginLogPick::Events);
+    o.a.plugin_install(PluginInstallRequest { ticket, log: pick })
         .unwrap();
 
     let hub = o.plugins.last().unwrap().logs().clone();
@@ -1083,6 +1168,24 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
     o.switch(0, true);
     o.says(0, Some("Connected"));
     assert!(o.package(0).installed.unwrap().saved_bytes > 0);
+
+    // Its widget's value under an id that is its own, in the document as in the answer.
+    let [source] = o.sources().try_into().unwrap();
+    assert_eq!(source.name, "Private plugin 1");
+    let id = format!("plugin.{}.events", source.slug);
+    let read = || o.a.plugins_packages().unwrap().values().1;
+    until("its number shows", || read().get(&id) == Some(&json!(3)));
+    let docs = o.docs();
+    let kinds: Vec<_> = docs.iter().map(|d| d.kind).collect();
+    assert_eq!(kinds, KINDS);
+    assert!(docs[1].text.contains(&format!("\"{id}\"")) && docs[2].text.contains(&id));
+    assert!(docs.iter().all(|d| !d.text.contains("plugin.self")));
+    for (line, doc) in review.content.iter().zip(&docs) {
+        let same = line.document.as_ref() == Some(&doc.text);
+        assert!(same || line.kind == "looks", "{}", line.name);
+    }
+    assert!(docs.iter().all(|d| d.pack_name == "Private plugin 1"));
+
     // Its link (docs/private-plugins.md), after the yes.
     let desk = LinkDesk::default();
     let (at, links) = (Instant::now(), Some(o.a.store.links()));
@@ -1094,8 +1197,63 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
     until("the count grew", || {
         std::fs::read_to_string(o.kv(0)).is_ok_and(|t| t.contains("53"))
     });
-    host.set_option(PRIVATE_SLOTS[0], "sharing", false).unwrap();
+    until("the widget has it too", || {
+        read().get(&id) == Some(&json!(53))
+    });
+
+    // Its own switch, which gives it a fresh start.
+    let both = |one, two| vec![("sharing".to_string(), one), ("from_zero".to_string(), two)];
+    assert_eq!(o.options(), both(true, false));
+    o.option("from_zero", true).unwrap();
+    until("it began at 0", || o.value() == Some(json!(0)));
+    assert_eq!(o.options(), both(true, true));
+    assert!(o.option("not_there", true).is_err());
+
+    // Off: nothing is in the lists and no old number is left, and whose value it was is known.
+    o.switch(0, false);
+    assert!(o.docs().is_empty() && o.value().is_none());
+    assert_eq!(o.sources()[0].slug, source.slug);
+    o.switch(0, true);
+    assert_eq!(o.docs().len(), 4);
+
+    // An update: the same ids, other words.
+    let ids = |docs: &[crate::contract::packs::PackDocument]| {
+        docs.iter().map(|d| d.id.clone()).collect::<Vec<_>>()
+    };
+    let install = |bundle: &[u8]| {
+        let review = o.review(bundle).unwrap();
+        o.a.answer(&[true]);
+        let ticket = review.ticket;
+        // An update that asks for the same level does not ask again.
+        let log = pick.filter(|_| !review.levels.is_empty());
+        o.a.plugin_install(PluginInstallRequest { ticket, log })
+            .unwrap();
+        review
+    };
+    let review = install(newer);
+    assert_eq!(review.previous.as_deref(), Some("1.1.0"));
+    let changed = review.content.iter().filter(|c| c.document.is_some());
+    assert_eq!(changed.count(), 1);
+    let new = o.docs();
+    assert_eq!(ids(&new), ids(&docs));
+    assert!(new[1].text.contains("Events so far"));
+    assert_eq!(
+        o.options(),
+        both(true, true),
+        "an update keeps the switches"
+    );
+
+    // Gone, and back.
+    o.uninstall(0);
+    assert!(o.docs().is_empty() && o.sources().is_empty() && o.value().is_none());
+    assert_eq!(o.options(), [("sharing".to_string(), false)]);
+    install(newer);
+    assert_eq!(o.options(), both(false, false));
+    assert!(o.docs().is_empty(), "it is off after an install");
+    o.switch(0, true);
     o.says(0, Some("Off"));
+    assert_eq!(ids(&o.docs()), ids(&docs));
+    assert_eq!(o.sources()[0].slug, source.slug);
     o.a.rt.shutdown();
 }
 
@@ -1103,17 +1261,220 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
 fn the_sample_plugin_installs_and_counts() {
     let o = own();
     // The key as `tauri signer generate` writes it.
-    the_sample_runs(&o, &o.key.wrapped_pub(), &sample(&o.key));
+    let (one, two) = (sample(&o.key, false), sample(&o.key, true));
+    the_sample_runs(&o, &o.key.wrapped_pub(), &one, &two);
 }
 
 /// The sample as `scripts/private-plugin.mjs` signed it with the signing command of the app's
-/// own releases. Needs that zip and its `.pub`: `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_PUB`.
+/// own releases. Needs that zip, a newer one (1.2.0 with another title of its widget) and the
+/// `.pub`: `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_NEWER`, `STARORG_SAMPLE_PUB`.
 #[test]
 #[ignore = "needs a zip signed by the packer"]
 fn the_packed_sample_installs_and_counts() {
     let read = |name| std::fs::read(std::env::var_os(name).unwrap()).unwrap();
     let key = String::from_utf8(read("STARORG_SAMPLE_PUB")).unwrap();
-    the_sample_runs(&own(), &key, &read("STARORG_SAMPLE_ZIP"));
+    let (one, two) = (read("STARORG_SAMPLE_ZIP"), read("STARORG_SAMPLE_NEWER"));
+    the_sample_runs(&own(), &key, &one, &two);
+}
+
+// --- Content, values and options -------------------------------------------------------------
+
+const COUNTER: &str = "content = [\"panels\"]\nvalues = 1\n[values.count]\nkind = \"count\"";
+const SAME: &str = "content/panels/same.json";
+
+impl Own {
+    fn with_panel(&self, own: &str, version: &str, more: &str, say: &str) -> Vec<u8> {
+        let manifest = format!(
+            "[plugin]\nid = \"{own}\"\nname = \"Marker name\"\ndescription = \"Marker text\"\n\
+             version = \"{version}\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n{COUNTER}\n{more}\n"
+        );
+        let wasm = guest("", say, "", "(i64.const 0)");
+        let members: [(&str, &[u8]); 5] = [
+            ("plugin.toml", manifest.as_bytes()),
+            ("plugin.wasm", &wasm),
+            ("LICENSE", b"Made up\n"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+            (SAME, br#"{"signal":"plugin.self.count"}"#),
+        ];
+        self.key.bundle(version, &members)
+    }
+}
+
+fn counts(n: u64) -> String {
+    format!(r#"[{{"t":"value_set","values":[{{"name":"count","v":{n}}}]}}]"#)
+}
+
+/// Two plugins with a document and a value of the same name: each has its own ids, and finds
+/// them again in the other place.
+#[test]
+fn ids_of_private_content_and_values_are_the_plugins_own() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let one = o.with_panel("org.example.one", "1.0.0", "", &counts(1));
+    let two = o.with_panel("org.example.two", "1.0.0", "", &counts(2));
+    let reviews = [o.install(&one), o.install(&two)];
+    for n in [0, 1] {
+        o.switch(n, true);
+    }
+    // What the review read is what the designer reads, letter for letter.
+    for (review, slot) in reviews.iter().zip(PRIVATE_SLOTS) {
+        let docs = o.docs();
+        let doc = docs.iter().find(|d| d.pack == slot).unwrap();
+        assert_eq!(review.content[0].document.as_ref(), Some(&doc.text));
+    }
+    let of = |n: usize| {
+        let slot = PRIVATE_SLOTS[n];
+        let slug = o.sources().into_iter().find(|s| s.id == slot).unwrap().slug;
+        let doc = o.docs().into_iter().find(|d| d.pack == slot).unwrap();
+        assert_eq!(doc.text, format!(r#"{{"signal":"plugin.{slug}.count"}}"#));
+        (slug, doc.id)
+    };
+    let values = || o.a.plugins_packages().unwrap().values().1;
+    let (first, second) = (of(0), of(1));
+    assert!(first.0 != second.0 && first.1 != second.1);
+    until("both count", || {
+        values().get(&format!("plugin.{}.count", first.0)) == Some(&json!(1))
+            && values().get(&format!("plugin.{}.count", second.0)) == Some(&json!(2))
+    });
+    o.uninstall(0);
+    o.uninstall(1);
+    assert!(o.docs().is_empty() && values().is_empty());
+    o.install(&two);
+    o.install(&one);
+    for n in [0, 1] {
+        o.switch(n, true);
+    }
+    assert_eq!((of(0), of(1)), (second, first));
+    o.a.rt.shutdown();
+}
+
+/// Nobody but its page has the words of an option, and one that went away is off when a later
+/// version has it again.
+#[test]
+fn options_of_a_private_plugin() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let option = |key: &str| {
+        format!(
+            "[settings.{key}]\ntype = \"bool\"\ndefault = false\nlabel = \"Option words\"\n\
+             help = \"Help words\""
+        )
+    };
+    let with = |version: &str, key: &str| o.with_panel(OWN_ID, version, &option(key), WAITING);
+    let review = o.install(&with("1.0.0", "first"));
+    let line = review.lines.iter().find(|l| l.kind == "options").unwrap();
+    assert!(line.text.contains("1 switch") && !line.text.contains("Option words"));
+    // While it is off too.
+    o.option("first", true).unwrap();
+    let on = |key: &str| {
+        let all = o.options();
+        all.iter().find(|(k, _)| k == key).map(|(_, on)| *on)
+    };
+    assert_eq!(on("first"), Some(true));
+    let words = o.row(0).unwrap().options.pop().unwrap();
+    assert_eq!(
+        (words.label.as_str(), words.help.as_deref()),
+        ("Option words", Some("Help words"))
+    );
+    let own: Vec<bool> = o.row(0).unwrap().options.iter().map(|o| o.own).collect();
+    assert_eq!(own, [false, true]);
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    let host = o.a.rt.host();
+    let told = [
+        format!("{:?}{:?}{:?}", host.list(), host.audit(), host.log_lines()),
+        crate::plugins::diagnostics_section(host),
+        crate::plugins::packages_section(host, o.a.plugins_packages()),
+    ];
+    for text in told {
+        assert!(!text.contains("words") && !text.contains("first"), "{text}");
+    }
+    o.install(&with("1.1.0", "second"));
+    assert_eq!((on("first"), on("second")), (None, Some(false)));
+    o.install(&with("1.2.0", "first"));
+    assert_eq!(on("first"), Some(false));
+    // The same words: it stays on. Other words: the review says so, and it is off when the new
+    // code starts.
+    let said = |review: &PluginReview| {
+        let line = review.lines.iter().find(|l| l.kind == "options").unwrap();
+        let options = &review.private.as_ref().unwrap().options;
+        let words = options.iter().map(|o| format!("{} {}", o.change, o.label));
+        (
+            line.more,
+            line.text.contains("switched off"),
+            words.collect::<Vec<_>>(),
+        )
+    };
+    o.option("first", true).unwrap();
+    let review = o.install(&with("1.3.0", "first"));
+    assert_eq!(
+        said(&review),
+        (false, false, vec!["same Option words".into()])
+    );
+    assert_eq!(on("first"), Some(true));
+    for (version, from, to) in [
+        ("1.4.0", "Option words", "Send it"),
+        ("1.5.0", "Help words", "To everybody"),
+    ] {
+        o.option("first", true).unwrap();
+        let more = option("first").replace(from, to);
+        let more = if version == "1.5.0" {
+            more.replace("Option words", "Send it")
+        } else {
+            more
+        };
+        let review = o.install(&o.with_panel(OWN_ID, version, &more, WAITING));
+        assert_eq!(said(&review), (true, true, vec!["changed Send it".into()]));
+        assert_eq!(on("first"), Some(false), "{version}");
+    }
+    let review = o.review(&with("1.6.0", "third")).unwrap();
+    let all = ["new Option words", "gone Send it"].map(String::from);
+    assert_eq!(said(&review), (true, false, all.to_vec()));
+    // What cannot be written down stops the install, and nothing is new.
+    o.option("first", true).unwrap();
+    o.options.stuck.store(true, Ordering::SeqCst);
+    let ticket = o.review(&with("1.6.0", "third")).unwrap().ticket;
+    let install = PluginInstallRequest { ticket, log: None };
+    assert!(o.a.plugin_install(install).is_err());
+    assert_eq!((on("first"), on("third")), (Some(true), None));
+    o.options.stuck.store(false, Ordering::SeqCst);
+    // A row without a package has none.
+    o.uninstall(0);
+    assert_eq!(o.options().len(), 1);
+    assert!(o.option("first", true).is_err());
+    o.a.rt.shutdown();
+}
+
+/// Themes alone: installed and shown without any code.
+#[test]
+fn a_private_package_of_content_alone() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let manifest = format!(
+        "[plugin]\nid = \"{OWN_ID}\"\nname = \"Made up\"\ndescription = \"Made up\"\n\
+         version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
+         content = [\"looks\", \"overlays\"]\nopens = true\n\
+         [opens.mine]\nlabel = \"Mining\"\nscreen = \"mining\"\n"
+    );
+    let members: [(&str, &[u8]); 5] = [
+        ("plugin.toml", manifest.as_bytes()),
+        ("LICENSE", b"Made up\n"),
+        ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ("content/looks/a.json", b"{}"),
+        ("content/overlays/a.json", b"{}"),
+    ];
+    let review = o.install(&o.key.bundle("1.0.0", &members));
+    assert!(review.levels.is_empty() && review.louder.is_none());
+    o.switch(0, true);
+    assert_eq!(o.docs().len(), 2);
+    assert!(o.sources().is_empty());
+    // A button needs no code.
+    let shown = o.a.store.links().declared(PRIVATE_SLOTS[0]).unwrap();
+    assert_eq!((shown.links.len(), shown.opens.len()), (0, 1));
+    o.a.rt.shutdown();
 }
 
 // --- Links and buttons (spec 22.16) ----------------------------------------------------------

@@ -8,16 +8,15 @@
  * The items are read-only and keep the id the app gave them at install: a design may place a
  * panel or pick a look by it. The design keeps the pack's and the item's name beside the id
  * (`pack_items`), so a pack that is removed or switched off shows as "missing: <pack>: <item>"
- * where it stood. An installed plugin's looks, panels and screens come the same way and read the
+ * where it stood. An installed plugin's looks, panels, screens and overlays come the same way and read the
  * same way (docs/plans/specs/plugin-sandbox.md 22.10), named "Plugin: <name>". Pure; node tests (tests/designerpackitems.test.ts).
  */
 import './wheelMenu.ts';
 import type { PackDocument } from '../contract/packs.ts';
-import type { PluginReviewContent } from '../contract/plugins.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { designLookRefs, designPanelRefs, panelsIn, placeOf, removePanel, renamePlace, type Design } from './designs.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_FORMAT, isBuiltinLookId, type Look } from './look.ts';
-import { PANEL_FORMAT, type ButtonEntry, type Panel } from './panel.ts';
+import { PANEL_FORMAT, type Panel } from './panel.ts';
 import { SHARE_FORMAT, buildPreview, exportDesign, exportOverlay, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
 import { overlayLookRefs, overlayPanelRefs, renameRefs, type OverlayDesign } from './overlayDesigns.ts';
 import { cleanText } from './text.ts';
@@ -146,48 +145,6 @@ export function readPackDocs(docs: readonly PackDocument[], opts: PreviewOpts = 
       seen.add(it.ref);
       return taken ? { ...it, panel: null, look: null, screen: null, overlay: null, error: it.error ?? 'Its id cannot be used here.' } : it;
     });
-}
-
-// ---- A plugin's content before it is installed ------------------------------------------------------
-
-/** One control of a panel in a plugin's package: what it would show and what it really does. */
-export interface ReviewButton {
-  label: string;
-  /** The action it sends, by the game's own name in plain words, and as it is sent. */
-  actionName: string;
-  action: string;
-  /** Its label says something else than its action. */
-  relabelled: boolean;
-  /** Dangerous: it is not in the panel once it is installed, and there is no choice to keep it. */
-  removed: boolean;
-}
-
-export interface ReviewItem {
-  /** The review's own row: `panels` or `mfds`, and the name of the signed file. Two documents may give themselves one name; no two rows are the same here. */
-  kind: string;
-  file: string;
-  /** What the document calls itself. */
-  name: string;
-  change: string;
-  buttons: ReviewButton[];
-  /** Why it cannot be read; it would be listed with this and show nothing. */
-  error: string | null;
-}
-
-/**
- * Every button of a review's new and changed panels and screens, read as they would be read once
- * installed (docs/plans/specs/plugin-sandbox.md 22.10): the player sees each with its real action
- * before saying yes. Looks have none.
- */
-export function reviewButtons(content: readonly PluginReviewContent[], opts: PreviewOpts = {}): ReviewItem[] {
-  return content.flatMap((c) => {
-    const kind = c.kind === 'panels' ? 'panel' : c.kind === 'mfds' ? 'mfd' : null;
-    if (!kind || c.document === null) return [];
-    const it = readPackDoc({ pack: '', pack_name: '', id: 'review', kind, name: c.name, text: c.document, local: false, plugin: true, license: null }, opts);
-    const previews = it.panel ? [it.panel] : (it.screen?.preview.panels ?? []);
-    const of = (removed: boolean) => (b: ButtonEntry): ReviewButton => ({ label: b.label, actionName: b.actionName, action: b.action, relabelled: b.relabelled, removed });
-    return [{ kind: c.kind, file: c.name, name: it.name, change: c.change, buttons: previews.flatMap((p) => [...p.buttons.map(of(false)), ...p.removed.map(of(true))]), error: it.error }];
-  });
 }
 
 /** The packs' screens as designs that can be shown (never edited or saved as they are). */

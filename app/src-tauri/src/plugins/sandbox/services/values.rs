@@ -2,13 +2,11 @@
 //! windows read. The checks and the map are `starorg_plugin_host::sandbox::values`; nothing here
 //! or there touches the signal bus.
 
-use starorg_plugin_api::PluginId;
 use starorg_plugin_api::manifest::ValueDecl;
 use starorg_plugin_api::wasm::Action;
-use starorg_plugin_host::sandbox::values::{LiveValues, PluginValues, Set, slug};
+use starorg_plugin_host::sandbox::values::{LiveValues, PluginValues, Set};
 use starorg_plugin_host::sandbox::{Cx, Outcome, Service, StopCause};
 
-use super::super::slots::SlotDef;
 use super::Audit;
 
 pub struct ValuesService {
@@ -24,14 +22,13 @@ pub struct ValuesService {
 impl ValuesService {
     pub fn new(
         map: PluginValues,
-        slot: &SlotDef,
+        slug: Option<String>,
         declared: Vec<ValueDecl>,
         audit: Audit,
     ) -> ValuesService {
-        let id = PluginId::parse(slot.id).ok();
         ValuesService {
             map,
-            slug: id.as_ref().and_then(slug).map(str::to_string),
+            slug,
             declared,
             audit,
             live: None,
