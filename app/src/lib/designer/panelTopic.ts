@@ -20,6 +20,7 @@
  *
  * Pure; node tests (tests/paneltopic.test.ts) hold every built-in panel against its own group.
  */
+import './wheelMenu.ts';
 import { PANEL_GROUPS } from './builtins/index.ts';
 import { panelOffers } from './overlayEdit.ts';
 import type { PackItem } from './packItems.ts';
@@ -92,6 +93,7 @@ const KIND_TOPICS: Readonly<Partial<Record<Element['kind'], TopicId>>> = {
   page: 'controls',
   pages: 'controls',
   wheel: 'wheels',
+  wheel_menu: 'wheels',
 };
 
 const ACTION_TOPICS: readonly (readonly [RegExp, TopicId])[] = [

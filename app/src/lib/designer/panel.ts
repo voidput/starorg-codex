@@ -30,6 +30,7 @@
  *
  * Pure; node tests only (tests/designerpanel.test.ts).
  */
+import { wheelHook } from './wheelHook.ts';
 import type { FollowPage } from '../followPage.ts';
 import { humanName } from '../telemetry.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
@@ -75,7 +76,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'pages'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'pages', 'wheel_menu'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -444,8 +445,30 @@ export interface WheelEl extends Base {
 export interface EmotesEl extends Base {
   kind: 'emotes';
 }
+/** Where a slice of a wheel menu goes: the overview, the page above, or (`pages`) every page of the design as slices in its place. */
+export const SLICE_GOES = [...PAGES_GOES, 'pages'] as const;
+/** A slice that moves between the pages of the design: one by its name, or one of `SLICE_GOES`. */
+export type PageSlice = { label: string; icon?: IconName } & ({ page: string } | { go: (typeof SLICE_GOES)[number] });
+/** A slice that opens a ring of its own. */
+export interface GroupSlice {
+  label: string;
+  icon?: IconName;
+  items: Slice[];
+}
+export type Slice = Choice | PageSlice | GroupSlice;
+/**
+ * A wheel whose slices are an action, a page of the design or a further ring (wheelMenu.ts); in a
+ * ring below the first the hub goes back. `drag`: a finger may also slide from the hub and let go.
+ */
+export interface WheelMenuEl extends Base {
+  kind: 'wheel_menu';
+  items: Slice[];
+  label?: string;
+  enabled?: Enabled;
+  drag?: boolean;
+}
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | EmotesEl | PagesEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | WheelMenuEl | EmotesEl | PagesEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -607,7 +630,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | SoundsEl | MapEl | WheelEl | WheelMenuEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -773,7 +796,7 @@ interface Ctx {
   full: boolean;
 }
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
 interface ElOpts {
   /** Remove dangerous buttons (an import without "keep"). */
@@ -783,12 +806,14 @@ interface ElOpts {
   /** A stored document: keep an unknown element's own fields (`PlaceholderEl.raw`). */
   keepRaw: boolean;
 }
+/** For the reader of a kind that lives in a file of its own (wheelMenu.ts). */
+export type { Ctx, ElOpts };
 
 function obj(v: unknown): Raw | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
 }
 
-function own(o: Raw, k: string): unknown {
+export function own(o: Raw, k: string): unknown {
   return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
 }
 
@@ -821,12 +846,12 @@ function overlaps(a: Rect, b: Rect): boolean {
 const at = (path: string, key: string) => (path ? `${path}.${key}` : key);
 
 /** An issue, while fewer than MAX_REPORT are listed. */
-function issue(ctx: Ctx, i: PanelIssue): void {
+export function issue(ctx: Ctx, i: PanelIssue): void {
   if (ctx.issues.length < MAX_REPORT) ctx.issues.push(i);
   else ctx.over.issues += 1;
 }
 
-function text(o: Raw, key: string, max: number, path: string, ctx: Ctx): string | undefined {
+export function text(o: Raw, key: string, max: number, path: string, ctx: Ctx): string | undefined {
   const raw = own(o, key);
   if (raw === undefined) return undefined;
   const t = cleanText(raw, max);
@@ -854,7 +879,7 @@ function bounded(o: Raw, key: string, lo: number, hi: number, whole: boolean, pa
   return v;
 }
 
-function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
+export function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
   const raw = own(o, 'icon');
   if (raw === undefined) return undefined;
   if (isIcon(raw)) return raw;
@@ -894,7 +919,7 @@ function signal(o: Raw, key: string, use: SignalUse, path: string, ctx: Ctx): st
   return raw;
 }
 
-function rule(raw: unknown, path: string, ctx: Ctx): Rule | null {
+export function rule(raw: unknown, path: string, ctx: Ctx): Rule | null {
   const r = validateRule(raw);
   if (!r.ok) {
     issue(ctx, { path, code: 'bad_rule', detail: r.error });
@@ -977,7 +1002,7 @@ function optSignal(o: Raw, key: string, use: SignalUse, path: string, ctx: Ctx):
 }
 
 /** A capped list of objects: each read by `read`, those it refuses left out; empty is a `bad_value`. */
-function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read: (o: Raw, path: string) => T | null): T[] {
+export function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read: (o: Raw, path: string) => T | null): T[] {
   const raw = own(o, key);
   const out: T[] = [];
   if (Array.isArray(raw)) {
@@ -999,7 +1024,7 @@ function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read
 }
 
 /** An action by name; null (element dropped) when it is not one. */
-function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
+export function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
   const a = own(o, key);
   if (validActionName(a)) return a;
   issue(ctx, { path: `${path}.${key}`, code: 'bad_action' });
@@ -1007,7 +1032,7 @@ function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
 }
 
 /** On an import: a dangerous action is listed as removed and what sends it goes. */
-function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts, entry = actionEntry): boolean {
+export function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts, entry = actionEntry): boolean {
   if (!opts.strip || !opts.dangerous.includes(action)) return false;
   opts.removed.push(entry(action, label, path, opts.dangerous));
   issue(ctx, { path, code: 'dangerous_removed', detail: action });
@@ -1015,7 +1040,7 @@ function dangerousGoes(action: string, label: string | undefined, path: string, 
 }
 
 /** `enabled`: a rule and a reason; a rule that cannot be read leaves the control never pressable. */
-function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
+export function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
   const raw = own(o, 'enabled');
   if (raw === undefined) return undefined;
   const eo = obj(raw);
@@ -1072,7 +1097,7 @@ function marks(o: Raw, key: string, path: string, ctx: Ctx): Mark[] | undefined 
   return out.length ? out : undefined;
 }
 
-function flag(o: Raw, key: string, path: string, ctx: Ctx): boolean | undefined {
+export function flag(o: Raw, key: string, path: string, ctx: Ctx): boolean | undefined {
   const raw = own(o, key);
   if (raw === undefined || typeof raw === 'boolean') return raw;
   issue(ctx, { path: `${path}.${key}`, code: 'bad_value' });
@@ -1092,7 +1117,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
   }
   const kindRaw = own(o, 'kind');
   const kind = oneOf(kindRaw, ELEMENT_KINDS);
-  if (!kind) {
+  if (!kind || (kind === 'wheel_menu' && !wheelHook.code)) {
     const wanted = typeof kindRaw === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(kindRaw) ? kindRaw : '?';
     note(ctx, 'newer', `kind:${wanted}@${path}`, () => ctx.newer.push({ path, what: 'kind', name: wanted }));
     if (opts.keepRaw && wanted !== '?' && wanted !== 'placeholder') {
@@ -1285,6 +1310,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       });
       if (list.length < MIN_SLICES) return none(ctx, `${path}.items`);
       return set({ kind, ...base, items: list } as WheelEl, { label: label(), enabled: enabled(o, path, ctx) });
+    }
+    case 'wheel_menu': {
+      const m = wheelHook.code!.read(o, path, ctx, opts);
+      return m && { ...base, ...m };
     }
     case 'stepper': {
       const [minus, plus] = [actionOf(o, 'minus', path, ctx), actionOf(o, 'plus', path, ctx)];
@@ -1633,7 +1662,7 @@ export function isRelabelled(label: string | undefined, action: string): boolean
   return l !== norm(name) && l !== norm(name.slice(name.indexOf(': ') + 1)) && l !== norm(action);
 }
 
-function actionEntry(action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry {
+export function actionEntry(action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry {
   const actionName = humanName(action);
   return { path, action, actionName, label: label ?? actionName, relabelled: isRelabelled(label, action), dangerous: dangerous.includes(action) };
 }
@@ -1665,6 +1694,8 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
     case 'selector':
     case 'wheel':
       return e.items.map((c, i) => at(c.action, c.label, `${path}.items.${i}`));
+    case 'wheel_menu':
+      return wheelHook.code!.actions(e, path, dangerous);
     case 'stepper':
       return [at(e.minus, `${e.label ?? ''} \u2212`.trim(), `${path}.minus`), at(e.plus, `${e.label ?? ''} +`.trim(), `${path}.plus`)];
     default:
@@ -1741,6 +1772,9 @@ export function signalsOf(panel: Panel): string[] {
       case 'wheel':
         e.items.forEach((x) => x.when && ruleSignals(x.when).forEach(add));
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
+        break;
+      case 'wheel_menu':
+        wheelHook.code!.rules(e).forEach((r) => ruleSignals(r).forEach(add));
         break;
       case 'stepper':
         add(e.signal);

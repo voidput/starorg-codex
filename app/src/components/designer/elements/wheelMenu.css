@@ -1,0 +1,84 @@
+/*
+ * The wheel menu (WheelMenuElement, lib/designer/wheelMenu.ts): the wheel's own keys and hub
+ * (../controls.css `.cp-wheel*`) with three things of its own: a slice that opens a ring wears a
+ * second rim and an arrow out of it, the hub of a ring below the first is a key (Back), and a
+ * finger may slide from the hub (`data-over`: the slice it is on).
+ */
+.cp-wm-hub {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--look-text);
+  font: inherit;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cp-wm-hub[data-drag] {
+  touch-action: none;
+}
+button.cp-wm-hub {
+  border: 1.5px solid var(--look-accent);
+  background: color-mix(in srgb, var(--look-surface) 72%, var(--cp-well));
+  cursor: pointer;
+}
+button.cp-wm-hub:active {
+  background: color-mix(in srgb, var(--look-accent) 22%, var(--look-surface));
+}
+button.cp-wm-hub:focus-visible {
+  border: 2.5px solid var(--look-text);
+}
+.cp-wm-hub .cp-wheel-hub {
+  position: static;
+  transform: none;
+}
+.cp-wm-hub-icon {
+  display: inline-flex;
+  color: var(--look-accent);
+}
+.cp-wm-hub-icon svg {
+  width: 1em;
+  height: 1em;
+}
+/* A slice that opens a ring: a second rim inside its own, and an arrow out of it. */
+.cp-wheel-slot .cp-wm-opens {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.cp-wm-opens .line {
+  fill: none;
+  stroke: var(--look-accent);
+  stroke-width: 2;
+}
+.cp-wm-opens .notch {
+  fill: var(--look-accent);
+}
+.cp-wheel-slot:has(> .cp-key[data-look='on']) .cp-wm-opens .line {
+  stroke: var(--look-on-accent);
+}
+.cp-wheel-slot:has(> .cp-key[data-look='on']) .cp-wm-opens .notch {
+  fill: var(--look-on-accent);
+}
+.cp-wheel-slot[data-over] .cp-wheel-mark path {
+  stroke: var(--look-text);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+/* The thread from the hub to the finger. */
+.cp-wm-thread {
+  stroke: var(--look-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.cp-wm-ring {
+  position: absolute;
+  inset: 0;
+  animation: cp-wheel-word var(--panel-slow) var(--panel-ease) both;
+}

@@ -90,7 +90,7 @@ test('in another arrangement of its own, its keys must keep 44 px', () => {
  * smallest (second, where it differs from the usual).
  */
 const FAULTS = {
-  default: 'air assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink foot-more fuel g gear-lights heading hull jump-check jump-progress link log-events log-session modes nav-light objectives operator-selector page-keys power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session session-large shields ship-notes ship-status ship-wheel signals sounds speed switched-off trends vehicle vitals you place speed-wall altitude-wall speed-altitude-walls',
+  default: 'air assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink foot-more fuel g gear-lights heading hull jump-check jump-progress link log-events log-session modes nav-light objectives operator-selector page-keys power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session session-large shields ship-notes ship-status ship-wheel signals sounds speed switched-off trends vehicle vitals you place speed-wall altitude-wall speed-altitude-walls actions-wheel pages-wheel',
   smallest: 'alerts alerts-large assists body-figure boost clocks cooldowns countermeasures defence drive-large emotes emotes-all fleet flight-keys flight-mode fuel gear-lights gun-list guns heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large quantum reserve-bars reserve-rings reserves-large scan-hail server-info session-large shield-chart shields ship-status ship-wheel signals sounds speed switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone qt-climb speed-wall altitude-wall speed-altitude-walls',
 };
 const faulty = (k: keyof typeof FAULTS) => new Set(FAULTS[k].split(' ').map((id) => `builtin-${id}`));
@@ -111,7 +111,7 @@ test('every built-in panel upright: never "reads" where the browser found a faul
   // Of the 110 panels at their usual size, these two read by the rule; the browser draws 58 whole
   // (the rule's false alarms are the other 56, and every smallest the browser draws whole).
   assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-party-strip default']);
-  assert.equal(Object.keys(BUILTIN_PANELS).length, 114);
+  assert.equal(Object.keys(BUILTIN_PANELS).length, 116);
 });
 
 test('every suggested size is inside the panel\'s range and the page, no narrower, and reads by the rule, in every built-in look', () => {

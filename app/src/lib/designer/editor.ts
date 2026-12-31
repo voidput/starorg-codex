@@ -16,6 +16,7 @@
  *
  * Pure; node tests (tests/designereditor.test.ts).
  */
+import './wheelMenu.ts';
 import { firstFree, move, resize, type GridItem, type GridOpts, stretch, type Sides, type SizeRange } from '../cockpit/grid.ts';
 import { humanName } from '../telemetry.ts';
 import {
@@ -63,7 +64,7 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'qt_floor', 'shield', 'clock'] },
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'pages', 'sounds', 'map'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'wheel_menu', 'emotes', 'page', 'pages', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -106,6 +107,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   sounds: 'Alert sounds',
   map: 'Contract on the map',
   wheel: 'Wheel',
+  wheel_menu: 'Wheel menu',
   nav_strip: 'Heading strip',
   nav_radar: 'Planet radar',
   daylight: 'Light at a place',
@@ -155,6 +157,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
+  wheel_menu: 'A wheel of actions, pages and groups that open a ring of their own',
   nav_strip: 'Which way to turn to your destination, how far and how long',
   nav_radar: 'Your destination and the places around you',
   daylight: 'Light or night at your destination, how long it lasts, the next hours as a bar',
@@ -200,6 +203,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   stepper: [16, 7],
   emotes: [24, 16], page: [8, 6], pages: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
+  wheel_menu: [12, 24],
   nav_strip: [24, 12],
   nav_radar: [16, 24],
   daylight: [24, 8],
@@ -358,6 +362,18 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at };
     case 'wheel':
       return structuredClone({ ...TEMPLATES.wheel.element, at }) as unknown as Element;
+    case 'wheel_menu':
+      return {
+        kind,
+        at,
+        label: 'Menu',
+        items: [
+          { label: 'All pages', go: 'overview' },
+          { label: 'Emotes', icon: 'hand', items: [{ label: 'Wave', action: 'emote_wave' }, { label: 'Salute', action: 'emote_salute' }, { label: 'Point', action: 'emote_point' }] },
+          { label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' } },
+        ],
+        drag: true,
+      };
     default:
       return { kind, at, signal: signal ?? '' } as Element;
   }
@@ -658,7 +674,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'lamps') return `${kind}: ${el.items.length} lamps`;
   if (el.kind === 'steps') return `${kind}: ${el.steps.map((s) => s.label).join(', ')}`;
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
-  if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
+  if (el.kind === 'selector' || el.kind === 'wheel' || el.kind === 'wheel_menu') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
   if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'pages' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;

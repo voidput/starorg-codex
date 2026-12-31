@@ -379,7 +379,7 @@
             <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? defOf(e.state) : undefined} tone={null} />{/if}
-          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'pages' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
+          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'pages' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'wheel_menu' || e.kind === 'emotes'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
             <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} labelPx={typeOf(e).label} wide={cellWide} />

@@ -75,7 +75,7 @@ own group; your copy of one from Dashboard rows or New instruments goes where it
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 38 kinds in six groups, each with a
+  with its type and the value it reads now. *Elements*: the 46 kinds in six groups, each with a
   drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
@@ -152,6 +152,31 @@ Start from a template at the top of *Controls* and change its words, action and 
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
   what you do. It can also open the overview of all pages, or go **Back to the page above**. It sends
   nothing to the game, so it also works on a view-only screen.
+
+#### Wheel menu
+
+A wheel whose slices do one thing each: a **game action**, a **page** of the design, **all pages**,
+**back**, or a **group** that opens a further ring. Add it from *Controls*, or take one of the two
+ready-made ones: **Pages wheel** (the pages of whatever design it is on, those under a page as a group) and
+**Actions wheel** (everyday actions for ship, modes, on foot and emotes; none that asks or has to be held).
+
+- **Limits**: 12 slices in a ring, two rings below the first, 64 slices in all.
+- **Pressing**: tap or click a slice. A group says *Opens 5* and has an arrow at its rim; opening one, or a
+  page, sends nothing to the game. The centre says what the slice under the finger does, and goes one ring
+  back. Arrow keys go round, Enter presses, Escape or Backspace goes back.
+- **Slide** (a tick box, on for a new one): press the centre, slide to a slice, let go. Letting go in the
+  centre or outside the wheel does nothing. A slice that has to be held is never pressed by a slide, and a
+  dangerous one asks as always.
+- It goes back to its first ring after 8 seconds without a press (not while it asks you something), and when
+  the page changes.
+- **Room**: every slice stays 44 px or more by touch. Where they would be smaller the wheel shows fewer and a
+  **More** slice; the editor says so. Where the place is far from square the slices stand in rows.
+- **In the editor** the inspector shows one ring at a time: add, remove and move slices, put one into a group
+  or take it out, pick what a press does. *Try it* opens the groups and sends nothing.
+- On a screen that only shows, and on a phone without permission to press, groups and pages work and actions do not.
+  Pages turn on that device only. The stream and the overlay over the game leave the wheel menu out.
+- An older version of the app shows a placeholder for it and keeps it when it saves. The plain **Wheel** (one
+  ring of actions) is unchanged.
 
 #### Indicators that press
 

@@ -7,6 +7,7 @@
  * signals, never identity ones, CrimeStat only with its switch, buttons as state lamps). Identity-class bindings read "Not shown here" on every surface. Pure; node tests
  * (tests/designersurfaces.test.ts).
  */
+import './wheelMenu.ts';
 import { TEAM_KINDS, isPcOnly, signalsOf, walk, type Panel } from './panel.ts';
 
 /** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
@@ -88,6 +89,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
         ...(count(panel, ['sounds']) ? ['The Alert sounds control is left out: it is set in the app'] : []),
         ...(count(panel, ['emotes']) ? ['The emote keys are left out: nothing presses there'] : []),
+        ...(count(panel, ['wheel_menu']) ? ['The wheel menu is left out: nothing presses there'] : []),
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
         ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
         ...(team && relay ? ["The team parts only with this source's Teammates switch on"] : []),
@@ -111,6 +113,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
           ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out`),
           ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
           ...(count(panel, ['emotes']) ? ['The emotes press only while the PC allows actions from that device'] : []),
+          ...(count(panel, ['wheel_menu']) ? ['The wheel menu opens pages on the device itself. Its actions press only while the PC allows actions from that device; dangerous ones stay on the PC'] : []),
           ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
           ...(team && relay ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
         ],

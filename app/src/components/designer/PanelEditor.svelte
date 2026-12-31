@@ -17,7 +17,7 @@
   import StageGrip from './StageGrip.svelte';
   import { stage } from '@/lib/designer/stageSize.svelte';
   import type { Sides } from '@/lib/cockpit/grid';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, setContext, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -164,6 +164,8 @@
     ...designer.packItems.flatMap((it) => (it.look && !Object.hasOwn(designer.data.looks, it.ref) ? [{ id: it.ref, look: it.look.look, own: false }] : [])),
   ]);
   const look = $derived(looks.find((l) => l.id === lookId)?.look ?? BUILTIN_LOOKS.hud);
+  // The wheel menu's fields draw it to try, in this look.
+  setContext('dz-look', () => look);
   const dirty = $derived(!readonly && (savedId === null ? canUndo(hist) : !sameJson(panel, origin)));
   const DRAFT = 'This panel';
 

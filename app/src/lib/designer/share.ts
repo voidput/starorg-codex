@@ -28,6 +28,7 @@
  *
  * Pure apart from the code's (de)compression streams; node tests (tests/designershare.test.ts).
  */
+import './wheelMenu.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { DESIGN_KIND, designLookRefs, designPanelRefs, panelsIn, parseDesign, placeOf, renamePlace, type Design, type DesignIssue } from './designs.ts';
 import { copyName, freshId } from './editor.ts';

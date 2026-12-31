@@ -251,6 +251,7 @@ const FIELDS: &[&str] = &[
     "sweep",
     "step",
     "span",
+    "drag",
     "items",
     "columns",
     "recharge",
