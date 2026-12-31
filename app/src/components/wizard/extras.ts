@@ -56,11 +56,11 @@ export function offered(p: PluginInfo): boolean {
   return !p.experimental && p.state.state !== "unavailable";
 }
 
-/** The rows of "More": {@link SETUP_PLUGINS} this build and PC have, in that order. */
+/** The rows of "More": {@link SETUP_PLUGINS} this build and PC have, in that order. Not one the player would have to install first (the relay). */
 export function moreRows(plugins: readonly PluginInfo[]): ExtraRow[] {
   return SETUP_PLUGINS.flatMap((id) =>
     plugins
-      .filter((p) => p.id === id && p.state.state !== "unavailable")
+      .filter((p) => p.id === id && p.state.state !== "unavailable" && !(p.package && !p.package.installed))
       .map((p) => ({ ...pluginRow(p), experimental: p.experimental })),
   );
 }

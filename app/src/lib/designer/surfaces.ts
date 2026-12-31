@@ -65,7 +65,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
   const buttons = count(panel, KEYS);
   const team = count(panel, TEAM_KINDS) > 0;
   const common = [
-    ...(team && !relay ? ['The team parts need the relay plugin, which is not part of this version'] : []),
+    ...(team && !relay ? ['The team parts need the relay plugin, which is not installed'] : []),
     ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
     ...unknown.map((id) => `${id} is not in this version: it reads "Needs a newer version"`),
   ];

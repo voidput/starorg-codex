@@ -430,7 +430,7 @@ export function linkView(f: TeamFeed): LinkView | null {
 }
 
 /** In a build without the relay (every shipped one since 2.3): the parts stay in a design and say this. */
-export const TEAM_ABSENT = 'Needs the relay plugin, which is not part of this version';
+export const TEAM_ABSENT = 'Needs the relay plugin, which is not installed';
 
 export type TeamPart = keyof typeof TEAM_LABEL;
 /**

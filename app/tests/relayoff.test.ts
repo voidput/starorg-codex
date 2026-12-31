@@ -10,8 +10,9 @@ import { RELAY_NOT_AVAILABLE, createRelayMock } from '../src/lib/contract/mock-r
 import { searchSettings } from '../src/lib/settings.ts';
 import type { RelayStatus } from '../src/lib/contract/relay.ts';
 import type { PluginList } from '../src/lib/contract/plugins.ts';
-import { NAV_PLUGIN, RELAY_PLUGIN, pluginAbsent } from '../src/lib/plugins.ts';
-import { ALL_MET, designNeeds, factsFromPlugins, gate, metFrom, overlayNeeds, readFacts, relayFacts } from '../src/lib/designer/partConditions.ts';
+import { moreRows } from '../src/components/wizard/extras.ts';
+import { NAV_PLUGIN, RELAY_PLUGIN, notInstalled, pluginAbsent } from '../src/lib/plugins.ts';
+import { ALL_MET, designNeeds, factsFromPlugins, gate, metFrom, offeredDesigns, overlayNeeds, readFacts, relayFacts } from '../src/lib/designer/partConditions.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
@@ -150,7 +151,7 @@ test('team parts: gated with the reason, never with "while you are in a relay ro
   assert.deepEqual(met.absent, ['relay']);
   const parts = gate([{ needs: ['relay'] as const }, { needs: [] }], (x) => x.needs, met);
   assert.equal(parts.offered.length, 1);
-  assert.deepEqual(parts.foot, ['Party parts need the relay plugin, which is not part of this version.']);
+  assert.deepEqual(parts.foot, ['Party parts need the relay plugin, which is not installed.']);
   assert.deepEqual(gate([{ needs: ['relay'] as const }], (x) => x.needs, metFrom({ ...nav })).foot, ['Party parts appear while you are in a relay room.']);
   assert.equal(ALL_MET.absent, undefined);
 });
@@ -171,5 +172,19 @@ test('the panel editor says it on every surface', () => {
     assert.ok(!r.reasons.some((x) => /Teammates switch|teammates' data/.test(x)), r.surface);
   }
   assert.ok(!surfaceReport(BUILTIN_PANELS['builtin-party']!).some((r) => r.reasons.some((x) => /relay plugin/.test(x))));
-  assert.match(TEAM_ABSENT, /not part of this version/);
+  assert.match(TEAM_ABSENT, /not installed/);
+});
+
+test('a relay plugin that is not installed is offered nowhere but in the Plugins list', () => {
+  const as = (installed: unknown): PluginList => ({ ...listed, plugins: listed.plugins.map((p) => (p.id === RELAY_PLUGIN ? ({ ...p, package: { state: 'x', text: '', installed } } as typeof p) : p)) });
+  const [not, is] = [as(null), as({ version: '2.0.0' })];
+  assert.deepEqual([not, is, listed, without, null].map((l) => notInstalled(l, RELAY_PLUGIN)), [true, false, false, true, false]);
+  const rows = (l: PluginList) => moreRows(l.plugins).map((r) => r.id);
+  assert.ok(!rows(not).includes(RELAY_PLUGIN) && rows(is).includes(RELAY_PLUGIN), 'setup');
+  const none = { relay_plugin: false, relay_room: false, navigation: true };
+  const offered = (l: PluginList, keep?: string) => offeredDesigns(BUILTIN_DESIGNS, (r) => BUILTIN_PANELS[r], metFrom(factsFromPlugins(none, l)), keep);
+  const gone = BUILTIN_DESIGNS.filter((b) => !offered(not).includes(b));
+  assert.deepEqual(gone.map((b) => b.design.name), ['Team']);
+  assert.equal(offered(is).length, BUILTIN_DESIGNS.length);
+  assert.ok(offered(not, gone[0]!.design.id).includes(gone[0]!), 'chosen already: it stays in the list');
 });

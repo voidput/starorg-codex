@@ -6,13 +6,14 @@
    */
   import { tick } from 'svelte';
   import { screenGroups } from '@/lib/designer/screenGroups';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { cn } from '@/lib/utils';
 
   let { value, name = null, device = false, ariaLabel, class: className = '', onchange }: { value: string; /** Its name when it was picked. */ name?: string | null; device?: boolean; ariaLabel: string; class?: string; onchange: (id: string, name: string | null) => void } = $props();
 
   $effect(() => designer.ensure());
-  const groups = $derived(screenGroups(designer.designs, device ? [] : designer.packItems));
+  const groups = $derived(screenGroups(designer.designs, device ? [] : designer.packItems, readyDesigns(value)));
   const fromPack = $derived(device && designer.packItems.some((it) => it.ref === value));
   const known = $derived(groups.some((g) => g.screens.some((s) => s.id === value)));
   /** A pick that was not kept: the list goes back to what holds. */

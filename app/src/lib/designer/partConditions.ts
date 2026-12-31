@@ -17,7 +17,7 @@
  * Pure; node tests (tests/partconditions.test.ts).
  */
 import type { PluginList } from '../contract/plugins.ts';
-import { NAV_PLUGIN, RELAY_PLUGIN, pluginAbsent, pluginPhase, type PluginPhase } from '../plugins.ts';
+import { NAV_PLUGIN, RELAY_PLUGIN, notInstalled, pluginPhase, type PluginPhase } from '../plugins.ts';
 import { designPanelRefs, type Design } from './designs.ts';
 import { TEAM_KINDS, walk, type ElementKind, type Panel } from './panel.ts';
 import type { OverlayDesign } from './overlayDesigns.ts';
@@ -47,8 +47,8 @@ export const NEED_TABLE: Readonly<Record<Need, NeedDef>> = {
     overlays: 'Overlays with party parts appear while you are in a relay room.',
     absent: {
       why: 'Needs the relay plugin',
-      parts: 'Party parts need the relay plugin, which is not part of this version.',
-      overlays: 'Overlays with party parts need the relay plugin, which is not part of this version.',
+      parts: 'Party parts need the relay plugin, which is not installed.',
+      overlays: 'Overlays with party parts need the relay plugin, which is not installed.',
     },
   },
   navigation: {
@@ -90,6 +90,12 @@ export function designNeeds(d: Pick<Design, 'pages'>, panelOf: (ref: string) => 
   return NEEDS.filter((n) => all.has(n));
 }
 
+/** The ready-made cockpits to offer: without those whose every page needs the relay while it is not there. `keep`: the one chosen already. */
+export function offeredDesigns<T extends { design: Pick<Design, 'id' | 'pages'> }>(all: readonly T[], panelOf: (ref: string) => Pick<Panel, 'elements' | 'shapes'> | null | undefined, met: NeedsMet, keep?: string | null): readonly T[] {
+  if (!met.absent?.includes('relay')) return all;
+  return all.filter((b) => b.design.id === keep || !b.design.pages.every((p) => designNeeds({ pages: [p] }, panelOf).includes('relay')));
+}
+
 // ---- What is offered ------------------------------------------------------------------------------
 
 export interface Gated<T> {
@@ -126,7 +132,7 @@ export interface NeedFacts {
   relay_plugin: boolean;
   /** Connected to a relay room now, sharing or only seeing the team. */
   relay_room: boolean;
-  /** This version has no relay at all; left out when it has one, or when it is not known yet. */
+  /** The relay plugin is not installed, or not in this version at all; left out when it has one, or when it is not known yet. */
   relay_absent?: true;
   /** Navigation's plugin is on (or the plugin list cannot be read: its parts then show as they are). */
   navigation: boolean;
@@ -151,7 +157,7 @@ export function relayFacts(s: RelayLike | null | undefined): Pick<NeedFacts, 're
 /** A `plugins` event: the relay's and Navigation's switches. */
 export function factsFromPlugins(f: NeedFacts, list: PluginList | null): NeedFacts {
   const { relay_absent: _, ...rest } = f;
-  return { ...rest, relay_plugin: pluginPhase(list, RELAY_PLUGIN) === 'on', navigation: navigationOn(pluginPhase(list, NAV_PLUGIN)), ...(pluginAbsent(list, RELAY_PLUGIN) ? { relay_absent: true as const } : {}) };
+  return { ...rest, relay_plugin: pluginPhase(list, RELAY_PLUGIN) === 'on', navigation: navigationOn(pluginPhase(list, NAV_PLUGIN)), ...(notInstalled(list, RELAY_PLUGIN) ? { relay_absent: true as const } : {}) };
 }
 
 /** A `relay` event: the connection. */

@@ -133,6 +133,7 @@
   import ShipModelCard from '@/components/telemetry/ShipModelCard.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { screenGroups } from '@/lib/designer/screenGroups';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { viewHere } from '@/lib/designer/show';
   import { readTheme } from '@/lib/designer/themes';
   import { GALLERY_THEME_KEY } from '@/lib/designer/viewer';
@@ -414,7 +415,7 @@
   const liveTheme = readTheme('gallery', GALLERY_THEME_KEY);
   const liveShown = $derived(liveDesign(designer.shown, liveChoice));
   const liveGone = $derived(liveDesignGone(designer.shown, liveChoice, designer.loaded));
-  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems));
+  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems, readyDesigns()));
   function pickLive(id: string) {
     liveChoice = id;
     try {

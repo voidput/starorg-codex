@@ -13,6 +13,7 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import { Button, type ButtonVariant } from '@/components/ui/button';
   import { screenGroups } from '@/lib/designer/screenGroups';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { countText } from '@/lib/displaySets';
   import { DISPLAY_SLOTS } from '@/lib/display';
@@ -30,7 +31,7 @@
   $effect(() => {
     if (open) designer.ensure();
   });
-  const groups = $derived(open ? screenGroups(designer.designs, designer.packItems) : []);
+  const groups = $derived(open ? screenGroups(designer.designs, designer.packItems, readyDesigns()) : []);
   const openOn = $derived(new Set(displayWin.openSlots.map((s) => displays.opensWith(s))));
   /** A screen that is already open comes to the front; another one needs a free display. */
   const noRoom = (id: string) => displays.free === null && !openOn.has(id);

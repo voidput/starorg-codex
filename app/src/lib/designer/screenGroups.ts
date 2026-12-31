@@ -9,10 +9,10 @@ export interface ScreenGroup {
   screens: { id: string; name: string }[];
 }
 
-export function screenGroups(mine: readonly Pick<Design, 'id' | 'name'>[], packItems: readonly PackItem[]): ScreenGroup[] {
+export function screenGroups(mine: readonly Pick<Design, 'id' | 'name'>[], packItems: readonly PackItem[], ready: readonly { design: Pick<Design, 'id' | 'name'> }[] = BUILTIN_DESIGNS): ScreenGroup[] {
   return [
     { key: 'yours', label: 'Yours', screens: mine.map((d) => ({ id: d.id, name: d.name })) },
-    { key: 'ready', label: 'Ready-made', screens: BUILTIN_DESIGNS.map((b) => ({ id: b.design.id, name: b.design.name })) },
+    { key: 'ready', label: 'Ready-made', screens: ready.map((b) => ({ id: b.design.id, name: b.design.name })) },
     ...packGroups(packItems, 'screen').map((g) => ({
       key: `pack:${groupKey(g)}`,
       label: groupLabel(g),

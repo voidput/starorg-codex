@@ -2,7 +2,7 @@
   /** The cockpit on the Live telemetry page: what the player does most suggests one; the saved choice stays picked until another is. */
   import { Badge } from '@/components/ui/badge';
   import { Button } from '@/components/ui/button';
-  import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
+  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import CockpitPreview from './CockpitPreview.svelte';
   import type { Draft } from './draft.svelte';
@@ -18,12 +18,12 @@
   const chosen = $derived(cockpitChoice(draft, facts));
   const list = $derived.by(() => {
     const mine = designer.designs.map((d) => ({ id: d.id, name: d.name, about: 'One of your cockpits.' }));
-    const every = [...BUILTIN_DESIGNS.map((b) => ({ id: b.design.id, name: b.design.name, about: b.about })), ...mine];
+    const every = [...readyDesigns(chosen).map((b) => ({ id: b.design.id, name: b.design.name, about: b.about })), ...mine];
     if (all) return every;
     const first = [...new Set([...(facts.mainCockpit ? [facts.mainCockpit] : []), ...cockpitsFor(activity), chosen])];
     return first.flatMap((id) => every.filter((x) => x.id === id));
   });
-  const total = $derived(BUILTIN_DESIGNS.length + designer.designs.length);
+  const total = $derived(readyDesigns(chosen).length + designer.designs.length);
 </script>
 
 <fieldset class="max-w-6xl">

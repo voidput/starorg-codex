@@ -2865,7 +2865,7 @@ The team's data stays in this PC's memory and is gone when you stop. It never go
 tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
 with that source's own switch on. Three alerts (teammate down, dead, needs help) follow your
 [Notifications](telemetry-alerts.md#alerts-about-your-team) choice. In a version of the app without
-the relay (2.3) the parts read "Needs the relay plugin, which is not part of this version".
+the relay (2.3) the parts read "Needs the relay plugin, which is not installed".
 ([privacy](privacy.md#see-my-team-its-own-switch-off-by-default))
 
 ### Telemetry bridge
@@ -3147,7 +3147,7 @@ like, placed anywhere.
    the cross clears it. Under it you pick the groups (**Where from**, **What it shows** or **No
    groups**) and the order (**As listed**, **Name** or **Size**). Parts that cannot work right now are not in the list at all: the party parts
    (Party, My squad, Fleet list, Called target, Need help) need the
-   [relay plugin](#share-with-a-relay), which is not part of this version, and the Navigation parts
+   [relay plugin](#share-with-a-relay), which is not installed, and the Navigation parts
    appear only while Navigation is on. A line at the foot of the list says so, and
    the list changes by itself when you switch Navigation. Parts already on
    your overlay stay where they are, and you can still move, duplicate or remove them. The ready-made
@@ -3230,7 +3230,7 @@ On the page you also choose:
   says so and the overlay stays visible while the game runs.
 
 Party, called target, fleet and need help parts draw nothing here: they need the
-[relay plugin](#share-with-a-relay), which is not part of this version. Buttons on a panel are lamps, and an
+[relay plugin](#share-with-a-relay), which is not installed. Buttons on a panel are lamps, and an
 overlay makes no sound here.
 
 The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and

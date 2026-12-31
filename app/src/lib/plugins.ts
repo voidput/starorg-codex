@@ -109,6 +109,12 @@ export function pluginAbsent(list: PluginList | null, id: string): boolean {
   return p ? p.state.state === 'unavailable' : !list.error;
 }
 
+/** Not in this version, or a plugin the player installs and has not: nothing outside the Plugins list offers it. */
+export function notInstalled(list: PluginList | null, id: string): boolean {
+  const p = Array.isArray(list?.plugins) ? list.plugins.find((x) => x.id === id) : undefined;
+  return pluginAbsent(list, id) || (!!p?.package && !p.package.installed);
+}
+
 /** The plugins as a tree: each under the first plugin it needs, in the host's order. */
 export interface PluginNode {
   plugin: PluginInfo;
