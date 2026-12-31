@@ -34,8 +34,6 @@ pub enum PackageState {
     Unfit(Unfit),
     /// This app release no longer has the key that signed it.
     KeyNotKnown,
-    /// A private plugin while the plugin Developer tools is off (spec 22.15).
-    NeedsDeveloperTools,
     /// The list of the user's keys says nothing now: no private plugin runs.
     PrivateKeys(Unread),
     /// The user's key that signed it is not on the list any more.
@@ -64,7 +62,6 @@ impl PackageState {
             PackageState::NotThePublished => "not_the_published",
             PackageState::Unfit(why) => why.code(),
             PackageState::KeyNotKnown => "key_not_known",
-            PackageState::NeedsDeveloperTools => "needs_developer_tools",
             PackageState::PrivateKeys(Unread::NoKeyring) => "needs_keyring",
             PackageState::PrivateKeys(Unread::Damaged) => "private_keys_unreadable",
             PackageState::PrivateKeys(Unread::NotOpened) => "private_keys_not_opened",
@@ -98,17 +95,14 @@ impl PackageState {
             PackageState::KeyNotKnown => {
                 "signed by a key this version of StarOrg Codex no longer accepts".into()
             }
-            PackageState::NeedsDeveloperTools => {
-                "Private plugins run only while Developer tools is on".into()
-            }
             PackageState::PrivateKeys(Unread::NoKeyring) => {
                 "your system's password store (keyring) does not answer".into()
             }
             PackageState::PrivateKeys(Unread::Damaged) => {
-                "the list of your private plugin keys was changed or does not read".into()
+                "the list of the makers you trust was changed or does not read".into()
             }
             PackageState::PrivateKeys(Unread::NotOpened) => {
-                "the list of your private plugin keys cannot be opened".into()
+                "the list of the makers you trust cannot be opened".into()
             }
             PackageState::PrivateKeyGone => "its key is not on your list any more".into(),
             PackageState::NotTheInstalled => "this copy is not the one you installed".into(),
@@ -271,7 +265,7 @@ pub fn package_state(id: &PluginId, facts: &PackageFacts<'_>) -> PackageState {
         Err(_) => return PackageState::StopListUnreadable,
     };
     if let Some(keys) = facts.private {
-        return private_state(id, entry, facts.developer, keys);
+        return private_state(id, entry, keys);
     }
     if entry.signer.is_private() {
         return PackageState::KeyNotKnown;
@@ -323,14 +317,10 @@ pub fn package_state(id: &PluginId, facts: &PackageFacts<'_>) -> PackageState {
 fn private_state(
     slot: &PluginId,
     entry: &InstalledEntry,
-    developer: bool,
     keys: Result<&PrivateList, Unread>,
 ) -> PackageState {
     if !entry.signer.is_private() {
         return PackageState::KeyNotKnown;
-    }
-    if !developer {
-        return PackageState::NeedsDeveloperTools;
     }
     let keys = match keys {
         Ok(keys) => keys,

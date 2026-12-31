@@ -213,7 +213,7 @@ export interface PluginInstalled {
 export type PluginSignInPhase = 'none' | 'waiting' | 'refused' | 'failed';
 
 export interface PluginPackage {
-  /** `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`, `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`, `installed_list_unreadable`, `installed_list_not_opened`. A private plugin also: `needs_developer_tools`, `needs_keyring`, `private_keys_unreadable`, `private_keys_not_opened`, `private_key_gone`, `not_the_installed`. */
+  /** `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`, `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`, `installed_list_unreadable`, `installed_list_not_opened`. A private plugin also: `needs_keyring`, `private_keys_unreadable`, `private_keys_not_opened`, `private_key_gone`, `not_the_installed`. */
   state: string;
   /** Shown as is; empty when ready. */
   text: string;
@@ -299,8 +299,10 @@ export interface PluginReviewOption {
 export interface PrivateReviewInfo {
   /** The id inside the package. */
   own_id: string;
-  /** The user's name for the key. */
+  /** The name of the key on the user's list; for a new maker the plugin's own id. */
   label: string;
+  /** The fingerprint of its maker's key, when the key came with the file and is not on this PC's list: installing it puts the key there. */
+  new_maker?: string;
   /** Its own switches, in its maker's words; new and changed ones are off after the install. */
   options?: PluginReviewOption[];
   /** It replaces another file with the same version. */

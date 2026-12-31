@@ -31,8 +31,7 @@
 //!
 //! Every path written is below the data folder given: ids are checked reverse-DNS names, the
 //! other names are fixed, and a link in the way (a folder replaced by a symlink) is refused,
-//! never written through. The app uses this with its cargo feature `sandbox` only (no shipped
-//! build).
+//! never written through. The app uses this with its cargo feature `sandbox` only.
 
 use std::collections::BTreeMap;
 use std::fmt;

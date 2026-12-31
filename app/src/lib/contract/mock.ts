@@ -237,6 +237,7 @@ const SAMPLES = samples as unknown as {
   plugin_review?: T.PluginReview;
   plugin_review_update?: T.PluginReview;
   plugin_review_private?: T.PluginReview;
+  plugin_review_new_maker?: T.PluginReview;
   plugin_link_pending?: T.PluginLinkPending;
   plugin_links?: T.PluginLinks;
   plugins_kept_data?: T.PluginKeptData;
@@ -1303,7 +1304,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const tradeLogMock = createTradeLogMock(SAMPLES, params.get('tradelog'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(relayPlugin ? withRelayPackage(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), relayPlugin) : pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     ...(relayPlugin && SAMPLES.plugins_kept_data ? { relaySlot: { demo: relayPlugin, samples: { list: { api: '1', error: null, plugins: [] }, ...relayReviews(), kept: { items: [] } } } } : {}),
-    packages: ownPlugins === 'packages' ? packagesSamples : ownPlugins === 'private' && packagesSamples ? privateScenario(packagesSamples, SAMPLES.plugin_review_private, params.get('private') ?? 'on') : undefined,
+    packages: ownPlugins === 'packages' ? packagesSamples : ownPlugins === 'private' && packagesSamples ? privateScenario(packagesSamples, SAMPLES.plugin_review_private, params.get('private') ?? 'on', SAMPLES.plugin_review_new_maker) : undefined,
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
     // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.

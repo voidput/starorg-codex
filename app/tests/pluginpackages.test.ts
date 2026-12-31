@@ -12,7 +12,7 @@ const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen
 const rust = readFileSync(new URL('../../crates/starorg-plugin-host/src/sandbox/package_state.rs', import.meta.url), 'utf8');
 const base = { list: samples.plugins_list_packages, review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data, keys: samples.private_keys };
 const mock = (scenario: string) =>
-  createPluginsMock(pluginsMockFor('private', samples.plugins_list), undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages: privateScenario(structuredClone(base), samples.plugin_review_private, scenario) }).handlers;
+  createPluginsMock(pluginsMockFor('private', samples.plugins_list), undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages: privateScenario(structuredClone(base), samples.plugin_review_private, scenario, samples.plugin_review_new_maker) }).handlers;
 const ONE = 'tools.starorg.private1';
 const size = (n: number) => `${n} bytes`;
 
@@ -20,7 +20,7 @@ const size = (n: number) => `${n} bytes`;
 const codes = [...rust.matchAll(/fn code\(self\)[\s\S]*?\n {4}\}/g)].flatMap((f) => [...f[0].matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]!));
 
 test('every state of the host has words for what to do, and the mock can show it', () => {
-  assert.ok(codes.length >= 22, String(codes.length));
+  assert.ok(codes.length >= 21, String(codes.length));
   for (const c of codes) {
     if (c === 'ready') continue;
     assert.ok(KNOWN_STATES.includes(c), `no help for ${c}`);
@@ -87,7 +87,7 @@ test('private rows: a group of their own, an empty place is no plugin', () => {
   assert.ok(!groupedTree(none.plugins).some((n) => n.plugin.id === ONE));
   const one = mock('on').plugins_list();
   const g = pluginGroups(one.plugins).at(-1)!;
-  assert.deepEqual([g.party, g.title, g.rows.map((p) => p.id)], ['private', 'Private plugins', [ONE]]);
+  assert.deepEqual([g.party, g.title, g.rows.map((p) => p.id)], ['private', 'Plugins from a file', [ONE]]);
   assert.equal(pluginsSummary(g.rows), '1 of 1 plugins on');
   assert.equal(pluginMark(none.plugins.find((p) => p.id === ONE)!, none.plugins).words, 'not installed');
   // Every build so far, and a build that takes none.
@@ -96,7 +96,19 @@ test('private rows: a group of their own, an empty place is no plugin', () => {
   assert.throws(() => mock('store').private_keys(), { code: 'invalid' }, 'a build that takes none answers nothing about keys');
 });
 
-test('the search finds private plugins only where there are some', () => {
+test('a new maker comes on the list with their first plugin', () => {
+  const m = mock('empty');
+  const r = m.plugin_review_file()!;
+  assert.match(r.private!.new_maker!, /^([0-9a-f]{4} ){15}[0-9a-f]{4}$/);
+  assert.match(r.standing_text, /first one from this maker/);
+  assert.equal(m.private_keys().keys.length, 0, 'looking at a file trusts nobody');
+  m.plugin_install({ req: { ticket: r.ticket, log: 'events' } });
+  assert.deepEqual(m.private_keys().keys.map((k) => k.label), [r.private!.own_id]);
+  assert.equal(mock('keys').plugin_review_file()!.private!.new_maker, undefined, 'a known one is not new');
+});
+
+test('the search finds plugins from a file only where there are some', () => {
+  for (const q of ['install a plugin from a file', 'starorg extension', 'trust']) assert.ok(searchSettings(q, false, false, false, true).hits.some((e) => e.id === 'private-plugins'), q);
   assert.ok(!searchSettings('private plugin', true, true, true).hits.some((e) => e.id === 'private-plugins'));
   assert.ok(searchSettings('signing key', false, false, false, true).hits.some((e) => e.id === 'private-plugins'));
 });
@@ -129,7 +141,7 @@ test('the form takes a name for a key as long as the host does', () => {
   assert.match(page, /id="private-key-label"[^>]*maxlength=\{MAX_KEY_LABEL\}/);
 });
 
-test('with Developer tools off, keys that can be taken away still show', () => {
+test('keys that can be taken away show without a row', () => {
   const keys = samples.private_keys;
   const none = { ...keys, keys: [], plugins: [] };
   // The host hides the empty rows then.

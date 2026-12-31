@@ -17,7 +17,6 @@
  */
 import type * as T from './types';
 import type { RelayBlock, RelayStatus } from './relay';
-import { isPrivateSlot } from '../plugins.ts';
 import { type PackagesSamples, createPackagesMock } from './mock-plugin-packages.ts';
 import { type RelayPluginDemo, relayPluginPackages } from './mock-relay-slot.ts';
 
@@ -167,22 +166,8 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const now = (): T.PluginList => {
     followSwitches();
     followRelay();
-    return withoutEmptySlots(structuredClone(list));
+    return structuredClone(list);
   };
-
-  /** With Developer tools off a private row stops, and one with nothing in it is not listed. */
-  function withoutEmptySlots(l: T.PluginList): T.PluginList {
-    if (!l.packages || ctx?.devtools?.get() !== false) return l;
-    l.plugins = l.plugins.filter((p) => !isPrivateSlot(p) || p.package?.installed);
-    for (const p of l.plugins) {
-      if (!isPrivateSlot(p) || p.package!.state !== 'ready') continue;
-      const text = 'Private plugins run only while Developer tools is on';
-      Object.assign(p.package!, { state: 'needs_developer_tools', text });
-      if (p.enabled) Object.assign(p, { state: { state: 'waiting', cause: { kind: 'own', reason: { code: 'needs_developer_tools', text, fix: null } } }, activity: null });
-    }
-    if (!l.plugins.some((p) => p.package) && !toTakeAway()) delete l.packages;
-    return l;
-  }
 
   function followRelay() {
     const p = byId(RELAY);
@@ -305,7 +290,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
     },
   };
   const samples = ctx?.relaySlot?.samples ?? ctx?.packages;
-  const { toTakeAway, ...plain } = createPackagesMock(() => list.plugins, now, samples, (name) => {
+  const plain = createPackagesMock(() => list.plugins, now, samples, (name) => {
     if (list.packages) list.packages[name] = false;
   });
   const packages = ctx?.relaySlot ? relayPluginPackages(ctx.relaySlot.demo, plain, list, now, (on) => ctx.setRelayPlugin(on)) : plain;

@@ -9,8 +9,8 @@ import type { StatusTone } from './format';
 import { isPrivateSlot } from './plugins.ts';
 
 /**
- * Is there anything of private plugins to show? Their rows, or with Developer tools off (the host
- * hides an empty row then) the keys the user can still take away.
+ * Does this build take plugins from a file? Its rows say so, also the empty ones; or there are keys
+ * the user can still take away.
  */
 export function privateHere(rows: readonly PluginInfo[], keys: PrivateKeys | null = null): boolean {
   if (rows.some((p) => isPrivateSlot(p) && p.state.state !== 'unavailable')) return true;
@@ -60,7 +60,7 @@ export function signInText(phase: PluginSignInPhase, signedIn = false): string |
 }
 
 /** What the button beside a state does: each is one the page has. */
-export type StateAction = 'devtools' | 'repair' | 'remove_all' | 'keys' | 'file' | 'update' | null;
+export type StateAction = 'repair' | 'remove_all' | 'keys' | 'file' | 'update' | null;
 
 export interface StateHelp {
   /** What the user can do, in one or two sentences. */
@@ -81,11 +81,10 @@ const HELP: Record<string, StateHelp> = {
   needs_newer_app: { text: 'Update StarOrg Codex to go on using it.', action: null },
   below_minimum: { text: 'Update it to go on using it.', action: 'update' },
   key_not_known: { text: 'Install a version that is signed with the current key.', action: 'update' },
-  needs_developer_tools: { text: 'Turn on Developer tools and it starts again by itself. Its switch and its data stay as they are.', action: 'devtools' },
-  needs_keyring: { text: 'Private plugins need it, because it guards your list of keys. Unlock or start your password store (GNOME Keyring, KWallet or Windows Credential Manager), then restart StarOrg Codex if it does not start by itself.', action: null },
-  private_keys_unreadable: { text: 'No private plugin runs until you start the list of keys anew.', action: 'keys' },
+  needs_keyring: { text: 'Plugins from a file need it, because it guards your list of makers. Unlock or start your password store (GNOME Keyring, KWallet or Windows Credential Manager), then restart StarOrg Codex if it does not start by itself.', action: null },
+  private_keys_unreadable: { text: 'No plugin from a file runs until you start the list of makers anew.', action: 'keys' },
   private_keys_not_opened: { text: 'Another program may be holding the file, or StarOrg Codex may not read it. Nothing was changed. Close the other program and try again.', action: null },
-  private_key_gone: { text: 'Add the key again, or uninstall the plugin.', action: 'keys' },
+  private_key_gone: { text: 'Install it again from its file, or uninstall it.', action: 'file' },
   not_the_installed: { text: 'Its files or the record of what you allowed were changed by something else. Install it again from your file, or uninstall it.', action: 'file' },
   changing: { text: 'This takes a moment.', action: null },
   installed_list_unreadable: { text: 'StarOrg Codex cannot tell what you installed and allowed, so no such plugin runs. Remove them all to start again.', action: 'remove_all' },

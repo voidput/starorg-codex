@@ -92,8 +92,15 @@ impl Rig {
     }
 
     fn record(&self, n: usize, own: &str, key: KeyId, version: &str) -> Result<(), PrivateError> {
-        self.store
-            .record(&slot(n), &id(own), key, v(version), [n as u8; 32], false)
+        self.store.record(
+            &slot(n),
+            &id(own),
+            key,
+            v(version),
+            [n as u8; 32],
+            false,
+            None,
+        )
     }
 }
 
@@ -456,7 +463,7 @@ fn a_row_nobody_vouches_for_can_be_overruled() {
     let place = list.place_over(&two, key, v("1.1.0"), &[slot(1)]);
     assert_eq!(place, Err(PrivateError::NoFreeSlot));
     let over = |own: &str, version: &str| {
-        (r.store).record(&slot(0), &id(own), key, v(version), [7; 32], true)
+        (r.store).record(&slot(0), &id(own), key, v(version), [7; 32], true, None)
     };
     over(SHARE, "1.1.0").unwrap();
     // The user's answer makes it a row like any other: nothing overrules it again.
@@ -590,7 +597,7 @@ fn lower_version_is_refused_same_version_is_reviewed() {
     let mut hash = [0; 32];
     hash[0] = 9;
     r.store
-        .record(&slot(0), &id(SHARE), key, v("1.5.0"), hash, false)
+        .record(&slot(0), &id(SHARE), key, v("1.5.0"), hash, false, None)
         .unwrap();
     assert_eq!(r.store.read().unwrap().plugins()[0].floor_sha256, hash);
 

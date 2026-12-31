@@ -62,6 +62,14 @@
             <TriangleAlert class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" /><span class="min-w-0"><CodeText text={t} /></span>
           </p>
         {/each}
+        {#if r.private?.new_maker}
+          <div class="border-warning/40 bg-warning/10 grid gap-1.5 rounded-lg border px-3 py-2.5" data-new-maker>
+            <p class="font-medium">New maker</p>
+            <p>Installing it also puts this maker on your list of makers you trust. Whoever holds the key can then make more plugins and updates that this PC offers to install.</p>
+            <p class="text-muted-foreground text-[12px]">If you can, ask the maker for the fingerprint of their key and compare it:</p>
+            <p class="mono text-[12px] break-words" data-fingerprint>{r.private.new_maker}</p>
+          </div>
+        {/if}
         {#if published}<p>{r.standing_text}.</p>{/if}
         {#if r.replaces_unpublished}<p>It replaces a copy that was not published.</p>{/if}
 
@@ -144,7 +152,7 @@
 
         <dl class="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-t pt-2.5 text-[12px]">
           {#if r.private}<dt>Its own id</dt><dd class="mono break-all">{r.private.own_id}</dd>{/if}
-          <dt>Signed with</dt><dd class="break-words">{#if r.private}{r.private.label} ·{' '}{/if}<span class="mono">{r.key_id}</span></dd>
+          <dt>Signed with</dt><dd class="break-words">{#if r.private}{r.private.new_maker ? 'a key that is new on this PC' : r.private.label} ·{' '}{/if}<span class="mono">{r.key_id}</span></dd>
           <dt>File</dt><dd class="mono" title={r.sha256}>{shortHash(r.sha256)}</dd>
         </dl>
       </div>

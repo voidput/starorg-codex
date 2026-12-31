@@ -242,6 +242,9 @@ pub struct PrivateReview {
     pub same_version: bool,
     /// What an old key list, which did not read, said of this id would refuse this file.
     pub over_old_list: bool,
+    /// The fingerprint of its maker's key, when that key came with the file and is not on this
+    /// PC's list yet: the yes to this install is the yes to the key too.
+    pub new_maker: Option<String>,
 }
 
 impl std::fmt::Debug for PrivateReview {
@@ -302,10 +305,17 @@ impl Review {
             }
             false => "",
         };
-        format!(
-            "{text} It is signed with your key \"{}\" ({}).{over}",
-            p.label, p.key_id
-        )
+        match p.new_maker {
+            Some(_) => format!(
+                "{text} It is the first one from this maker on this PC (key {}). Only install it if \
+                 you trust whoever gave it to you.{over}",
+                p.key_id
+            ),
+            None => format!(
+                "{text} It is signed with the key \"{}\" ({}), which you trust.{over}",
+                p.label, p.key_id
+            ),
+        }
     }
 
     /// The dialog before every install or update of a private plugin, whatever it asks for.
@@ -316,10 +326,19 @@ impl Review {
             (Some(_), true) => "\n\nReplaces another file with the same version.".into(),
             (Some(v), false) => format!("\n\nReplaces version {v}."),
         };
+        let maker = p.new_maker.as_ref().map_or_else(String::new, |fingerprint| {
+            format!(
+                "\n\nThe maker's key, fingerprint (SHA-256):\n{fingerprint}\n\nYour yes also puts this \
+                 key on your list of makers you trust. Whoever holds it can make more plugins and \
+                 updates that this PC will offer to install. StarOrg cannot stop them. After your \
+                 yes at install, such a plugin can read the game's log with your handle and other \
+                 players' names, send that to an internet address it names, and sign you in there."
+            )
+        });
         Some(Ask {
             title: "Install this private plugin?".into(),
             text: format!(
-                "{}\n\nId {}\nVersion {}\nFile {}{what}",
+                "{}\n\nId {}\nVersion {}\nFile {}{what}{maker}",
                 self.standing_text(),
                 p.own_id,
                 self.version,

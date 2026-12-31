@@ -1,9 +1,10 @@
 /**
- * Private plugins in the in-browser mock: `&plugins=private&private=<scenario>` (no shipped build
- * has them). The rows are the two compiled-in slots; every id, key and address is made up.
+ * Private plugins in the in-browser mock: `&plugins=private&private=<scenario>` (every shipped build
+ * but the Microsoft Store's takes them). The rows are the two compiled-in slots; every id, key and address is made up.
  *
  * Scenarios: `on` (default: one installed, running and signed in), `signedout`, `noanswer` (nobody finishes the sign-in), `refused` and `failed` (how the next one ends), `full` (both
- * places taken), `keys` (a key, nothing installed), `empty` (no key), `no-keyring`,
+ * places taken), `keys` (a key, nothing installed), `empty` (no key; the file
+ * picked brings its new maker's), `no-keyring`,
  * `keys-unreadable`, `keys-nobodys` (the same, with data nobody owns), `keys-not-opened`, `blocklist` (the block list is damaged), `list`
  * (`installed.toml` does not read), `data` (its database is damaged), `content` (it brings cockpit
  * content, a live value and an option; the documents are what a script put in the page, see
@@ -44,10 +45,9 @@ export const STATE_TEXT: Record<string, string> = {
   needs_newer_app: 'it needs StarOrg Codex 9.0.0 or later',
   below_minimum: 'this version is older than the lowest one StarOrg still allows',
   key_not_known: 'signed by a key this version of StarOrg Codex no longer accepts',
-  needs_developer_tools: 'Private plugins run only while Developer tools is on',
   needs_keyring: "your system's password store (keyring) does not answer",
-  private_keys_unreadable: 'the list of your private plugin keys was changed or does not read',
-  private_keys_not_opened: 'the list of your private plugin keys cannot be opened',
+  private_keys_unreadable: 'the list of the makers you trust was changed or does not read',
+  private_keys_not_opened: 'the list of the makers you trust cannot be opened',
   private_key_gone: 'its key is not on your list any more',
   not_the_installed: 'this copy is not the one you installed',
   changing: 'it is being changed',
@@ -60,7 +60,7 @@ function row(n: number, installed: T.PluginInstalled | null, state = 'ready'): T
   return {
     id: `tools.starorg.private${n}`,
     name: `Private plugin ${n}`,
-    description: 'A plugin signed with a key you added on this PC.',
+    description: 'A plugin you installed from a file.',
     version: installed?.version ?? '0.0.0',
     kinds: ['sink'],
     experimental: false,
@@ -104,7 +104,7 @@ function installed(over: Partial<T.PluginInstalled> = {}): T.PluginInstalled {
 }
 
 /** The samples of `&plugins=packages` with the private rows of a scenario in place of the rest. */
-export function privateScenario(samples: PackagesSamples, review: T.PluginReview | undefined, scenario: string): PackagesSamples {
+export function privateScenario(samples: PackagesSamples, review: T.PluginReview | undefined, scenario: string, newMaker?: T.PluginReview): PackagesSamples {
   const keys: T.PrivateKeys = { state: 'ok', text: '', nobodys_data: false, max_keys: 4, keys: [{ key_id: KEY, label: 'my key', added_at: '2026-12-29T12:00:00Z' }], plugins: [] };
   const gone = (state: T.PrivateKeysState, code: string) => Object.assign(keys, { state, text: STATE_TEXT[code]!, keys: [], plugins: [] });
   const packages: T.PluginPackagesInfo = { from_file: true, list_unreadable: false, stop_list_damaged: false };
@@ -170,7 +170,7 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
   if (scenario === 'signedout' || no_answer || sign_in_ends) rows[0]!.package!.signed_in = false;
   if (scenario === 'store') for (const r of rows) r.state = { state: 'unavailable', why: 'store_build', provider: null };
   for (const k of [keys, back]) if (k?.state === 'ok') rows.forEach((r, n) => r.package!.installed && k.plugins.push({ slot: r.id, own_id: n ? 'com.example.logcounter' : 'org.example.bridge', key_id: KEY, installed: true }));
-  const base = review ?? samples.review;
+  const base = (scenario === 'empty' ? newMaker : undefined) ?? review ?? samples.review;
   const file: T.PluginReview = scenario === 'update' ? { ...base, id: rows[0]!.id, name: rows[0]!.name, version: '1.1.0', previous: '1.0.0', levels: [], dropped: ['data'], lines: base.lines.map((l, i) => ({ ...l, more: i === 0 })) } : { ...base, id: rows[one ? 1 : 0]!.id, name: rows[one ? 1 : 0]!.name };
   const sample = pluginSample();
   if (sample) {

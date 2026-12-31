@@ -240,7 +240,7 @@ pub struct PluginPackage {
     /// `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`,
     /// `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`,
     /// `changing`, `installed_list_unreadable`, `installed_list_not_opened`. A private plugin
-    /// also: `needs_developer_tools`, `needs_keyring`, `private_keys_unreadable`,
+    /// also: `needs_keyring`, `private_keys_unreadable`,
     /// `private_keys_not_opened`, `private_key_gone`, `not_the_installed`.
     pub state: String,
     /// Shown as is; empty when ready.
@@ -339,8 +339,12 @@ pub struct PluginReview {
 pub struct PrivateReviewInfo {
     /// The id inside the package.
     pub own_id: String,
-    /// The user's name for the key.
+    /// The name of the key on the user's list; for a new maker the plugin's own id.
     pub label: String,
+    /// The fingerprint of its maker's key, when the key came with the file and is not on this
+    /// PC's list: installing it puts the key there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_maker: Option<String>,
     /// It replaces another file with the same version.
     pub same_version: bool,
     /// The switches it brings, and those the update takes away.
@@ -412,6 +416,7 @@ impl From<&Ticket> for PluginReview {
             private: r.private.as_ref().map(|p| PrivateReviewInfo {
                 own_id: p.own_id.to_string(),
                 label: p.label.clone(),
+                new_maker: p.new_maker.clone(),
                 same_version: p.same_version,
                 options: (r.options.iter())
                     .map(|o| PluginReviewOption {

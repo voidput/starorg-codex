@@ -23,7 +23,7 @@
   import { pluginsApi, type PluginInfo, type PluginLogPick, type PluginSavedAnswer } from '@/lib/contract/plugins';
   import { fmtDateTime, fmtSize } from '@/lib/format';
   import { LOG_WORDS, dataText, givenTexts, limitChoices, logLevels, needsUser, originText, privateOf, signInText, stateHelp, warnings } from '@/lib/pluginPackages';
-  import { DEVTOOLS_PLUGIN, RELAY_PLUGIN, isPrivateSlot, optionsSummary, pluginAnchor, sentence } from '@/lib/plugins';
+  import { RELAY_PLUGIN, isPrivateSlot, optionsSummary, pluginAnchor, sentence } from '@/lib/plugins';
   import { openLink } from '@/lib/links';
   import { FORGET_ADDRESS, FORGET_SAVED_LABEL, LEFT_IN_KEYRING, RELAY_NOT_INSTALLED, SECRETS_GO } from '@/lib/relayslot';
   import { revealSetting } from '@/lib/settingsNav.svelte';
@@ -100,10 +100,8 @@
 </script>
 
 {#snippet act(action: NonNullable<ReturnType<typeof stateHelp>>['action'])}
-  {#if action === 'devtools'}
-    <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" onclick={() => void revealSetting('addons', pluginAnchor(DEVTOOLS_PLUGIN))}>Open Developer tools <ArrowRight aria-hidden="true" /></Button>
-  {:else if action === 'keys'}
-    <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" onclick={() => void revealSetting('addons', 'private-plugins')}>Open your signing keys <ArrowRight aria-hidden="true" /></Button>
+  {#if action === 'keys'}
+    <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" onclick={() => void revealSetting('addons', 'private-plugins')}>Open plugins from a file <ArrowRight aria-hidden="true" /></Button>
   {:else if (action === 'file' || (action === 'update' && i?.origin !== 'index')) && from_file}
     <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void pluginPackages.fromFile(p.id)}>Install from a file…</Button>
   {:else if action === 'update' && !i?.update}

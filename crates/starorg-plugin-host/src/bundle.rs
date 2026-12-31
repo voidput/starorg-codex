@@ -1,9 +1,10 @@
 //! The file a user picks to install a plugin (`docs/plans/specs/plugin-sandbox.md` section
-//! 22.6): a **bundle**, a zip with exactly two entries, `<name>.scplugin` and
-//! `<name>.scplugin.sig`.
+//! 22.6): a **bundle**, a zip with `<name>.scplugin`, `<name>.scplugin.sig` and, if its maker put
+//! it in, `<name>.pub`, the maker's public key. The file ends in `.zip` or `.starorg`; both are the
+//! same thing.
 //!
 //! [`read_file`] reads the picked path once, up to one byte above the cap. [`read_bundle`] takes
-//! the two entries out under the archive rules of the package reader and hands them to it; no
+//! the entries out under the archive rules of the package reader and hands them to it; no
 //! check of the package is here. Which entry is which is told by its suffix, and the names are
 //! trusted for nothing else.
 
@@ -12,17 +13,23 @@ use std::path::Path;
 
 use crate::package::{MAX_PACKED, MAX_SIGNATURE, PackageError, check_entry, open_zip, read_entry};
 
-/// Largest bundle: the two files and room for the zip around them.
+/// Largest `.pub` entry.
+pub const MAX_KEY: usize = 1024;
+/// Largest bundle: the files and room for the zip around them.
 pub const MAX_BUNDLE: u64 = MAX_PACKED + MAX_SIGNATURE as u64 + 64 * 1024;
 
 const PACKAGE: &str = ".scplugin";
 const SIGNATURE: &str = ".scplugin.sig";
+const KEY: &str = ".pub";
 
 /// The package and its signature, unpacked and not yet checked.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Bundle {
     pub package: Vec<u8>,
     pub signature: Vec<u8>,
+    /// The text of the `.pub` entry. It vouches for nothing: it is only what a user can be asked
+    /// about when this PC does not know the key.
+    pub key: Option<String>,
 }
 
 impl std::fmt::Debug for Bundle {
@@ -37,15 +44,15 @@ pub fn read_bundle(bytes: &[u8]) -> Result<Bundle, PackageError> {
         return Err(PackageError::TooBigPacked);
     }
     let not_one = PackageError::NotABundle;
-    let mut zip = open_zip(bytes, 2).map_err(|e| match e {
+    let mut zip = open_zip(bytes, 3).map_err(|e| match e {
         PackageError::NotAZip | PackageError::TooManyFiles => not_one,
         e => e,
     })?;
-    if zip.len() != 2 {
+    if !(2..=3).contains(&zip.len()) {
         return Err(not_one);
     }
-    let (mut package, mut signature) = (None, None);
-    for index in 0..2 {
+    let (mut package, mut signature, mut key) = (None, None, None);
+    for index in 0..zip.len() {
         // The zip reader itself refuses an encrypted entry and a compression it does not know.
         let entry = zip.by_index(index);
         let mut entry = entry.map_err(|_| PackageError::UnsupportedEntry)?;
@@ -65,13 +72,32 @@ pub fn read_bundle(bytes: &[u8]) -> Result<Bundle, PackageError> {
                 return Err(PackageError::TooBigPacked);
             }
             package = Some((stem.to_string(), body));
+        } else if let Some(stem) = name.strip_suffix(KEY) {
+            let body = read_entry(&mut entry, MAX_KEY as u64)?;
+            if body.len() > MAX_KEY {
+                return Err(not_one);
+            }
+            key = Some((
+                stem.to_string(),
+                String::from_utf8(body).map_err(|_| not_one)?,
+            ));
         } else {
             return Err(not_one);
         }
     }
+    // Three entries of which one is a second package or signature.
+    if zip.len() == 3 && key.is_none() {
+        return Err(not_one);
+    }
     match (package, signature) {
-        (Some((a, package)), Some((b, signature))) if a == b && !a.is_empty() => {
-            Ok(Bundle { package, signature })
+        (Some((a, package)), Some((b, signature)))
+            if a == b && !a.is_empty() && key.as_ref().is_none_or(|(c, _)| *c == a) =>
+        {
+            Ok(Bundle {
+                package,
+                signature,
+                key: key.map(|(_, text)| text),
+            })
         }
         _ => Err(not_one),
     }
@@ -81,7 +107,7 @@ pub fn read_bundle(bytes: &[u8]) -> Result<Bundle, PackageError> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum FileError {
     /// A folder, a pipe, a device or a link.
-    #[error("This is not a plain file. Pick the plugin's .zip file itself.")]
+    #[error("This is not a plain file. Pick the plugin's .starorg or .zip file itself.")]
     NotAFile,
     /// Larger than [`MAX_BUNDLE`], or it grew while it was read.
     #[error("This file is too large for a plugin.")]
@@ -268,6 +294,44 @@ mod tests {
             .unwrap();
         let link = w.finish().unwrap().into_inner();
         assert_eq!(read_bundle(&link).unwrap_err(), PackageError::Symlink);
+    }
+
+    #[test]
+    fn the_makers_key_may_be_a_third_entry() {
+        let (sig, key) = (sig_name(), "com.example.lights-1.2.0.pub");
+        let with = |name: &str, body: &[u8]| {
+            read_bundle(&zip_of(&[(NAME, GOOD), (&sig, SIG), (name, body)]))
+        };
+        assert_eq!(
+            with(key, b"made up").unwrap().key.as_deref(),
+            Some("made up")
+        );
+        let two = read_bundle(&zip_of(&[(NAME, GOOD), (&sig, SIG)])).unwrap();
+        assert_eq!(two.key, None);
+        let big = vec![b'A'; MAX_KEY + 1];
+        for (name, body) in [
+            ("other-1.2.0.pub", &b"made up"[..]),
+            (".pub", b"made up"),
+            ("a/com.example.lights-1.2.0.pub", b"made up"),
+            ("readme.txt", b"made up"),
+            ("b.scplugin", GOOD),
+            ("b.scplugin.sig", SIG),
+            (key, &big),
+            (key, &[0xff, 0xfe]),
+        ] {
+            assert_eq!(
+                with(name, body).unwrap_err(),
+                PackageError::NotABundle,
+                "{name}"
+            );
+        }
+        let three = zip_of(&[(NAME, GOOD), (&sig, SIG), (key, b"a"), ("b.pub", b"b")]);
+        assert_eq!(read_bundle(&three).unwrap_err(), PackageError::NotABundle);
+        let no_signature = zip_of(&[(NAME, GOOD), (key, b"a")]);
+        assert_eq!(
+            read_bundle(&no_signature).unwrap_err(),
+            PackageError::NotABundle
+        );
     }
 
     /// What is in the bundle gets every check of the package reader.

@@ -1,4 +1,4 @@
-//! `private.toml`: the signing keys the user added on this PC, and every private plugin that was
+//! `private.toml`: the signing keys the user trusts on this PC, and every private plugin that was
 //! ever installed with one (`docs/plans/specs/plugin-sandbox.md` section 22.15).
 //!
 //! ```text
@@ -78,10 +78,10 @@ pub struct SafeError;
 pub enum Unread {
     #[error("Private plugins need your system's password store (keyring), which does not answer.")]
     NoKeyring,
-    #[error("The list of your private plugin keys was changed or does not read.")]
+    #[error("The list of the makers you trust was changed or does not read.")]
     Damaged,
     /// It may be a good one.
-    #[error("The list of your private plugin keys cannot be opened.")]
+    #[error("The list of the makers you trust cannot be opened.")]
     NotOpened,
 }
 
@@ -90,8 +90,8 @@ pub enum Unread {
 pub enum PrivateError {
     #[error("{0}")]
     Unread(#[from] Unread),
-    #[error("Private plugins need Developer tools. Turn it on first.")]
-    NeedsDeveloperTools,
+    #[error("This version of StarOrg Codex takes no plugins from files.")]
+    NotTaken,
     #[error(
         "This is not a minisign public key. Paste the line that starts with RW, or the whole .pub file."
     )]
@@ -116,12 +116,12 @@ pub enum PrivateError {
     #[error("A newer version of this plugin was installed before.")]
     LowerVersion,
     #[error(
-        "Both places for private plugins are in use. Uninstall one, or delete the saved data of a removed one."
+        "Both places for plugins from a file are in use. Uninstall one, or delete the saved data of a removed one."
     )]
     NoFreeSlot,
-    #[error("The list of your private plugin keys reads. Nothing was changed.")]
+    #[error("The list of the makers you trust reads. Nothing was changed.")]
     NotDamaged,
-    #[error("The list of your private plugin keys could not be written. Nothing was changed.")]
+    #[error("The list of the makers you trust could not be written. Nothing was changed.")]
     NotWritten,
 }
 
@@ -138,7 +138,15 @@ pub struct PrivateKey {
 }
 
 impl PrivateKey {
-    /// This key alone, for reading a package outside the app (`docs/private-plugins.md`).
+    /// The same key under another name, cleaned like every name; without one it keeps its own.
+    pub fn named(self, label: &str) -> PrivateKey {
+        PrivateKey {
+            label: clean_label(label).unwrap_or(self.label),
+            ..self
+        }
+    }
+
+    /// This key alone, for a package it came with and for reading one outside the app (`docs/private-plugins.md`).
     pub fn reader_key(&self) -> Result<PluginKeys, crate::package::KeyError> {
         PluginKeys::private(&[&self.line])
     }
@@ -212,6 +220,14 @@ pub struct Place {
 impl PrivateList {
     pub fn keys(&self) -> &[PrivateKey] {
         &self.keys
+    }
+
+    /// This list with one key more, for a review: nothing is written.
+    pub fn with_key(&self, key: &PrivateKey) -> Result<PrivateList, PrivateError> {
+        fits(self, key)?;
+        let mut list = self.clone();
+        list.keys.push(key.clone());
+        Ok(list)
     }
 
     pub fn plugins(&self) -> &[PrivatePlugin] {
@@ -626,6 +642,11 @@ impl KeyStore {
         std::fs::symlink_metadata(private_path(&self.data)).is_ok()
     }
 
+    /// Was the keyring asked already? Then a read brings up no prompt of its own accord.
+    pub fn was_asked(&self) -> bool {
+        !matches!(*lock(&self.asked.entry), Safe::NotAsked)
+    }
+
     /// The list as it is now. A key of this app's own does not count, whoever put it there. It
     /// takes [`WAIT`] at most, and no time at all once the keyring answered or let that pass.
     pub fn read(&self) -> Result<PrivateList, Unread> {
@@ -801,6 +822,9 @@ impl KeyStore {
 
     /// Records the package that is about to be written to `slot`: pins the id, raises the floor.
     /// `over`: the user overruled an unverified row in a dialog ([`PrivateList::place_over`]).
+    /// `new_key`: the maker's key, which the user said yes to in the same dialog. It goes on the
+    /// list in the same write as the plugin, or not at all.
+    #[allow(clippy::too_many_arguments)]
     pub fn record(
         &self,
         slot: &PluginId,
@@ -809,9 +833,14 @@ impl KeyStore {
         version: Version,
         sha256: [u8; 32],
         over: bool,
+        new_key: Option<&PrivateKey>,
     ) -> Result<(), PrivateError> {
         self.check_id(own_id)?;
         self.change(|list| {
+            if let Some(key) = new_key {
+                fits(list, key)?;
+                list.keys.push(key.clone());
+            }
             let key_sha256 = list.key(key).ok_or(PrivateError::NoSuchKey)?.sha256();
             let place = list.find_place(own_id, key, version, &[], over)?;
             let free = place.new_owner && list.in_slot(slot).is_none();
@@ -835,13 +864,16 @@ impl KeyStore {
         })
     }
 
-    /// Back to `was`, the row before [`Self::record`], when the package could not be written.
+    /// Back to `was`, the row before [`Self::record`], when the package could not be written, and
+    /// without the key that came with it.
     pub fn restore(
         &self,
         own_id: &PluginId,
         was: Option<PrivatePlugin>,
+        new_key: Option<KeyId>,
     ) -> Result<(), PrivateError> {
         self.change(|list| {
+            list.keys.retain(|k| Some(k.id) != new_key);
             list.plugins.retain(|p| p.own_id != *own_id);
             list.plugins.extend(was);
             Ok(())

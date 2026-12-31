@@ -179,7 +179,8 @@ pub enum PackageError {
     CodeTooBig,
     /// Signed by a slot's key, for an id this app has no slot for.
     NoSlot,
-    /// Not a bundle: a zip with one `.scplugin` and its `.scplugin.sig` (`crate::bundle`).
+    /// Not a bundle: a zip with one `.scplugin`, its `.scplugin.sig` and maybe a `.pub`
+    /// (`crate::bundle`).
     NotABundle,
 }
 
@@ -193,7 +194,8 @@ impl fmt::Display for PackageError {
             PackageError::BadSignature => "the package's signature is not valid",
             PackageError::LegacySignature => "the package's signature is a legacy signature",
             PackageError::UnknownKey => {
-                "the package is not signed by a key this version of StarOrg Codex knows for it"
+                "the package is not signed by a key StarOrg Codex knows, and the file does not \
+                 bring its maker's key"
             }
             PackageError::SignedVersionMissing => "the signature names no single version",
             PackageError::SignedVersionDiffersFromIndex => {
@@ -234,8 +236,8 @@ impl fmt::Display for PackageError {
                 "This version of StarOrg Codex does not know this plugin. Update the app."
             }
             PackageError::NotABundle => {
-                "This is not a StarOrg plugin file. Pick the .zip that holds one .scplugin file \
-                 and its .scplugin.sig."
+                "This is not a StarOrg plugin file. Pick a .starorg file, or the .zip that holds \
+                 one .scplugin file and its .scplugin.sig."
             }
         };
         f.write_str(text)

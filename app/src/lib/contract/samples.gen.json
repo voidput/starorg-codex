@@ -37412,6 +37412,53 @@
     "ticket": 1,
     "version": "1.0.0"
   },
+  "plugin_review_new_maker": {
+    "content": [],
+    "dropped": [],
+    "id": "tools.starorg.private1",
+    "key_id": "00112233445566FF",
+    "levels": [
+      {
+        "louder": null,
+        "pick": "off",
+        "text": null
+      },
+      {
+        "louder": "This plugin can send what happens in your game to api.example.org.",
+        "pick": "events",
+        "text": "Reads what happens in your game, without the text of the log"
+      }
+    ],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": false,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": null,
+    "name": "Private plugin 1",
+    "origin": "private",
+    "previous": null,
+    "private": {
+      "label": "org.example.bridge",
+      "new_maker": "0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567 89ab cdef",
+      "options": [],
+      "own_id": "org.example.bridge",
+      "same_version": false
+    },
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "private",
+    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is the first one from this maker on this PC (key 00112233445566FF). Only install it if you trust whoever gave it to you.",
+    "ticket": 1,
+    "version": "1.0.0"
+  },
   "plugin_review_private": {
     "content": [],
     "dropped": [],
@@ -37454,7 +37501,7 @@
     "replaces_unpublished": false,
     "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
     "standing": "private",
-    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is signed with your key \"my key\" (00112233445566FF).",
+    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is signed with the key \"my key\" (00112233445566FF), which you trust.",
     "ticket": 1,
     "version": "1.0.0"
   },

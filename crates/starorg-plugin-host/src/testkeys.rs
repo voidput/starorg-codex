@@ -67,6 +67,17 @@ impl TestKey {
         base64(text.as_bytes()).into_bytes()
     }
 
+    /// The same with `key`, a `.pub` text, beside them.
+    pub fn bundle_with(&self, version: &str, files: &[(&str, &[u8])], key: &str) -> Vec<u8> {
+        let package = zip(files);
+        let signature = self.sign(&package, version);
+        zip(&[
+            ("made-up.scplugin", &package),
+            ("made-up.scplugin.sig", &signature),
+            ("made-up.pub", key.as_bytes()),
+        ])
+    }
+
     /// A bundle as the user picks it: the package of these `files` and its signature.
     pub fn bundle(&self, version: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
         let package = zip(files);

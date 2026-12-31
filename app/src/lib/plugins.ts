@@ -159,7 +159,7 @@ export type PluginGroupId = PluginParty | 'private';
 export const PARTY_TITLES: Record<PluginGroupId, string> = {
   first: 'StarOrg',
   third: 'Other services and makers',
-  private: 'Private plugins',
+  private: 'Plugins from a file',
 };
 
 export interface PluginGroup {
