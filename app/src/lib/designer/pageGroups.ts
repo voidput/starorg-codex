@@ -6,6 +6,9 @@
  *   ones; inside a group its pages (the shared ones after them), with Back to the page above.
  * - `PageView`: the page shown. A shared page the player opened lies over the page that follows
  *   what they do, which goes on following behind it: Back lands on the page for what they do now.
+ *   It never lies over itself. On a screen without page controls (`loose`: view only, with page
+ *   logic on) nothing could take it away again, so there it goes when what the player does changes,
+ *   and it is not there again after a restart.
  * - `overview`: every page by group, for the page overview.
  * - The editor's changes: put a page under another, take it out, share it, move it.
  *
@@ -13,7 +16,7 @@
  * Pure; node tests (tests/pagegroups.test.ts).
  */
 import type { Design, DesignPage } from './designs.ts';
-import { followStep, pickPage, resumeFollow, startFollow, type FollowState, type PageLogic } from './pageLogic.ts';
+import { followStep, matching, pickPage, resumeFollow, startFollow, type FollowState, type PageLogic } from './pageLogic.ts';
 import type { RuleValues } from './rules.ts';
 
 /** What of a page its place among the others needs. */
@@ -59,13 +62,18 @@ export function stays(pages: readonly GroupPage[], id: string): boolean {
 export interface PageView {
   /** The page for what the player does, followed or picked. */
   follow: FollowState;
-  /** A page that `stays`, opened by the player over it. */
+  /** A page that `stays`, opened by the player over it; never the one it shows itself. */
   over: string | null;
+  /** On a `loose` screen: what the player was doing (`matching`) when `over` was first seen there. */
+  during?: number;
 }
 
-/** `saved`: the page this window showed last. */
-export function startView(pages: readonly GroupPage[], saved: string): PageView {
-  return stays(pages, saved) ? { follow: startFollow(top(pages)[0]!.id), over: saved } : { follow: startFollow(saved), over: null };
+/** The view with `over` over it, or with none when that is the page followed anyway. */
+const withOver = (follow: FollowState, over: string | null): PageView => ({ follow, over: over === follow.shown ? null : over });
+
+/** `saved`: the page this window showed last. `loose`: see above. */
+export function startView(pages: readonly GroupPage[], saved: string, loose = false): PageView {
+  return stays(pages, saved) ? withOver(startFollow(top(pages)[0]!.id), loose ? null : saved) : { follow: startFollow(saved), over: null };
 }
 
 export function shownPage(v: PageView, pages: readonly GroupPage[]): string {
@@ -73,28 +81,36 @@ export function shownPage(v: PageView, pages: readonly GroupPage[]): string {
 }
 
 /** One step of the following behind whatever lies over it (pageLogic.ts `followStep`). */
-export function stepView(v: PageView, l: PageLogic, values: RuleValues, pages: readonly string[], now: number): PageView {
+export function stepView(v: PageView, l: PageLogic, values: RuleValues, pages: readonly string[], now: number, loose = false): PageView {
   const follow = followStep(v.follow, l, values, pages, now);
-  const over = v.over !== null && pages.includes(v.over) ? v.over : null;
-  return follow === v.follow && over === v.over ? v : { follow, over };
+  let { over } = withOver(follow, v.over !== null && pages.includes(v.over) ? v.over : null);
+  let during: number | undefined;
+  if (over !== null && loose) {
+    const doing = matching(l, values);
+    during = v.during ?? doing;
+    // Not before the page for it is there: what is behind would show for the wait.
+    if (during !== doing && !follow.pending) over = null;
+  }
+  if (follow === v.follow && over === v.over && (over === null || during === v.during)) return v;
+  return { follow, over, ...(over !== null && during !== undefined ? { during } : {}) };
 }
 
 /** A page the player opened: by its tab, a key, the overview or a swipe. */
 export function openPage(v: PageView, pages: readonly GroupPage[], id: string, l: PageLogic | undefined, values: RuleValues): PageView {
-  if (stays(pages, id)) return { ...v, over: id };
+  if (stays(pages, id)) return withOver(v.follow, id);
   return { follow: l ? pickPage(v.follow, id, l, values) : { ...v.follow, shown: id }, over: null };
 }
 
 /** Where Back goes: the page above, or the one behind a shared page; null: nowhere. */
 export function backTo(v: PageView, pages: readonly GroupPage[]): string | null {
   const shown = shownPage(v, pages);
-  return parentOf(pages, shown) ?? (shown === v.over ? v.follow.shown : null);
+  return parentOf(pages, shown) ?? (shown === v.over && shown !== v.follow.shown ? v.follow.shown : null);
 }
 
 export function goBack(v: PageView, pages: readonly GroupPage[], l: PageLogic | undefined, values: RuleValues): PageView {
   const parent = parentOf(pages, shownPage(v, pages));
   if (parent !== null) return openPage(v, pages, parent, l, values);
-  return v.over === null ? v : { ...v, over: null };
+  return v.over === null ? v : { follow: v.follow, over: null };
 }
 
 /** "Follow again": what lies over it goes, and so does the pause. */

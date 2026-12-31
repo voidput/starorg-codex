@@ -13,10 +13,12 @@ import { MAX_TABS, customiseShape, panelsIn, placeOf, rangesFor, stretchPanel, t
 import { bannerOf } from './instruments.ts';
 import { elementsFor, type Panel, type PanelSize } from './panel.ts';
 import type { RuleValues } from './rules.ts';
+import { outsideOf, type SeatNow } from './seat.ts';
 import { SHAPES, type Shape } from './shapes.ts';
 import { readSignal, toneFor } from './values.ts';
 import { defOf } from './pluginValues.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
+import type { FollowPage } from '../followPage.ts';
 
 type SizeOf = (ref: string) => PanelSize | null;
 type Change = { ok: true; design: Design } | { ok: false; why: string };
@@ -91,9 +93,11 @@ export type Alarm = 'danger' | 'warn';
 
 /**
  * The most serious thing the panel shows now, in its own tones: a caution or a warning, else null.
- * What cannot be read is none: a tab never asks for a look at a part without data.
+ * What cannot be read is none: a tab never asks for a look at a part without data. Nor does one
+ * that says "Not now" when it is opened (its activity or seat is not the player's).
  */
-export function tabAlarm(panel: Panel, values: TelemetrySignals | null, rule: RuleValues): Alarm | null {
+export function tabAlarm(panel: Panel, values: TelemetrySignals | null, rule: RuleValues, context: FollowPage | null = null, seat: SeatNow = null): Alarm | null {
+  if (outsideOf(panel.needs, context, seat) !== null) return null;
   let out: Alarm | null = null;
   const add = (t: unknown) => {
     if (t === 'danger') out = 'danger';
@@ -104,7 +108,14 @@ export function tabAlarm(panel: Panel, values: TelemetrySignals | null, rule: Ru
       const b = bannerOf(e.items, rule, values);
       if (b.t === 'on') add(b.item.tone ?? 'warn');
     } else if (e.kind === 'lamps' || e.kind === 'levels') e.items.forEach((i) => add(toneFor(readSignal(values, i.signal), 'tones' in i ? i.tones : undefined, defOf(i.signal))));
-    else if ('signal' in e && e.signal && e.kind !== 'spark' && e.kind !== 'stepper') add(toneFor(readSignal(values, e.signal), 'tones' in e ? e.tones : undefined, defOf(e.signal)));
+    else if (e.kind === 'ship') {
+      // As ShipElement draws them: a mark that is on without a tone of its own is a caution.
+      for (const m of e.marks ?? []) {
+        const x = readSignal(values, m.signal);
+        const on = (x.t === 'alert' && x.active) || (x.t === 'bool' && x.v);
+        add(toneFor(x, undefined, defOf(m.signal)) ?? (on ? 'warn' : null));
+      }
+    } else if ('signal' in e && e.signal && e.kind !== 'spark' && e.kind !== 'stepper') add(toneFor(readSignal(values, e.signal), 'tones' in e ? e.tones : undefined, defOf(e.signal)));
   }
   return out;
 }

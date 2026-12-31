@@ -2,7 +2,8 @@
   /**
    * Every page of a screen design at once (lib/designer/pageGroups.ts `overview`): large tiles, each
    * group under its own page. The page shown has a thick edge and says "Here". It lies over the page
-   * area; Escape, Back and a second press on its key close it, and focus returns to where it was.
+   * area; Back closes it, as do Escape and a second press on its key (DesignViewer.svelte), which
+   * also puts the focus back (`onclosed`: where it was; the page is still inert then).
    *
    * `history`: a paired phone's own Back closes it instead of leaving the page.
    */
@@ -12,7 +13,7 @@
   import type { Look } from '@/lib/designer/look';
   import { overview } from '@/lib/designer/pageGroups';
 
-  let { pages, current, look, name, history: byHistory = false, onpick, onclose }: {
+  let { pages, current, look, name, history: byHistory = false, onpick, onclose, onclosed }: {
     pages: readonly DesignPage[];
     current: string;
     look: Look;
@@ -21,6 +22,7 @@
     history?: boolean;
     onpick: (id: string) => void;
     onclose: () => void;
+    onclosed: (before: Element | null) => void;
   } = $props();
 
   const uid = $props.id();
@@ -52,18 +54,11 @@
         window.removeEventListener('popstate', back);
         if (!left) window.history.back();
       }
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      onclosed(before);
     };
   });
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'Escape' || e.key === 'BrowserBack') {
-      // Only this closes, not the window's full screen behind it.
-      e.preventDefault();
-      e.stopPropagation();
-      onclose();
-      return;
-    }
     const all = tiles();
     const i = all.indexOf(document.activeElement as HTMLButtonElement);
     if (i < 0) return;

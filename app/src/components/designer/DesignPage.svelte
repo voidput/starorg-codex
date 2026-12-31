@@ -34,6 +34,7 @@
     missing = (ref) => missingLabel(null, ref),
     hidePc = undefined,
     tabsOf = undefined,
+    tab = 0,
   }: {
     page: DesignPage;
     look: Look;
@@ -54,6 +55,8 @@
     hidePc?: boolean;
     /** Where the open tabs are kept (openTabs.svelte.ts); left out: the first of each place. */
     tabsOf?: string;
+    /** The tab open where none was picked; a place with fewer shows its last. */
+    tab?: number;
   } = $props();
 
   let w = $state(0);
@@ -66,7 +69,9 @@
   /** Its place in the page's own list, the same in every shape: its turn in a look's palette. */
   const turnOf = $derived(new Map(page.panels.map((p, i) => [p.id, i])));
   const refsOf = (id: string) => byId.get(id) ?? [];
-  const refOf = (id: string) => openTab(refsOf(id), tabsOf === undefined ? undefined : openTabs.get(tabsOf, id)) ?? '';
+  /** Which tab is open, for who reads the drawing (draftSpots.ts); none without tabs. */
+  const tabAt = (id: string) => (refsOf(id).length > 1 ? refsOf(id).indexOf(refOf(id)) : undefined);
+  const refOf = (id: string) => openTab(refsOf(id), (tabsOf === undefined ? undefined : openTabs.get(tabsOf, id)) ?? refsOf(id)[Math.min(tab, refsOf(id).length - 1)]) ?? '';
   /** A row that is only a message line is about half as high: calm, it takes hardly any room. Not in the editor, whose grid is even. */
   const lines = $derived(shape ? [] : (arrangement?.items ?? []).filter((it) => it.h === 1 && it.w === 24).filter((it) => {
     if (refsOf(it.p).length > 1) return false;
@@ -126,7 +131,7 @@
 {#snippet tile(id: string)}
   {#if refsOf(id).length > 1}
     {@const ref = refOf(id)}
-    <PlaceTabs refs={refsOf(id)} open={ref} {look} {input} {panelOf} {missing} live={sample === undefined && !preview} {hidePc} onopen={(r) => tabsOf !== undefined && openTabs.set(tabsOf, id, r)}>{#key ref}{@render one(id)}{/key}</PlaceTabs>
+    <PlaceTabs refs={refsOf(id)} open={ref} {look} {input} {panelOf} {missing} live={sample === undefined && !preview} {hidePc} {context} onopen={(r) => tabsOf !== undefined && openTabs.set(tabsOf, id, r)}>{#key ref}{@render one(id)}{/key}</PlaceTabs>
   {:else}
     {@render one(id)}
   {/if}
@@ -143,9 +148,9 @@
 <div class="dz-page" style:height={tall > h ? `${tall}px` : undefined} style:gap="{gap}px" style:grid-template-rows={rows} style:background={look.colour.bg} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
   {#each arrangement?.items ?? [] as it (`${it.p} ${refsOf(it.p).join(' ')}`)}
     {#if lines.includes(it)}
-      <div class="dz-cell dz-line" data-panel-id={it.p} data-y={it.y} style={place(it)} use:warns={{ y: it.y, px: warnPx, key: [arrangement, look] }}>{@render tile(it.p)}</div>
+      <div class="dz-cell dz-line" data-panel-id={it.p} data-y={it.y} data-tab={tabAt(it.p)} style={place(it)} use:warns={{ y: it.y, px: warnPx, key: [arrangement, look] }}>{@render tile(it.p)}</div>
     {:else}
-      <div class="dz-cell" data-panel-id={it.p} data-y={it.y} style={place(it)}>{@render tile(it.p)}</div>
+      <div class="dz-cell" data-panel-id={it.p} data-y={it.y} data-tab={tabAt(it.p)} style={place(it)}>{@render tile(it.p)}</div>
     {/if}
   {/each}
 </div>

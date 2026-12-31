@@ -54,6 +54,8 @@ const own = (o: Raw, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefi
 export interface ShareFile {
   fileName: string;
   text: string;
+  /** Why an import would not take all of it, in sentences; left out when it would. */
+  problems?: string[];
 }
 
 /** A file name from an item's name: lower-case words joined by `-`, never empty. */
@@ -86,7 +88,17 @@ function envelope(kind: ShareKind, name: string, app: string, body: { panels?: P
   const doc = { format: SHARE_FORMAT, version: SHARE_VERSION, kind, name, app, ...body };
   const text = `${JSON.stringify(doc, null, 2)}\n`;
   // Many pages, laid out for reading, can pass the size an import takes: then without the layout.
-  return { fileName: fileNameFor(name), text: byteLength(text) > FILE_MAX_BYTES ? `${JSON.stringify(doc)}\n` : text };
+  const out = byteLength(text) > FILE_MAX_BYTES ? `${JSON.stringify(doc)}\n` : text;
+  const problems: string[] = [];
+  const over = (items: readonly { name: string }[] = [], cap: number, what: string) => {
+    const lost = items.slice(cap).map((x) => x.name);
+    if (lost.length) problems.push(`It uses ${items.length} ${what} that are not ready-made, and an import reads ${cap}. These will be missing: ${lost.join(', ')}.`);
+  };
+  over(body.panels, MAX_FILE_PANELS, 'panels');
+  over(body.looks, MAX_FILE_LOOKS, 'looks');
+  const kb = Math.ceil(byteLength(out) / 1024);
+  if (byteLength(out) > FILE_MAX_BYTES) problems.push(`The file has ${kb} KB, and an import takes ${FILE_MAX_BYTES / 1024} KB at most: nobody can import it. Split it into two designs with fewer pages each.`);
+  return { fileName: fileNameFor(name), text: out, ...(problems.length ? { problems } : {}) };
 }
 
 export function exportPanel(p: Panel, app: string): ShareFile {

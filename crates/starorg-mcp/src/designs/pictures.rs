@@ -26,6 +26,8 @@ pub const MIN_WIDTH: u32 = 320;
 pub const DEFAULT_WIDTH: u32 = 960;
 /// Pages a design may have.
 pub const MAX_PAGE: u32 = 24;
+/// Panels one place may hold (the app's `MAX_TABS`).
+pub const MAX_TAB: u32 = 6;
 /// How long the tool waits for the app.
 pub const WAIT: Duration = Duration::from_secs(12);
 /// A request older than this is nobody's any more.
@@ -48,6 +50,9 @@ pub struct PictureRequest {
     pub shape: Option<String>,
     /// 1 is the first.
     pub page: u32,
+    /// The tab open in each place with several panels; none: the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<u32>,
     pub width: u32,
     /// The Share file. Untrusted: read it as an import.
     pub document: Value,
@@ -122,6 +127,7 @@ impl Drafts {
         document: Value,
         shape: Option<String>,
         page: u32,
+        tab: Option<u32>,
         width: u32,
     ) -> ToolResult<String> {
         let _lock = self.locked()?;
@@ -143,6 +149,7 @@ impl Drafts {
             id: id.clone(),
             shape,
             page,
+            tab,
             width,
             document,
         };

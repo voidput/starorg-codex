@@ -1002,6 +1002,7 @@ fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
         let id = call(&ask, "design_draft", json!({ "document": doc })).unwrap()["draft"].clone();
         for (args, shape, page, width) in [
             (json!({"draft": id}), Value::Null, 1, 960),
+            (json!({"draft": id, "tab": 3}), Value::Null, 1, 960),
             (
                 json!({"kind": "design", "id": "design-1a2b", "shape": "tall", "page": 2, "width": 400}),
                 "tall".into(),
@@ -1021,6 +1022,7 @@ fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
             assert_eq!(asked["shape"], shape, "{what}");
             assert_eq!(asked["page"], page);
             assert_eq!(asked["width"], width);
+            assert_eq!(asked["tab"], args["tab"], "only when it is not the first");
             assert_eq!(asked["document"]["format"], "starorg-codex-layout");
             let c = a["result"]["content"].as_array().unwrap();
             assert_eq!(
@@ -1075,7 +1077,7 @@ fn picture_requests_and_answers_are_checked() {
     assert!(!d.dir().exists(), "refused before anything is written");
 
     let doc = example(&ask);
-    let new = || d.ask_picture(doc.clone(), None, 1, 960);
+    let new = || d.ask_picture(doc.clone(), None, 1, None, 960);
     let id = new().unwrap();
     for bad in [
         "",
@@ -1299,7 +1301,27 @@ fn page_groups_and_tabs_are_checked_like_every_other_name() {
             "a",
             tabs(json!(["builtin-speed", "u0", "u0", "u0", "u0", "u0"]))
         )])),
-        [at("0.panels.0.tabs", "too_many")]
+        [
+            at("0.panels.0.tabs", "too_many"),
+            at("0.panels.0.tabs.1", "twice"),
+            at("0.panels.0.tabs.2", "twice"),
+            at("0.panels.0.tabs.3", "twice"),
+            at("0.panels.0.tabs.4", "twice"),
+            at("0.panels.0.tabs.5", "twice")
+        ]
+    );
+    // Twice in one place, and always at hand beside a page above: the app drops these.
+    assert_eq!(
+        found(json!([
+            page("a", tabs(json!(["builtin-speed", "builtin-speed"]))),
+            page("b", json!({"parent": "a", "shared": true})),
+            page("c", json!({"parent": "gone", "shared": true}))
+        ])),
+        [
+            at("0.panels.0.tabs.1", "twice"),
+            at("1.shared", "not_read"),
+            at("2.parent", "unknown_page")
+        ]
     );
 }
 

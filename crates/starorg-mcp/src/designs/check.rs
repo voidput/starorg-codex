@@ -791,8 +791,18 @@ impl Check<'_> {
             let panels = p["panels"].as_array().map_or(&[][..], Vec::as_slice);
             for (k, x) in panels.iter().enumerate() {
                 self.panel_ref(&format!("{path}.panels.{k}.panel"), &x["panel"]);
-                for (n, t) in x["tabs"].as_array().into_iter().flatten().enumerate() {
-                    self.panel_ref(&format!("{path}.panels.{k}.tabs.{n}"), t);
+                let tabs = x["tabs"].as_array().map_or(&[][..], Vec::as_slice);
+                for (n, t) in tabs.iter().enumerate() {
+                    let path = format!("{path}.panels.{k}.tabs.{n}");
+                    self.panel_ref(&path, t);
+                    let why = if t.is_string() && *t == x["panel"] {
+                        "the place's own `panel`, which is its first tab: dropped"
+                    } else if t.is_string() && tabs[..n].contains(t) {
+                        "in this place already: dropped"
+                    } else {
+                        continue;
+                    };
+                    self.say(&path, "twice", format!("{}: {why}", shown(t)));
                 }
             }
             for (s, items) in p["forms"].as_object().into_iter().flatten() {
@@ -830,12 +840,22 @@ impl Check<'_> {
         let all = l["pages"].as_array().map_or(&[][..], Vec::as_slice);
         for (i, p) in all.iter().enumerate() {
             // One that is there, is not this one, and is under none itself.
-            if p["parent"].is_string()
-                && !all
-                    .iter()
-                    .enumerate()
-                    .any(|(k, x)| k != i && x["id"] == p["parent"] && !x["parent"].is_string())
-            {
+            if !p["parent"].is_string() {
+                continue;
+            }
+            let there = all
+                .iter()
+                .enumerate()
+                .any(|(k, x)| k != i && x["id"] == p["parent"] && !x["parent"].is_string());
+            if there {
+                if p["shared"] == true {
+                    self.say(
+                        &format!("layouts.0.pages.{i}.shared"),
+                        "not_read",
+                        "only for a page of the top level: dropped beside `parent`",
+                    );
+                }
+            } else {
                 self.say(
                     &format!("layouts.0.pages.{i}.parent"),
                     "unknown_page",

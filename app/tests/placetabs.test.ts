@@ -2,11 +2,11 @@
 // a design's panel ids: export and import, packs, drafts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DESIGN_KIND, MAX_TABS, designPanelRefs, pageWithout, panelsIn, parseDesign, rangesFor, type Design } from '../src/lib/designer/designs.ts';
+import { DESIGN_KIND, MAX_TABS, designPanelRefs, pageLeft, pageWithout, panelsIn, parseDesign, rangesFor, type Design } from '../src/lib/designer/designs.ts';
 import { addTab, dropTab, openTab, shiftTab, tabAlarm } from '../src/lib/designer/placeTabs.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { parsePanel, type Panel } from '../src/lib/designer/panel.ts';
-import { exportDesign, readShareText, buildPreview, applyImport } from '../src/lib/designer/share.ts';
+import { FILE_MAX_BYTES, exportDesign, readShareText, buildPreview, applyImport } from '../src/lib/designer/share.ts';
 import { shareDesign } from '../src/lib/designer/packItems.ts';
 import { countUsed } from '../src/lib/designer/partList.ts';
 import { toRuleValues } from '../src/lib/designer/values.ts';
@@ -110,4 +110,45 @@ test('a tab is marked for its own caution and warning only', () => {
   assert.equal(tabAlarm(p, null, {}), null);
   assert.deepEqual([alarm(0.9), alarm(0.45), alarm(0.2), alarm(0.05)], [null, null, 'warn', 'danger']);
   assert.ok(Object.keys(BUILTIN_PANELS).length > 0);
+});
+
+test('no mark for a panel that is not for this seat or activity', () => {
+  const speed = [{ kind: 'readout', at: [0, 0, 24, 24], signal: 'ship.speed', tones: [{ above: 1, tone: 'danger' }] }];
+  const p = { ...panel('Pilot', { default: [8, 4], min: [4, 2], max: [12, 6] }, speed), needs: { context: ['ship'], seat: ['pilot'] } } as Panel;
+  const v = { version: 1, at_ms: 1, values: { 'ship.speed': 50 } } as unknown as TelemetrySignals;
+  const alarm = (context: 'ship' | 'foot' | null, seat: 'pilot' | 'gunner' | null) => tabAlarm(p, v, toRuleValues(v), context, seat);
+  assert.equal(alarm('ship', 'pilot'), 'danger');
+  assert.equal(alarm('ship', 'gunner'), null);
+  assert.equal(alarm('foot', 'pilot'), null);
+  assert.equal(alarm('ship', null), 'danger', 'the seat is not known: it is shown');
+  assert.equal(alarm(null, null), 'danger');
+});
+
+test("the marks around a ship count as they are drawn: one that is on is a caution", () => {
+  const ship = panel('Ship', { default: [8, 4], min: [4, 2], max: [12, 6] }, [{ kind: 'ship', at: [0, 0, 24, 24], signal: 'ship.shield.faces', marks: [{ signal: 'ship.lamp.prox' }] }]);
+  assert.equal((ship.elements[0] as { marks?: unknown[] }).marks?.length, 1);
+  const of = (on: boolean) => ({ version: 1, at_ms: 1, values: { 'ship.lamp.prox': on } }) as unknown as TelemetrySignals;
+  assert.ok(tabAlarm(ship, of(true), {}));
+  assert.equal(tabAlarm(ship, of(false), {}), null);
+});
+
+test('panels counted on a device: those never sent there are none', () => {
+  const d = make([{ id: 'x', panel: 'a', tabs: ['b'] }, { id: 'y', panel: 'b' }], [{ p: 'x', x: 0, y: 0, w: 10, h: 5 }, { p: 'y', x: 12, y: 0, w: 10, h: 5 }]);
+  const n = (own: (r: string) => boolean) => pageLeft(d.pages[0]!, own).panels.flatMap(panelsIn).length;
+  assert.deepEqual([n(() => false), n((r) => r === 'b'), n((r) => r === 'a')], [3, 1, 2]);
+});
+
+test('what an import would not take is said with the file', () => {
+  const ids = Array.from({ length: 98 }, (_, i) => `panel-${i}`);
+  const pages = Array.from({ length: 17 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, panels: [{ id: 'x', panel: ids[i * 6], tabs: ids.slice(i * 6 + 1, i * 6 + 6) }], forms: {} }));
+  const d = parseDesign({ kind: DESIGN_KIND, id: 'design-a', name: 'Big', hints: { shape: 'wide', look: 'hud' }, pages })!.design;
+  const named = (words: string) => exportDesign(d, '1', (id) => ({ ...PANELS.a!, name: `Mine ${id.slice(6)}`, elements: Array.from({ length: words ? 48 : 0 }, (_, i) => ({ kind: 'text', at: [(i % 2) * 12, Math.floor(i / 2), 12, 1], text: words })) }) as Panel, () => null);
+  const f = named('');
+  assert.equal(f.problems?.length, 1);
+  assert.match(f.problems![0]!, /98 panels .* reads 96.*Mine 96, Mine 97\.$/);
+  const big = named('x'.repeat(60));
+  assert.ok(Buffer.byteLength(big.text) > FILE_MAX_BYTES);
+  assert.match(big.problems![1]!, /KB, and an import takes 256 KB at most/);
+  assert.ok(!readShareText(big.text).ok);
+  assert.equal(exportDesign(ONE(), '1', () => null, () => null).problems, undefined);
 });

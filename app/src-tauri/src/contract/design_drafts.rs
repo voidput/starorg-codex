@@ -91,6 +91,9 @@ pub struct DesignPicture {
     pub shape: Option<String>,
     /// 1 is the first.
     pub page: u32,
+    /// The tab open in each place with several panels, 1 the first; none: that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab: Option<u32>,
     pub width: u32,
     /// The Share file. Untrusted: read it as an import.
     pub document: Json,
@@ -264,6 +267,7 @@ fn picture(r: PictureRequest) -> DesignPicture {
         id: r.id,
         shape: r.shape,
         page: r.page,
+        tab: r.tab,
         width: r.width,
         document: r.document,
     }
@@ -546,6 +550,7 @@ pub(crate) mod tests {
                 id: "picture-00112233445566bb".into(),
                 shape: Some("wide".into()),
                 page: 1,
+                tab: None,
                 width: 960,
                 document,
             }],

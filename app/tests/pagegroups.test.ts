@@ -201,3 +201,52 @@ test('the editor swaps a page button and an all-pages key, and no other kind', (
   assert.deepEqual(patchElement(p, layer, 0, { kind: 'page', go: 'next' }).elements[0], { kind: 'page', at: [0, 0, 8, 8], go: 'next', label: 'Go' });
   assert.equal(patchElement(p, layer, 1, { kind: 'pages' }).elements[1]!.kind, 'sounds');
 });
+
+test('a page never lies over itself: Back does not lead to the page already shown', () => {
+  const d = parsed(SHIP, { ...LOGIC, rules: [{ when: { signal: 'game.on_foot', is: true }, page: 'comms' }] });
+  const ids = d.pages.map((p) => p.id);
+  // The rules show the shared page, and it is picked by hand as well.
+  let v = stepView(startView(d.pages, 'flight'), d.logic!, onFoot, ids, 0);
+  assert.equal(shownPage(v, d.pages), 'comms');
+  v = openPage(v, d.pages, 'comms', d.logic, onFoot);
+  assert.deepEqual([v.over, backTo(v, d.pages), isPaused(v)], [null, null, false]);
+  // Picked first, and the rules come to it later.
+  v = openPage(stepView(startView(d.pages, 'flight'), d.logic!, inShip, ids, 0), d.pages, 'comms', d.logic, inShip);
+  assert.deepEqual([v.over, backTo(v, d.pages)], ['comms', 'flight']);
+  v = stepView(v, d.logic!, onFoot, ids, 10);
+  assert.deepEqual([v.over, v.follow.shown, backTo(v, d.pages)], [null, 'comms', null]);
+  // Every page of the top level is shared.
+  const all = parsed([{ id: 'a', shared: true }, { id: 'b', shared: true }, { id: 'c', parent: 'a' }]).pages;
+  v = startView(all, 'a');
+  assert.deepEqual([v.over, backTo(v, all)], [null, null]);
+  v = openPage(startView(all, 'b'), all, 'a', undefined, {});
+  assert.deepEqual([shownPage(v, all), backTo(v, all)], ['a', null]);
+  v = goBack(openPage(v, all, 'c', undefined, {}), all, undefined, {});
+  assert.deepEqual([shownPage(v, all), backTo(v, all)], ['a', null]);
+});
+
+test('view only and following: a shared page goes when what the player does changes, and is not kept', () => {
+  const d = parsed(SHIP, LOGIC);
+  const ids = d.pages.map((p) => p.id);
+  const l = d.logic!;
+  assert.deepEqual(startView(d.pages, 'comms', true), { ...startView(d.pages, 'flight') });
+  assert.equal(startView(d.pages, 'comms').over, 'comms', 'with page controls it is there again');
+  let v = openPage(stepView(startView(d.pages, 'flight', true), l, inShip, ids, 0, true), d.pages, 'comms', l, inShip);
+  for (const t of [10, 20]) v = stepView(v, l, inShip, ids, t, true);
+  assert.equal(shownPage(v, d.pages), 'comms');
+  assert.equal(stepView(v, l, inShip, ids, 30, true), v, 'nothing new, nothing drawn again');
+  assert.equal(shownPage(stepView(v, l, onFoot, ids, 40, true), d.pages), 'foot');
+  // A touch screen made view only: from then on.
+  v = openPage(stepView(startView(d.pages, 'flight'), l, inShip, ids, 0), d.pages, 'comms', l, inShip);
+  v = stepView(v, l, onFoot, ids, 10);
+  assert.equal(shownPage(v, d.pages), 'comms', 'it stays where Back is');
+  v = stepView(v, l, onFoot, ids, 20, true);
+  assert.equal(shownPage(v, d.pages), 'comms');
+  assert.equal(shownPage(stepView(v, l, inShip, ids, 30, true), d.pages), 'flight');
+  // With a wait it goes when the page for it comes, not to the page before.
+  const slow = { ...l, wait_ms: 100 };
+  v = stepView(openPage(stepView(startView(d.pages, 'flight', true), slow, inShip, ids, 0, true), d.pages, 'comms', slow, inShip), slow, inShip, ids, 5, true);
+  v = stepView(v, slow, onFoot, ids, 10, true);
+  assert.equal(shownPage(v, d.pages), 'comms');
+  assert.equal(shownPage(stepView(v, slow, onFoot, ids, 120, true), d.pages), 'foot');
+});

@@ -336,11 +336,13 @@ of a group.
 **Always one press away** is for pages like missions or stats: their tabs come last in the row,
 whatever you are doing, and in a group too. Opened, such a page stays until you go back or press
 **Follow again**. Behind it the design goes on following you, so Back leads to the page for what you
-do now.
+do now. A screen set to view only has no keys to leave it: there, with page logic on, such a page (opened by
+a page button on a panel) goes when what you do changes, and is not opened again after a restart.
 
 The key with four squares at the end of the row, or a page button set to **All pages**, opens the
 **overview**: every page by group, as large tiles, the one you are on with a thick edge and the word
-Here. Escape or Back closes it; on a phone its own Back does too. Tabs that do not fit the row are
+Here. Escape or Back closes it, and Escape does nothing else while it is open; on a phone its own Back
+closes it too. Tabs that do not fit the row are
 not squeezed: the key says how many more there are, and the overview has them.
 
 ### Tabs in one place
@@ -349,11 +351,16 @@ One place on a page can hold up to six panels, with a strip of tabs to pick betw
 panel on the page, press **Add a tab** and click another panel in the list. The place takes the sizes
 all its panels can take, so a panel that shares no size with them is refused. The strip is 44 px high
 on a touch screen: give the place room for it. Each window remembers the open tab until it closes.
-A tab that is not open and shows a caution or a warning gets a **!**; it never opens by itself.
+A tab that is not open and shows a caution or a warning gets a **!**; it never opens by itself, and a
+panel that is not for your seat or what you do now gets none.
 Overlays have no tabs.
 
-An older version of the app shows the first panel of such a place, all pages in one row, and the first
-ten pages at most.
+**An older version of the app deletes these parts.** Versions before 2.3 show the first panel of such a
+place, all pages in one row, and ten pages at most. Saving or deleting any one design in such a version
+writes all your designs again without what it does not know: pages 11 to 24, what a page belongs under,
+Always one press away, and the tabs are then gone from every design, for good. Before you go back to an older
+version, **Share** the designs that use them and keep the files. This version keeps what a later one
+added: a panel, look, design or overlay you do not change here is written back exactly as it was.
 
 **Page logic** picks the page from what you do: rows of "When ... show ..." (the first that holds
 wins), a page for otherwise, and a wait before switching so the page does not flicker. A new
@@ -424,7 +431,9 @@ choice is kept on this PC only.
 
 **Share** on a panel, look or design gives a file (`<name>.codexlayout.json`) or a code for chat
 (`SCL1.`, compressed, with a checksum). It holds the item only: no name of yours, no date, nothing
-about your screens; a design carries the panels and the look of yours it uses.
+about your screens; a design carries the panels and the look of yours it uses. When an import could not take all
+of it (over 96 panels or 8 looks that are not ready-made, or over 256 KB), the window says so and names
+what would be missing.
 
 **Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
 shows what it holds before anything is saved: every button and every press of an indicator, and every state and choice of one, as what

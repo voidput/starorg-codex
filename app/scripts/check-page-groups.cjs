@@ -98,6 +98,96 @@ const errors = [];
   ok('the panel key opens the overview', (await over.count()) === 1);
   await over.getByRole('button', { name: 'Back' }).click();
   ok('Back in the overview closes it', (await over.count()) === 0);
+  const has = (what) => p.evaluate((w) => (w === 'key' ? !!document.activeElement?.closest('.cp') && /All pages/.test(document.activeElement.textContent) : w === 'tab' ? !!document.activeElement?.matches('.dz-view [role=tab][aria-selected=true]') : document.activeElement?.id.endsWith('-page')), what);
+  ok('the focus is on the panel key again', await has('key'));
+  await p.keyboard.press('Enter');
+  await over.waitFor();
+  await p.keyboard.press('Escape');
+  await over.waitFor({ state: 'detached' });
+  ok('after Escape too', await has('key'));
+  await p.keyboard.press('Enter');
+  await over.waitFor();
+  await over.locator('[data-page]', { hasText: 'Power' }).click();
+  await over.waitFor({ state: 'detached' });
+  ok('a page picked: the focus is on its tab, the key went with its page', (await here(p)) === 'Power' && (await has('tab')));
+  await p.getByRole('button', { name: 'Back to Flight' }).click();
+  await p.waitForTimeout(100);
+  ok('after Back the focus is on the tab shown', (await here(p)) === 'Flight' && (await has('tab')));
+  // Escape with the focus in the header row, in full screen.
+  const full = () => p.locator('#td-mode').getAttribute('aria-label').then((t) => /full ?screen/i.test(t));
+  await p.keyboard.press('F11');
+  await p.waitForTimeout(300);
+  ok('full screen is on', await full());
+  await p.getByRole('button', { name: /^All pages/ }).first().click();
+  await over.waitFor();
+  await row(p).locator('[aria-selected=true]').focus();
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(200);
+  ok('Escape from the header row closes the overview, not full screen', (await over.count()) === 0 && (await full()));
+  await p.context().close();
+
+  // ---- View only: no page controls, the page follows ----
+  p = await page(1920, 1080, { input: 'view' });
+  await live(p);
+  const plate = p.locator('[data-overview]');
+  const title = () => p.locator('.dz-view [id$="-page"]').getAttribute('aria-label');
+  ok('view only: no row of pages', (await row(p).count()) === 0 && (await title()) === 'Flight');
+  await p.locator('.cp button', { hasText: 'All pages' }).click();
+  await plate.waitFor();
+  await p.keyboard.press('Escape');
+  await plate.waitFor({ state: 'detached' });
+  await p.locator('.cp button', { hasText: 'All pages' }).click();
+  await plate.locator('[data-page]', { hasText: 'Stats' }).click();
+  await p.waitForTimeout(300);
+  ok('view only: a shared page opens', (await title()) === 'Stats');
+  await live(p);
+  ok('view only: after a restart the page for now is shown', (await title()) === 'Flight', await title());
+  await p.context().close();
+
+  // ---- A draft with tabs: the review, a comment on a panel behind a tab, the picture ----
+  p = await page(1600, 1100);
+  await p.goto(`${base}?state=ready&telemetry=on&screen=tele-screens&drafts=tabs&theme=dark&delay=0`);
+  await p.getByRole('button', { name: 'Open live view' }).first().click();
+  const drawn2 = p.locator('[data-draft-drawn]');
+  await drawn2.locator('.dz-tabbed').waitFor();
+  const isOpen = () => drawn2.locator('.dz-tab[data-open]').textContent().then((t) => t.trim());
+  const first = await isOpen();
+  await drawn2.locator('[data-place-picker] button').nth(1).click();
+  ok('draft: a tab is picked beside the drawing', (await isOpen()) !== first, `${first} -> ${await isOpen()}`);
+  await shot(p, 'draft-tabs');
+  await p.waitForTimeout(700);
+  const third = await drawn2.locator('.dz-tab').nth(2).boundingBox();
+  await p.mouse.click(third.x + third.width / 2, third.y + third.height / 2);
+  ok('draft: a click on a tab opens it', (await isOpen()) === 'Second face', await isOpen());
+  const words = p.locator('[data-draft-workspace] textarea').first();
+  await words.fill('Larger, please');
+  await p.getByRole('button', { name: /^Send/ }).first().click();
+  await p.locator('[data-draft-mark]').waitFor();
+  ok('draft: the comment is on that panel', /Second face/.test(await p.locator('[data-comment]').first().textContent()), (await p.locator('[data-comment]').first().textContent()).trim().slice(0, 80));
+  await drawn2.locator('[data-place-picker] button').first().click();
+  await p.waitForTimeout(300);
+  const mark = await p.locator('[data-draft-mark]').boundingBox();
+  const at3 = await drawn2.locator('.dz-tab').nth(2).boundingBox();
+  ok('draft: with another tab open its mark is on its tab', Math.abs(mark.x - at3.x) < 12 && Math.abs(mark.y - at3.y) < 12, `${Math.round(mark.x)} ${Math.round(at3.x)}`);
+  await shot(p, 'draft-mark');
+  await p.locator('[data-comment] button').first().click();
+  await p.waitForTimeout(300);
+  ok('draft: showing the comment opens its tab', (await isOpen()) === 'Second face');
+  const png = (tab) => p.evaluate(async (t) => {
+    const m = globalThis.__designDrafts;
+    const id = `picture-tab-${t}`;
+    m.ask({ id, shape: null, page: 1, tab: t, width: 640, document: m.handlers.design_drafts_get().drafts[0].document });
+    for (let i = 0; i < 120; i++) {
+      const a = m.answers.find((x) => x.id === id);
+      if (a) return a;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { error: 'no answer' };
+  }, tab);
+  const [one, two, four] = [await png(1), await png(2), await png(4)];
+  ok('picture: another tab, another picture', !!one.png && !!two.png && one.png !== two.png, one.error ?? two.error ?? '');
+  ok('picture: a tab that is not there is told', /3 tabs/.test(four.error ?? ''), four.error);
+  if (out && two.png) require('node:fs').writeFileSync(path.join(out, 'picture-tab2.png'), Buffer.from(two.png, 'base64'));
   await p.context().close();
 
   // ---- A long narrow touch strip ----
