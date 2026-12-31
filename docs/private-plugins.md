@@ -1,29 +1,46 @@
 ---
-title: "Private plugins: make a key, sign and install your own"
+title: "Plugins from a file: install one, or make and sign your own"
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
-# Private plugins: make a key, sign and install your own
+# Plugins from a file: install one, or make and sign your own
 
-A private plugin is a file that you sign with a key of your own and install on your own PC. StarOrg
-never sees it. It can hold a small WebAssembly program, for example one that connects StarOrg Codex
-to a server you run, and cockpit content: themes, widgets, screens and overlay templates. Content
-alone needs no code.
+A plugin file ends in `.starorg` or `.zip` and is signed by whoever made it: you, or somebody who gave
+it to you. StarOrg never sees it, so only install one from somebody you trust. It can hold a small
+WebAssembly program, for example one that connects StarOrg Codex to a server you run, and cockpit
+content: themes, widgets, screens and overlay templates. Content alone needs no code.
 
-**Not in any released build yet.** Private plugins are behind the cargo feature `sandbox`. Without
-it the page has no such part, and the Microsoft Store version never takes them.
+The Microsoft Store version takes no plugins from files. All other builds do, since 2.3.
+
+## Install one
+
+1. **Settings > Add-ons > Plugins > Plugins from a file**: press **Install from a file** and pick the
+   file.
+2. Read what it asks for, pick what it may read of the game's log if it asks, and press **Install**.
+   Your system asks once more. If the plugin can send what it reads of the log to the internet, a
+   second question says so.
+3. Turn on its switch. Most need Live telemetry.
+
+Is it the first plugin of this maker on this PC, the review says **New maker** and shows the
+fingerprint of their key. If you can, ask the maker for theirs and compare. Your yes puts the maker on
+**Makers you trust**, called by the plugin's id; a no stores nothing. Their next plugins and
+updates are still reviewed, but the maker is no longer new. There is room for four makers and two
+plugins.
+
+**Remove** at a maker also uninstalls their plugins.
+
+## Make one
 
 What you need:
 
 - this repository, with Rust and Node.js as in the [README](../README.md);
-- `npm ci` in the `app` folder, once: the signing command comes with it;
-- the app built with `--features sandbox`.
+- `npm ci` in the `app` folder, once: the signing command comes with it.
 
 The same commands work on Linux and Windows. Nothing here goes on the network, apart from what
 cargo fetches for its first build.
 
-## 1. Make a key
+### 1. Make a key
 
 ```sh
 node scripts/private-plugin.mjs key ~/keys/my-plugins.key
@@ -35,13 +52,13 @@ whoever gets the file can sign as you.)
 | File | What it is |
 |---|---|
 | `my-plugins.key` | The **private** key. Keep it to yourself, with a copy in a safe place. Never put it into a repository or paste it anywhere |
-| `my-plugins.key.pub` | The public key. Its text goes into the app |
+| `my-plugins.key.pub` | The public key. `pack` puts it into the plugin file |
 
 Lose the private key and you cannot update what it signed: the app ties a plugin's id to the first
 key that installed it. Is it stolen, remove the key in the app at once. That uninstalls what it
 signed.
 
-## 2. Pack and sign
+### 2. Pack and sign
 
 A plugin is a folder:
 
@@ -58,27 +75,28 @@ node scripts/private-plugin.mjs pack examples/private-plugin --key ~/keys/my-plu
 ```
 
 It packs the folder, asks for the key's password, signs, and checks the result with the app's own
-reader, limits and engine. Only a file the app would take is written: `<id>-<version>.zip`, holding
-the package (`.scplugin`) and its signature (`.scplugin.sig`).
+reader, limits and engine. Only a file the app would take is written: `<id>-<version>.starorg`. That
+is a zip with the package (`.scplugin`), its signature (`.scplugin.sig`) and your public key (`.pub`);
+it may be renamed to `.zip`. A file without the `.pub` works too, on a PC that has your key already.
 
-To check a zip again, or somebody else's:
+To check a file again, or somebody else's:
 
 ```sh
-node scripts/private-plugin.mjs check ~/plugins/com.example.logcounter-1.1.0.zip ~/keys/my-plugins.key.pub
+node scripts/private-plugin.mjs check ~/plugins/com.example.logcounter-1.1.0.starorg
 ```
 
-It prints the key with its fingerprint, the id, the version, the hash and what the plugin asks for. It cannot know what is on your
-PC: the app also refuses a version below the highest one you had, and an id that another key
+Name a `.pub` file after it to be sure that it is signed with that key. `check` prints
+the key with its fingerprint, the id, the version, the hash and what the plugin asks for. It cannot
+know what is on your PC: the app also refuses a version below the highest one you had, and an id that another key
 installed first.
 
-## 3. Install it
+### 3. Give it to somebody
 
-1. **Settings > Add-ons > Plugins**: turn on **Developer tools**.
-2. Under **Private plugins** press **Add a key**, give it a name, and paste the text of the `.pub`
-   file. Your system asks once more and shows the key's fingerprint, the same that `check` prints.
-3. Press **Install from a file** and pick the zip. Read what it asks for, pick what it may read of
-   the game's log, and press **Install**. Your system asks again.
-4. Turn on its switch. It needs Live telemetry.
+Hand over the file, and tell people the fingerprint in another way, for example on your website:
+`check` prints it, and the app shows it to them.
+
+Adding a key by hand is only needed for a file without its `.pub`: **Makers you trust > Add a maker by
+hand** takes the text of the `.pub` file and a name for it, and your system asks once more.
 
 ## The sample
 

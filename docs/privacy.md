@@ -71,7 +71,7 @@ no crash upload and no account of its own.**
   or 10 minutes pass while it waits. It is not sent anywhere, and Activity notes the number of
   entries, never a ship. The relay's join link (`starorg-codex://relay/join`) does nothing in this version but add a line to Activity
   ([below](#telemetry-relay-off-by-default)). A plugin link (`starorg-codex://plugin/...`, for a
-  sandboxed plugin, which no released version has) brings the app forward and asks you before
+  [plugin from a file](user-guide.md#plugins)) brings the app forward and asks you before
   the plugin gets its values. Whoever sent the link learns nothing: the app does the same whether or
   not you have such a plugin. Activity notes the plugin and the name of the link, never a value; the
   diagnostics report says only that there was a link.
@@ -197,8 +197,8 @@ nothing in your browser.
 ## Plugins
 
 Settings > Add-ons > **Plugins** lists Live telemetry, the telemetry bridge, the local
-MCP server, Virpil LEDs, Joystick slots, Settings backup, Navigation and Trade log as plugins ([details](user-guide.md#plugins)). In every released build all plugins are
-built into the app: none is downloaded, and nothing in the list can add one.
+MCP server, Virpil LEDs, Joystick slots, Settings backup, Navigation and Trade log as plugins ([details](user-guide.md#plugins)). All of these are
+built into the app and none is downloaded. The only way to add one is a file you pick yourself (below).
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
   row's Details list; with the switch off it may do none of it. Nothing extra is asked or
@@ -214,19 +214,18 @@ built into the app: none is downloaded, and nothing in the list can add one.
   the app* (only with "Allow game actions" on); *reads Live telemetry's sessions, missions and
   settings*; *fills* or *reads* a group of signals; *reads the 1.x bridge frame* (wallet and
   own handle removed).
-- **Private plugins** (in no released build; only in one built with the feature `sandbox`, and off
-  in the Microsoft Store version) are files you sign yourself, for a key you added on this PC.
-  StarOrg does not see them, and nothing about them or your keys is sent to StarOrg or to anybody
+- **Plugins from a file** (not in the Microsoft Store version) are signed by whoever made them: you, or
+  somebody you trust. StarOrg does not see or check them, and nothing about them or their makers is sent to StarOrg or to anybody
   else. Such a plugin runs in a sandbox: it has no way to your files or your network but what you
   allowed in its review. At most that is the game's log with your handle and other players' names
   in it (never the complete log), two named internet hosts, a sign-in you start at one of them, and
   saved data on this PC. **A plugin that has both can send what it reads to those hosts**; the
-  review says so, and the app does not check what it sends, only how much (16 MB a day). Your keys
-  and what they signed are in `plugins/private.toml` in the app's data folder, guarded by an entry
-  in your system's password store, where a plugin's sign-in is kept too. Remove a key or uninstall
+  review says so, and the app does not check what it sends, only how much (16 MB a day). The makers
+  you trust and what they signed are in `plugins/private.toml` in the app's data folder, guarded by an entry
+  in your system's password store, where a plugin's sign-in is kept too. Remove a maker or uninstall
   the plugin and its sign-in is deleted; whether its saved data stays is asked. If the password store
   does not delete it, the app says so, does not give it to the plugin again, and tries once more
-  when the plugin starts. A private plugin may also bring themes, widgets, screens and overlay
+  when the plugin starts. Such a plugin may also bring themes, widgets, screens and overlay
   templates, and live values for its widgets. The values are shown in this app's own windows on this
   PC only: they are not on the stream overlay, the game overlay, a paired phone or tablet, the
   telemetry bridge or the relay, not in the MCP server's answers, and not in the diagnostics report. (What
