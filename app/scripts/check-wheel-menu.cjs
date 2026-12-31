@@ -217,6 +217,74 @@ const WHEEL = {
   await w.shot('wide-keyboard');
   await w.ctx.close();
 
+  // ---- A slide given up, and a second Enter ----
+  w = await open();
+  p = w.p;
+  const half = async (to) => {
+    await p.mouse.move(...(await w.centre()));
+    await p.mouse.down();
+    await p.mouse.move(...to, { steps: 8 });
+    await p.waitForTimeout(60);
+  };
+  const let_go = async () => {
+    const over = await p.locator('.cp-wheel-slot[data-over]').count();
+    await p.mouse.up();
+    await p.waitForTimeout(PAUSE);
+    return over;
+  };
+  for (const [what, stop] of [
+    ['the window loses the focus', () => p.evaluate(() => window.dispatchEvent(new Event('blur')))],
+    ['Escape', () => p.keyboard.press('Escape')],
+    // The browser tells of it with the pointer's next move.
+    ['the pointer is lost', async () => {
+      await p.evaluate(() => document.querySelector('.cp-wm-hub').releasePointerCapture(1));
+      const [x, y] = await w.spot('Lights');
+      await p.mouse.move(x + 3, y + 3);
+    }],
+  ]) {
+    await half(await w.spot('Lights'));
+    const before = await p.locator('.cp-wheel-slot[data-over]').count();
+    await stop();
+    await p.waitForTimeout(60);
+    const over = await let_go();
+    is(`first ring, ${what} during a slide: let go, nothing is pressed`, `${before} ${over} ${await w.ring()}|${await w.sent()}`, '1 0 |');
+  }
+  const at0 = await w.page();
+  await w.key('Lights').focus();
+  await half(await w.spot('Lights'));
+  // The mouse button moved the focus: the page's keys work from any slice.
+  await w.key('Lights').focus();
+  await p.keyboard.press('PageDown');
+  await p.waitForTimeout(200);
+  const at1 = await w.page();
+  await let_go();
+  is('the page turned during a slide: nothing is pressed, the page stays', `${at1 !== at0} ${(await w.page()) === at1} ${await w.sent()}`, 'true true ');
+  await p.mouse.click(...(await w.spot('Ship')));
+  await p.waitForTimeout(PAUSE);
+  is('the next press is one again', await w.ring(), '2');
+  await half(await w.spot('Gear'));
+  await p.keyboard.press('Escape');
+  await let_go();
+  is('Escape during a slide in a group gives up the slide only', `${await w.ring()}|${await w.sent()}`, '2|');
+  await half(await w.spot('Gear'));
+  await let_go();
+  is('and the slide after it presses', await w.sent(), 'v_toggle_landing_system');
+  await p.mouse.move(5, 5);
+  await p.mouse.click(...(await w.centre()));
+  await p.waitForTimeout(PAUSE);
+  await w.key('Ship').focus();
+  await p.keyboard.press('Enter');
+  await p.waitForTimeout(60);
+  await p.keyboard.press('Enter');
+  await p.waitForTimeout(PAUSE);
+  is('a second Enter right after the first presses nothing in the ring that came', `${await w.ring()}|${await w.sent()}`, '2|v_toggle_landing_system');
+  await p.waitForTimeout(8600);
+  is('the ring stays open under someone who is in it by keys', await w.ring(), '2');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(PAUSE);
+  ok('the first ring is announced', /First ring: 5 slices/.test(await p.locator('.cp-wm > [role=status]').textContent()));
+  await w.ctx.close();
+
   // ---- A finger ----
   for (const touchOnly of [false, true]) {
     const how = touchOnly ? ' (touch events only)' : '';
@@ -264,6 +332,22 @@ const WHEEL = {
     is(`a slide back to the middle does nothing, not even Back${how}`, `${await w.ring()}|${await w.sent()}`, '2|');
     await drag(await w.centre(), await w.spot('Gear'));
     is(`a slide onto an action sends it once${how}`, `${await w.sent()}|${await w.page()}`, `v_toggle_landing_system|${start}`);
+    // A second finger gives the slide up; the first one's lift is no press, no Back and no swipe.
+    const c2 = await w.centre();
+    const g2 = await w.spot('Gear');
+    const point = (type, ...l) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: l.map(([x, y], id) => ({ x, y, id })) });
+    await point('touchStart', c2);
+    await point('touchMove', [(c2[0] + g2[0]) / 2, (c2[1] + g2[1]) / 2]);
+    await point('touchMove', g2);
+    await p.waitForTimeout(50);
+    const set = await p.locator('.cp-wheel-slot[data-over]').count();
+    await point('touchStart', g2, [c2[0], c2[1] + 4]);
+    await p.waitForTimeout(50);
+    const left = await p.locator('.cp-wheel-slot[data-over]').count();
+    await point('touchEnd', [c2[0], c2[1] + 4]);
+    await point('touchEnd');
+    await p.waitForTimeout(PAUSE);
+    is(`a second finger gives a slide up${how}`, `${set} ${left} ${await w.ring()}|${await w.sent()}|${await w.page()}`, `1 0 2|v_toggle_landing_system|${start}`);
     if (!touchOnly) {
       await tap(await w.centre());
       const from = await w.spot('Lights');
@@ -341,6 +425,11 @@ const WHEEL = {
   is('out again, after its group', await rows(), 'Turret,Ship,Lights,Pages,All pages');
   await p.locator('[data-slice="2"]').getByRole('button', { name: 'Put into a new group' }).click();
   is('a new group around it', await rows(), 'Turret,Ship,Group,Pages,All pages');
+  ok('a group that holds more than one cannot become something else unasked', await p.locator('[data-slice="1"] select').evaluateAll((l) => [...l.find((x) => [...x.options].some((o) => o.value === 'group')).options].every((o) => o.disabled === (o.value !== 'group'))));
+  await p.locator('[data-slice="2"]').getByLabel('Words').fill('');
+  await p.waitForTimeout(200);
+  ok('a group without its words holds Save back and says why', (await btn('Save').isDisabled()) && (await p.getByText(/Type its words/).count()) > 0);
+  await p.locator('[data-slice="2"]').getByLabel('Words').fill('Group');
   await btn('Remove Turret').click();
   await p.getByRole('button', { name: /^Undo/ }).first().click();
   await p.waitForTimeout(200);

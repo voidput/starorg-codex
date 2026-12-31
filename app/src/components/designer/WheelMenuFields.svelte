@@ -71,7 +71,7 @@
       <span class="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{i + 1}. {s.label}</span>
       <Button size="icon-sm" variant="ghost" aria-label="Move {s.label} up" disabled={readonly || i === 0} onclick={() => put(moveSlice(el.items, at(i), -1))}><ArrowUp aria-hidden="true" /></Button>
       <Button size="icon-sm" variant="ghost" aria-label="Move {s.label} down" disabled={readonly || i === ring.items.length - 1} onclick={() => put(moveSlice(el.items, at(i), 1))}><ArrowDown aria-hidden="true" /></Button>
-      <Button size="icon-sm" variant="ghost" aria-label="Remove {s.label}" disabled={readonly || (!ring.path.length && ring.items.length <= MIN_SLICES)} onclick={() => put(removeSlice(el.items, at(i)))}><X aria-hidden="true" /></Button>
+      <Button size="icon-sm" variant="ghost" aria-label="Remove {s.label}" disabled={readonly || removeSlice(el.items, at(i)) === null} onclick={() => put(removeSlice(el.items, at(i)))}><X aria-hidden="true" /></Button>
     </div>
     <div class="grid grid-cols-2 gap-2">
       {@render words(`${uid}-w-${i}`, 'Words', s.label, MAX_LABEL, (v) => edit(i, { label: v ?? ' ' }))}
@@ -80,13 +80,14 @@
     <div class="grid gap-1">
       <label for="{uid}-d-{i}" class="text-[12px] font-medium">A press</label>
       <select id="{uid}-d-{i}" class={sel} disabled={readonly} value={doesOf(s)} onchange={(e) => change(i, s, e.currentTarget.value as Does)}>
-        {#each Object.entries(DOES) as [k, name] (k)}<option value={k} disabled={k === 'group' && !isGroup(s) && (deepest || total >= MENU_SLICES)}>{name}</option>{/each}
+        {#each Object.entries(DOES) as [k, name] (k)}<option value={k} disabled={k === 'group' ? !isGroup(s) && (deepest || total >= MENU_SLICES) : isGroup(s) && countSlices(s.items) > 1}>{name}</option>{/each}
       </select>
     </div>
     {#if isAction(s)}
       {@render action('It sends', s.action, (a) => a && put(patchSlice(el.items, at(i), { action: a })))}
       <RuleBuilder label="In force when" none="Never lit" empty="Never lit." rule={s.when} {values} onchange={(r: Rule | undefined) => put(patchSlice(el.items, at(i), { when: r }))} />
     {:else if isGroup(s)}
+      {#if countSlices(s.items) > 1}<p class="text-muted-foreground text-[11.5px]">To make it something else, take its slices out or remove them first.</p>{/if}
       <Button size="sm" variant="outline" class="justify-start" onclick={() => (path = at(i))}><ChevronRight aria-hidden="true" /> Edit its {s.items.length} {s.items.length === 1 ? 'slice' : 'slices'}</Button>
     {:else if 'page' in s}
       <div class="grid gap-1">
@@ -106,6 +107,7 @@
     </div>
   </div>
 {/each}
+{#if el.items.length <= MIN_SLICES}<p class="text-muted-foreground text-[12px]">The first ring keeps at least two slices: add one before you take one away.</p>{/if}
 <datalist id="{uid}-pages">{#each pages as p (p)}<option value={p}></option>{/each}</datalist>
 <div class="flex flex-wrap gap-1.5">
   <Button size="sm" variant="outline" disabled={readonly || !!full} onclick={() => put(addSlice(el.items, ring.path, { label: 'Wave', action: 'emote_wave' }))}><Plus aria-hidden="true" /> Action</Button>

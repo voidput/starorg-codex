@@ -736,6 +736,20 @@ export function issueTarget(path: string): IssueRow['target'] {
   return { arr: (m[1] as Shape | undefined) ?? 'default', index: Number(m[2]) };
 }
 
+/** The kind of the innermost element a path leads through. */
+function kindAtPath(panel: Panel, path: string): string | undefined {
+  let at: unknown = panel;
+  let kind: string | undefined;
+  for (const k of path.split('.')) {
+    at = at && typeof at === 'object' ? (at as Record<string, unknown>)[k] : undefined;
+    const own = at && typeof at === 'object' ? (at as { kind?: unknown }).kind : undefined;
+    if (typeof own === 'string') kind = own;
+  }
+  return kind;
+}
+/** Kinds whose entries are dropped without a label, with all they hold. */
+const NAMED_ENTRIES: ReadonlySet<string> = new Set(['wheel', 'wheel_menu', 'selector']);
+
 /** The element a path points at (top level only), for the issue's words. */
 function elementAtPath(panel: Panel, t: IssueRow['target']): Element | null {
   if (!t) return null;
@@ -757,8 +771,10 @@ export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: n
     // A bad value of a field the element cannot be without (its lamps, cases or words) drops it too.
     // What is wrong with an indicator's press drops the press, never the indicator.
     const press = /\.press(\.|$)/.test(i.path);
-    const drops = !press && (BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
-    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
+    const kind = kindAtPath(panel, i.path);
+    const unnamed = i.code === 'bad_value' && /\.items\.\d+\.label$/.test(i.path) && NAMED_ENTRIES.has(kind ?? '');
+    const drops = !press && (unnamed || BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
+    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : unnamed ? 'Type its words: an entry without them is dropped' : i.code === 'bad_value' && /elements\.\d+\.items$/.test(i.path) && NAMED_ENTRIES.has(kind ?? '') ? 'It needs at least two entries' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
     return { path: i.path, text: `${what}${words}${i.detail && i.code !== 'too_many' && i.code !== 'wrong_kind' ? ` (${i.detail})` : ''}`, blocking: drops, target };
   });
   for (const n of r.newer) {
