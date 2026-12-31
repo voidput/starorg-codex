@@ -249,13 +249,17 @@ fn every_refusal_says_what_happened_to_the_files() {
         Refusal::Stale,
         Refusal::Write(None),
         Refusal::Write(Some("actionmaps.xml")),
-        Refusal::Half { before: "x".into() },
+        Refusal::Half {
+            before: Some("x".into()),
+        },
+        Refusal::Half { before: None },
     ] {
         let m = refused(&r, "PTU").message;
         assert!(
             m.contains("Nothing was changed.")
                 || m.contains("Everything is as it was.")
-                || m.contains("Before a restore"),
+                || m.contains("Before a restore")
+                || m.contains("are left in the game's folder"),
             "{m}"
         );
     }

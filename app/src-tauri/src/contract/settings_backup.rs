@@ -326,7 +326,11 @@ pub fn refused(r: &Refusal, channel: &str) -> AppError {
                 name.unwrap_or("A file")
             ),
         ),
-        Refusal::Half { .. } => (
+        Refusal::Half { before: None } => (
+            ErrorCode::Internal,
+            "Not every file could be written, and not every one taken away again. Some files of this copy are left in the game's folder.".to_string(),
+        ),
+        Refusal::Half { before: Some(_) } => (
             ErrorCode::Internal,
             "Not every file could be written, and not every one put back. The newest copy, Before a restore, has the files as they were.".to_string(),
         ),
