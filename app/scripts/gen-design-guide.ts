@@ -38,9 +38,10 @@ import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, LOG_LISTS, MAX_LOG_ROWS, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
+  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, SLICE_GOES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
   PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PRESS_KINDS, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
+import { MENU_DEPTH, MENU_SLICES } from '../src/lib/designer/wheelMenu.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
 import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
@@ -59,13 +60,16 @@ import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
  * will not do (`undefined`: none does alone; tests/pagegroups.test.ts reads it).
  */
 export interface Field {
-  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'ids' | 'at' | 'object' | 'list' | 'elements';
+  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'ids' | 'at' | 'object' | 'list' | 'slices' | 'elements';
   req?: true;
   one?: true;
   /** `object`: at least one of these fields, or it is dropped. */
   some?: readonly string[];
   /** `action`: never a dangerous one; it is dropped, kept or not. */
   mild?: true;
+  /** `slices`: rings below the first, and slices of all rings together. Its `items` has no fields of its own: the same again. */
+  deep?: number;
+  all?: number;
   /** `null` says something here (elsewhere it is a value the parser refuses). */
   null?: true;
   about?: string;
@@ -156,6 +160,23 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   selector: { about: 'Up to eight choices, the one in force lit.', fields: { items: req(list(MAX_CHOICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, 1)), label, enabled } },
   stepper: { about: 'Minus and plus with the value between.', fields: { minus: req(action), plus: req(action), signal: signal('readout'), label, unit: text(MAX_UNIT), format, enabled } },
   wheel: { about: 'Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.', fields: { items: req(list(MAX_SLICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, MIN_SLICES)), label, enabled } },
+  wheel_menu: {
+    about: 'A wheel whose slices are a game action, a page of the design or a group with a ring of its own; below the first ring the hub goes back. Pages and groups send nothing to the game. Prefer `wheel` where every slice is an action. Left out of a stream and the game overlay.',
+    fields: {
+      items: req({
+        t: 'slices', max: MAX_SLICES, min: MIN_SLICES, deep: MENU_DEPTH, all: MENU_SLICES,
+        about: `Clockwise from the top; each does one thing. ${MENU_DEPTH} rings below the first at most, ${MENU_SLICES} slices in all.`,
+        fields: {
+          label: req(label), icon,
+          action: { ...action, one: true }, when: rule('Beside `action`: it is in force.'),
+          page: { ...text(MAX_NAME, 'Opens the page of that name.'), one: true },
+          go: { ...oneOf(SLICE_GOES, 'The overview, the page above, or `pages`: a slice for every page of the design, in its place.'), one: true },
+          items: { t: 'slices', one: true, max: MAX_SLICES, about: 'A group: a ring of slices, the same fields again.' },
+        },
+      }),
+      label, enabled, drag: bool('A finger may also slide from the hub to a slice and let go.'),
+    },
+  },
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
   pages: { about: 'Opens the overview of all pages, or goes back to the page above. Sends nothing to the game.', fields: { go: req(oneOf(PAGES_GOES)), label, icon } },
   emotes: { about: 'Every emote the game lists (its own category of emotes), by name, as keys of at least 44 px: as many as fit, with Previous, Next and "2 / 5" where they do not all. One press sends one emote. While the list is not read it says what it waits for. Nothing over the game and on a stream. Binds no signal; for a few chosen ones use button or wheel.', fields: {} },
@@ -300,6 +321,14 @@ function sample(f: Field, seen: Seen, path: string): unknown {
     case 'id': return 'a';
     case 'at': return [0, 0, 4, 4];
     case 'elements': return [];
+    case 'slices': {
+      const all = f.fields;
+      if (!all) return [{ label: 'Words', action: 'v_lights' }];
+      // One slice of each thing it can do; `when` belongs to an action.
+      seen.set(`${path}.*`, { asked: new Set(), fields: all });
+      const does = Object.keys(all).filter((k) => all[k]!.one);
+      return does.map((d) => filled(Object.fromEntries(Object.entries(all).filter(([k, x]) => (!x.one || k === d) && (k !== 'when' || d === 'action'))), seen, `${path}.*`));
+    }
     case 'object': return f.fields ? filled(f.fields, seen, path) : undefined;
     case 'list':
       if (f.of) return [...f.of];

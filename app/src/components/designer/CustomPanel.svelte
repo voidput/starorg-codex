@@ -25,6 +25,7 @@
   import ButtonElement from './elements/ButtonElement.svelte';
   import ControlsElement from './elements/ControlsElement.svelte';
   import PressKey from './elements/PressKey.svelte';
+  import WheelMenuElement from './elements/WheelMenuElement.svelte';
   import EmotesElement from './elements/EmotesElement.svelte';
   import SoundsElement from './elements/SoundsElement.svelte';
   import LogbookElement from './elements/LogbookElement.svelte';
@@ -123,6 +124,8 @@
     <LogbookElement el={e} now={x.now} sampled={live && !x.preview ? undefined : x.values !== null} names={!live || !(hidePc ?? !mainPlaces.on)} px={x.px} wide={x.wide} />
   {:else if e.kind === 'emotes'}
     <EmotesElement pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'wheel_menu'}
+    <WheelMenuElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'map'}
     <MapElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else}

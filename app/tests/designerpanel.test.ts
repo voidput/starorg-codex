@@ -3,6 +3,7 @@
 // list of the import preview, and hostile imports.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../src/lib/designer/wheelMenu.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { DANGEROUS_ACTIONS, ELEMENT_KINDS, ICONS, MAX_ELEMENTS, MIXED_CASE_ACTIONS, PANEL_FORMAT, SPARK_SERIES, accepts, buttonsOf, cleanText, elementsFor, migratePanel, parsePanel, signalsOf, validActionName, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
@@ -79,7 +80,7 @@ const EVERY_KIND = [
   { kind: 'page', at: [20, 12, 2, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
   { kind: 'pages', at: [22, 12, 2, 2], go: 'overview', label: 'Pages', icon: 'layers' },
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
-  { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
+  { kind: 'sounds', at: [9, 16, 7, 4], label: 'Alert sounds' },
   { kind: 'map', at: [16, 16, 4, 4], label: 'Go there' },
   { kind: 'emotes', at: [20, 16, 4, 4] },
   { kind: 'logbook', at: [22, 14, 2, 2], of: 'sessions', rows: 3 },
@@ -91,6 +92,7 @@ const EVERY_KIND = [
   { kind: 'jump_view', at: [22, 20, 2, 4], size: 'l', style: 'drake' },
   { kind: 'qt_floor', at: [22, 8, 2, 4], size: 'l' },
   { kind: 'wheel', at: [16, 20, 6, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
+  { kind: 'wheel_menu', at: [8, 16, 1, 4], label: 'Menu', items: [{ label: 'Main', page: 'Main' }, { label: 'Ship', icon: 'rocket', items: [{ label: 'Lights', action: 'v_lights' }, { label: 'More', items: [{ label: 'Wave', action: 'emote_wave' }] }] }, { label: 'Pages', go: 'pages' }], drag: true },
   { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
   { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
   { kind: 'target', at: [8, 20, 4, 4], label: 'Called' },
@@ -98,19 +100,27 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 46 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 46);
-  const r = ok(parsePanel(doc(EVERY_KIND)));
-  assert.deepEqual(r.issues, []);
-  assert.deepEqual(r.panel.elements, EVERY_KIND);
-  assert.deepEqual(new Set(r.panel.elements.map((e) => e.kind)), new Set(ELEMENT_KINDS));
+test('all 47 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 47);
+  // In two halves: all of them, with the parts inside the stack, are more than MAX_ELEMENTS.
+  const seen = new Set<string>();
+  for (const half of [EVERY_KIND.slice(0, 24), EVERY_KIND.slice(24)]) {
+    const r = ok(parsePanel(doc(half)));
+    assert.deepEqual(r.issues, []);
+    assert.deepEqual(r.panel.elements, half);
+    for (const e of r.panel.elements) seen.add(e.kind);
+  }
+  assert.deepEqual(seen, new Set<string>(ELEMENT_KINDS));
+  // Together they still fit without the stack: no two lie on each other.
+  assert.deepEqual(ok(parsePanel(doc(EVERY_KIND.filter((e) => e.kind !== 'stack')))).issues, []);
 });
 
 test('special values: missing data hides a `show`, falls to a stack\'s else, and every element still draws', () => {
-  const p = ok(parsePanel(doc([...EVERY_KIND.slice(0, 13), { ...EVERY_KIND[13], show: { signal: 'game.in_ship', is: true } }, ...EVERY_KIND.slice(14)]))).panel;
+  const some = EVERY_KIND.slice(0, 40);
+  const p = ok(parsePanel(doc([...some.slice(0, 13), { ...some[13], show: { signal: 'game.in_ship', is: true } }, ...some.slice(14)]))).panel;
   // No data at all (NO DATA, NO SHIP and N/A all read as no value): the stack is hidden by its show rule.
   const none = elementsFor(p, {});
-  assert.equal(none.length, EVERY_KIND.length - 1);
+  assert.equal(none.length, some.length - 1);
   assert.ok(!none.some((e) => e.kind === 'text' && e.text === 'Landing'));
   const inShip = elementsFor(p, { 'game.in_ship': true, 'control.gear': null });
   assert.ok(inShip.some((e) => e.kind === 'readout' && e.at[0] === 4), 'else branch');

@@ -10,6 +10,7 @@
   import CustomPanel from './CustomPanel.svelte';
   import LookDrawing from './LookPreview.svelte';
   import './designer.css';
+  import '@/lib/designer/wheelMenu';
   import { signalWords } from '@/lib/designer/catalog';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { failureWords } from '@/lib/designer/lookEdit';

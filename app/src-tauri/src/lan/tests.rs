@@ -3852,6 +3852,24 @@ fn an_indicators_press_reaches_a_device() {
     assert_eq!(v["elements"], e);
 }
 
+/// Every ring of a wheel menu reaches a device whole; a slice lit by a log watch keeps its press and
+/// loses its words, however deep it lies.
+#[test]
+fn a_wheel_menus_rings_reach_a_device() {
+    let e = json!([{"kind": "wheel_menu", "label": "Menu", "drag": true, "items": [
+        {"label": "Main", "page": "Main", "icon": "rocket"}, {"label": "Pages", "go": "pages"},
+        {"label": "Ship", "items": [{"label": "More", "items": [
+            {"label": "Lights", "action": "v_lights", "when": {"signal": "control.lights", "is": "ON"}}]}]},
+    ]}]);
+    let v = screens::rebuild(&json!({ "elements": e }), 0, &mut 1000, false).unwrap();
+    assert_eq!(v["elements"], e);
+    let watch = json!({"items": [{"label": "Ship", "items": [
+        {"label": "CANARY", "action": "v_lights", "when": {"signal": "game.log.watch1", "is": "x"}}]}]});
+    let v = screens::rebuild(&watch, 0, &mut 1000, false).unwrap();
+    assert!(!v.to_string().contains("CANARY"), "{v}");
+    assert_eq!(v["items"][0]["items"][0]["action"], "v_lights");
+}
+
 /// panel.ts's element fields are all in the rebuild's list: a field added there and not here would
 /// silently be missing on a device.
 #[test]

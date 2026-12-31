@@ -6,6 +6,7 @@
  * items only. An item nobody changed goes back as it came, so that what a later version of the app
  * wrote into it is still there after a save by this one. Pure; node tests (tests/designerstore.test.ts).
  */
+import './wheelMenu.ts';
 import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } from '../contract/cockpit';
 import { parseLook, type Look } from './look.ts';
 import { parsePanel, toStored, type NewerItem, type Panel, type PanelIssue } from './panel.ts';

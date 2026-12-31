@@ -17,6 +17,7 @@
  * fault, but it flags much that reads: advice, not a fact. Pure: no DOM, no Svelte; node tests
  * (tests/designerphonefit.test.ts).
  */
+import './wheelMenu.ts';
 import { compact, type GridItem } from '../cockpit/grid.ts';
 import { FACE_WIDTH, pageHeight, surfaceScale } from './fit.ts';
 import { PAGE_GRID } from './designs.ts';

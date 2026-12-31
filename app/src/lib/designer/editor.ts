@@ -16,6 +16,7 @@
  *
  * Pure; node tests (tests/designereditor.test.ts).
  */
+import './wheelMenu.ts';
 import { firstFree, move, resize, type GridItem, type GridOpts, stretch, type Sides, type SizeRange } from '../cockpit/grid.ts';
 import { humanName } from '../telemetry.ts';
 import {
@@ -65,7 +66,7 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
   { label: 'Missions and sessions', kinds: ['logbook'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'pages', 'sounds', 'map'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'wheel_menu', 'emotes', 'page', 'pages', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -109,6 +110,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   sounds: 'Alert sounds',
   map: 'Contract on the map',
   wheel: 'Wheel',
+  wheel_menu: 'Wheel menu',
   nav_strip: 'Heading strip',
   nav_radar: 'Planet radar',
   daylight: 'Light at a place',
@@ -159,6 +161,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
+  wheel_menu: 'A wheel of actions, pages and groups that open a ring of their own',
   nav_strip: 'Which way to turn to your destination, how far and how long',
   nav_radar: 'Your destination and the places around you',
   daylight: 'Light or night at your destination, how long it lasts, the next hours as a bar',
@@ -208,6 +211,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   logbook: [24, 16],
   emotes: [24, 16], page: [8, 6], pages: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
+  wheel_menu: [12, 24],
   nav_strip: [24, 12],
   nav_radar: [16, 24],
   daylight: [24, 8],
@@ -368,6 +372,18 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at };
     case 'wheel':
       return structuredClone({ ...TEMPLATES.wheel.element, at }) as unknown as Element;
+    case 'wheel_menu':
+      return {
+        kind,
+        at,
+        label: 'Menu',
+        items: [
+          { label: 'All pages', go: 'overview' },
+          { label: 'Emotes', icon: 'hand', items: [{ label: 'Wave', action: 'emote_wave' }, { label: 'Salute', action: 'emote_salute' }, { label: 'Point', action: 'emote_point' }] },
+          { label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' } },
+        ],
+        drag: true,
+      };
     default:
       return { kind, at, signal: signal ?? '' } as Element;
   }
@@ -668,7 +684,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'lamps') return `${kind}: ${el.items.length} lamps`;
   if (el.kind === 'steps') return `${kind}: ${el.steps.map((s) => s.label).join(', ')}`;
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
-  if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
+  if (el.kind === 'selector' || el.kind === 'wheel' || el.kind === 'wheel_menu') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
   if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'pages' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'logbook') return `${kind}: ${LOG_LIST_LABEL[el.of].toLowerCase()}`;
@@ -720,6 +736,20 @@ export function issueTarget(path: string): IssueRow['target'] {
   return { arr: (m[1] as Shape | undefined) ?? 'default', index: Number(m[2]) };
 }
 
+/** The kind of the innermost element a path leads through. */
+function kindAtPath(panel: Panel, path: string): string | undefined {
+  let at: unknown = panel;
+  let kind: string | undefined;
+  for (const k of path.split('.')) {
+    at = at && typeof at === 'object' ? (at as Record<string, unknown>)[k] : undefined;
+    const own = at && typeof at === 'object' ? (at as { kind?: unknown }).kind : undefined;
+    if (typeof own === 'string') kind = own;
+  }
+  return kind;
+}
+/** Kinds whose entries are dropped without a label, with all they hold. */
+const NAMED_ENTRIES: ReadonlySet<string> = new Set(['wheel', 'wheel_menu', 'selector']);
+
 /** The element a path points at (top level only), for the issue's words. */
 function elementAtPath(panel: Panel, t: IssueRow['target']): Element | null {
   if (!t) return null;
@@ -741,8 +771,10 @@ export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: n
     // A bad value of a field the element cannot be without (its lamps, cases or words) drops it too.
     // What is wrong with an indicator's press drops the press, never the indicator.
     const press = /\.press(\.|$)/.test(i.path);
-    const drops = !press && (BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
-    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
+    const kind = kindAtPath(panel, i.path);
+    const unnamed = i.code === 'bad_value' && /\.items\.\d+\.label$/.test(i.path) && NAMED_ENTRIES.has(kind ?? '');
+    const drops = !press && (unnamed || BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path))));
+    const words = press && i.code === 'bad_action' ? 'An action of its press is not valid and will be dropped' : unnamed ? 'Type its words: an entry without them is dropped' : i.code === 'bad_value' && /elements\.\d+\.items$/.test(i.path) && NAMED_ENTRIES.has(kind ?? '') ? 'It needs at least two entries' : i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
     return { path: i.path, text: `${what}${words}${i.detail && i.code !== 'too_many' && i.code !== 'wrong_kind' ? ` (${i.detail})` : ''}`, blocking: drops, target };
   });
   for (const n of r.newer) {

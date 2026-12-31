@@ -13,6 +13,7 @@
   import ActionPicker from './ActionPicker.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
   import SignalPicker from './SignalPicker.svelte';
+  import WheelMenuFields from './WheelMenuFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
   import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, LOG_LISTS, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PAGES_GOES, PAGE_GOES, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type LogbookEl, type Mark, type SignalUse } from '@/lib/designer/panel';
   import { defOf } from '@/lib/designer/pluginValues';
@@ -254,6 +255,10 @@
     {@render more('items', el.items, MAX_CHOICES, 'Choice', { label: 'Flight', action: 'v_set_flight_mode', when: { signal: 'control.operator_mode', is: 'FLIGHT' } })}
   {/if}
   {@render pressable(el.enabled)}
+{:else if el.kind === 'wheel_menu'}
+  {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
+  <WheelMenuFields {el} {values} {onpatch} {readonly} {words} {choose} {action} />
+  {@render pressable(el.enabled)}
 {:else if el.kind === 'stepper'}
   {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   {@render action('Minus sends', el.minus, (a) => a && onpatch({ minus: a }))}
@@ -278,7 +283,7 @@
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">Opens the place of the contract you track on StarOrg Lab's map, in this PC's browser: up to three places, else its system. It never shows the place's name. Nothing goes to the game. A paired device shows it but opens nothing.</p>
 {/if}
-{#if el.kind === 'button' || el.kind === 'toggle' || el.kind === 'selector' || el.kind === 'stepper' || el.kind === 'wheel'}
+{#if el.kind === 'button' || el.kind === 'toggle' || el.kind === 'selector' || el.kind === 'stepper' || el.kind === 'wheel' || el.kind === 'wheel_menu'}
   <p class="text-muted-foreground text-[11.5px]">One press sends one action. A rule changes what it shows and which action that is; it never presses by itself.</p>
 {/if}
 

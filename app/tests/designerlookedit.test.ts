@@ -2,6 +2,7 @@
 // figures, Save blocked on a failure, and a sample page with every element kind and tone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../src/lib/designer/wheelMenu.ts';
 import { LOOK_SAMPLE_PANELS, alphaOf, contrastFigures, failureWords, failuresByToken, lookSaveBlocked, setToken, withAlpha } from '../src/lib/designer/lookEdit.ts';
 import { BUILTIN_LOOKS, checkLook } from '../src/lib/designer/look.ts';
 import { ELEMENT_KINDS, parsePanel, walk } from '../src/lib/designer/panel.ts';
