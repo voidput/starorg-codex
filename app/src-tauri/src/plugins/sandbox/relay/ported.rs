@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | `relay/tests.rs` | 68 | 57 run as they are over the slot's host; 11 are in [`RENEWALS`] |
 //! | `relay/tests_off.rs` | 7 | run as they are |
-//! | `relay/tests/team.rs` | 12 | run as they are |
+//! | `relay/tests/team.rs` | 13 | 12 run as they are; one is in [`TEAM_RENEWAL`] |
 //! | `relay/tests_session.rs` | 17 | run as they are (the last one came with the port) |
 //! | `relay/tests_rooms.rs` | 12 | run as they are |
 //! | `relay/session.rs` | 2 | run as they are |
@@ -214,10 +214,17 @@ const ROW: &[Moved] = &[
     ),
 ];
 
-/// Files whose every test runs in this build too.
+/// `relay/tests/team.rs`: the same for Need help while a token is renewed.
+const TEAM_RENEWAL: &[Moved] = &[(
+    "need_help_asks_for_a_sign_in_only_once_the_renewal_failed",
+    &["a_renewal_is_kept_and_lifts_4401"],
+    "the connection reads as connecting until the plugin gives up (`link.rs`, `locked`)",
+)];
+
+/// Files whose every test runs in this build too, but for [`TEAM_RENEWAL`].
 const AS_THEY_ARE: &[(&str, usize)] = &[
     (include_str!("../../../relay/tests_off.rs"), 7),
-    (include_str!("../../../relay/tests/team.rs"), 12),
+    (include_str!("../../../relay/tests/team.rs"), 13),
     (include_str!("../../../relay/tests_session.rs"), 17),
     (include_str!("../../../relay/tests_rooms.rs"), 12),
     (include_str!("../../../relay/session.rs"), 2),
@@ -270,7 +277,10 @@ fn every_old_test_has_its_place() {
     for (file, count) in AS_THEY_ARE {
         let all = tests_in(file);
         assert_eq!(all.len(), *count, "{:?}", all.first());
-        assert!(all.iter().all(|(_, out)| !out), "{all:?}");
+        assert!(
+            (all.iter().filter(|(_, out)| *out)).all(|(n, _)| names(TEAM_RENEWAL).contains(n)),
+            "{all:?}"
+        );
     }
 }
 
@@ -279,7 +289,7 @@ fn every_new_name_is_a_test() {
     let new: Vec<&str> = (NEW.iter().flat_map(|f| tests_in(f)))
         .map(|(n, _)| n)
         .collect();
-    for (old, now, _) in RENEWALS.iter().chain(ROW) {
+    for (old, now, _) in RENEWALS.iter().chain(TEAM_RENEWAL).chain(ROW) {
         assert!(!now.is_empty(), "{old}");
         for n in *now {
             assert!(new.contains(n), "{old}: {n}");
