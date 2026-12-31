@@ -155,7 +155,12 @@ test('the sidebar lists nothing that is off, but for the page on show and the tw
   // Live telemetry off.
   assert.deepEqual(ids(false, all), []);
   assert.ok(!sidebarGroups(false, false).some((g) => g.id === 'live' || g.id === 'screens'), 'nor a heading');
-  for (const id of ['tele-sharing', 'tele-designer', 'game-overlay'] as const) assert.deepEqual(ids(false, all, id), ['telemetry'], `${id} on show keeps the one entry`);
+  // The page on show stays in its own group, so a tab of the top bar is marked and the sidebar lists it.
+  for (const id of ['tele-sharing', 'tele-designer', 'game-overlay', 'tele-screens'] as const) assert.deepEqual(ids(false, all, id), ['telemetry', id], `${id} on show`);
+  assert.deepEqual(ids(false, all, 'share-lan'), ['telemetry', 'tele-sharing', 'share-lan']);
+  assert.deepEqual(ids(false, all, 'tele-view'), ['telemetry', 'tele-screens'], 'a cockpit view is under Cockpits');
+  assert.deepEqual(ids(false, all, 'telemetry'), ['telemetry']);
+  assert.deepEqual(sidebarGroups(false, false, NONE, undefined, 'tele-designer').filter((g) => g.id === 'live' || g.id === 'screens').map((g) => [g.id, g.items.length]), [['live', 1], ['screens', 1]]);
   assert.deepEqual(ids(false, all, null, EVERYTHING), ['joysticks'], 'Joysticks does not need it');
   assert.deepEqual(ids(null, all), [], 'not known yet');
   assert.ok(navItems(false, false).some((i) => i.id === 'telemetry'), 'the palette still finds it');

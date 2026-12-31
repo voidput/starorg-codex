@@ -315,6 +315,7 @@
           <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{gline.text}</span>
         </div>
       {/if}
+      {#if gameOverlay.error && !gst.arrange}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{gameOverlay.error}</p>{/if}
       <button type="button" class={LINK} onclick={() => ((telePanels.quickOpen = false), app.go('game-overlay'))}>Game overlay: which one, monitor and size <ArrowRight class="size-3" aria-hidden="true" /></button>
     </section>
   {/if}
