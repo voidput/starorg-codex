@@ -2768,7 +2768,7 @@ part that is missing.
 
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
-oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
+oxygen, heart rate, role, and while See my team is on whether you are down, incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
 **Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
 **Contract** (they send nothing yet). A preview shows the next message as it would leave the
 PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
@@ -3565,6 +3565,7 @@ opens on Nyx I.
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
 a minute). That corrects this planet or moon on this PC until you remove the correction.
+The button stays after the app says you arrived, until you pick another place or end the guidance.
 
 On Linux the pickup needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11, and GNOME). The page says so
 when none is there. The turn and the accuracy have **not been checked in the game yet**.
