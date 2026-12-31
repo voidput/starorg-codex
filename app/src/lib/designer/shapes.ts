@@ -129,7 +129,7 @@ export function pressable(kind: InputKind): boolean {
 const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
-/** The kinds with keys to press. */
+/** The kinds with keys to press. An indicator with a press of its own (panel.ts `press`), or a lamp of a grid with one, is measured as well. */
 const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel', 'emotes', 'help'];
 
 export interface TouchElement {
@@ -137,8 +137,11 @@ export interface TouchElement {
   at: readonly number[];
   cases?: readonly { elements: readonly TouchElement[] }[];
   else?: readonly TouchElement[];
-  /** A selector's choices. */
+  /** A selector's choices, a grid's lamps. */
   items?: readonly unknown[];
+  press?: unknown;
+  /** A grid of lamps: how many across. */
+  columns?: number;
 }
 export interface TouchPanel {
   elements: readonly TouchElement[];
@@ -194,7 +197,14 @@ export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]
   const walk = (list: readonly E[], path: string) => {
     list.forEach((e, i) => {
       const p = `${path}.${i}`;
-      if (PRESSED.includes(e.kind) && e.at.length === 4) {
+      const lamps = e.kind === 'lamps' ? (e.items ?? []).map((x) => !!x && typeof x === 'object' && 'press' in x && !!x.press) : [];
+      if (lamps.includes(true) && e.at.length === 4) {
+        // The columns it asks for; it takes fewer (wider ones) where the names need the room.
+        const cols = Math.min(e.columns ?? 4, lamps.length);
+        const [cw, ch] = [((e.at[2] ?? 0) * tw) / INNER / cols, ((e.at[3] ?? 0) * th) / INNER / Math.ceil(lamps.length / cols)];
+        lamps.forEach((on, j) => on && out.push({ path: `${p}.items.${j}`, el: e, w: cw, h: ch }));
+      }
+      if ((PRESSED.includes(e.kind) || e.press) && e.at.length === 4) {
         let cw = ((e.at[2] ?? 0) * tw) / INNER;
         let ch = ((e.at[3] ?? 0) * th) / INNER;
         if (e.kind === 'selector') {

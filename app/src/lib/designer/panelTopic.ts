@@ -24,7 +24,7 @@ import { PANEL_GROUPS } from './builtins/index.ts';
 import { panelOffers } from './overlayEdit.ts';
 import type { PackItem } from './packItems.ts';
 import type { Listed } from './partList.ts';
-import { TEAM_KINDS, actionsOf, signalsOf, walk, type Element, type Panel } from './panel.ts';
+import { TEAM_KINDS, actionsOf, pressesOf, signalsOf, walk, type Element, type Panel } from './panel.ts';
 import { ruleSignals } from './rules.ts';
 import { SHAPES } from './shapes.ts';
 
@@ -105,13 +105,13 @@ export const actionTopic = (action: string): TopicId => ACTION_TOPICS.find(([re]
 
 /** The signals an element only waits for: Show when and what a key needs. */
 function gatesOf(e: Element): string[] {
-  return [...('show' in e && e.show ? ruleSignals(e.show) : []), ...('enabled' in e && e.enabled ? ruleSignals(e.enabled.when) : [])];
+  return [...('show' in e && e.show ? ruleSignals(e.show) : []), ...('enabled' in e && e.enabled ? ruleSignals(e.enabled.when) : []), ...pressesOf(e).flatMap((x) => (x.press.enabled ? ruleSignals(x.press.enabled.when) : []))];
 }
 
 /** An element without its conditions, so only what it draws is read. */
 function bare(e: Element): Element {
-  const { show: _s, enabled: _e, ...rest } = e as Element & { show?: unknown; enabled?: unknown };
-  return rest as Element;
+  const { show: _s, enabled: _e, press: _p, ...rest } = e as Element & { show?: unknown; enabled?: unknown; press?: unknown };
+  return (e.kind === 'lamps' ? { ...rest, items: e.items.map(({ press: _i, ...x }) => x) } : rest) as Element;
 }
 
 const drawnSignals = (e: Element): string[] => signalsOf({ elements: [bare(e)] } as unknown as Panel);
@@ -136,7 +136,8 @@ export function topicCounts(panel: Pick<Panel, 'elements' | 'shapes'>): Map<Topi
     }
     if (KIND_TOPICS[e.kind]) return void kinds.add(e.kind);
     if (e.kind === 'placeholder') return void drawn.set(`kind ${e.wanted}`, OTHER);
-    const actions = actionsOf(e);
+    // An indicator that also presses is about what it reads.
+    const actions = pressesOf(e).length ? [] : actionsOf(e);
     // A key's lamp is part of the key.
     if (actions.length) return actions.forEach((a) => keys.add(a.action));
     for (const id of drawnSignals(e)) put(id.startsWith('alert.') ? alerts : drawn, id);

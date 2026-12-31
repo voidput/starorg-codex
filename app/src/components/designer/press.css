@@ -1,0 +1,156 @@
+/*
+ * The press of an indicator (elements/PressKey.svelte), laid over it: a thin edge and small marks at the
+ * lower right, all in the look's quiet ink, so few pixels are lit on a black look and none of it reads
+ * as the indicator's own state. Loaded with the app's controls only: an overlay takes no press.
+ */
+.cp-el[data-press],
+.cp-lamps > li[data-press] {
+  position: relative;
+}
+/* The reading stands inside the edge; 8 px between two edges with the usual gap, as between two keys. */
+.cp-el[data-press] {
+  padding: calc(var(--look-gap) / 2 + 5px) calc(var(--look-gap) / 2 + 6px);
+}
+.cp-lamps > li[data-press] {
+  padding: 4px 7px;
+}
+/* Two presses side by side: as far apart as two keys. */
+.cp-lamps:has(> li[data-press]) {
+  gap: 8px;
+}
+.cp-press {
+  --press-line: color-mix(in srgb, var(--look-muted) 62%, var(--look-surface));
+  --press-mark: var(--look-muted);
+  position: absolute;
+  inset: calc(var(--look-gap) / 2);
+  z-index: 2;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--look-face);
+  color: var(--look-text);
+  background: transparent;
+  border: 1px solid var(--press-line);
+  border-radius: min(var(--look-radius), 10px);
+  outline: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: border-color var(--panel-fast) var(--panel-ease);
+}
+.cp-lamps > li > .cp-press {
+  inset: 0;
+}
+.cp[data-corner='square'] .cp-press,
+.cp[data-corner='cut'] .cp-press {
+  border-radius: 0;
+}
+/* Held: a drifting finger never becomes a scroll or a page swipe. */
+.cp-press[data-hold] {
+  touch-action: none;
+}
+.cp-press[data-still] {
+  cursor: default;
+}
+/* Only the mark says dangerous: a red edge at rest would read as an alarm of the reading. */
+.cp-press[data-ask] {
+  --press-mark: var(--look-danger);
+}
+.cp-press[data-off] {
+  border-style: dashed;
+  cursor: default;
+}
+.cp-press[data-down] {
+  border-color: var(--look-text);
+}
+.cp-press:focus-visible {
+  border-color: var(--look-text);
+  box-shadow: inset 0 0 0 1px var(--look-text);
+}
+.cp-press-marks {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 1px;
+  color: var(--press-mark);
+  /* Over a lit lamp's own edge the marks still stand alone. */
+  background: var(--look-surface);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.cp-press-marks svg {
+  display: block;
+  width: calc(7px * var(--cp-k, 1));
+  height: calc(7px * var(--cp-k, 1));
+}
+.cp-press-marks path {
+  fill: currentColor;
+}
+.cp-press-marks circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+/* One of two actions cannot be sent now: its mark is a broken outline. */
+.cp-press-marks [data-out] :is(path, circle) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-dasharray: 1.6 1.6;
+}
+.cp-press-ask {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 0.75;
+}
+/* The words of a press: along the bottom, over a low indicator all of it. They go again by themselves. */
+.cp-press-say {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  align-content: center;
+  padding: 3px 6px;
+  font-size: max(11px, calc(var(--look-label-size) * 0.85));
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--look-text);
+  background: var(--look-surface);
+  border-top: 1px solid var(--press-line);
+  pointer-events: none;
+}
+.cp-press-say[data-tone='ok'] {
+  color: var(--look-ok);
+}
+.cp-press-say[data-tone='warn'] {
+  color: var(--look-warn);
+}
+.cp-press-say[data-tone='danger'] {
+  color: var(--look-danger);
+}
+@container (max-height: 60px) {
+  .cp-press-say {
+    inset: 0;
+    border-top: 0;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+}
+.cp-press .cb-ring rect {
+  color: var(--look-accent);
+}
+.cp-press[data-ask] .cb-ring rect {
+  color: var(--look-danger);
+}
+@media (forced-colors: active) {
+  .cp-press {
+    border-color: ButtonText;
+  }
+}

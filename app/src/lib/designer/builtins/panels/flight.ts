@@ -65,9 +65,9 @@ function burn(at: Rect, size: TextSize): StackEl {
 }
 
 const GEAR = { UP: 'Up', DEPLOYING: 'Extends', DOWN: 'Down', RETRACTING: 'Retracts' };
-/** The gear: green when down, a caution when it is still up under 200 m. */
+/** The gear: green when down, a caution when it is still up under 200 m. A tap on it moves the gear, as the Gear key does. */
 function gear(at: Rect, size: TextSize): StackEl {
-  const el = { kind: 'readout', signal: 'control.gear', label: 'Gear', map: GEAR, at, size } satisfies ReadoutEl;
+  const el = { kind: 'readout', signal: 'control.gear', label: 'Gear', map: GEAR, at, size, press: { tap: 'v_toggle_landing_system' } } satisfies ReadoutEl;
   return {
     kind: 'stack',
     at,

@@ -97,6 +97,11 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
 export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor'];
+/**
+ * The indicators that may have a press of their own (`press`); each lamp of `lamps` has its own instead.
+ * An element or lamp stays what it reads: a press is something it also has (docs/plans/specs/cockpit-controls.md).
+ */
+export const PRESS_KINDS: readonly ElementKind[] = ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'shield', 'timer', 'levels', 'dial', 'steps', 'progress', 'ship'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -186,6 +191,18 @@ interface Base {
   show?: Rule;
   /** SIZED_KINDS only. */
   size?: TextSize;
+  /** PRESS_KINDS only. */
+  press?: Press;
+}
+
+/**
+ * What a press on an indicator sends: `tap` one game action, `hold` another, at least one of them.
+ * A dangerous action is only ever the `tap`, which is then armed by holding, and has no `hold` beside it.
+ */
+export interface Press {
+  tap?: string;
+  hold?: string;
+  enabled?: Enabled;
 }
 
 export interface ReadoutEl extends Base {
@@ -242,6 +259,8 @@ export interface LampItem {
   label?: string;
   icon?: IconName;
   map?: Record<string, string>;
+  /** A lamp of a grid only (`lamps`); a ship's marks have none. */
+  press?: Press;
 }
 export interface LampEl extends Base, LampItem {
   kind: 'lamp';
@@ -528,7 +547,7 @@ export interface ShipEl extends Base {
   hull?: string;
   marks?: LampItem[];
 }
-interface TeamBase extends Omit<Base, 'size'> {
+interface TeamBase extends Omit<Base, 'size' | 'press'> {
   label?: string;
   /** Draw nothing while there is no team, target or call. */
   hide_empty?: boolean;
@@ -979,9 +998,9 @@ function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
 }
 
 /** On an import: a dangerous action is listed as removed and what sends it goes. */
-function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts): boolean {
+function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts, entry = actionEntry): boolean {
   if (!opts.strip || !opts.dangerous.includes(action)) return false;
-  opts.removed.push(actionEntry(action, label, path, opts.dangerous));
+  opts.removed.push(entry(action, label, path, opts.dangerous));
   issue(ctx, { path, code: 'dangerous_removed', detail: action });
   return true;
 }
@@ -997,6 +1016,36 @@ function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
   if (when) return reason ? { when, reason } : { when };
   // Dropping it would make a guarded control pressable: it stays, held shut by a rule nothing meets.
   return { when: { signal: 'game.running', is: 'never' }, reason: reason ?? 'Its rule cannot be read' };
+}
+
+/**
+ * An indicator's `press`. What cannot be used is said and left out, and with nothing left there is no
+ * press: the indicator itself always stays. A dangerous action is never a `hold`, and leaves none beside it.
+ */
+function press(o: Raw, kind: ElementKind, path: string, ctx: Ctx, opts: ElOpts): Press | undefined {
+  const raw = own(o, 'press');
+  if (raw === undefined) return undefined;
+  const p = `${path}.press`;
+  const po = obj(raw);
+  const bad = (key: string, detail?: string) => issue(ctx, { path: key, code: 'bad_value', ...(detail ? { detail } : {}) });
+  if (!po) return void bad(p);
+  const read = (how: 'tap' | 'hold'): string | undefined => {
+    const a = own(po, how);
+    if (a === undefined) return undefined;
+    if (!validActionName(a)) return void bad(`${p}.${how}`);
+    const goes = opts.strip && opts.dangerous.includes(a) && dangerousGoes(a, cleanText(own(o, 'label'), MAX_LABEL)?.text, `${p}.${how}`, ctx, opts, pressEntry(kind, how));
+    return goes ? undefined : a;
+  };
+  const tap = read('tap');
+  let hold = read('hold');
+  if (hold && (opts.dangerous.includes(hold) || (tap && opts.dangerous.includes(tap)))) {
+    bad(`${p}.hold`, opts.dangerous.includes(hold) ? 'a dangerous action can only be the tap, armed by holding' : 'a dangerous tap leaves no hold');
+    hold = undefined;
+  }
+  const on = enabled(po, p, ctx);
+  if (tap || hold) return { ...(tap ? { tap } : {}), ...(hold ? { hold } : {}), ...(on ? { enabled: on } : {}) };
+  if (own(po, 'tap') === undefined && own(po, 'hold') === undefined) bad(p);
+  return undefined;
 }
 
 /** Limits on a scale: numbers in the signal's own unit. */
@@ -1051,7 +1100,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     show = r;
   }
   const textSize = SIZED_KINDS.includes(kind) ? pick(o, 'size', SIZES, path, ctx) : undefined;
-  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}) };
+  const presses = PRESS_KINDS.includes(kind) ? press(o, kind, path, ctx, opts) : undefined;
+  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}), ...(presses ? { press: presses } : {}) };
   const label = () => text(o, 'label', MAX_LABEL, path, ctx);
   const sig = (use: SignalUse) => signal(o, 'signal', use, path, ctx);
   const set = <T extends object>(el: T, extra: Record<string, unknown>): T => {
@@ -1114,7 +1164,9 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
           }
           const io = obj(raw[i]);
           const it = io ? lampItem(io, `${path}.items.${i}`, ctx) : null;
-          if (it) items.push(it);
+          if (!it) continue;
+          const pr = press(io!, 'lamp', `${path}.items.${i}`, ctx, opts);
+          items.push(pr ? { ...it, press: pr } : it);
         }
       }
       if (!items.length) {
@@ -1573,6 +1625,19 @@ function actionEntry(action: string, label: string | undefined, path: string, da
   return { path, action, actionName, label: label ?? actionName, relabelled: isRelabelled(label, action), dangerous: dangerous.includes(action) };
 }
 
+/** The same for an indicator's press: its own name (its kind without one) and how it is pressed. Without a name it claims nothing. */
+const pressEntry = (kind: string, how: 'tap' | 'hold') => (action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry => ({
+  ...actionEntry(action, label, path, dangerous),
+  label: `${label ?? kind[0]!.toUpperCase() + kind.slice(1)}: ${how}`,
+});
+
+/** Every press on an element: its own, or its lamps', each with its path. */
+export function pressesOf(e: Element, path = ''): { press: Press; label?: string; path: string }[] {
+  if (e.kind === 'lamps') return e.items.flatMap((x, i) => (x.press ? [{ press: x.press, label: x.label, path: `${path}.items.${i}.press` }] : []));
+  if (!('press' in e) || !e.press) return [];
+  return [{ press: e.press, label: 'label' in e ? e.label : undefined, path: `${path}.press` }];
+}
+
 /** Every action one element can send, each with what the key shows then: a state cannot hide one. */
 export function actionsOf(e: Element, path = '', dangerous: readonly string[] = DANGEROUS_ACTIONS): ButtonEntry[] {
   const at = (action: string, label: string | undefined, p: string) => actionEntry(action, label, p, dangerous);
@@ -1587,7 +1652,7 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
     case 'stepper':
       return [at(e.minus, `${e.label ?? ''} \u2212`.trim(), `${path}.minus`), at(e.plus, `${e.label ?? ''} +`.trim(), `${path}.plus`)];
     default:
-      return [];
+      return pressesOf(e, path).flatMap((x) => (['tap', 'hold'] as const).flatMap((how) => (x.press[how] ? [pressEntry(e.kind === 'lamps' ? 'lamp' : e.kind, how)(x.press[how], x.label, `${x.path}.${how}`, dangerous)] : [])));
   }
 }
 
@@ -1645,6 +1710,7 @@ export function signalsOf(panel: Panel): string[] {
   };
   for (const [els] of arrangements(panel)) walk(els, '', (e) => {
     if ('show' in e && e.show) ruleSignals(e.show).forEach(add);
+    for (const x of pressesOf(e)) if (x.press.enabled) ruleSignals(x.press.enabled.when).forEach(add);
     switch (e.kind) {
       case 'button':
         add(e.state);
