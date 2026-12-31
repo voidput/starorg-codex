@@ -44,6 +44,13 @@ Your settings, blueprints, ships, cockpits and backups stay as they are. New plu
 - Swiping to another page no longer presses a button, a hold or the Need help key.
 - Setup switches off only what you untick.
 - The list of ships in Match ships by hand offers every ship.
+- A hold sends nothing once All pages opens over its button.
+- An overlay that shows only alerts no longer comes back empty after alt-tab.
+- The tray greys out Game overlay when it cannot open, and says why.
+- The Timers page reads again by itself after a fault.
+- I am here stays after you arrive, so you can correct the position on the spot.
+- Game settings copies: no "Game started" copy when the app opens during a game, and a restore that fails part way says which files stay.
+- An overlay deleted in another window can be saved as a new one, and a name field can be emptied while you type.
 - The Classic display pages are gone; displays that used one open a ready-made cockpit.
 
 <!-- notes end -->
