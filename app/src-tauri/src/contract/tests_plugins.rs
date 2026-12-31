@@ -56,6 +56,8 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
         ("plugins_list_packages", json!(packages_list(&list))),
         ("plugin_review", json!(review(None))),
         ("plugin_review_update", json!(review(Some("1.1.0")))),
+        ("plugin_review_private", json!(private_review())),
+        ("private_keys", json!(private_keys())),
         ("plugin_values", json!(value_sources())),
         (
             "plugins_kept_data",
@@ -169,6 +171,8 @@ fn packages_list(from: &PluginList) -> PluginList {
         text: text.into(),
         sent_today: 0,
         sent_per_day: 4 << 20,
+        signed_in: false,
+        sign_in_phase: PluginSignInPhase::None,
         installed,
     };
     let feed = PluginInstalled {
@@ -310,6 +314,53 @@ fn review(previous: Option<&str>) -> PluginReview {
             Vec::new()
         },
         louder: (!first).then(|| louder.into()),
+        private: None,
+    }
+}
+
+const PRIVATE_KEY_ID: &str = "00112233445566FF";
+
+/// A file signed with a key of the user's. The words are the app's own; the real ones are tested
+/// in `plugins/sandbox/`.
+fn private_review() -> PluginReview {
+    let own = review(None);
+    PluginReview {
+        id: "tools.starorg.private1".into(),
+        name: "Private plugin 1".into(),
+        key_id: PRIVATE_KEY_ID.into(),
+        origin: PluginPackageOrigin::Private,
+        standing: "private".into(),
+        standing_text: format!(
+            "Private plugin. StarOrg has not seen or checked this file. It is signed with your \
+             key \"my key\" ({PRIVATE_KEY_ID})."
+        ),
+        content: Vec::new(),
+        private: Some(PrivateReviewInfo {
+            own_id: "org.example.bridge".into(),
+            label: "my key".into(),
+            same_version: false,
+        }),
+        ..own
+    }
+}
+
+fn private_keys() -> PrivateKeys {
+    PrivateKeys {
+        state: PrivateKeysState::Ok,
+        text: String::new(),
+        nobodys_data: false,
+        max_keys: 4,
+        keys: vec![PrivateKeyInfo {
+            key_id: PRIVATE_KEY_ID.into(),
+            label: "my key".into(),
+            added_at: "2026-12-29T12:00:00Z".into(),
+        }],
+        plugins: vec![PrivatePluginInfo {
+            slot: "tools.starorg.private1".into(),
+            own_id: "org.example.bridge".into(),
+            key_id: PRIVATE_KEY_ID.into(),
+            installed: true,
+        }],
     }
 }
 
@@ -337,6 +388,8 @@ fn without_sandboxed_plugins_nothing_is_said_of_them() {
         ),
         ("plugin_delete_data", id.clone()),
         ("plugin_start_empty", id.clone()),
+        ("plugin_sign_in", id.clone()),
+        ("plugin_sign_out", id.clone()),
         (
             "plugin_uninstall",
             json!({ "id": "com.example.feed", "saved": "keep" }),
@@ -345,6 +398,14 @@ fn without_sandboxed_plugins_nothing_is_said_of_them() {
         ("plugins_repair_stop_list", Value::Null),
         ("plugins_kept_data", Value::Null),
         ("plugin_delete_kept", id),
+        ("private_keys", Value::Null),
+        ("private_keys_retry", Value::Null),
+        ("private_key_add", json!({ "key": "x", "label": "x" })),
+        (
+            "private_key_remove",
+            json!({ "key_id": "0123456789ABCDEF", "saved": "keep" }),
+        ),
+        ("private_keys_start_anew", json!({ "saved": "keep" })),
     ] {
         let e = super::tests::ipc(command, json!({ "req": req })).unwrap_err();
         assert_eq!(e["code"], "invalid", "{command}");
@@ -660,7 +721,29 @@ fn ts_mirror_lists_every_variant_and_command() {
     );
     assert_eq!(
         ts_union(&ts, "PluginPackageOrigin"),
-        names(&[PluginPackageOrigin::Index, PluginPackageOrigin::File])
+        names(&[
+            PluginPackageOrigin::Index,
+            PluginPackageOrigin::File,
+            PluginPackageOrigin::Private,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PrivateKeysState"),
+        names(&[
+            PrivateKeysState::Ok,
+            PrivateKeysState::Unreadable,
+            PrivateKeysState::NotOpened,
+            PrivateKeysState::NoKeyring,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginSignInPhase"),
+        names(&[
+            PluginSignInPhase::None,
+            PluginSignInPhase::Waiting,
+            PluginSignInPhase::Refused,
+            PluginSignInPhase::Failed,
+        ])
     );
     assert_eq!(
         ts_union(&ts, "PluginLogPick"),
@@ -1006,6 +1089,12 @@ fn nothing_that_sends_names_the_plugin_values() {
         for word in [
             "plugin_values",
             "PluginValues",
+            // The user's own signing keys, and the ids of what they signed.
+            "private_keys",
+            "PrivateKeys",
+            "PrivateReviewInfo",
+            "plugin_review",
+            "private.toml",
             "sandbox::values",
             // This PC's own place, destination and quantum floor (`super::pc_values`).
             "pc_values",

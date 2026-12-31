@@ -20,6 +20,10 @@ use crate::contract::plugins::*;
 use crate::contract::real::{DialogSlot, Dialogs, FileFilter};
 use crate::contract::types::ErrorCode;
 
+#[cfg(not(feature = "store"))]
+#[path = "private_tests.rs"]
+mod private_tests;
+
 const LIGHTS: &str = "com.example.lights";
 /// Stands for anything a plugin saved.
 const MARKER: &str = "made-up-saved-value";
@@ -93,10 +97,21 @@ fn app(slots: &'static [SlotDef], data: &Path) -> App {
     let slots = super::super::register(
         &mut r,
         slots,
+        None,
         Some(data.to_path_buf()),
         Some(options.clone()),
         &link,
     );
+    over(r, slots, link, options)
+}
+
+/// The app over what was registered.
+fn over(
+    r: starorg_plugin_host::Registry,
+    slots: super::super::Registered,
+    link: BackendLink,
+    options: Arc<dyn starorg_plugin_host::OptionStore>,
+) -> App {
     let host = HostOptions {
         options: Some(options),
         ..HostOptions::default()

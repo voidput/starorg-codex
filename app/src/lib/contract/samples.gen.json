@@ -36458,6 +36458,51 @@
     "ticket": 1,
     "version": "1.0.0"
   },
+  "plugin_review_private": {
+    "content": [],
+    "dropped": [],
+    "id": "tools.starorg.private1",
+    "key_id": "00112233445566FF",
+    "levels": [
+      {
+        "louder": null,
+        "pick": "off",
+        "text": null
+      },
+      {
+        "louder": "This plugin can send what happens in your game to api.example.org.",
+        "pick": "events",
+        "text": "Reads what happens in your game, without the text of the log"
+      }
+    ],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": false,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": null,
+    "name": "Private plugin 1",
+    "origin": "private",
+    "previous": null,
+    "private": {
+      "label": "my key",
+      "own_id": "org.example.bridge",
+      "same_version": false
+    },
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "private",
+    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is signed with your key \"my key\" (00112233445566FF).",
+    "ticket": 1,
+    "version": "1.0.0"
+  },
   "plugin_review_update": {
     "content": [
       {
@@ -41199,6 +41244,8 @@
           },
           "sent_per_day": 4194304,
           "sent_today": 48200,
+          "sign_in_phase": "none",
+          "signed_in": false,
           "state": "ready",
           "text": ""
         },
@@ -41254,6 +41301,8 @@
           },
           "sent_per_day": 4194304,
           "sent_today": 0,
+          "sign_in_phase": "none",
+          "signed_in": false,
           "state": "blocked_by_starorg",
           "text": "Stopped by StarOrg: security problem"
         },
@@ -41317,6 +41366,8 @@
           },
           "sent_per_day": 4194304,
           "sent_today": 0,
+          "sign_in_phase": "none",
+          "signed_in": false,
           "state": "ready",
           "text": ""
         },
@@ -41350,6 +41401,8 @@
           "installed": null,
           "sent_per_day": 4194304,
           "sent_today": 0,
+          "sign_in_phase": "none",
+          "signed_in": false,
           "state": "not_installed",
           "text": "not installed"
         },
@@ -41490,6 +41543,27 @@
       "value": 100
     }
   ],
+  "private_keys": {
+    "keys": [
+      {
+        "added_at": "2026-12-29T12:00:00Z",
+        "key_id": "00112233445566FF",
+        "label": "my key"
+      }
+    ],
+    "max_keys": 4,
+    "nobodys_data": false,
+    "plugins": [
+      {
+        "installed": true,
+        "key_id": "00112233445566FF",
+        "own_id": "org.example.bridge",
+        "slot": "tools.starorg.private1"
+      }
+    ],
+    "state": "ok",
+    "text": ""
+  },
   "profile_schema": {
     "categories": [
       {

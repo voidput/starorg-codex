@@ -3,7 +3,8 @@
 //! password or invite (crate::relay), the game's telemetry passphrase when the user turned
 //! on "Remember passphrase on this PC" (crate::telemetry_dial::remember), and OBS's WebSocket
 //! password when the user ticked "Remember the password on this PC" (crate::overlay::obs), and
-//! the access token of each private patch repository.
+//! the access token of each private patch repository, and what a sandboxed plugin signed in with
+//! (crate::plugins::sandbox::services::secrets).
 //! The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
@@ -41,8 +42,29 @@ pub enum Slot {
     /// The password of OBS's WebSocket server, when the user ticked "Remember the password on
     /// this PC" on the stream overlay's Add to OBS (opt-in; crate::overlay::obs).
     ObsWebSocket,
+    /// What `<data>/plugins/private.toml` is checked with (crate::plugins::sandbox::private): in
+    /// the keyring only, never in a file.
+    PrivatePluginKeys,
     /// The access token of one private patch repository ([`Slot::patch_repo`]).
     PatchRepo(u128),
+    /// What a sandboxed plugin signed in with ([`plugin_secret`]): in the keyring only, never in
+    /// a file.
+    PluginSecret(u128),
+}
+
+/// The [`Slot::PluginSecret`] of a plugin's row, a secret's name and the host it is for: 128
+/// bits of their SHA-256, so the entry's name says nothing of the host.
+#[cfg(feature = "sandbox")]
+pub(crate) fn plugin_secret(slot: &str, name: &str, host: &str) -> u128 {
+    // No part has a line break, so no two lists of parts read the same.
+    let hash = starorg_core::fsutil::sha256_hex([slot, name, host].join("\n").as_bytes());
+    u128::from_str_radix(&hash[..32], 16).expect("32 hex digits")
+}
+
+/// Deletes an entry that is in the keyring only. An error: it may still be there.
+#[cfg(feature = "sandbox")]
+pub(crate) fn delete_from_keyring(k: &dyn Keyring, slot: Slot) -> Result<(), String> {
+    keyring_gone(k.delete(slot), || k.get(slot), |e| k.absent(e))
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -63,6 +85,7 @@ impl Slot {
     fn name(self) -> Cow<'static, str> {
         let fixed = match self {
             Self::PatchRepo(id) => return format!("patch-repo-{id:032x}").into(),
+            Self::PluginSecret(id) => return format!("plugin-secret-{id:032x}").into(),
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
@@ -72,6 +95,7 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
             Self::ObsWebSocket => "obs-websocket",
+            Self::PrivatePluginKeys => "private-plugin-keys",
         };
         fixed.into()
     }
@@ -92,7 +116,8 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
             Self::ObsWebSocket => "obs-websocket".into(),
-            Self::PatchRepo(_) => self.name().into_owned(),
+            Self::PrivatePluginKeys => "private-plugin-keys".into(),
+            Self::PatchRepo(_) | Self::PluginSecret(_) => self.name().into_owned(),
         }
     }
 }
@@ -679,6 +704,20 @@ mod tests {
         s.delete(a).unwrap();
         assert_eq!(s.get(a).unwrap(), None);
         assert_eq!(s.get(b).unwrap().unwrap().0, "two");
+    }
+
+    #[cfg(feature = "sandbox")]
+    #[test]
+    fn a_plugin_secrets_entry_names_neither_plugin_nor_host() {
+        let of = |slot, host| Slot::PluginSecret(plugin_secret(slot, "token", host));
+        let a = of("tools.starorg.one", "api.example.org");
+        assert_ne!(a, of("tools.starorg.two", "api.example.org"));
+        assert_ne!(a, of("tools.starorg.one", "other.example.org"));
+        let user = a.keyring_user();
+        assert!(user.starts_with("plugin-secret-") && !user.contains("example"));
+        assert_eq!(user.len(), "plugin-secret-".len() + 32);
+        // The same on every PC and in every version, or a kept sign-in is lost.
+        assert_eq!(a, of("tools.starorg.one", "api.example.org"));
     }
 
     #[test]

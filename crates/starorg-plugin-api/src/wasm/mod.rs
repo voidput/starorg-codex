@@ -94,6 +94,8 @@ pub const MAX_NET_PATH: usize = 2048;
 pub const MAX_NET_AUTHORIZATION: usize = 4096;
 /// Largest `body` of a `net_request`, in bytes.
 pub const MAX_NET_BODY: usize = 64 * 1024;
+/// Most switches in the `options` of `start`.
+pub const MAX_OPTIONS: usize = 16;
 /// Most items in a `log_events`.
 pub const MAX_LOG_ITEMS: usize = 64;
 /// Most lines in a `log_lines`.

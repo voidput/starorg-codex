@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use starorg_plugin_api::wasm::{Action, StartData, StopReason};
+use starorg_plugin_api::wasm::{Action, Opaque, StartData, StopReason};
 
 use super::grants::Granted;
 use super::inbox::EventSink;
@@ -61,6 +61,15 @@ pub trait Service: Send {
     fn on_start(&mut self, _cx: &mut Cx<'_>) {}
     /// What `start` says of the plugin's database; asked right after [`Service::on_start`].
     fn start_data(&self) -> Option<StartData> {
+        None
+    }
+    /// What `start` says of the game; asked right after [`Service::on_start`].
+    fn start_game(&self) -> Option<bool> {
+        None
+    }
+    /// The sign-in the host keeps for the plugin, for `start`; asked right after
+    /// [`Service::on_start`]. Given only with `secrets:token`.
+    fn start_token(&mut self) -> Option<Opaque<String>> {
         None
     }
     /// An action whose type is granted. The service checks its value against the grant.

@@ -135,6 +135,8 @@ export interface SettingEntry {
   relay?: boolean;
   /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
+  /** Shown only in a build with private plugins; no shipped build has them. */
+  own?: boolean;
   anchor: string;
   fallback?: string;
   /** Not in Settings but on this page of the app: picking it goes there. */
@@ -229,6 +231,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dumpers-key', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Dumper's Repo sync key", one: 'The tp_ key from dumpers-repo.com: save it, replace it or remove it.', words: 'dumper dumpers key token api tp_ keyring', anchor: 'net-dumpers-key', fallback: pluginAnchor(DUMPERS_PLUGIN) },
   { id: 'dumpers-sync', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Sync now to Dumper's Repo", one: 'Uploads the blueprints your account there is missing; the last result shows under it.', words: 'dumper dumpers upload sync now automatically auto send new blueprints', anchor: 'dumpers-upload', fallback: pluginAnchor(DUMPERS_PLUGIN) },
   { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices first party third party other services makers', anchor: 'plugins' },
+  { id: 'private-plugins', cat: 'addons', sec: 'Plugins', own: true, label: 'Private plugins', one: 'Your own signing keys, and installing a plugin you signed from a file.', words: 'private plugin key sign signed minisign zip scplugin install file sandbox add remove', anchor: 'private-plugins', fallback: 'plugins' },
   { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'mcp-drafts', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Let an assistant draft cockpit designs', one: 'Your assistant reads your designs and hands in drafts; you save them.', words: 'claude ai assistant mcp cockpit design draft panel look', anchor: 'mcp-drafts' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
@@ -299,14 +302,16 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
 /**
  * Every word of the query must appear in the entry's label, sentence, section or extra words. Label
  * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default),
- * LAN view entries only with `lan` (LAN view is in this build; every shipped one).
+ * LAN view entries only with `lan` (LAN view is in this build; every shipped one), private plugins
+ * only with `own` (no shipped build).
  */
-export function searchSettings(query: string, devMode: boolean, relay = false, lan = false): { hits: SettingEntry[]; hiddenDev: number } {
+export function searchSettings(query: string, devMode: boolean, relay = false, lan = false, own = false): { hits: SettingEntry[]; hiddenDev: number } {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return { hits: [], hiddenDev: 0 };
   const matches = SETTINGS_INDEX.filter((e) => {
     if (e.relay && !relay) return false;
     if (e.lan && !lan) return false;
+    if (e.own && !own) return false;
     const hay = fold(`${e.label} ${e.one} ${e.sec} ${e.words ?? ''}`);
     return words.every((w) => hay.includes(w));
   });

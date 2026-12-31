@@ -7,7 +7,8 @@
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
  * `&plugins=off|mix|on|nodevices`: the app's own plugins over the other mocks' switches: all
  * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
- * `&plugins=packages`: sandboxed plugins too (mock-plugin-packages.ts).
+ * `&plugins=packages`: sandboxed plugins too (mock-plugin-packages.ts); `&plugins=private`: the
+ * user's own ones, over a running Live telemetry (mock-private-plugins.ts).
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
  * dependents asks first, Live telemetry needs its setup, a plugin not in this build is
@@ -15,11 +16,13 @@
  */
 import type * as T from './types';
 import type { RelayBlock, RelayStatus } from './relay';
+import { isPrivateSlot } from '../plugins.ts';
 import { type PackagesSamples, createPackagesMock } from './mock-plugin-packages.ts';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
   if (param !== null && OWN_SETS.has(param)) return { ...base, plugins: [...base.plugins.filter((p) => p.id.startsWith('tools.starorg.')).map((p) => ({ ...p, enabled: false, state: { state: 'off' as const }, activity: null })), virpilRow(param === 'nodevices')] };
+  if (param === 'private') return { ...base, plugins: base.plugins.filter((p) => p.id.startsWith('tools.starorg.')).map((p) => (NEEDS_SETUP.has(p.id) ? { ...p, enabled: true, state: { state: 'running' as const }, activity: 'Streaming' } : p)) };
   if (param === 'none') return { ...base, plugins: [] };
   if (param === 'error') return { ...base, plugins: [], error: 'com.example.panel: requires com.example.missing, which is not registered' };
   return base;
@@ -157,8 +160,22 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const now = (): T.PluginList => {
     followSwitches();
     followRelay();
-    return structuredClone(list);
+    return withoutEmptySlots(structuredClone(list));
   };
+
+  /** With Developer tools off a private row stops, and one with nothing in it is not listed. */
+  function withoutEmptySlots(l: T.PluginList): T.PluginList {
+    if (!l.packages || ctx?.devtools?.get() !== false) return l;
+    l.plugins = l.plugins.filter((p) => !isPrivateSlot(p) || p.package?.installed);
+    for (const p of l.plugins) {
+      if (!isPrivateSlot(p) || p.package!.state !== 'ready') continue;
+      const text = 'Private plugins run only while Developer tools is on';
+      Object.assign(p.package!, { state: 'needs_developer_tools', text });
+      if (p.enabled) Object.assign(p, { state: { state: 'waiting', cause: { kind: 'own', reason: { code: 'needs_developer_tools', text, fix: null } } }, activity: null });
+    }
+    if (!l.plugins.some((p) => p.package) && !toTakeAway()) delete l.packages;
+    return l;
+  }
 
   function followRelay() {
     const p = byId(RELAY);
@@ -278,7 +295,9 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
   };
-  const packages = createPackagesMock(() => list.plugins, now, ctx?.packages);
+  const { toTakeAway, ...packages } = createPackagesMock(() => list.plugins, now, ctx?.packages, (name) => {
+    if (list.packages) list.packages[name] = false;
+  });
   return {
     handlers: { ...handlers, ...packages },
     onChange(cb: (l: T.PluginList) => void): () => void {

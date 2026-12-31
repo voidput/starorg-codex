@@ -26,6 +26,8 @@ struct Writer {
     file: Option<SpaceFile>,
     /// The number of the newest entries written.
     at: Mutex<u64>,
+    /// The plugin has saved something, or has nothing any more: its page says so.
+    changed: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl Writer {
@@ -33,10 +35,17 @@ impl Writer {
     fn write(&self, number: u64, map: &BTreeMap<String, String>) -> bool {
         let mut at = lock(&self.at);
         if number > *at {
-            if !self.file.as_ref().is_some_and(|f| f.write(map).is_ok()) {
+            let Some(file) = &self.file else { return false };
+            // Told at the first and the last entry only, not at each of the day's writes.
+            let had = file.read().is_ok_and(|m| !m.is_empty());
+            if file.write(map).is_err() {
                 return false;
             }
             *at = number;
+            drop(at);
+            if had == map.is_empty() {
+                (self.changed)();
+            }
         }
         true
     }
@@ -60,11 +69,13 @@ impl StorageService {
         file: Option<SpaceFile>,
         rate: Arc<Mutex<Rate>>,
         usage: Arc<Usage>,
+        changed: Arc<dyn Fn() + Send + Sync>,
     ) -> StorageService {
         StorageService {
             writer: Arc::new(Writer {
                 file,
                 at: Mutex::new(0),
+                changed,
             }),
             rate,
             usage,

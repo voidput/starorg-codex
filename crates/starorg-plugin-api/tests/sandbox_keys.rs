@@ -5,8 +5,8 @@
 
 use starorg_plugin_api::manifest::ValueKind;
 use starorg_plugin_api::{
-    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant, Trusted,
-    UserOriginGrant, within_ceiling,
+    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant,
+    TokenBody, Trusted, UserOriginGrant, names_its_sign_in, within_ceiling, within_private_maximum,
 };
 use starorg_signals::Unit;
 
@@ -41,9 +41,10 @@ const STUB: &str = "signals = [\"ship.*\", \"identity.shard\"]\n\
 #[test]
 fn the_counts_move_with_the_new_keys() {
     // 26 before S8; `shared`, `user_origin` and `secrets` each have a rule of their own, and
-    // `log` since S9b, `data`, `values`, `content` and `memory` since S10.
+    // `log` since S9b, `data`, `values`, `content` and `memory` since S10, `[sign_in]` with the
+    // private plugins.
     // `sign_in` and `team` are true or false and break only `Type`.
-    assert_eq!(Rule::ALL.len(), 34);
+    assert_eq!(Rule::ALL.len(), 35);
     // No new trusted name: the sandbox keys are their own keys, not `trusted` entries.
     assert_eq!(Trusted::ALL.len(), 13);
     assert_eq!(SharedGrant::ALL.len(), 4);
@@ -632,4 +633,267 @@ fn values_are_declared_by_kind() {
             "{caps}"
         );
     }
+}
+
+// --- Private plugins (spec 22.15) ------------------------------------------------------------
+
+/// Hosts anybody can have a place on, for these tests.
+fn shared_host(host: &str) -> bool {
+    host == "shared.example.com"
+}
+
+fn private(manifest: &Manifest) -> Result<(), CeilingError> {
+    within_private_maximum(manifest, shared_host)
+}
+
+/// The most a private plugin may ask for.
+const PRIVATE_ALL: &str = "net = [\"api.example.org\", \"shared.example.com/in/abc/\"]\n\
+                           log = \"redacted\"\nsign_in = true\nsecrets = [\"token\"]\n\
+                           storage = \"1MiB\"\ndata = \"10240MiB\"\nmemory = \"16MiB\"\n\
+                           [sign_in]\nhost = \"api.example.org\"\nlogin = \"/auth/login\"\n\
+                           token = \"/auth/token\"\ntoken_body = \"form\"\n";
+
+fn with_depends(depends: &str, caps: &str) -> Manifest {
+    let text = text("", caps).replace("[capabilities]", &format!("{depends}\n[capabilities]"));
+    Manifest::parse(&text).unwrap_or_else(|e| panic!("{depends} {caps}: {e}"))
+}
+
+const TELEMETRY: &str = "[depends]\nrequires = [\"tools.starorg.telemetry\"]";
+
+#[test]
+fn private_maximum_table() {
+    assert_eq!(private(&with_depends(TELEMETRY, PRIVATE_ALL)), Ok(()));
+    assert_eq!(private(&parse("")), Ok(()));
+    for (caps, key) in [
+        ("storage = \"1025KiB\"", "capabilities.storage"),
+        ("memory = \"17MiB\"", "capabilities.memory"),
+        ("signals = [\"ship.*\"]", "capabilities.signals"),
+        ("actions = true", "capabilities.actions"),
+        (
+            "hid = [{ vendor = 0x046D, usage_page = 0xFF00, feature_reports = [2] }]",
+            "capabilities.hid",
+        ),
+        ("secrets = [\"token\", \"door\"]", "capabilities.secrets"),
+        ("values = 1", "capabilities.values"),
+        ("content = [\"looks\"]", "capabilities.content"),
+    ] {
+        assert_eq!(
+            private(&parse(caps)),
+            Err(CeilingError::AboveCeiling(key)),
+            "{caps}"
+        );
+    }
+    for (caps, key) in [
+        ("publish = [\"ship.*\"]", "capabilities.publish"),
+        ("frames = [\"raw\"]", "capabilities.frames"),
+        ("trusted = [\"game-log\"]", "capabilities.trusted"),
+        ("screen = true", "capabilities.screen"),
+        (
+            "signal_sources = [\"game\", \"replay\"]",
+            "capabilities.signal_sources",
+        ),
+    ] {
+        assert_eq!(
+            private(&parse(caps)),
+            Err(CeilingError::NeverInAPackage(key)),
+            "{caps}"
+        );
+    }
+    for (depends, key) in [
+        (
+            "[depends]\nrequires = [\"tools.starorg.other\"]",
+            "depends.requires",
+        ),
+        (
+            "[depends]\noptional = [\"tools.starorg.telemetry\"]",
+            "depends.optional",
+        ),
+        (
+            "[depends]\nrequires = [\"tools.starorg.telemetry\"]\nholds = true",
+            "depends.holds",
+        ),
+    ] {
+        assert_eq!(
+            private(&with_depends(depends, "")),
+            Err(CeilingError::AboveCeiling(key)),
+            "{depends}"
+        );
+    }
+    let server = Manifest::parse(&text("", "").replace("[\"sink\"]", "[\"server\"]")).unwrap();
+    assert_eq!(
+        private(&server),
+        Err(CeilingError::AboveCeiling("plugin.kind"))
+    );
+    // `party` gives nothing.
+    let first = Manifest::parse(&text("party = \"first\"", "team = true")).unwrap();
+    assert!(private(&first).is_err());
+}
+
+#[test]
+fn raw_is_never_private() {
+    for (level, want) in [
+        ("events", Ok(())),
+        ("redacted", Ok(())),
+        ("raw", Err(CeilingError::AboveCeiling("capabilities.log"))),
+    ] {
+        let m = with_depends(TELEMETRY, &format!("log = \"{level}\""));
+        assert_eq!(private(&m), want, "{level}");
+    }
+}
+
+#[test]
+fn no_user_origin_shared_team_in_private() {
+    for (caps, key) in [
+        ("user_origin = [\"ws\"]", "capabilities.user_origin"),
+        ("user_origin = [\"auth\"]", "capabilities.user_origin"),
+        ("shared = [\"frame\"]", "capabilities.shared"),
+        ("shared = [\"help\"]", "capabilities.shared"),
+        ("team = true", "capabilities.team"),
+    ] {
+        assert_eq!(
+            private(&parse(caps)),
+            Err(CeilingError::AboveCeiling(key)),
+            "{caps}"
+        );
+    }
+}
+
+#[test]
+fn net_count_and_shared_host_rules() {
+    let net = |entries: &str| private(&parse(&format!("net = [{entries}]")));
+    let no = Err(CeilingError::AboveCeiling("capabilities.net"));
+    assert_eq!(net("\"a.example.org\", \"b.example.org\""), Ok(()));
+    assert_eq!(
+        net("\"a.example.org\", \"b.example.org\", \"c.example.org\""),
+        no
+    );
+    assert_eq!(net("\"shared.example.com\""), no);
+    assert_eq!(net("\"a.example.org\", \"shared.example.com\""), no);
+    assert_eq!(net("\"shared.example.com/in/abc/\""), Ok(()));
+    // The manifest itself takes no address, wildcard or name of this computer.
+    for bad in [
+        "*.example.org",
+        "192.0.2.7",
+        "localhost",
+        "example.org:8443",
+    ] {
+        assert_eq!(refused(&format!("net = [\"{bad}\"]")).1, Rule::Net, "{bad}");
+    }
+}
+
+/// `[sign_in]` with `more` after its three required places.
+fn signs_in(net: &str, more: &str) -> String {
+    format!(
+        "net = [{net}]\nsign_in = true\n[sign_in]\nhost = \"api.example.org\"\n\
+         login = \"/in/abc/login\"\ntoken = \"/in/abc/token\"\n{more}"
+    )
+}
+
+#[test]
+fn sign_in_table() {
+    const NET: &str = "\"api.example.org/in/abc/\", \"other.example.org\"";
+    let form = "token_body = \"form\"";
+    let m = parse(&signs_in(NET, form));
+    let at = m.sign_in.as_ref().unwrap();
+    assert_eq!(at.host, "api.example.org");
+    assert_eq!(
+        (at.login.as_str(), at.token.as_str()),
+        ("/in/abc/login", "/in/abc/token")
+    );
+    assert_eq!(
+        (at.callback.as_str(), at.token_body),
+        ("/cb", TokenBody::Form)
+    );
+    assert_eq!(private(&m), Ok(()));
+    let longest = format!("/{}", "~".repeat(63));
+    for path in ["/", "/api/demo/callback", &longest] {
+        let m = parse(&signs_in(
+            NET,
+            &format!("callback = \"{path}\"\ntoken_body = \"json\""),
+        ));
+        let at = m.sign_in.unwrap();
+        assert_eq!(
+            (at.callback.as_str(), at.token_body),
+            (path, TokenBody::Json)
+        );
+    }
+
+    let rule = |key: &str| (key.to_string(), Rule::SignIn);
+    for path in [
+        "",
+        "cb",
+        "/a?b",
+        "/a#b",
+        "/a b",
+        "/é",
+        "/a\u{7}",
+        &format!("/{}", "a".repeat(64)),
+    ] {
+        let more = format!("callback = {path:?}\n{form}").replace("\\u{7}", "\\u0007");
+        assert_eq!(
+            refused(&signs_in(NET, &more)),
+            rule("sign_in.callback"),
+            "{path:?}"
+        );
+    }
+    assert_eq!(
+        refused(&signs_in(NET, "token_body = \"xml\"")),
+        rule("sign_in.token_body")
+    );
+    assert_eq!(
+        refused(&signs_in(NET, "")),
+        ("sign_in.token_body".into(), Rule::Missing)
+    );
+    assert_eq!(
+        refused(&signs_in(NET, &format!("{form}\nport = 80"))).1,
+        Rule::UnknownKey
+    );
+    // Only to a host of `net`, and under what `net` has of it.
+    assert_eq!(
+        refused(&signs_in("\"other.example.org\"", form)),
+        rule("sign_in.host")
+    );
+    assert_eq!(
+        refused(&signs_in("\"api.example.org/in/abcd/\"", form)),
+        rule("sign_in.login")
+    );
+    for path in [
+        "in/abc/login",
+        "https://other.example.org/",
+        "/in/abc/../login",
+        "/in/abc//login",
+        "/in/abc/login?next=1",
+        "/in/abc/%2e%2e/login",
+        "/in/abc/..;/login",
+        "/in/abc/login#x",
+        "/login",
+    ] {
+        for (key, good) in [
+            ("sign_in.login", "/in/abc/login"),
+            ("sign_in.token", "/in/abc/token"),
+        ] {
+            let caps = signs_in(NET, form).replace(good, path);
+            assert_eq!(refused(&caps), rule(key), "{path}");
+        }
+    }
+    // Not without the capability, and not beside an address the user types.
+    let caps = signs_in(NET, form);
+    assert_eq!(
+        refused(&caps.replace("sign_in = true\n", "")),
+        rule("sign_in")
+    );
+    assert_eq!(
+        refused(&format!("user_origin = [\"auth\"]\n{caps}")),
+        rule("sign_in")
+    );
+    // A slot's stub may ask without it; a private package has nowhere to go then.
+    for caps in ["sign_in = true", "secrets = [\"token\"]"] {
+        assert_eq!(private(&parse(caps)), Ok(()));
+        assert_eq!(
+            names_its_sign_in(&parse(caps)),
+            Err(CeilingError::NoSignInHost)
+        );
+    }
+    assert_eq!(names_its_sign_in(&m), Ok(()));
+    assert_eq!(names_its_sign_in(&parse("")), Ok(()));
 }

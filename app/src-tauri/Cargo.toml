@@ -160,6 +160,11 @@ windows = { version = "0.62", features = [
 name = "game-overlay-host-proof"
 required-features = ["mock-backend"]
 
+# Packs and checks a private plugin, for scripts/private-plugin.mjs (docs/private-plugins.md).
+[[example]]
+name = "private-plugin"
+required-features = ["sandbox"]
+
 [features]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
