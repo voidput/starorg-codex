@@ -47,6 +47,7 @@ export const PART_DOES: Readonly<Record<ElementKind, null | 'actions' | { does: 
   page: { does: 'Keys that turn the page of the screen. Nothing goes to the game.' },
   guns: null,
   sounds: { does: "Keys that change how the app's alerts sound on this PC. Nothing goes to the game." },
+  logbook: null,
   pages: { does: 'Keys that open the overview of all pages, or go back a page. Nothing goes to the game.' },
   map: { does: "A key that opens the tracked contract's place on StarOrg Lab's map in your browser." },
   wheel: 'actions',
