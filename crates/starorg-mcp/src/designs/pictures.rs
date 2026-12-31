@@ -25,7 +25,7 @@ pub const MAX_SIDE: u32 = 1280;
 pub const MIN_WIDTH: u32 = 320;
 pub const DEFAULT_WIDTH: u32 = 960;
 /// Pages a design may have.
-pub const MAX_PAGE: u32 = 8;
+pub const MAX_PAGE: u32 = 24;
 /// How long the tool waits for the app.
 pub const WAIT: Duration = Duration::from_secs(12);
 /// A request older than this is nobody's any more.

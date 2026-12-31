@@ -150,7 +150,8 @@ Start from a template at the top of *Controls* and change its words, action and 
   shown. With none, the button shows its label and sends its own action.
 - **Mode switch**: two to eight choices, the one in force lit.
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
-  what you do. It sends nothing to the game, so it also works on a view-only screen.
+  what you do. It can also open the overview of all pages, or go **Back to the page above**. It sends
+  nothing to the game, so it also works on a view-only screen.
 
 **Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
 one in force is lit. On and Critical only also choose In app + sound under
@@ -285,7 +286,7 @@ edge, and lamps without a fault step back. Colour starts at caution; a lamp in d
 
 ## Screens
 
-A screen design is a named set of pages (8 at most, 24 panels a page) for one screen. Each has the
+A screen design is a named set of pages (24 at most, with 24 places for panels on each) for one screen. Each has the
 shape it is made for, a look (and a look per page if you like) and a "made for" note (touch,
 pointer or view only) that only tells someone importing it what you had in mind: every screen
 keeps its own input kind.
@@ -299,6 +300,36 @@ to size it: the panels in its way give up size first and then move along, so a f
 rearranged; it stops at the panel's own least and largest size. **On each screen**
 previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
 **Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
+
+### Pages in groups
+
+With many pages, put some under another one: select the page, then **Belongs under**. Such a page
+leaves the main row of tabs and shows once you are in its group: there the tabs are the pages of the
+group, with a key back to the page above. Groups are one level deep. Swiping, Page Up / Page Down and
+the next and previous page buttons stay within the row you are in. Page logic can still pick a page
+of a group.
+
+**Always one press away** is for pages like missions or stats: their tabs come last in the row,
+whatever you are doing, and in a group too. Opened, such a page stays until you go back or press
+**Follow again**. Behind it the design goes on following you, so Back leads to the page for what you
+do now.
+
+The key with four squares at the end of the row, or a page button set to **All pages**, opens the
+**overview**: every page by group, as large tiles, the one you are on with a thick edge and the word
+Here. Escape or Back closes it; on a phone its own Back does too. Tabs that do not fit the row are
+not squeezed: the key says how many more there are, and the overview has them.
+
+### Tabs in one place
+
+One place on a page can hold up to six panels, with a strip of tabs to pick between them. Select the
+panel on the page, press **Add a tab** and click another panel in the list. The place takes the sizes
+all its panels can take, so a panel that shares no size with them is refused. The strip is 44 px high
+on a touch screen: give the place room for it. Each window remembers the open tab until it closes.
+A tab that is not open and shows a caution or a warning gets a **!**; it never opens by itself.
+Overlays have no tabs.
+
+An older version of the app shows the first panel of such a place, all pages in one row, and the first
+ten pages at most.
 
 **Page logic** picks the page from what you do: rows of "When ... show ..." (the first that holds
 wins), a page for otherwise, and a wait before switching so the page does not flicker. A new

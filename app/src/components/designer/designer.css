@@ -370,6 +370,72 @@
 .dz-line .cp-banner::before {
   animation: none !important;
 }
+/* A place with several panels: its tabs over the one that is open (PlaceTabs.svelte). */
+.dz-tabbed {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+/* The tabs have the whole height given; the line is under it. */
+.dz-tabs {
+  box-sizing: content-box;
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  border-bottom: 1px solid;
+}
+.dz-tab {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-bottom: 3px solid;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dz-tab[data-open] {
+  font-weight: 700;
+}
+.dz-tab-mark {
+  flex: none;
+  min-width: 17px;
+  border: 1.5px solid;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
+.dz-tabbed-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.dz-tabbed-body > * {
+  width: 100%;
+  height: 100%;
+}
+/* The tab says its name; a head that says more (STALE, a plugin's name) stays, and so does the frame that is drawn with it. */
+.dz-tabbed-body .cp-title,
+.dz-tabbed-body .cp:not([data-frame='elbow']) > .cp-head:not(:has(> :not(.cp-title, .cp-sr))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Its place stays the second row when the head is out of the way. */
+.dz-tabbed-body .cp:not([data-bare]) > .cp-body {
+  grid-row: 2;
+}
 .dz-missing {
   display: grid;
   place-items: center;

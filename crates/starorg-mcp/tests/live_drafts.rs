@@ -260,7 +260,7 @@ fn a_comment_keeps_its_place_and_its_words_within_the_grammar() {
         ("numbers that would overflow", |o| {
             o.panel.as_mut().unwrap().place = [65535, 0, 65535, 10]
         }),
-        ("page 11", |o| o.page.as_mut().unwrap().at = 10),
+        ("page 25", |o| o.page.as_mut().unwrap().at = 24),
         ("a part over the grid", |o| {
             o.part.as_mut().unwrap().at = [20, 0, 5, 5]
         }),

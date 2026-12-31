@@ -8,7 +8,10 @@
    */
   import { tick } from 'svelte';
   import CustomPanel from './CustomPanel.svelte';
-  import { PAGE_ROWS, pageArrangement, rangesFor, shapeArrangement, type DesignPage } from '@/lib/designer/designs';
+  import PlaceTabs from './PlaceTabs.svelte';
+  import { PAGE_ROWS, pageArrangement, panelsIn, rangesFor, shapeArrangement, type DesignPage } from '@/lib/designer/designs';
+  import { openTab } from '@/lib/designer/placeTabs';
+  import { openTabs } from '@/lib/designer/openTabs.svelte';
   import { missingLabel } from '@/lib/designer/packItems';
   import { SIZE_FACTOR, surfaceScale, pageHeight, warningHeight } from '@/lib/designer/fit';
   import type { Look } from '@/lib/designer/look';
@@ -30,6 +33,7 @@
     preview = false,
     missing = (ref) => missingLabel(null, ref),
     hidePc = undefined,
+    tabsOf = undefined,
   }: {
     page: DesignPage;
     look: Look;
@@ -48,6 +52,8 @@
     missing?: (ref: string) => string;
     /** This window hides place, destination and climb height (CustomPanel.svelte). */
     hidePc?: boolean;
+    /** Where the open tabs are kept (openTabs.svelte.ts); left out: the first of each place. */
+    tabsOf?: string;
   } = $props();
 
   let w = $state(0);
@@ -56,12 +62,14 @@
   /** Taller than the screen on a phone lying down: the page scrolls. */
   const tall = $derived(shape ? h : pageHeight(w, h));
   const arrangement = $derived(shape ? shapeArrangement(page, shape, ranges) : pageArrangement(page, w || 1920, tall || 1080, ranges));
-  const byId = $derived(new Map(page.panels.map((p) => [p.id, p.panel])));
+  const byId = $derived(new Map(page.panels.map((p) => [p.id, panelsIn(p)])));
   /** Its place in the page's own list, the same in every shape: its turn in a look's palette. */
   const turnOf = $derived(new Map(page.panels.map((p, i) => [p.id, i])));
-  const refOf = (id: string) => byId.get(id) ?? '';
+  const refsOf = (id: string) => byId.get(id) ?? [];
+  const refOf = (id: string) => openTab(refsOf(id), tabsOf === undefined ? undefined : openTabs.get(tabsOf, id)) ?? '';
   /** A row that is only a message line is about half as high: calm, it takes hardly any room. Not in the editor, whose grid is even. */
   const lines = $derived(shape ? [] : (arrangement?.items ?? []).filter((it) => it.h === 1 && it.w === 24).filter((it) => {
+    if (refsOf(it.p).length > 1) return false;
     const p = panelOf(refOf(it.p));
     return !!p && isBare(p) && isMessageLine(p);
   }));
@@ -116,6 +124,14 @@
 </script>
 
 {#snippet tile(id: string)}
+  {#if refsOf(id).length > 1}
+    {@const ref = refOf(id)}
+    <PlaceTabs refs={refsOf(id)} open={ref} {look} {input} {panelOf} {missing} live={sample === undefined && !preview} {hidePc} onopen={(r) => tabsOf !== undefined && openTabs.set(tabsOf, id, r)}>{#key ref}{@render one(id)}{/key}</PlaceTabs>
+  {:else}
+    {@render one(id)}
+  {/if}
+{/snippet}
+{#snippet one(id: string)}
   {#if panelOf(refOf(id))}
     <CustomPanel panel={panelOf(refOf(id))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, tall)} turn={turnOf.get(id) ?? 0} {hidePc} />
   {:else}
@@ -125,7 +141,7 @@
 
 <div class="dz-scroll" data-scrolls={tall > h || undefined} style:background={look.colour.bg} bind:clientWidth={w} bind:clientHeight={h}>
 <div class="dz-page" style:height={tall > h ? `${tall}px` : undefined} style:gap="{gap}px" style:grid-template-rows={rows} style:background={look.colour.bg} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
-  {#each arrangement?.items ?? [] as it (`${it.p} ${refOf(it.p)}`)}
+  {#each arrangement?.items ?? [] as it (`${it.p} ${refsOf(it.p).join(' ')}`)}
     {#if lines.includes(it)}
       <div class="dz-cell dz-line" data-panel-id={it.p} data-y={it.y} style={place(it)} use:warns={{ y: it.y, px: warnPx, key: [arrangement, look] }}>{@render tile(it.p)}</div>
     {:else}

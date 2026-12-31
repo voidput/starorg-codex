@@ -596,6 +596,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "jump_view",
         "qt_floor",
         "emotes",
+        "pages",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -736,7 +737,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
         // where the player is, or a part made to show it.
         // So are the keys of the emotes: nothing presses there and none has a state to show.
-        "page" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
+        "page" | "pages" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
             return None;
         }
         "levels" => {
@@ -2007,6 +2008,7 @@ mod tests {
             ]},
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
+            {"kind": "pages", "at": [12, 12, 6, 6], "go": "overview"},
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
             {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},

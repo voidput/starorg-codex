@@ -14,7 +14,7 @@
 import type { PackDocument } from '../contract/packs.ts';
 import type { PluginReviewContent } from '../contract/plugins.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
-import { designLookRefs, designPanelRefs, removePanel, type Design } from './designs.ts';
+import { designLookRefs, designPanelRefs, panelsIn, placeOf, removePanel, renamePlace, type Design } from './designs.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_FORMAT, isBuiltinLookId, type Look } from './look.ts';
 import { PANEL_FORMAT, type ButtonEntry, type Panel } from './panel.ts';
 import { SHARE_FORMAT, buildPreview, exportDesign, exportOverlay, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
@@ -79,7 +79,7 @@ function packScreen(ref: string, packName: string, preview: ImportPreview): Pack
   design.hints = { ...design.hints, look: look(design.hints.look) };
   for (const pg of design.pages) {
     if (pg.look) pg.look = look(pg.look);
-    for (const x of pg.panels) x.panel = own(x.panel, panels, Object.hasOwn(BUILTIN_PANELS, x.panel));
+    for (const x of pg.panels) renamePlace(x, (r) => own(r, panels, Object.hasOwn(BUILTIN_PANELS, r)));
   }
   if (Object.keys(names).length) design.pack_items = names;
   return { preview, design, panels, looks };
@@ -329,7 +329,11 @@ export interface DesignShare extends ShareFile {
 function withoutItems(d: Design, gone: ReadonlySet<string>): Design {
   let out = d;
   d.pages.forEach((p, i) => {
-    for (const x of p.panels) if (gone.has(x.panel)) out = removePanel(out, i, x.id);
+    for (const x of p.panels) {
+      const left = panelsIn(x).filter((r) => !gone.has(r));
+      if (!left.length) out = removePanel(out, i, x.id);
+      else if (left.length < panelsIn(x).length) out = { ...out, pages: out.pages.map((q, k) => (k === i ? { ...q, panels: q.panels.map((y) => (y.id === x.id ? placeOf(x.id, left) : y)) } : q)) };
+    }
   });
   return {
     ...out,

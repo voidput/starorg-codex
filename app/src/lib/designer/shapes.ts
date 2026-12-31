@@ -130,7 +130,7 @@ const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
 /** The kinds with keys to press. */
-const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel', 'emotes', 'help'];
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'pages', 'sounds', 'map', 'wheel', 'emotes', 'help'];
 
 export interface TouchElement {
   kind: string;
