@@ -670,6 +670,12 @@ export function copyName(name: string, taken: Iterable<string>, word = 'copy'): 
   return name.slice(0, MAX_NAME);
 }
 
+/** `name` is one `copyName` gives a copy of `of` ("X (copy)", "X (copy 2)"), cut short or not. */
+export function isCopyName(name: string, of: string): boolean {
+  const tail = / \(copy(?: \d+)?\)$/.exec(name)?.[0];
+  return !!tail && name === `${of.slice(0, Math.max(1, MAX_NAME - tail.length)).trimEnd()}${tail}`;
+}
+
 /** A fresh id, `prefix-` and 8 base-36 characters, none of `taken`. `rand` for tests. */
 export function freshId(prefix: string, taken: Iterable<string>, rand: () => number = Math.random): string {
   const set = new Set(taken);

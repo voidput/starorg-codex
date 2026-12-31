@@ -118,7 +118,11 @@
   const part = $derived(page.parts.find((p) => p.id === selected) ?? null);
   const sample = $derived(overlaySample(step, PREVIEW_T, warning ? ['alert.missile_incoming', 'alert.shields_low'] : []));
   const values = $derived(sampleRules(sample));
-  const dirty = $derived(saved === null || !sameJson(d, origin));
+  /** Deleted in another window while it is open here: what is on the canvas is saved nowhere. */
+  const gone = $derived(saved !== null && !saving && !designer.data.overlayDesigns[saved] && !designer.data.unread.overlayDesigns[saved]);
+  const dirty = $derived(saved === null || gone || !sameJson(d, origin));
+  /** A name field while it is typed in: an empty one stays empty until it is left. */
+  let naming = $state<{ of: 'overlay' | 'page'; text: string } | null>(null);
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
   const names = (p: OverlayPart) => partName(p, panelOf);
   /** The cockpit guides: drawn on this canvas only, never in the design. */
@@ -328,12 +332,23 @@
       if (app.draft?.label === DRAFT) app.draft = null;
       return;
     }
-    app.draft = { label: DRAFT, save: async () => !!(await save()), discard: () => ((hist = startHistory(origin)), saved === null && (app.draft = null)) };
+    app.draft = { label: DRAFT, save: async () => !!(await save()), discard: () => ((hist = startHistory(origin)), (saved === null || gone) && (app.draft = null)) };
   });
   onDestroy(() => {
     cEnd();
     if (app.draft?.label === DRAFT) app.draft = null;
   });
+  /** Deleted elsewhere: this one as a new overlay, or not at all. */
+  function saveAsNew() {
+    conflict = false;
+    saved = null;
+    void save();
+  }
+  function letGo() {
+    conflict = false;
+    app.draft = null;
+    onclose();
+  }
   function close() {
     if (dirty) app.pending = { kind: 'leave', what: 'close the overlay editor', proceed: onclose };
     else onclose();
@@ -346,7 +361,7 @@
   <div class="flex flex-wrap items-center gap-2">
     <Button variant="ghost" size="sm" onclick={close}><ArrowLeft aria-hidden="true" /> Overlays</Button>
     <label for="{uid}-name" class="sr-only">Overlay name</label>
-    <Input id="{uid}-name" class="h-8 max-w-[14rem] text-[15px] font-semibold" value={d.name} maxlength={MAX_NAME} oninput={(e) => commit({ ...d, name: e.currentTarget.value.slice(0, MAX_NAME) || 'Overlay' }, '', 'name')} />
+    <Input id="{uid}-name" class="h-8 max-w-[14rem] text-[15px] font-semibold" value={naming?.of === 'overlay' ? naming.text : d.name} maxlength={MAX_NAME} oninput={(e) => { const text = e.currentTarget.value.slice(0, MAX_NAME); naming = { of: 'overlay', text }; commit({ ...d, name: text || 'Overlay' }, '', 'name'); }} onblur={() => (naming = null)} />
     {#if dirty}<span class="text-warning text-[12px]">unsaved</span>{/if}
     <span class="flex-1"></span>
     <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={() => (hist = undo(hist))}><Undo2 aria-hidden="true" /> Undo</Button>
@@ -475,7 +490,7 @@
   {/if}
   <div class="grid gap-1">
     <label for="{uid}-pname" class="text-[12px] font-medium">Name</label>
-    <Input id="{uid}-pname" value={page.name} maxlength={MAX_NAME} oninput={(e) => commit({ ...d, pages: d.pages.map((p, k) => (k === at ? { ...p, name: e.currentTarget.value.slice(0, MAX_NAME) || `Page ${at + 1}` } : p)) }, '', `pn-${at}`)} />
+    <Input id="{uid}-pname" value={naming?.of === 'page' ? naming.text : page.name} maxlength={MAX_NAME} oninput={(e) => { const text = e.currentTarget.value.slice(0, MAX_NAME); naming = { of: 'page', text }; commit({ ...d, pages: d.pages.map((p, k) => (k === at ? { ...p, name: text || `Page ${at + 1}` } : p)) }, '', `pn-${at}`); }} onblur={() => (naming = null)} />
   </div>
   <div class="grid gap-1">
     <label for="{uid}-plook" class="text-[12px] font-medium">Look</label>
@@ -547,6 +562,16 @@
 
 <Dialog.Root bind:open={conflict}>
   <Dialog.Content class="sm:max-w-md">
+    {#if gone}
+    <Dialog.Header>
+      <Dialog.Title>Deleted in another window</Dialog.Title>
+      <Dialog.Description>This overlay was deleted in another window. Save what you have here as a new overlay, or close it.</Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="ghost" onclick={letGo}>Close without saving</Button>
+      <Button onclick={saveAsNew}>Save as new</Button>
+    </Dialog.Footer>
+    {:else}
     <Dialog.Header>
       <Dialog.Title>Changed in another window</Dialog.Title>
       <Dialog.Description>This overlay was saved in another window since you opened it. Write yours over it, or keep theirs.</Dialog.Description>
@@ -555,5 +580,6 @@
       <Button variant="ghost" onclick={() => { conflict = false; const t = saved ? designer.data.overlayDesigns[saved] : undefined; if (t) { origin = t; hist = startHistory(t); } }}>Keep theirs</Button>
       <Button onclick={() => void save(true)}>Write mine over it</Button>
     </Dialog.Footer>
+    {/if}
   </Dialog.Content>
 </Dialog.Root>
