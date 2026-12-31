@@ -3386,6 +3386,15 @@ impl TelemetryHost {
         self.log_tap.changes.fetch_add(1, Ordering::Release);
     }
 
+    /// A sandboxed plugin that runs takes the log's lines: with Game.log reading on it wants the
+    /// stream in the background, which is what reads the log (`background_choice`).
+    pub fn log_is_wanted(&self) -> bool {
+        #[cfg(feature = "sandbox")]
+        return lock(&self.log_tap.make).is_some();
+        #[cfg(not(feature = "sandbox"))]
+        false
+    }
+
     /// Follow `source` for the current stream (`None` stops the reader). `people`: keep the
     /// handles Game.log names; `sessions`: "Shard history", ended stints go to the history file
     /// and `logbackups/` is read in; `missions`: follow the contracts in memory

@@ -117,7 +117,7 @@ After installing it, turn it on and look at the line under its name:
 | Off | Its option **Sharing** is off, as at first |
 | Waiting | Sharing is on, and nothing has happened yet |
 | Connected | It has counted something, now or before a restart |
-| Game.log reading is off | Live telemetry does not read the log |
+| Game.log reading is off | Live telemetry is off, or its **Read Game.log events** is |
 
 **Saved on this PC** on its page then shows a few bytes: the number. To see the number itself, open the
 designer: its items are under **Plugin: Private plugin 1** in the lists of parts, themes, screens and

@@ -589,7 +589,60 @@ fn no_line_text_in_host_output() {
     assert!(audit.contains("(\"old\", 2)"), "{audit}");
 }
 
-/// The host does not turn the reader on; without it nothing comes, and the row says so.
+/// With no window open: the stream, which is what reads the log, runs while a plugin listens and
+/// the player has Game.log reading on, and not otherwise.
+#[test]
+fn a_plugin_that_listens_keeps_the_log_read() {
+    use crate::contract::mock::MockBackend;
+    use crate::contract::telemetry::{TelemetryConfigureRequest, TelemetrySettings};
+    let b: Arc<dyn crate::contract::Backend> = Arc::new(MockBackend::default());
+    let configure = |enabled: bool, gamelog: bool| {
+        let st = b.telemetry_status().unwrap();
+        let c = st.channels.iter().find(|c| c.offered).unwrap();
+        b.telemetry_configure(TelemetryConfigureRequest {
+            target: Some(ChannelRef {
+                install: c.install.clone(),
+                channel: c.channel.clone(),
+            }),
+            settings: TelemetrySettings {
+                enabled,
+                gamelog,
+                ..st.settings
+            },
+            replace_other: false,
+        })
+        .unwrap();
+    };
+    let streams = |want: bool| {
+        let t = Instant::now();
+        while b.telemetry_host().target().is_some() != want {
+            assert!(t.elapsed() < Duration::from_secs(10), "streams: {want}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let link = BackendLink::default();
+    let _ = link.set(Arc::downgrade(&b));
+    let dir = tempfile::tempdir().unwrap();
+    let services = Services::new(Some(dir.path().join("data")), link);
+    configure(true, true);
+    streams(false);
+    let rig = |id| Rig::new(&services, &slot(id, DEFAULT_SENT_PER_DAY), &["log:events"]);
+    let first = rig(ID);
+    streams(true);
+    // Its switches count at once.
+    configure(true, false);
+    streams(false);
+    configure(true, true);
+    streams(true);
+    configure(false, true);
+    streams(false);
+    configure(true, true);
+    streams(true);
+    drop(first);
+    streams(false);
+}
+
+/// With Game.log reading off nothing comes, and the row says so.
 #[test]
 fn log_needs_game_log_reading() {
     let mut b = Bench::new();

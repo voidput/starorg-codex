@@ -2025,7 +2025,8 @@ struct BackgroundChoice {
 
 /// One rule for the background stream's channel, for the sync and for a screen's release
 /// (`TelemetryBackend::telemetry_background_refresh`): only while Live telemetry is on and a
-/// consumer (the bridge, a held LAN view device, the stream overlay) wants it, the channel
+/// consumer (the bridge, a held LAN view device, the stream overlay, a sandboxed plugin that
+/// reads the log) wants it, the channel
 /// `TelemetryBackend::telemetry_background_pick` names.
 fn background_choice<B: TelemetryBackend + ?Sized>(
     b: &B,
@@ -2049,7 +2050,9 @@ fn background_choice<B: TelemetryBackend + ?Sized>(
         st.settings.enabled,
         bridge_ok,
         lan_want,
-        b.telemetry_overlay_wants() || b.telemetry_devices_wants(),
+        b.telemetry_overlay_wants()
+            || b.telemetry_devices_wants()
+            || (st.settings.gamelog && host.log_is_wanted()),
     )
     .then(|| b.telemetry_background_pick(st))
     .flatten();

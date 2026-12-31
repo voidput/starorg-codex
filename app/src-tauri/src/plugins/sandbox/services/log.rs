@@ -632,7 +632,9 @@ impl LogHub {
         Some(feed.counts)
     }
 
-    /// Asks the telemetry host for a tap, or to take it away. It does not turn the reader on.
+    /// Asks the telemetry host for a tap, or to take it away. The log is read while the stream
+    /// runs, so the stream follows: it runs in the background for a plugin that listens, if
+    /// the player has Game.log reading on.
     fn want(self: &Arc<Self>, tap: bool) {
         let Some(b) = backend(&self.link) else { return };
         let make = tap.then(|| {
@@ -644,6 +646,11 @@ impl LogHub {
             Arc::new(make) as crate::telemetry::MakeLogTap
         });
         b.telemetry_host().set_log_tap(make);
+        // On a thread of its own: this one holds the hub, and may be the plugin host's. A pass
+        // reads the wish as it is then, so the order of two does not matter.
+        let _ = std::thread::Builder::new()
+            .name("plugin-log-stream".into())
+            .spawn(move || b.telemetry_bridge_sync());
     }
 
     fn send(&self, id: u64, now: Instant) {
