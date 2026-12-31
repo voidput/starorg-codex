@@ -59,6 +59,8 @@
   let view = $state.raw<PageView>(untrack(() => startView(design.pages, design.pages[Math.min(readPage(), design.pages.length - 1)]?.id ?? design.pages[0]!.id, loose)));
   /** "Page follow" was switched off in this window (an app switch): the page stays until it is on again. Not kept: a window opens following. */
   let held = $state(false);
+  /** Held, and somebody can undo it: a window without page controls has no "Follow again", so it always follows. */
+  const stopped = $derived(held && !loose);
   $effect(() => signals.hold());
   $effect(() => {
     const l = design.logic;
@@ -66,7 +68,7 @@
     const now = signals.now;
     const pages = ids;
     const free = loose;
-    if (!l || held) return;
+    if (!l || stopped) return;
     untrack(() => {
       const next = stepView(view, l, values, pages, now, free);
       if (next !== view) view = next;
@@ -177,7 +179,7 @@
     back,
     open: all,
     overview: () => (all = !all),
-    held,
+    held: stopped,
     hold: () => (held = true),
   }));
   function tabKey(e: KeyboardEvent) {
@@ -254,8 +256,8 @@
         <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{design.name}{design.pages.length > 1 ? `: ${page.name}` : ''}</span>
       {/if}
       {#if following && controls}
-        {#if paused || held}
-          <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">{held ? 'Following is off' : view.over === null ? 'Following paused' : 'This page stays'}</span>
+        {#if paused || stopped}
+          <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">{stopped ? 'Following is off' : view.over === null ? 'Following paused' : 'This page stays'}</span>
           <button type="button" class="shrink-0 rounded-md border px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2 {input === 'touch' ? 'min-h-11' : 'min-h-8'}" style:border-color={look.colour.accent} style:color={look.colour.text} onclick={again}>Follow again</button>
         {:else}
           <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">Following what you do</span>

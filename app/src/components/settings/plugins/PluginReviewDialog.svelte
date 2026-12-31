@@ -12,6 +12,7 @@
   import { Button } from '@/components/ui/button';
   import CodeText from './CodeText.svelte';
   import type { PluginLogPick } from '@/lib/contract/plugins';
+  import { switchLine } from '@/lib/designer/appSwitch';
   import { reviewButtons } from '@/lib/designer/packItems';
   import { LOG_WORDS, droppedText, shortHash } from '@/lib/pluginPackages';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
@@ -97,7 +98,8 @@
                   <ul class="text-muted-foreground m-0 list-disc pl-5 text-[12px]" aria-label="Buttons of {it.name}">
                     {#each it.buttons as b, j (j)}<li>"{b.label}" {b.removed ? 'is taken out: it would press' : 'presses'} {b.actionName}</li>{/each}
                   </ul>
-                {:else}<p class="text-muted-foreground text-[12px]">No buttons.</p>{/if}
+                {:else if !it.switches.length}<p class="text-muted-foreground text-[12px]">No buttons.</p>{/if}
+                {#if it.switches.length}<p class="text-muted-foreground text-[12px]">{switchLine(it.switches)}</p>{/if}
               </div>
             {/each}
           </div>

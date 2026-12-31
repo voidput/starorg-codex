@@ -3339,3 +3339,29 @@ fn a_flapping_relay_gives_a_summary_not_a_flood() {
 }
 
 mod team;
+
+/// Stop from a cockpit: only the switch changes. It works over an address that cannot be read,
+/// and keeps what was saved after the cockpit last read the settings.
+#[test]
+fn stop_sharing_changes_the_switch_only() {
+    let relay = FakeRelay::default();
+    let config = Arc::new(MemoryConfig::default());
+    let mut deps = fake::deps(&relay, Arc::new(FakeAuth::default()));
+    deps.config = config.clone();
+    let h = on(deps);
+    ready(&h);
+    let mut p = config.load().unwrap();
+    assert!(p.enabled);
+    p.address = "not an address".into();
+    p.room = "another-room".into();
+    p.team = true;
+    config.save(&p).unwrap();
+    h.stop_sharing().unwrap();
+    let after = config.load().unwrap();
+    assert!(!after.sharing());
+    assert_eq!(after, p.switched(false));
+    assert!(!h.is_running());
+    // Again: nothing to do, nothing written.
+    h.stop_sharing().unwrap();
+    assert_eq!(config.load().unwrap(), after);
+}

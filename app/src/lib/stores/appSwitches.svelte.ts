@@ -8,9 +8,9 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { getTransport, toContractError } from '@/lib/contract/client';
 import { appSwitchesApi, type AppSwitchAsk, type AppSwitchId, type AppSwitchState } from '@/lib/contract/appSwitches';
-import { offerSwitches } from '@/lib/designer/appSwitch';
+import { NOT_KNOWN, offerSwitches, unknownStates } from '@/lib/designer/appSwitch';
 
-/** The stream overlay says nothing when it changes, and a part may change with no word: read again. */
+/** A part may change with no word: read again. */
 const POLL_MS = 15_000;
 const NOTE_MS = 6_000;
 
@@ -40,10 +40,11 @@ class AppSwitches {
     const n = ++this.#seq;
     try {
       const r = await appSwitchesApi.get();
-      if (n === this.#seq) this.states = Array.isArray(r.switches) ? r.switches : [];
+      if (!Array.isArray(r.switches)) throw new Error('no switches');
+      if (n === this.#seq) this.states = r.switches;
     } catch {
       // Not known is what a failed read is: never the last state as if it still held.
-      if (n === this.#seq) this.states = (this.states ?? []).map((s) => ({ ...s, on: null, available: false, reason: 'Not known now' }));
+      if (n === this.#seq) this.states = this.states?.map((s) => ({ ...s, on: null, phase: null, available: false, reason: NOT_KNOWN })) ?? unknownStates();
     }
   }
 
@@ -55,10 +56,16 @@ class AppSwitches {
     }, 150);
   };
 
+  /** Not read while the window was hidden: at once when it is back. */
+  #seen = (): void => {
+    if (document.visibilityState !== 'hidden') this.#again();
+  };
+
   hold = (): (() => void) => {
     if (this.#held++ === 0) {
       void this.load();
       this.#poll = setInterval(() => document.visibilityState !== 'hidden' && this.#again(), POLL_MS);
+      document.addEventListener('visibilitychange', this.#seen);
       this.#off = getTransport()
         .then((t) => Promise.all([t.onTelemetryStatus(this.#again), t.onTelemetryAlerts(this.#again), t.onRelay(this.#again), t.onRelayAsk(this.#again), t.onPlugins(this.#again), t.onGameOverlay(this.#again)]))
         .catch(() => []);
@@ -68,6 +75,7 @@ class AppSwitches {
       if (done) return;
       done = true;
       if (--this.#held > 0) return;
+      document.removeEventListener('visibilitychange', this.#seen);
       if (this.#poll) clearInterval(this.#poll);
       void this.#off?.then((l) => l.forEach((f) => f()));
       this.#poll = this.#off = null;
@@ -83,7 +91,7 @@ class AppSwitches {
     try {
       const r = await appSwitchesApi.set({ id, on });
       if (n === this.#seq) this.states = r.switches;
-      else void this.load();
+      else await this.load();
       if (r.outcome === 'asked') this.#say(id, 'Answer it in the app');
     } catch (e) {
       this.#say(id, toContractError(e).message);

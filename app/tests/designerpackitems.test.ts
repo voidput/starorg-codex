@@ -380,3 +380,13 @@ test('review_lists_every_button: each with its real action, the dangerous ones a
   }
   assert.deepEqual(r[1]!.buttons.map((b) => b.action).sort(), ['v_lights_off', 'v_lights_on']);
 });
+
+test('the review of a plugin names the app switches of its widgets, each once', () => {
+  const sw = { kind: 'app_switch', at, switch: 'relay' };
+  const own = { ...WIDGET, elements: [{ kind: 'stack', at, cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw] }] }, sw] };
+  const [a, b] = reviewButtons([
+    { kind: 'panels', name: 'widget', change: 'new', document: JSON.stringify(own) },
+    { kind: 'panels', name: 'plain', change: 'new', document: JSON.stringify(WIDGET) },
+  ]);
+  assert.deepEqual([a!.switches, a!.buttons, b!.switches], [['relay'], [], []]);
+});

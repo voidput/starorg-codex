@@ -698,6 +698,10 @@ pub trait RelayBackend {
     fn set_relay_settings(&self, req: RelaySettingsRequest) -> CmdResult<RelayStatus> {
         self.relay().set_settings(req)
     }
+    /// Sharing off and nothing else changed, whatever the other settings hold.
+    fn relay_stop_sharing(&self) -> CmdResult<()> {
+        self.relay().stop_sharing()
+    }
     /// The relay's Discord sign-in in the system browser; waits for it (or
     /// `relay_cancel_sign_in`).
     fn relay_sign_in(&self) -> CmdResult<RelayStatus> {

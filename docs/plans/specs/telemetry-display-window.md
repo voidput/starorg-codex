@@ -345,8 +345,12 @@ centred), so this stays simple:
 - App switches ([cockpit-controls.md](cockpit-controls.md)): a display may call `app_switches_get` and
   `app_switch_set { id, on }` over a closed list, and still none of the commands behind them
   (`set_relay_settings`, `plugin_set_enabled`, `game_overlay_set`, `overlay_configure`). The answer holds a name,
-  a state and a short reason: no address, password or account. Starting the relay, and a plugin that needs
-  a yes or setup, change nothing: Rust shows the main window and sends it `app-switch-ask`.
+  a state, a phase (`waiting`, `not_connected`, `failed`: on, and not working) and a short reason: no address,
+  password or account. Off is done at once. On is decided per id in `AppSwitch::turning_on` (an exhaustive match, with a
+  test over every id): the relay, the stream overlay, the bridge and Dumper's Repo change nothing, always; another
+  plugin too, unless the host's record says it ran since the app started. Rust then shows the main window and sends it
+  `app-switch-ask`; its question (`SwitchAskDialog.svelte`, the relay's own `RelayStartDialog.svelte`) turns it on.
+- Stopping the relay reads no other part: `RelayHost::stop_sharing` writes `enabled` only, over any address.
 
 ## Header row
 
@@ -356,7 +360,7 @@ Absent: no header, as before. `DesignViewer.svelte` draws it under the page tabs
 Live telemetry page; the display's own bar stays above it. A panel that is gone is no header
 (`lib/designer/headers.ts`). It lies outside the swiped page: a drag on it turns no page, and the page overview
 leaves it in sight. A paired device draws it without app switches and values of this PC (`forDevice`), and not at
-all when nothing else is in it.
+all when nothing or only a clock is left. A version before 2.3 drops `headers` when it saves the file.
 
 ## Tests and checks
 

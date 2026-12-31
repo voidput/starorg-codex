@@ -72,6 +72,7 @@ const HEAD = '[aria-label="Header row"]';
     ok(`${id}: and back`, await until(p, id, was));
   }
   // The relay is on in this demo: off is direct, on only asks.
+  // A phase, when it has one, is in words beside "On".
   ok('the relay switch reads on while sharing', await until(p, 'relay', 'true'));
   await key(p, 'relay').click();
   ok('relay: stopping is direct', await until(p, 'relay', 'false'));
@@ -201,6 +202,37 @@ const HEAD = '[aria-label="Header row"]';
   await shot(p, 'main-relay-question');
   await p.context().close();
 
+  // Everything else that asks: a question in the main window, nothing on until it is answered.
+  p = await open('/?backend=mock&state=ready&theme=dark&telemetry=triggers&relay=sharing', { w: 1500, h: 950, input: 'pointer', win: 'main' });
+  await p.locator('main').first().waitFor();
+  const api = (id, on) => p.evaluate(async ([id, on]) => {
+    const { appSwitchesApi } = await import('/src/lib/contract/appSwitches.ts');
+    const r = on === null ? await appSwitchesApi.get() : await appSwitchesApi.set({ id, on });
+    const s = r.switches.find((x) => x.id === id);
+    return { outcome: r.outcome, on: s?.on, asks: s?.asks };
+  }, [id, on]);
+  for (const [id, title, says] of [['stream_overlay', 'Turn on the stream overlay?', /serves the pages/], ['plugin_bridge', 'Turn on Telemetry bridge?', /any program on this PC can read/], ['plugin_dumpers', "Turn on Dumper's Repo?", /does not run/]]) {
+    const was = await api(id, null);
+    if (was.on) await api(id, false);
+    const r = await api(id, true);
+    const q = p.getByRole('dialog').filter({ hasText: title });
+    const seen = await q.waitFor({ timeout: 6000 }).then(() => true, () => false);
+    ok(`${id}: on is only asked for`, r.outcome === 'asked' && (await api(id, null)).on === false && seen, JSON.stringify(r));
+    if (!seen) { await shot(p, `ask-${id}-failed`); continue; }
+    ok(`${id}: the question says what starts`, says.test(await q.innerText()));
+    await shot(p, `ask-${id}`);
+    await q.getByRole('button', { name: 'Leave it off' }).click();
+    await p.waitForTimeout(300);
+    ok(`${id}: left off is off`, (await api(id, null)).on === false);
+    await api(id, true);
+    await q.getByRole('button', { name: 'Turn on' }).click();
+    await p.waitForTimeout(800);
+    ok(`${id}: its "Turn on" turns it on`, (await api(id, null)).on === true && (await q.count()) === 0);
+    const off = await api(id, false);
+    ok(`${id}: off is at once`, off.outcome === 'done' && off.on === false, JSON.stringify(off));
+  }
+  await p.context().close();
+
   p = await open('/?backend=mock&state=ready&theme=dark&telemetry=triggers&screen=tele-display', { w: 1400, h: 1000, input: 'pointer', win: 'main' });
   const all = p.getByLabel('On all displays');
   await all.waitFor();
@@ -224,13 +256,11 @@ const HEAD = '[aria-label="Header row"]';
   // A paired device: drawn, never switching.
   p = await open('/remote.html?backend=mock&state=ready&telemetry=triggers&actions=ready&view=screens&screens=1&header=1', { w: 390, h: 844 });
   await p.locator('[data-remote-screens] button').first().click();
-  await p.locator(HEAD).waitFor();
+  await p.locator('.dz-page').first().waitFor();
   await p.waitForTimeout(400);
-  ok('phone: the header row is there', await p.locator(HEAD).isVisible());
-  ok('phone: no switch can be pressed', (await p.locator(`${HEAD} button`).count()) === 0);
-  ok('phone: no title takes its height', (await p.locator(`${HEAD} .cp-clock`).boundingBox()).height > 38);
-  ok('phone: the time fills the row', (await p.locator(`${HEAD} .cp-clock`).boundingBox()).width > 300);
-  ok('phone: no app switch in it, the time is', (await p.locator(`${HEAD} [data-app-switch]`).count()) === 0 && (await p.locator(`${HEAD} .cp-clock`).count()) === 1);
+  ok('phone: the page is there', await p.locator('.dz-page').first().isVisible());
+  ok('phone: the ready-made header leaves a clock only, so no row takes its height', (await p.locator(HEAD).count()) === 0);
+  ok('phone: no app switch can be pressed', (await p.locator('[data-app-switch] button').count()) === 0);
   await shot(p, 'phone');
   await p.context().close();
 

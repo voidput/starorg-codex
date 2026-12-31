@@ -148,6 +148,7 @@
         "id": "telemetry",
         "name": "Live telemetry",
         "on": false,
+        "phase": null,
         "reason": "Turn on Live telemetry in the app first"
       },
       {
@@ -156,6 +157,7 @@
         "id": "alert_sounds",
         "name": "Alert sounds",
         "on": true,
+        "phase": null,
         "reason": null
       },
       {
@@ -164,14 +166,16 @@
         "id": "game_overlay",
         "name": "Game overlay",
         "on": false,
+        "phase": null,
         "reason": "Choose an overlay in the app first"
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "stream_overlay",
         "name": "Stream overlay",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
@@ -180,46 +184,61 @@
         "id": "relay",
         "name": "Relay sharing",
         "on": true,
+        "phase": "waiting",
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_bridge",
         "name": "Telemetry bridge",
         "on": true,
+        "phase": "waiting",
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_joysticks",
         "name": "Joystick slots",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_nav",
         "name": "Navigation",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_trades",
         "name": "Trade log",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_settings_backup",
         "name": "Settings backup",
         "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
         "reason": null
       }
     ]
@@ -233,6 +252,7 @@
         "id": "telemetry",
         "name": "Live telemetry",
         "on": false,
+        "phase": null,
         "reason": "Turn on Live telemetry in the app first"
       },
       {
@@ -241,6 +261,7 @@
         "id": "alert_sounds",
         "name": "Alert sounds",
         "on": true,
+        "phase": null,
         "reason": null
       },
       {
@@ -249,14 +270,16 @@
         "id": "game_overlay",
         "name": "Game overlay",
         "on": false,
+        "phase": null,
         "reason": "Choose an overlay in the app first"
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "stream_overlay",
         "name": "Stream overlay",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
@@ -265,46 +288,61 @@
         "id": "relay",
         "name": "Relay sharing",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_bridge",
         "name": "Telemetry bridge",
         "on": true,
+        "phase": "waiting",
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_joysticks",
         "name": "Joystick slots",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_nav",
         "name": "Navigation",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_trades",
         "name": "Trade log",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_settings_backup",
         "name": "Settings backup",
         "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
         "reason": null
       }
     ]
@@ -317,6 +355,7 @@
         "id": "telemetry",
         "name": "Live telemetry",
         "on": false,
+        "phase": null,
         "reason": "Turn on Live telemetry in the app first"
       },
       {
@@ -325,6 +364,7 @@
         "id": "alert_sounds",
         "name": "Alert sounds",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
@@ -333,14 +373,16 @@
         "id": "game_overlay",
         "name": "Game overlay",
         "on": false,
+        "phase": null,
         "reason": "Choose an overlay in the app first"
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "stream_overlay",
         "name": "Stream overlay",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
@@ -349,46 +391,61 @@
         "id": "relay",
         "name": "Relay sharing",
         "on": true,
+        "phase": "waiting",
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_bridge",
         "name": "Telemetry bridge",
         "on": true,
+        "phase": "waiting",
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_joysticks",
         "name": "Joystick slots",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_nav",
         "name": "Navigation",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_trades",
         "name": "Trade log",
         "on": false,
+        "phase": null,
         "reason": null
       },
       {
-        "asks": false,
+        "asks": true,
         "available": true,
         "id": "plugin_settings_backup",
         "name": "Settings backup",
         "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
         "reason": null
       }
     ]

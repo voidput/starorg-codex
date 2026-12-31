@@ -19,6 +19,7 @@ import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_FORMAT, isBuiltinLookId, type Loo
 import { PANEL_FORMAT, type ButtonEntry, type Panel } from './panel.ts';
 import { SHARE_FORMAT, buildPreview, exportDesign, exportOverlay, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
 import { overlayLookRefs, overlayPanelRefs, renameRefs, type OverlayDesign } from './overlayDesigns.ts';
+import type { SwitchId } from './switchIds.ts';
 import { cleanText } from './text.ts';
 
 export interface PackItem {
@@ -169,6 +170,8 @@ export interface ReviewItem {
   name: string;
   change: string;
   buttons: ReviewButton[];
+  /** Parts of the app it turns on and off. */
+  switches: SwitchId[];
   /** Why it cannot be read; it would be listed with this and show nothing. */
   error: string | null;
 }
@@ -185,7 +188,7 @@ export function reviewButtons(content: readonly PluginReviewContent[], opts: Pre
     const it = readPackDoc({ pack: '', pack_name: '', id: 'review', kind, name: c.name, text: c.document, local: false, plugin: true, license: null }, opts);
     const previews = it.panel ? [it.panel] : (it.screen?.preview.panels ?? []);
     const of = (removed: boolean) => (b: ButtonEntry): ReviewButton => ({ label: b.label, actionName: b.actionName, action: b.action, relabelled: b.relabelled, removed });
-    return [{ kind: c.kind, file: c.name, name: it.name, change: c.change, buttons: previews.flatMap((p) => [...p.buttons.map(of(false)), ...p.removed.map(of(true))]), error: it.error }];
+    return [{ kind: c.kind, file: c.name, name: it.name, change: c.change, buttons: previews.flatMap((p) => [...p.buttons.map(of(false)), ...p.removed.map(of(true))]), switches: [...new Set(previews.flatMap((p) => p.switches))], error: it.error }];
   });
 }
 

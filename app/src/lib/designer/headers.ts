@@ -78,6 +78,8 @@ export function forDevice(p: Panel): Panel | null {
   const q = withoutPlace(p);
   if (!q || !JSON.stringify(q).includes('"app_switch"')) return q;
   const kept = q.elements.flatMap((e) => withoutSwitch(e) ?? []);
+  // The time alone is on every phone already: no row for it.
+  if (kept.every((e) => e.kind === 'clock' && e.zone !== 'session')) return null;
   return kept.length === q.elements.length ? { ...q, elements: kept, shapes: undefined } : withParts(q, kept);
 }
 

@@ -112,7 +112,11 @@ test('a window that hides the place gets the row without it, and it is filled', 
 });
 
 test('a device gets no app switch in its header; with nothing left there is none', () => {
-  assert.deepEqual(forDevice(row)!.elements, [{ kind: 'clock', at: [0, 0, 24, 24] }]);
+  // The ready-made one leaves a clock only, which every phone shows: no row.
+  assert.equal(forDevice(row), null);
+  assert.deepEqual(forDevice(of(sw([0, 0, 12, 24]), { kind: 'clock', at: [12, 0, 6, 24] }, { kind: 'text', at: [18, 0, 6, 24], text: 'Mine' }))!.elements.map((e) => e.kind), ['clock', 'text']);
+  const own = of({ kind: 'clock', at: [0, 0, 24, 24] });
+  assert.equal(forDevice(own), own);
   assert.equal(forDevice(of(sw([0, 0, 12, 24]), place([12, 0, 12, 24]))), null);
   const plain = of({ kind: 'clock', at: [0, 0, 8, 24] }, { kind: 'page', at: [16, 0, 8, 24], go: 'next' });
   assert.equal(forDevice(plain), plain);

@@ -73,8 +73,8 @@ session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and 
 - The app names a switch, never the design: a shared design cannot dress up one switch as another.
 - Displays get one narrow pair of commands, `app_switches_get` and `app_switch_set { id, on }`, over a closed
   list. They never get the settings commands behind it (the relay's also carry its address and password).
-- Whatever asks a question first (starting to share, a plugin that needs consent or setup) asks it in the
-  main window on the PC. Stopping is direct.
+- Turning on what sends or serves data (relay, stream overlay, bridge, Dumper's Repo) always asks in the main
+  window on the PC; another plugin asks unless it ran since the app started. Turning off is direct.
 - A phone, a game overlay, a stream and an assistant's draft never switch anything in the app: the part
   reads "Set on the PC" there. No rule ever flips a switch (threat model, R29 and R30).
 - `actionsOf` walks into every ring of a wheel, so an import lists and strips what it finds there too.
@@ -96,6 +96,6 @@ dimming at night, saved places.
 ## Decisions taken unless the owner says otherwise
 
 - One header for all displays, which a display may replace.
-- A display may stop sharing at once; starting asks on the PC.
+- A display may turn anything off at once; starting what sends or serves data asks on the PC.
 - Only plugins already set up can be switched from a display.
 - A phone gets no app switches.

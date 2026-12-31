@@ -24,7 +24,7 @@
     if (!preview && el.switch !== 'page_follow') return host?.hold();
   });
   const id = $derived(el.switch);
-  const drawn = $derived<SwitchView>({ face: { look: 'on', tone: null, label: SWITCH_LABEL[id], word: 'On', icon: el.icon ?? SWITCH_ICON[id] }, reason: null, to: null });
+  const drawn = $derived<SwitchView>({ face: { look: 'on', tone: null, label: SWITCH_LABEL[id], word: 'On', icon: el.icon ?? SWITCH_ICON[id] }, on: true, reason: null, to: null });
   const view = $derived(preview ? drawn : id === 'page_follow' ? followView(nav?.() ?? null, el.icon) : switchView(id, host?.states ?? null, !!host, host?.busy(id) ?? false, el.icon));
   const note = $derived(preview || id === 'page_follow' ? null : (host?.note(id) ?? null));
   const live = $derived(pressable && !preview && (view.reason === null || !!host || id === 'page_follow'));
@@ -34,8 +34,6 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(timer));
   const said = $derived(note ?? (told ? view.reason : null) ?? '');
-  /** What the app reports, on its way too. */
-  const on = $derived(view.face.word === 'On');
 
   let w = $state(0);
   let h = $state(0);
@@ -58,8 +56,8 @@
 
 <div class="cp-button" data-app-switch={id}>
   {#if live}
-    <span class="cp-key" data-look={view.face.look} data-dim={view.reason !== null || undefined} title={view.reason ?? undefined}>
-      <button type="button" class="cp-ab ab-btn" role="switch" aria-checked={on} aria-label="{view.face.label}: {view.face.word || 'not known yet'}{view.reason ? `. ${view.reason}` : note ? `. ${note}` : ''}" aria-disabled={view.to === null ? 'true' : undefined} onclick={press}>
+    <span class="cp-key" data-look={view.face.look} data-tone={view.face.tone ?? undefined} data-steady={(view.on && view.to === false && view.face.look === 'moving') || undefined} data-dim={view.reason !== null || undefined} title={view.reason ?? undefined}>
+      <button type="button" class="cp-ab ab-btn" role={view.on === null ? undefined : 'switch'} aria-checked={view.on ?? undefined} aria-label="{view.face.label}: {view.face.word || 'not known yet'}{view.reason ? `. ${view.reason}` : note ? `. ${note}` : ''}" aria-disabled={view.to === null ? 'true' : undefined} onclick={press}>
         <KeyFace face={view.face} {px} {wide} />
         {#if said}<span class="why" aria-hidden="true" bind:clientWidth={w} bind:clientHeight={h} style:font-size="{whyPx}px"><span>{said}</span></span>{/if}
       </button>
@@ -71,6 +69,10 @@
 </div>
 
 <style>
+  /* On, and not working: an outline that stays. Only a press on its way has the running edge. */
+  .cp-key[data-steady] .ab-btn::after {
+    content: none;
+  }
   /* Kept here, not in controls.css: the overlay over the game loads that one and never draws this. */
   .why {
     position: absolute;

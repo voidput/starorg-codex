@@ -202,8 +202,12 @@ the game overlay, the stream overlay, relay sharing, page follow, and the plugin
 Joystick slots, Navigation, Trade log, Settings backup and Dumper's Repo. Nothing goes to the game.
 - Its name and its state come from the app. A press shows as on its way until the app has answered; if
   it was refused the key goes back to what holds and says why.
-- Stopping is direct. Starting to share with a relay always asks in the app's main window first, and
-  so does a plugin that needs a yes or some setup.
+- Turning off is direct. Turning on always asks in the app's main window first for whatever sends or serves
+  your data: relay sharing, the stream overlay, Telemetry bridge and Dumper's Repo. Another plugin asks too, unless it
+  already ran since you started the app.
+- On is your choice, not a promise that it works. *On, waiting*, *On, not connected* and *On, failed* have an outline
+  in place of the full light; you can still turn it off. The app says what is wrong.
+- A design or pack from somebody else lists the parts it turns on and off before you import it.
 - **Page follow** is for that one window: off, its pages stay where they are until you turn it on again.
 - No rule and no alert can press one. A phone or tablet says *Set on the PC*; a stream and the overlay over the
   game leave it out. A part your version does not have says *Not in this version*.
@@ -424,7 +428,10 @@ whose previews show it.
   and the time. Any panel that may be one row high can be a header: make your own, or duplicate that one.
 - On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. A window with
   *Place and destination* off leaves out the place, if you added it.
-- A phone or tablet leaves out app switches and the place, and shows the rest. With nothing left it has no header.
+- A phone or tablet leaves out app switches and the place, and shows the rest. With nothing left, or only a clock
+  (it has one already), it has no header: the ready-made one never shows there.
+- Codex before 2.3 does not know the header row. If you go back to an older version and save a cockpit there, your
+  choice is lost: choose it again after the update. The panel itself stays.
 - A switch that cannot be used now is dimmed. Press it to read why.
 - The window's own bar (move, window mode, Close) always stays above it. If you delete the panel, there is no header.
 
