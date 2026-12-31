@@ -28,6 +28,9 @@
   void partNeeds.ensure();
   /** Made of parts that this version cannot fill (the Team cockpit without the relay): the card says so. */
   const emptyHere = (d: Design) => !!partNeeds.met.absent?.includes('relay') && designNeeds(d, (r) => panelFor(r, {})).includes('relay');
+  /** Every page has such a part (Team); otherwise the cockpit works and only those places stay empty (Everywhere). */
+  const wholly = (d: Design) => d.pages.every((p) => designNeeds({ pages: [p] }, (r) => panelFor(r, {})).includes('relay'));
+  const partNeedsWhy = 'Its team parts need the relay plugin, which is not part of this version, and stay empty. The rest works.';
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -75,7 +78,7 @@
         <div class="min-w-0">
           <svelte:element this={`h${level + 1}`} class="truncate text-[13.5px] font-semibold">{d.name}</svelte:element>
           <p class="text-[12.5px]">{b.about}</p>
-          {#if emptyHere(d)}<p class="text-warning text-[12.5px]" data-relay-absent>{TEAM_ABSENT}. Its team parts stay empty.</p>{/if}
+          {#if emptyHere(d)}<p class="text-warning text-[12.5px]" data-relay-absent>{wholly(d) ? `${TEAM_ABSENT}. Its team parts stay empty.` : partNeedsWhy}</p>{/if}
           <!-- UI redesign: the facts as small chips, not one grey line. -->
           <ul class="mt-1.5 flex flex-wrap gap-1" aria-label="About {d.name}">
             <li><Badge variant="muted">Made for {d.made_for ?? 'pointer'}</Badge></li>

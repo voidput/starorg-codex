@@ -5,7 +5,7 @@
  * automatic reflow. A panel not placed in a shape is left out there.
  */
 import type { FollowPage } from '../../followPage.ts';
-import type { Design, DesignPage } from '../designs.ts';
+import { placeOf, type Design, type DesignPage } from '../designs.ts';
 import { FOLLOW_RULES, WAIT_MS_DEFAULT, type PageLogic, type PageRule } from '../pageLogic.ts';
 import { SHAPES, type InputKind, type Shape } from '../shapes.ts';
 import type { Seat } from '../panel.ts';
@@ -17,8 +17,13 @@ export interface BuiltinPageBody<K extends string = string> {
   id: string;
   name: string;
   look?: string;
+  /** The page it belongs under, or: always one press away (pageGroups.ts). */
+  parent?: string;
+  shared?: true;
   /** This page's name for a panel to the panel's id. */
   panels: Readonly<Record<K, string>>;
+  /** More panels in one of those places, each a tab beside the first (placeTabs.ts). */
+  tabs?: Readonly<Partial<Record<K, readonly string[]>>>;
   forms: Readonly<Record<Shape, Readonly<Partial<Record<K, Place>>>>>;
 }
 
@@ -88,7 +93,9 @@ export function builtinDesign(b: BuiltinDesignBody): BuiltinDesign {
     id: p.id,
     name: p.name,
     ...(p.look ? { look: p.look } : {}),
-    panels: Object.entries(p.panels).map(([id, panel]) => ({ id, panel })),
+    ...(p.parent ? { parent: p.parent } : {}),
+    ...(p.shared ? { shared: p.shared } : {}),
+    panels: Object.entries(p.panels).map(([id, panel]) => placeOf(id, [panel, ...(p.tabs?.[id] ?? [])])),
     forms: Object.fromEntries(SHAPES.map((s) => [s, Object.entries(p.forms[s]).map(([key, at]) => ({ p: key, x: at![0], y: at![1], w: at![2], h: at![3] }))])),
   }));
   const logic = logicOf(b);

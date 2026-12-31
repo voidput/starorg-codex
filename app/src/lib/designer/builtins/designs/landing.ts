@@ -5,7 +5,7 @@
  */
 import { builtinDesign, page, seatIs, seatPage } from '../_designs.ts';
 
-const landing = page({
+export const landing = page({
   id: 'landing',
   name: 'Landing',
   panels: { landing: 'builtin-landing', gear: 'builtin-gear-lights', heading: 'builtin-heading', assists: 'builtin-assists', lamps: 'builtin-lamps' },

@@ -72,6 +72,13 @@ session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and 
   overheated state, the order of the steps to come, deaths and ships lost of earlier sessions, a slope for
   ground vehicles, the daylight where you stand.
 
+Built: `builtins/designs/everywhere.ts`, 24 pages (the limit). So some pages of the table are merged: the emotes
+with the actions, the refinery with the ship, mining with salvage; the way to a place is a tab in a ground vehicle and as a
+passenger. Four panels were made for it and one for its upright pages: ship and turret indicators that press, the tool
+controls of mining or salvage, the jump or what is left, and the keys to the shared pages. The presses are only on
+the two panels no other ready-made design may place (`tests/designerpress.test.ts`). Not in the game's data: a
+hold's fill, and a passenger told from a crew station.
+
 ## Rules
 
 - The app names a switch, never the design: a shared design cannot dress up one switch as another.
