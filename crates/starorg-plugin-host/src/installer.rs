@@ -659,6 +659,7 @@ impl Installer {
                 .is_some_and(|p| p.floor == version && p.floor_sha256 != package.sha256),
             over_old_list: place.over,
             new_maker: new_key.map(PrivateKey::fingerprint),
+            removed_before: new_key.is_some_and(|k| list.has_rows_of(k)),
         }))
     }
 
@@ -833,8 +834,14 @@ impl Installer {
         };
         if let Err(e) = written {
             // Else the copy that is still there would not be the one on the list.
-            let _ = keys.restore(own_id, was, new_key.map(|k| k.id));
-            return Err(e.into());
+            let back = keys.restore(own_id, was, new_key.map(|k| k.id));
+            return Err(match (back, new_key) {
+                (Err(_), Some(_)) => Refusal::Other(format!(
+                    "{e} Its maker may still be on the list of makers you trust: look there, and \
+                     remove it if you do not want it."
+                )),
+                _ => e.into(),
+            });
         }
         Ok(())
     }

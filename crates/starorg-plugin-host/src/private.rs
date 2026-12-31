@@ -222,6 +222,13 @@ impl PrivateList {
         &self.keys
     }
 
+    /// Did `key` install something here before? Its rows stay when it is removed.
+    pub fn has_rows_of(&self, key: &PrivateKey) -> bool {
+        let sha256 = key.sha256();
+        let same = |p: &PrivatePlugin| p.key == key.id && p.key_sha256 == sha256;
+        self.plugins.iter().any(same)
+    }
+
     /// This list with one key more, for a review: nothing is written.
     pub fn with_key(&self, key: &PrivateKey) -> Result<PrivateList, PrivateError> {
         fits(self, key)?;
