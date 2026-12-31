@@ -16,6 +16,9 @@
 //! At most [`MAX_CONNECTIONS`] are answered at once; one more waits for a slot (an assistant
 //! asks many questions in one go), and only some seconds after [`REQUEST_DEADLINE`] is it told
 //! `503`.
+//! `design_draft_wait` holds its connection until something happened: at most
+//! [`crate::protocol::MAX_WAITS`] of them, and never all connections. It ends when the client
+//! cancels it, closes the connection or ends its session, and when the server stops.
 //! [`HttpServer::stop`] (or dropping it) stops accepting and joins the thread.
 
 use crate::protocol::{Handled, PROTOCOL_VERSIONS, Server};
@@ -78,6 +81,7 @@ struct Shared {
     max: usize,
     deadline: Duration,
     refused: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
 }
 
 impl HttpServer {
@@ -139,6 +143,7 @@ impl HttpServer {
             max,
             deadline,
             refused: refused.clone(),
+            stop: stop.clone(),
         });
         let flag = stop.clone();
         let thread = std::thread::Builder::new()
@@ -446,6 +451,23 @@ fn origin_ok(origin: Option<&str>) -> bool {
     }
 }
 
+/// Whether the client closed the connection. Its request was read whole, so there is nothing to
+/// read but the end.
+fn closed(stream: &TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let seen = stream.peek(&mut [0u8; 1]);
+    let _ = stream.set_nonblocking(false);
+    match seen {
+        Ok(n) => n == 0,
+        Err(e) => !matches!(
+            e.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+        ),
+    }
+}
+
 fn connection(stream: &TcpStream, s: &Shared, until: Instant) -> Option<RequestLog> {
     let started = Instant::now();
     let mut log = RequestLog {
@@ -523,6 +545,7 @@ fn connection(stream: &TcpStream, s: &Shared, until: Instant) -> Option<RequestL
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .retain(|x| x != id);
+                s.server.end_waits(id);
             }
             log.ok = true;
             finish(log, 200, &[], &[])
@@ -558,7 +581,14 @@ fn connection(stream: &TcpStream, s: &Shared, until: Instant) -> Option<RequestL
             let initialize =
                 msg.get("method").and_then(serde_json::Value::as_str) == Some("initialize");
             let mut handled: Vec<Handled> = Vec::new();
-            let answer = s.server.handle(&msg, &mut handled);
+            let of = session.as_deref();
+            let answer = match s.server.start_wait(of, &msg, s.max.saturating_sub(1)) {
+                Some(ticket) => {
+                    let gone = || s.stop.load(Ordering::SeqCst) || closed(stream);
+                    s.server.handle_wait(&msg, ticket, &gone, &mut handled)
+                }
+                None => s.server.handle_from(of, &msg, &mut handled),
+            };
             if let Some(h) = handled.first() {
                 log.method = Some(h.method.clone());
                 log.tool = h.tool.clone();

@@ -512,7 +512,7 @@ no MCP tool answers from it yet.
 ### Cockpit designs
 
 Off by default. **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins > Local
-MCP server) adds six tools, for the app's server and for the command line server alike. A client that
+MCP server) adds eight tools, for the app's server and for the command line server alike. A client that
 lists the tools once, when it connects, needs a reconnect after the switch is turned.
 
 | Tool | Does |
@@ -522,7 +522,9 @@ lists the tools once, when it connects, needs a reconnect after the switch is tu
 | `design_read` | One of them in full, in the Share file format, with its revision and `own` |
 | `design_draft` | Hands in a new or a changed one. Answers with the draft's id, its round, what the first check found, and the `replaces` and `own` in force |
 | `design_picture` | A PNG of a draft or a design with sample values, drawn by the app |
-| `design_draft_status` | What became of a draft: waiting, shown (with what was left out), unreadable, saved, discarded, expired |
+| `design_draft_status` | What became of a draft: waiting, shown (with what was left out), unreadable, saved, discarded, expired; with your comments that wait for an answer. Without a draft: all that wait, with how many comments are unread and unanswered |
+| `design_draft_wait` | Waits up to 45 seconds for your next comment, save or discard, then says what happened; the assistant calls it again to go on waiting |
+| `design_comment_answer` | A short answer to each comment it has read, with the round that did what you asked |
 
 - **Stream overlays** are kind `overlay`: one canvas with parts placed freely (`design_guide`, topic
   `overlays`). Their ids are `overlay-1` to `overlay-8`, the end of their address in OBS. The CrimeStat
@@ -534,7 +536,19 @@ lists the tools once, when it connects, needs a reconnect after the switch is tu
   because the file's `u0`, `l0` are places in a list that may be another list now; what it does not
   name is saved as new.
 - **Another round** of a draft: the same call with `draft`. With `round` as well it is refused when
-  somebody else handed one in since.
+  another was handed in, or you went back to an earlier version, since.
+- **Your comments** on a draft are the assistant's to read and answer; it cannot write, change or delete one.
+  It reads them only while it runs and asks: when it has stopped, say "check my comments" in its chat.
+  Your comments count as your words about that draft and nothing else.
+- **To steer a draft while it is made:** 1. turn the switch on and reconnect the client; 2. ask for a
+  cockpit, and for it to wait for your comments; 3. in the app, **Overlays & screens > Cockpits**, **Open live
+  view** on the draft's card; 4. click a part, say what should be different, **Send comment**; 5. watch the next
+  version come in, and save it when it is right. The live view is in the
+  [user guide](user-guide.md#steer-it-while-it-works-the-live-view).
+- **Waiting** holds up nothing: other tools answer meanwhile. Two waits run at once at most, a third is told
+  to ask later. A wait ends when the client cancels it, closes the connection or ends.
+- **Earlier rounds:** the app keeps the five before the current one. When you go back to one, it becomes the
+  newest round, and the assistant is told.
 - **Pictures** need the app open, with its window not minimized or in the tray. No side is over 1280
   pixels. The app is asked through a file in the drafts folder; without an answer in 12 seconds the
   tool says to open StarOrg Codex.
@@ -856,9 +870,10 @@ in the app shows these numbers first. Details: addendum 7.18.
 ## Security and privacy
 
 - No tool writes game files, settings, your cockpit designs or the owned-blueprint store. The only
-  writes are the cache folder above and, with their switch on, the drafts of cockpit designs.
+  writes are the cache folder above and, with their switch on, the drafts of cockpit designs and the
+  answers to your comments on them.
 - With **Let an assistant draft cockpit designs** on, the names and texts in your designs, panels and
-  looks go to the client. A design you imported from somebody else is among them: its texts are data, but
+  looks go to the client, and so do your comments on a draft. A design you imported from somebody else is among them: its texts are data, but
   an assistant could take them for instructions, so look at what it does after it read one.
 - No network: the server opens no outgoing connection, except with `--online` (see
   [Standalone mode](#standalone-mode---online): GitHub, UEX and the two wikis, over HTTPS, nothing

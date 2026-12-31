@@ -1069,6 +1069,7 @@ pub fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) -> Displa
 /// tell the windows. Runs off the event loop; the backend's stop can take a moment.
 pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) {
     let _ = app.emit(DISPLAY_EVENT, DisplayStatus::closed(slot));
+    crate::draft_display::display_closed(app, slot);
     let (Some(b), Some(holds)) = (
         app.try_state::<BackendState>(),
         app.try_state::<ScreenHolds>(),
@@ -1139,8 +1140,12 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
 /// list), so [`guard`] refuses the rest for every display's label in Rust: script in the display
 /// cannot reach the LAN devices, the store, the settings or any other command.
 fn display_commands() -> &'static [String] {
-    static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| listed(include_str!("../display-commands.json")).commands)
+    &display_list().commands
+}
+
+fn display_list() -> &'static Listed {
+    static LIST: std::sync::OnceLock<Listed> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| listed(include_str!("../display-commands.json")))
 }
 
 /// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens
@@ -1156,6 +1161,9 @@ struct Listed {
     commands: Vec<String>,
     #[serde(default)]
     arranging: Vec<String>,
+    /// Refused while an assistant's draft is on the display ([`crate::draft_display`]).
+    #[serde(default)]
+    draft_blocks: Vec<String>,
 }
 
 /// A broken list refuses everything from the window (the tests below catch it).
@@ -1199,19 +1207,28 @@ fn may_call(label: &str, cmd: &str, arranging: bool) -> bool {
 /// Wrap the app's invoke handler: a command the display window may not call is refused
 /// (`invalid`, nothing runs) before it reaches its handler. Plugin commands (the window's
 /// drag, resize, fullscreen and close) do not come here: its capability decides those.
+/// While a display shows an assistant's draft, the commands by which a cockpit acts are refused too.
 pub fn guard<R: tauri::Runtime>(
     handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke: tauri::ipc::Invoke<R>| {
-        if !display_may_call(
-            invoke.message.webview_ref().label(),
-            invoke.message.command(),
-        ) {
+        let (w, cmd) = (invoke.message.webview_ref(), invoke.message.command());
+        let refused = if !display_may_call(w.label(), cmd) {
+            Some("This window cannot do this; use the main window.")
+        } else if display_list().draft_blocks.iter().any(|c| c == cmd)
+            && w.try_state::<crate::draft_display::DraftDisplay>()
+                .is_some_and(|d| d.blocks(w.label()))
+        {
+            Some("This display shows a draft: its keys do nothing.")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
             invoke
                 .resolver
                 .reject(crate::contract::types::AppError::new(
                     crate::contract::types::ErrorCode::Invalid,
-                    "This window cannot do this; use the main window.",
+                    why,
                 ));
             return true;
         }
@@ -1922,6 +1939,54 @@ mod tests {
             bad.is_empty(),
             "a window builder without the arguments: {bad:?}"
         );
+    }
+
+    /// A new command for the displays has to be sorted: either it acts, and an assistant's draft
+    /// must not reach it, or it belongs here.
+    #[test]
+    fn every_display_command_is_blocked_by_a_draft_or_does_not_act() {
+        const ONLY_READS_OR_IS_THE_WINDOWS_OWN: [&str; 29] = [
+            "get_settings",
+            "telemetry_status",
+            "telemetry_start",
+            "telemetry_stop",
+            "telemetry_release",
+            "telemetry_display_status",
+            "telemetry_display_mode",
+            "telemetry_passphrase",
+            "telemetry_passphrase_remember",
+            "telemetry_actions",
+            "telemetry_control_states",
+            "telemetry_signals",
+            "plugin_values",
+            "telemetry_history",
+            "telemetry_alerts",
+            "telemetry_alerts_mute",
+            // Also plays the alerts' sounds; a draft's sound key is inert in the window.
+            "telemetry_sound_data",
+            "packs_sound_data",
+            "packs_documents",
+            "telemetry_missions",
+            "telemetry_mission_cooldowns",
+            "telemetry_mission_history",
+            "telemetry_sessions",
+            "telemetry_usage",
+            "cockpit_layouts_get",
+            "relay_team",
+            "timers_get",
+            "design_draft_hide",
+            "design_draft_on_display",
+        ];
+        let l = display_list();
+        assert_eq!(
+            l.draft_blocks,
+            ["telemetry_trigger", "relay_need_help", "open_lab"]
+        );
+        for c in &l.commands {
+            let sorted = usize::from(l.draft_blocks.contains(c))
+                + usize::from(ONLY_READS_OR_IS_THE_WINDOWS_OWN.contains(&c.as_str()));
+            assert_eq!(sorted, 1, "{c}");
+        }
     }
 
     #[test]

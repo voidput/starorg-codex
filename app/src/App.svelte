@@ -13,6 +13,7 @@
   import Sidebar from '@/components/shell/Sidebar.svelte';
   import TopBar from '@/components/shell/TopBar.svelte';
   import FlowStrip from '@/components/shell/FlowStrip.svelte';
+  import { flow } from '@/lib/designer/flow.svelte';
   import AppHeader from '@/components/shell/AppHeader.svelte';
   import FooterBar from '@/components/shell/FooterBar.svelte';
   import Toaster from '@/components/shell/Toaster.svelte';
@@ -253,7 +254,7 @@
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
-          {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view'}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
+          {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view' && !flow.live}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
             {#if app.screen === 'ships'}<FleetLinkWaiting />{/if}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>

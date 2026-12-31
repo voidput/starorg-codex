@@ -28,6 +28,7 @@
 //! | `status` | none (what is cached, memory) |
 //! | `site` | none: StarOrg Lab's surface sites, baked into the crate ([`crate::sites`]) |
 
+use crate::designs::wait::Waiting;
 use crate::owned;
 
 #[path = "tools_more.rs"]
@@ -4992,11 +4993,27 @@ impl Tools {
     /// Arguments are first read in the types the tool's schema declares
     /// ([`crate::arguments::checked`]); an error never holds the user's home folder.
     pub fn call(&self, name: &str, args: &Map<String, Value>) -> ToolResult<Value> {
-        self.answer(name, args)
+        self.call_with(name, args, &Waiting::look())
+    }
+
+    /// [`Self::call`] for a transport that says how `design_draft_wait` may wait; every other tool
+    /// answers as with `call`.
+    pub fn call_with(
+        &self,
+        name: &str,
+        args: &Map<String, Value>,
+        waiting: &Waiting<'_>,
+    ) -> ToolResult<Value> {
+        self.answer(name, args, waiting)
             .map_err(|e| ToolError(crate::arguments::without_home(&e.0)))
     }
 
-    fn answer(&self, name: &str, args: &Map<String, Value>) -> ToolResult<Value> {
+    fn answer(
+        &self,
+        name: &str,
+        args: &Map<String, Value>,
+        waiting: &Waiting<'_>,
+    ) -> ToolResult<Value> {
         let mut read = None;
         // An argument the tool does not take is an error, not ignored: a misspelt or
         // misheard name would otherwise answer something else without saying so.
@@ -5045,7 +5062,7 @@ impl Tools {
         if crate::designs::is_tool(name) {
             // Turned off since the list was read: as if it never was.
             return match self.designs() {
-                Some(dirs) => crate::designs::call(dirs, name, &a),
+                Some(dirs) => crate::designs::call(dirs, name, &a, waiting),
                 None => tool_err(format!("unknown tool {name}")),
             };
         }
