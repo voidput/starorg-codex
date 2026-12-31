@@ -1795,7 +1795,7 @@
   clip-path: polygon(100% 0, 100% 100%, 0 50%);
 }
 /* Old figures step back too: nothing on a stale panel looks live. */
-.cp[data-stale] :is(.cp-value, .cp-kf-word, .cp-lamp-word) {
+.cp[data-stale] :is(.cp-value, .cp-key:not([data-look='on']) .cp-kf-word, .cp-lamp:not([data-tone='danger']) .cp-lamp-word) {
   color: var(--look-muted);
 }
 /* The dashboard's shield ring is as calm as the shields' own widget. */

@@ -57,6 +57,12 @@ const ok = (what, yes, note = '') => {
   }
   ok('sizing a side makes a panel wider', changed > 0, `${changed} of ${n}`);
   const h0 = (await p.locator('.dz-tile').first().boundingBox()).height;
+  // Let go far outside the canvas: the drag ends there, and moving on with no button held sizes nothing.
+  await p.locator('.dz-grip[data-grip="0,1"]').first().waitFor();
+  await drag(p.locator('.dz-grip[data-grip="0,1"]').first(), 0, 700);
+  const ghosts = await p.locator('.dz-ghost').count();
+  await p.mouse.move(700, 500, { steps: 4 });
+  ok('a drag let go outside the canvas ends', ghosts === 0 && (await p.locator('.dz-ghost').count()) === 0 && (await p.locator('.dz-grips:not([data-dragging])').count()) === 1, '');
   await drag(p.locator('[data-stage-grip]'), 0, -120);
   const h1 = (await p.locator('.dz-tile').first().boundingBox()).height;
   ok('the bar under the canvas makes it lower', h1 < h0 - 40, `${Math.round(h0)} to ${Math.round(h1)} px`);

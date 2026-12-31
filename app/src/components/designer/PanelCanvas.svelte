@@ -250,10 +250,10 @@
           <span class="dz-el-tag" aria-hidden="true">{elementName(el)}</span>
         </button>
       {/each}
-      {#if selected !== null && elements[selected] && !ghost}
+      {#if selected !== null && elements[selected]}
         {@const i = selected}
         {@const at = elements[i]!.at}
-        <SizeGrips left={pct(at[0])} top={pct(at[1])} width={pct(at[2])} height={pct(at[3])} ondown={(e, s) => down(e, i, s)} onmove={moveP} onup={up} oncancel={cancel} />
+        <SizeGrips dragging={!!ghost} left={pct(at[0])} top={pct(at[1])} width={pct(at[2])} height={pct(at[3])} ondown={(e, s) => down(e, i, s)} onmove={moveP} onup={up} oncancel={cancel} />
       {/if}
       {#each ghost?.others ?? [] as o, k (k)}
         <div class="dz-ghost" data-other style:left={pct(o[0])} style:top={pct(o[1])} style:width={pct(o[2])} style:height={pct(o[3])} aria-hidden="true"></div>

@@ -503,7 +503,10 @@ export function stretchRects(elements: readonly Element[], within: Rect, i: numb
   const layer = { elements: elements as Element[], within };
   const { items, opts } = gridOf(layer);
   const ranges = squeeze(layer);
-  delete ranges[String(i)];
+  const el = elements[i];
+  // The one that is sized: a stack stops where a child of it begins, on the side that is pulled.
+  if (el?.kind === 'stack') ranges[String(i)] = { min: stackLeast(el, sides), max: [24, 24] };
+  else delete ranges[String(i)];
   const r = stretch(items, String(i), sides, dx, dy, { ...opts, ranges });
   return { at: r.items.map((it) => rectOf(layer, it)), limited: r.limited };
 }
@@ -517,6 +520,18 @@ export function stretchElement(panel: Panel, ref: LayerRef, i: number, sides: Si
   if (at.every((r, k) => r.every((v, n) => v === layer.elements[k]!.at[n]))) return null;
   if (el.kind === 'stack' && !stackFits(el, at[i]!)) return null;
   return setLayer(panel, ref, layer.elements.map((e, k) => (k === i ? { ...e, at: at[k]! } : at[k]!.every((v, n) => v === e.at[n]) ? e : shift(e, at[k]!))) as Element[]);
+}
+
+/** The least size of a stack pulled by these sides: its children stay inside. */
+function stackLeast(st: StackEl, sides: Sides): readonly [number, number] {
+  const kids = [...st.cases.flatMap((c) => c.elements), ...(st.else ?? [])];
+  const least = (k: 0 | 1, side: number) => {
+    if (!kids.length) return 1;
+    if (side === 0) return st.at[k + 2]!;
+    const far = side > 0 ? Math.max(...kids.map((e) => e.at[k]! + e.at[k + 2]!)) - st.at[k]! : st.at[k]! + st.at[k + 2]! - Math.min(...kids.map((e) => e.at[k]!));
+    return Math.max(1, far);
+  };
+  return [least(0, sides.x), least(1, sides.y)];
 }
 
 /** A stack's children inside a new place for it. */

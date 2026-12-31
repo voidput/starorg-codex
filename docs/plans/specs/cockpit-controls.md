@@ -8,7 +8,8 @@ updated: 2026-12-30
 # Cockpit controls: header row, app switches, page groups and wheel menus (2.3)
 
 Asked for by the owner on 2026-12-30: a header row on every screen that switches things in the app
-(plugins, the relay and so on), radial menus, and widgets that open other pages or groups.
+(plugins, the relay and so on), radial menus, widgets that open other pages or groups, and indicators
+that are also buttons, or push-and-hold buttons.
 
 ## What the player gets
 
@@ -22,6 +23,26 @@ Asked for by the owner on 2026-12-30: a header row on every screen that switches
 4. **Wheel menu.** A wheel whose slices are an action, a page, an app switch or a further ring; the hub
    goes back.
 5. **Tabs in one place.** Several panels in one place of a page, with tabs.
+
+6. **Indicators that press.** A lamp, a gauge, a dial, a bar, a figure, a shield or a ring can have a
+   press of its own: tapping it sends one action, holding it another. It is still read as before, and shows
+   that it can be pressed.
+
+## Indicators that press
+
+- One optional field on every indicator (and on each lamp of a grid): `press: { tap?, hold?, enabled? }`, at
+  least one of the two. `tap` and `hold` are game actions by name, `enabled` as on a button.
+- The press is the one keys have (`lib/cockpit/hold.ts`, `ControlKey.svelte`): one press, one action, through the app's
+  gate; dangerous actions are armed by holding, so they can only be a `tap`, never a `hold` beside one.
+- With only `hold`, a tap does nothing and says "Hold". A hold fills a ring or edge, and letting go early or
+  sliding off sends nothing.
+- It shows it can be pressed at rest, not only under a pointer: a thin key edge and a small corner mark, for a
+  hold a second mark. Its name for a screen reader has the reading and what a press does.
+- 44 px by touch at the least; the editor says so when the place is smaller. Two never overlap.
+- What it reads still decides its colour. A press never paints it "on": only the game's own state does.
+- `actionsOf` lists both, so an import shows them, and strips the dangerous ones. View-only screens, streams,
+  the game overlay and drafts draw the indicator and take no press.
+- An older build ignores the field: it shows the indicator and nothing can be pressed.
 
 ## Rules
 
@@ -39,10 +60,11 @@ Asked for by the owner on 2026-12-30: a header row on every screen that switches
 ## Order
 
 1. App switches: the command pair, the part, the displays' allowlist.
-2. Header row, with a ready-made one.
-3. Page groups, Back and the page overview.
-4. Wheel menu.
-5. Tabs in one place.
+2. Indicators that press.
+3. Header row, with a ready-made one.
+4. Page groups, Back and the page overview.
+5. Wheel menu.
+6. Tabs in one place.
 
 Later: holding the sound switch to mute and restore, hotkeys that turn pages, small shifts against burn-in,
 dimming at night, saved places.

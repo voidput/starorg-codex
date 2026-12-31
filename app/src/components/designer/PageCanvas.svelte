@@ -173,9 +173,9 @@
           <span class="dz-el-tag" aria-hidden="true">{names(it.p)}</span>
         </button>
       {/each}
-      {#if chosen && !ghost}
+      {#if chosen}
         {@const it = chosen}
-        <SizeGrips left={pctX(it.x)} top={pctY(it.y)} width={pctX(it.w)} height={pctY(it.h)} ondown={(e, s) => down(e, it, s)} onmove={movePtr} onup={up} oncancel={() => ((drag = null), (ghost = null))} />
+        <SizeGrips dragging={!!ghost} left={pctX(it.x)} top={pctY(it.y)} width={pctX(it.w)} height={pctY(it.h)} ondown={(e, s) => down(e, it, s)} onmove={movePtr} onup={up} oncancel={() => ((drag = null), (ghost = null))} />
       {/if}
       {#each ghost?.others ?? [] as o (o.p)}
         <div class="dz-ghost" data-other style:left={pctX(o.x)} style:top={pctY(o.y)} style:width={pctX(o.w)} style:height={pctY(o.h)} aria-hidden="true"></div>

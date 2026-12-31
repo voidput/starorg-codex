@@ -66,9 +66,9 @@
   const labelsFit = $derived(ladder ? w >= text.length * px * 0.6 + 40 : h >= px * 2.05 + 6);
 </script>
 
-<div class="cp-tape" data-ladder={ladder || undefined} data-wall={(ladder && styled) || undefined} data-flip={(ladder && flip) || undefined} bind:clientWidth={w} bind:clientHeight={h} style:--tape-px="{px}px">
+<div class="cp-tape" data-ladder={ladder || undefined} data-wall={(ladder && styled) || undefined} data-flip={(ladder && styled && flip) || undefined} bind:clientWidth={w} bind:clientHeight={h} style:--tape-px="{px}px">
   {#if wrong || isMissing(r) || v === null}
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" opacity="0.5">{#each [10, 30, 50, 70, 90] as p (p)}{#if ladder}<line class="cp-tick" x1="70" x2="100" y1={p} y2={p} vector-effect="non-scaling-stroke" />{:else}<line class="cp-tick" x1={p} x2={p} y1="60" y2="100" vector-effect="non-scaling-stroke" />{/if}{/each}</svg>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" opacity="0.5">{#each [10, 30, 50, 70, 90] as p (p)}{#if ladder}<line class="cp-tick" x1={styled && flip ? 0 : 70} x2={styled && flip ? 30 : 100} y1={p} y2={p} vector-effect="non-scaling-stroke" />{:else}<line class="cp-tick" x1={p} x2={p} y1="60" y2="100" vector-effect="non-scaling-stroke" />{/if}{/each}</svg>
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
   {:else}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

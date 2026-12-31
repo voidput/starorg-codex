@@ -22,10 +22,10 @@
     { deg: 270, label: 'W' },
   ];
   /** Static: the ring turns as a whole (customPanel.css `.cp-compass-ring`); its letters turn back, so they stay upright. */
-  const TICKS = Array.from({ length: 36 }, (_, i) => i * 10).filter((d) => ![0, 1, 8, 9].includes((d / 10) % 9)).map((d) => ({ d, a: polar(50, 50, 40, d), b: polar(50, 50, d % 30 === 0 ? 34 : 36.5, d) }));
+  const TICKS = Array.from({ length: 36 }, (_, i) => i * 10).map((d) => ({ d, a: polar(50, 50, 40, d), b: polar(50, 50, d % 90 === 0 ? 32 : 36, d) }));
   /** The card in the look's own form: the four quarters between the letters. */
   const quarters = $derived(instrument === 'classic' ? [] : [0, 1, 2, 3].map((q) => scalePart(instrument, { cx: 50, cy: 50, r: 43, t: 8, start: q * 90 + 14, sweep: 62 }, 0, 1)));
-  const CARDS = CARD.map((c) => ({ ...c, p: polar(50, 50, 38, c.deg) }));
+  const CARDS = $derived(CARD.map((c) => ({ ...c, p: polar(50, 50, quarters.length ? 38 : 25, c.deg) })));
 </script>
 
 <div class="cp-compass">

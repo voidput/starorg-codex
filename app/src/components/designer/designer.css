@@ -21,8 +21,8 @@
   .dz .dz-el {
     min-height: 0;
   }
-  .dz .dz-grip::before {
-    inset: -15px;
+  .dz .dz-grip {
+    --reach: 28px;
   }
   .dz .dz-stage-grip {
     height: 44px;
@@ -64,16 +64,18 @@
   overscroll-behavior: contain;
 }
 
-/* Wide canvas: the lists go under it, as on a narrow window. */
-.dz-shell[data-wide] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas:
-    'canvas canvas'
-    'insp cat';
-}
-.dz-shell[data-wide] > :is(.dz-cat, .dz-insp) {
-  position: static;
-  max-height: 70dvh;
+/* Wide canvas: the lists go under it, as on a narrow window (which has its own layout below). */
+@container dz (min-width: 940px) {
+  .dz-shell[data-wide] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'canvas canvas'
+      'insp cat';
+  }
+  .dz-shell[data-wide] > :is(.dz-cat, .dz-insp) {
+    position: static;
+    max-height: 70dvh;
+  }
 }
 
 /* Narrow: canvas first, then inspector and catalogue side by side, then one column. */
@@ -201,8 +203,10 @@
   position: absolute;
   z-index: 3;
   pointer-events: none;
+  container: dzgrips / size;
 }
 .dz-grip {
+  --reach: 12px;
   position: absolute;
   width: 11px;
   height: 11px;
@@ -229,7 +233,21 @@
 .dz-grip::before {
   content: '';
   position: absolute;
-  inset: -7px;
+  inset: calc(var(--t) * var(--reach) * -1) calc(var(--r) * var(--reach) * -1) calc(var(--b) * var(--reach) * -1) calc(var(--l) * var(--reach) * -1);
+}
+.dz-grips[data-dragging] {
+  opacity: 0;
+}
+/* A small box keeps its middle for moving it: corners only. */
+@container dzgrips (max-width: 63.98px) {
+  .dz-grip[data-side='y'] {
+    display: none;
+  }
+}
+@container dzgrips (max-height: 63.98px) {
+  .dz-grip[data-side='x'] {
+    display: none;
+  }
 }
 .dz-stage-grip {
   position: relative;

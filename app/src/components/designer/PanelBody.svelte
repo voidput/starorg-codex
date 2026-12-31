@@ -102,7 +102,7 @@
     stale,
     input = 'pointer',
     context = null,
-    preview = false,
+    preview = false, overlay = false,
     performance = false,
     scale = 1,
     own = 1,
@@ -125,7 +125,7 @@
     stale: boolean;
     input?: InputKind;
     context?: FollowPage | null;
-    preview?: boolean;
+    /** Drawn as on a stream or over the game: nothing under a bare panel. */ overlay?: boolean; preview?: boolean;
     /** The overlay's performance mode: effects and backdrops off. */
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
@@ -300,7 +300,8 @@
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
-  data-ground={(bare && game === null && !team.quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
+  data-ground={(bare && !overlay && game === null && !team.quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
+  data-black={/^#000000(ff)?$/i.test(look.colour.surface) || undefined}
   data-woke={woke || undefined}
   data-from={from ? '' : undefined}
 >

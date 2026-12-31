@@ -231,6 +231,8 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 | Quarry | moss, terracotta and bone, titles on tabs |
 | Floe | ice blue, orange and white, wide header bands |
 | Forge | orange, steel and brass, brackets |
+| OLED Black | true black (those pixels are off), dimmed white only, thin outlines, nothing glows or moves |
+| OLED Colour | the same black with outlines in blue, violet and pink |
 | Night Watch | dim and calm, for a dark room |
 | Chart Room | the light one: navy, teal and plum on paper |
 | Beacon | the highest contrast and the largest type |
@@ -272,7 +274,8 @@ shield faces, rings of levels, bars, the compass and the tapes of a look all sha
 | Claw | a wedge that grows |
 | Wire | outlines only |
 
-Every built-in look names one. A look saved before 2.3 has none and is drawn as it was (`classic`).
+Every built-in look names one. A look saved before 2.3 has none and keeps
+the forms it had (`classic`); a tall, narrow tape stands up in every look.
 A screen design and an overlay can have their own under **Instruments**: it goes over whatever theme
 is on, whose colours, type and frames stay. So one design works in every theme, and one theme with
 every form of instrument.

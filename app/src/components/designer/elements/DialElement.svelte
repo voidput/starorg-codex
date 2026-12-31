@@ -131,7 +131,7 @@
         </svg>
       </span>
     {/if}
-    <span class="cp-dial-words" data-form={styled || undefined} id="{uid}-w" aria-hidden="true" style:top="{styled ? cy : Math.min(cy + R * 0.2, h - (v === null ? 0 : figPx * 1.12) - namePx * 1.14)}px" style:width="{R * 1.5}px" style:left="{cx - R * 0.75}px">
+    <span class="cp-dial-words" data-form={styled || undefined} id="{uid}-w" aria-hidden="true" style:top="{styled ? cy : Math.min(cy + R * 0.2, h - (v === null ? 0 : figPx * 1.12) - namePx * 1.14 - (word ? 14 : 0))}px" style:width="{R * 1.5}px" style:left="{cx - R * 0.75}px">
       {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" style:font-size="{figPx}px"><FigureText {text} {unit} showUnit={!styled} /></span>{/if}
       {#if styled && unit && v !== null}<span class="cp-dial-unit" style:font-size="{Math.max(11, namePx * 0.9)}px">{unit}</span>{/if}
       <span class="cp-label" style:font-size="{namePx}px">{name}</span>

@@ -881,3 +881,20 @@
   font-size: max(12px, calc(var(--look-label-size) * 0.95));
   line-height: 1.25;
 }
+
+/*
+ * A plate of true black stays off (an OLED screen lights nothing there): no sheen, no raised keys. A key
+ * that is on is told by its strong edge and strip, over a trace of its colour.
+ */
+.cp[data-black] {
+  --cp-raised: var(--look-surface);
+}
+.cp[data-black]:not([data-game]) {
+  background-image: none;
+}
+.cp[data-black] .cp-key:not([data-look='on'], [data-look='unknown'], [data-tone], [data-ask]) {
+  --key-fill: var(--look-surface);
+}
+.cp[data-black] .cp-el:is([data-kind='button'], [data-kind='toggle']) .cp-key[data-look='on']:not([data-dim]) {
+  --key-fill: color-mix(in srgb, var(--look-accent) 9%, var(--look-surface));
+}
