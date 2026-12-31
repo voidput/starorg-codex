@@ -324,7 +324,7 @@ fn no_key_in_two_rows() {
 /// The built-ins; the relay is one only in a build with its feature.
 const BUILT_INS: usize = 10 + cfg!(feature = "relay") as usize;
 
-/// The ten built-ins and one entry per row, in the row's order, whatever the table holds.
+/// The built-ins and one entry per row, in the row's order, whatever the table holds.
 #[test]
 fn every_row_is_registered_after_the_built_ins() {
     let link = BackendLink::default();
@@ -342,7 +342,10 @@ fn every_row_is_registered_after_the_built_ins() {
         assert_eq!(order[BUILT_INS..], rows);
     }
     let rt = PluginRuntime::builtins(Bus::new(), &devices, None, None);
-    assert_eq!(rt.host().list().plugins.len(), BUILT_INS + SANDBOX_SLOTS.len());
+    assert_eq!(
+        rt.host().list().plugins.len(),
+        BUILT_INS + SANDBOX_SLOTS.len()
+    );
 }
 
 // --- Guests ----------------------------------------------------------------------------------
