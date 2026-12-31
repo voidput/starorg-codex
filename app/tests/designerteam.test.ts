@@ -9,7 +9,7 @@ import { PALETTE_GROUPS, newElement } from '../src/lib/designer/editor.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LARGE_PX, contrastRatio, lookToCssVars } from '../src/lib/designer/look.ts';
 import { TEAM_KINDS, isBare, parsePanel, signalsOf, toStored } from '../src/lib/designer/panel.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
-import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamHidden, teamRow, toneOf, type TeamFeed } from '../src/lib/designer/team.ts';
+import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, seeTeam, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamHidden, teamRow, toneOf, type TeamFeed } from '../src/lib/designer/team.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')) as { relay_team: RelayTeam; relay_team_off: RelayTeam };
 const real = samples.relay_team;
@@ -102,6 +102,15 @@ test('calls for help run out, and the key says what it sends', () => {
 test('nothing to show says why', () => {
   const at = (link: RelayTeam['link']) => ({ state: 'ok' as const, team: { ...samples.relay_team_off, link }, at: 0 });
   assert.equal(emptyText('party', NO_TEAM, 0), 'Not connected to your team');
+  // The switch that is off is named; a window that cannot read it (a display) asks.
+  for (const part of ['party', 'fleet', 'target', 'squad'] as const) {
+    assert.equal(emptyText(part, { ...at('off'), see: 'off' }, 0), 'See my team is off. Turn it on in Relay settings');
+    assert.equal(emptyText(part, { ...at('off'), see: 'plugin_off' }, 0), 'The Telemetry relay is off. Turn it on in Settings');
+    assert.equal(emptyText(part, { ...at('off'), see: 'on' }, 0), 'Not connected to your team');
+    assert.equal(emptyText(part, at('off'), 0), 'Not connected to your team. Is See my team on?');
+  }
+  const st = (plugin: boolean, on: boolean, available = true) => seeTeam({ available, plugin, team: { on, mode: 'off', link: 'off' } });
+  assert.deepEqual([st(true, true), st(true, false), st(false, false), st(true, true, false), seeTeam(null)], ['on', 'off', 'plugin_off', undefined, undefined]);
   assert.equal(emptyText('party', at('live'), 0), 'No teammates yet');
   assert.equal(emptyText('target', at('live'), 0), 'No target called');
   assert.match(emptyText('fleet', at('unsupported'), 0)!, /does not send/);
@@ -408,6 +417,7 @@ test('the fleet goes by squad; My squad says what it is, or why not', () => {
   assert.deepEqual([bravo.squad.parent, bravo.lead, bravo.up, bravo.down], ['Alpha', 'Mara', 0, 3]);
   assert.equal(emptyText('squad', feed(SAMPLE_TEAM), 1), null);
   assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, my_squad: null }), 0), 'You are in no squad');
+  assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, my_squad: null, me: null }), 0), 'Start sharing to see your squad', 'only receiving: the room does not know who this is');
   assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, squads: [] }), 0), 'This room has no squads');
   assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, squads: undefined }), 0), 'Not shown on a stream');
   assert.equal(emptyText('squad', NO_TEAM, 0), 'Not connected to your team');

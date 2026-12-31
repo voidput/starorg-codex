@@ -82,6 +82,14 @@ export function vaultLine(v: TimersView, now: number): string | null {
   return open ? `Open: closes in ${left}` : `Closed: opens in ${left}`;
 }
 
+/** How long until the page asks again after a read that failed. */
+export const RETRY_MS = 5000;
+/** How long until the page asks again: when the answer runs out (`at`), or soon after a failed read. Null: nothing to wait for. */
+export function askAgainIn(at: number | null, now: number, failed: boolean): number | null {
+  if (failed) return RETRY_MS;
+  return at === null ? null : Math.max(250, at - now + 50);
+}
+
 /** Seconds typed by the player (`-90`, `+30`, `45`), within ±`max`; null when it is not one. */
 export function parseOffset(raw: string, max: number): number | null {
   const t = raw.trim();

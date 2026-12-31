@@ -955,8 +955,9 @@ that is not set up.
 
 ### Built so far: step U8 (the ready-made set)
 
-85 panels in 13 groups, 14 designs, 24 looks (17 makers). The list, best first: **Full dashboard**, Flight,
-Combat, Controls pad, **Pocket**, Quantum travel, Landing, Ship systems, On foot, Mining controls,
+138 panels in 20 groups, 19 designs, 39 looks (17 makers), counted from the code on 2026-12-31. The
+list, best first: **Full dashboard**, Flight, Combat, Controls pad, **Pocket**, Pilot essentials, Team,
+Everywhere, Tactical MFD, Quantum travel, Navigation, Landing, Ship systems, On foot, Mining controls,
 Missions, Gunner, Ground vehicle, Session and server.
 
 - **The two dashboards** hold the same nine pages (ship, combat, gunner, quantum, mining controls,

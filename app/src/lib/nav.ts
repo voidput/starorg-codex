@@ -215,6 +215,16 @@ export function navGroups(dev: boolean, telemetry: boolean | null = null, parts:
   return [...first, ...live, ...devices, ...(dev ? [DEV_GROUP] : []), last];
 }
 
+/** Live telemetry off: the page on show, if it is one of Live or Overlays & screens, listed in its group beside Live's one entry. */
+function withPageOnShow(groups: NavGroup[], telemetry: boolean | null, parts: NavParts, current: ScreenId | null): NavGroup[] {
+  if (telemetry !== false || current === null || (parts.without as readonly string[]).includes(current)) return groups;
+  const top = parentOf(current) ?? current;
+  const page = [LIVE_GROUP, SCREENS_GROUP].flatMap((g) => g.items).find((i) => i.id === top);
+  if (!page || top === TELEMETRY_ITEM.id) return groups;
+  const item = page.children ? { ...page, children: page.children.filter((c) => c.id === current) } : page;
+  return groups.flatMap((g) => (g.id !== 'live' ? [g] : LIVE_GROUP.items.includes(page) ? [{ ...g, items: [...g.items, item] }] : [g, { ...SCREENS_GROUP, items: [item] }]));
+}
+
 /** The pages whose thing is off, and those of which that is not read yet. */
 export interface NavOff {
   off: readonly ScreenId[];
@@ -226,13 +236,14 @@ export interface NavOff {
  * overlays, which stay and say "off" (owner, 2026-12-26). What is not read yet is not listed, so
  * nothing says "off" and takes it back. Live telemetry off takes Live and Overlays & screens with
  * it. The page on show stays listed while it is on show, so turning a thing off never takes the
- * entry from under the pointer. The palette (Ctrl+K), Sharing and Settings still lead to everything.
+ * entry from under the pointer; with Live telemetry off a page of its two groups stays in its own
+ * group, so the top bar and the sidebar say where it is. The palette (Ctrl+K), Sharing and Settings still lead to everything.
  */
 export function sidebarGroups(dev: boolean, telemetry: boolean | null, parts: NavParts = NO_DEVICES, { off, unread }: NavOff = { off: [], unread: [] }, current: ScreenId | null = null): NavGroup[] {
   const shown = (i: NavItem) => i.id === current || (!unread.includes(i.id) && (!off.includes(i.id) || LISTED_WHILE_OFF.includes(i.id)));
   const alone = (i: NavItem) => telemetry || i.id !== TELEMETRY_ITEM.id || (current !== null && isCockpitScreen(current));
   const said = (i: NavItem) => (LISTED_WHILE_OFF.includes(i.id) && off.includes(i.id) ? { ...i, off: true } : i);
-  return navGroups(dev, telemetry, parts)
+  return withPageOnShow(navGroups(dev, telemetry, parts), telemetry, parts, current)
     .map((g) => ({ ...g, items: g.items.filter((i) => alone(i) && shown(i)).map((i) => said(i.children ? { ...i, children: i.children.filter(shown) } : i)) }))
     .filter((g) => g.items.length > 0);
 }

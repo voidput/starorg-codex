@@ -28,6 +28,8 @@
   import { toast } from '@/lib/stores/toast.svelte';
 
   const phase = $derived(plugins.phase(SETTINGS_BACKUP_PLUGIN));
+  /** The Plugins list could not be read (`unknown`): ask anyway, the backend's answer says what is wrong. */
+  const ask = $derived(phase === 'on' || phase === 'unknown');
   /** Its line changes when a copy was taken by itself. */
   const row = $derived(plugins.rows.find((p) => p.id === SETTINGS_BACKUP_PLUGIN)?.activity ?? '');
   const key = $derived(app.targetKey);
@@ -41,7 +43,7 @@
 
   async function load() {
     const t = app.target;
-    if (!t || phase !== 'on') return;
+    if (!t || !ask) return;
     const mine = runs.next();
     try {
       const l = await settingsBackupApi.list({ install: t.install, channel: t.channel });
@@ -58,7 +60,7 @@
     void row;
     void app.channel?.game_running;
     const k = key;
-    const on = phase === 'on';
+    const on = ask;
     untrack(() => {
       if (k !== shownKey) list = null;
       shownKey = k;

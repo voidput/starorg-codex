@@ -174,9 +174,18 @@
   const gravityText = $derived(fixed(snap?.vitals.gravity, 2, 'G'));
   const hunger = $derived(snap?.vitals.hunger ?? null);
   const thirst = $derived(snap?.vitals.thirst ?? null);
-  // Game.log's injury notices: last reported, with their age (a new frame moves the clock).
+  // Game.log's injury notices: last reported, with their age. Their own slow clock: it runs on when frames stop.
   const injuryList = $derived(worstFirst(injuries));
-  const injuryNow = $derived(frame && injuryList.length ? Date.now() : 0);
+  const INJURY_TICK_MS = 15_000;
+  const injured = $derived(injuryList.length > 0);
+  let injuryNow = $state(Date.now());
+  $effect(() => {
+    void injuries;
+    if (!injured) return;
+    injuryNow = Date.now();
+    const t = setInterval(() => (injuryNow = Date.now()), INJURY_TICK_MS);
+    return () => clearInterval(t);
+  });
   const injuryAge = $derived(reportedText(injuryList, injuryNow));
 
   // ---- Where and who (frame's place, else the Game.log line; seat and operator mode) ----

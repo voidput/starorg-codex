@@ -3,7 +3,7 @@
  * works out each place's next sunrise and sunset; the page only counts down to them, so nothing is
  * asked again while it is open.
  */
-import type { NavDaylight, NavRow } from './contract/nav';
+import type { NavDaylight, NavDest, NavLive, NavRow } from './contract/nav';
 import { span } from './spans.ts';
 export { span } from './spans.ts';
 
@@ -103,6 +103,12 @@ export const GUIDE = {
     missing: 'This desktop has no tool to read the clipboard (wl-clipboard, xclip or xsel). Paste the line into the search box.',
   },
 } as const;
+
+/**
+ * The place guidance ended at by itself, for "I am here" on the spot: the answer has only its name
+ * (`arrived`), so it is the last destination seen (`last`). Null when that was another place.
+ */
+export const arrivedPlace = (v: Pick<NavLive, 'dest' | 'arrived'>, last: NavDest | null): NavDest | null => (!v.dest && v.arrived && last?.name === v.arrived ? last : null);
 
 /** "Read 20 s ago", and what the position is worth now. */
 export function fixText(fixMs: number, quality: 'fix' | 'estimate' | 'poor', now: number): string {
