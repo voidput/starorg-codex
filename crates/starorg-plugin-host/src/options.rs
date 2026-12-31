@@ -6,7 +6,8 @@
 //! The Plugins page shows every option as a row; the plugin reads its own through
 //! [`starorg_plugin_api::PluginCtx::option`]; the app reads them through
 //! [`crate::Host::option`]. Changing one never starts or stops the plugin: the plugin reads
-//! the value when it needs it, and the list event tells the app.
+//! the value when it needs it, and the list event tells the app. A sandboxed plugin gets the
+//! values in its `start` event, so a change gives it a fresh instance.
 
 use starorg_plugin_api::{SettingField, SettingType, SettingValue};
 

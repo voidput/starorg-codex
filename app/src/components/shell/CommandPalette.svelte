@@ -23,6 +23,7 @@
   import { shopsState } from '@/lib/stores/shops.svelte';
   import { cn } from '@/lib/utils';
   import { share } from '@/lib/stores/shareState.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { JOYSTICKS_PLUGIN, NAV_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import { zoomTarget } from '@/lib/uiscale';
@@ -149,7 +150,7 @@
     total: number;
     rows: Cmd[];
   }
-  const settingHits = $derived(query ? searchSettings(query, devOn, relay.on, lan.available).hits : []);
+  const settingHits = $derived(query ? searchSettings(query, devOn, relay.on, lan.available, pluginPackages.private).hits : []);
   function fix(u: Unread) {
     if (u.id === 'setup') app.setUpText();
     else if (u.id === 'shops') {

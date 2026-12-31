@@ -10,6 +10,7 @@ use starorg_plugin_api::{PluginId, Readiness, Reason, SetupTarget};
 use super::grants::Granted;
 use crate::installed::{Installed, InstalledEntry, InstalledError};
 use crate::package::KeyId;
+use crate::private::{PrivateList, Unread};
 
 /// The state of a slot's package. Each but `Ready` has a fixed code and text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,14 @@ pub enum PackageState {
     Unfit(Unfit),
     /// This app release no longer has the key that signed it.
     KeyNotKnown,
+    /// A private plugin while the plugin Developer tools is off (spec 22.15).
+    NeedsDeveloperTools,
+    /// The list of the user's keys says nothing now: no private plugin runs.
+    PrivateKeys(Unread),
+    /// The user's key that signed it is not on the list any more.
+    PrivateKeyGone,
+    /// Not the copy the user installed: `installed.toml` or the files were changed.
+    NotTheInstalled,
     /// It is being installed, updated, removed or given other grants right now.
     Changing,
     /// `installed.toml` does not read: no sandboxed plugin runs, since no floor is known.
@@ -55,6 +64,12 @@ impl PackageState {
             PackageState::NotThePublished => "not_the_published",
             PackageState::Unfit(why) => why.code(),
             PackageState::KeyNotKnown => "key_not_known",
+            PackageState::NeedsDeveloperTools => "needs_developer_tools",
+            PackageState::PrivateKeys(Unread::NoKeyring) => "needs_keyring",
+            PackageState::PrivateKeys(Unread::Damaged) => "private_keys_unreadable",
+            PackageState::PrivateKeys(Unread::NotOpened) => "private_keys_not_opened",
+            PackageState::PrivateKeyGone => "private_key_gone",
+            PackageState::NotTheInstalled => "not_the_installed",
             PackageState::Changing => "changing",
             PackageState::InstalledListUnreadable => "installed_list_unreadable",
             PackageState::InstalledListNotOpened => "installed_list_not_opened",
@@ -83,6 +98,20 @@ impl PackageState {
             PackageState::KeyNotKnown => {
                 "signed by a key this version of StarOrg Codex no longer accepts".into()
             }
+            PackageState::NeedsDeveloperTools => {
+                "Private plugins run only while Developer tools is on".into()
+            }
+            PackageState::PrivateKeys(Unread::NoKeyring) => {
+                "your system's password store (keyring) does not answer".into()
+            }
+            PackageState::PrivateKeys(Unread::Damaged) => {
+                "the list of your private plugin keys was changed or does not read".into()
+            }
+            PackageState::PrivateKeys(Unread::NotOpened) => {
+                "the list of your private plugin keys cannot be opened".into()
+            }
+            PackageState::PrivateKeyGone => "its key is not on your list any more".into(),
+            PackageState::NotTheInstalled => "this copy is not the one you installed".into(),
             PackageState::Changing => "it is being changed".into(),
             PackageState::InstalledListUnreadable => {
                 "the list of installed plugins does not read".into()
@@ -183,7 +212,8 @@ pub struct PackageFacts<'a> {
     /// `installed.toml` as read.
     pub installed: Result<&'a Installed, &'a InstalledError>,
     /// `index-state.json` as read. When it does not read, no block can be ruled out, so every
-    /// plugin waits, one without a way out too.
+    /// plugin waits, one without a way out too. An empty one from an app without a slot for the
+    /// official list's plugins: there is no block for that file to hold.
     pub index: Result<&'a IndexState, &'a StateError>,
     pub at_build: &'a AtBuild<'a>,
     /// This app's version.
@@ -194,6 +224,9 @@ pub struct PackageFacts<'a> {
     pub now: u64,
     /// The plugin Developer tools is on: a copy the official list never had runs.
     pub developer: bool,
+    /// Exactly for a private slot: the user's keys as read. Nobody has to be asked for them while
+    /// Developer tools is off.
+    pub private: Option<Result<&'a PrivateList, Unread>>,
 }
 
 /// Is the installed copy the one the official list has (spec 22.6)?
@@ -237,6 +270,12 @@ pub fn package_state(id: &PluginId, facts: &PackageFacts<'_>) -> PackageState {
         Err(StateError::Newer) => return PackageState::StopListNewer,
         Err(_) => return PackageState::StopListUnreadable,
     };
+    if let Some(keys) = facts.private {
+        return private_state(id, entry, facts.developer, keys);
+    }
+    if entry.signer.is_private() {
+        return PackageState::KeyNotKnown;
+    }
     // The two id rules are the same; an id only one of them takes is never let through.
     let Ok(index_id) = IndexId::parse(id.as_str()) else {
         return PackageState::StopListUnreadable;
@@ -274,6 +313,40 @@ pub fn package_state(id: &PluginId, facts: &PackageFacts<'_>) -> PackageState {
     let way_out = Granted::parse(&entry.on()).map_or(true, |g| g.has_way_out());
     if listed == Listed::ListTooOld && way_out {
         return PackageState::ListTooOld;
+    }
+    PackageState::Ready
+}
+
+/// A private plugin (spec 22.15): the official list has no say in it, so no block, no minimum and
+/// no age of the list. What was written at its install is held to the list of the user's keys,
+/// which another program cannot write.
+fn private_state(
+    slot: &PluginId,
+    entry: &InstalledEntry,
+    developer: bool,
+    keys: Result<&PrivateList, Unread>,
+) -> PackageState {
+    if !entry.signer.is_private() {
+        return PackageState::KeyNotKnown;
+    }
+    if !developer {
+        return PackageState::NeedsDeveloperTools;
+    }
+    let keys = match keys {
+        Ok(keys) => keys,
+        Err(why) => return PackageState::PrivateKeys(why),
+    };
+    let key = entry.signer.key_id();
+    // A row that nobody vouches for can name a file the user never installed.
+    let row = keys.in_slot(slot).filter(|p| {
+        let same = p.floor == entry.version && p.floor_sha256 == entry.sha256;
+        p.key == key && same && !p.unverified
+    });
+    let Some(row) = row else {
+        return PackageState::NotTheInstalled;
+    };
+    if !keys.has_key_of(row) {
+        return PackageState::PrivateKeyGone;
     }
     PackageState::Ready
 }

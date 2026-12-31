@@ -42,7 +42,8 @@
  * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows), `&plugins=packages`
- * (sandboxed plugins, which no shipped build has: installed, blocked, not published, not installed).
+ * (sandboxed plugins, which no shipped build has: installed, blocked, not published, not installed),
+ * `&plugins=private&private=<scenario>` (the user's own ones: mock-private-plugins.ts).
  * Dumper's Repo (its plugin off, no key, by default): `&dumpers=on` (on with a key saved, as
  * after a Sync now), `&dumpers=nokey` (on, no key yet).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
@@ -90,7 +91,9 @@ import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, M
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
+import type { PackagesSamples } from './mock-plugin-packages';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
+import { privateScenario } from './mock-private-plugins';
 import { sampleValuesOf } from '../designer/pluginValues';
 import { samplePcValues } from '../designer/pcValues';
 import { sampleServerValues } from '../designer/serverValues';
@@ -230,8 +233,10 @@ const SAMPLES = samples as unknown as {
   plugins_list_packages?: T.PluginList;
   plugin_review?: T.PluginReview;
   plugin_review_update?: T.PluginReview;
+  plugin_review_private?: T.PluginReview;
   plugins_kept_data?: T.PluginKeptData;
   plugin_values?: T.PluginValueSource[];
+  private_keys?: T.PrivateKeys;
   /** Absent from samples written before device lights. */
   devices_list?: T.DevicesStatus;
   devices_list_off?: T.DevicesStatus;
@@ -1282,12 +1287,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const settingsBackupMock = createSettingsBackupMock(SAMPLES, params.get('settingsbackup'), (c, m) => fail(c, m));
+  const packagesSamples: PackagesSamples | undefined =
+    SAMPLES.plugins_list_packages && SAMPLES.plugin_review && SAMPLES.plugin_review_update && SAMPLES.plugins_kept_data
+      ? { list: SAMPLES.plugins_list_packages, review: SAMPLES.plugin_review, update: SAMPLES.plugin_review_update, kept: SAMPLES.plugins_kept_data, values: SAMPLES.plugin_values, keys: SAMPLES.private_keys }
+      : undefined;
   const tradeLogMock = createTradeLogMock(SAMPLES, params.get('tradelog'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
-    packages:
-      ownPlugins === 'packages' && SAMPLES.plugins_list_packages && SAMPLES.plugin_review && SAMPLES.plugin_review_update && SAMPLES.plugins_kept_data
-        ? { list: SAMPLES.plugins_list_packages, review: SAMPLES.plugin_review, update: SAMPLES.plugin_review_update, kept: SAMPLES.plugins_kept_data, values: SAMPLES.plugin_values }
-        : undefined,
+    packages: ownPlugins === 'packages' ? packagesSamples : ownPlugins === 'private' && packagesSamples ? privateScenario(packagesSamples, SAMPLES.plugin_review_private, params.get('private') ?? 'on') : undefined,
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
     // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.

@@ -22,6 +22,7 @@ use starorg_plugin_wasm::Module;
 use starorg_signals::Bus;
 
 use super::engine::{EngineGuest, Loaded, load_failure};
+use super::private::PRIVATE_ROWS;
 use super::slots::*;
 use crate::plugins::options::MemOptions;
 use crate::plugins::{BackendLink, PluginRuntime, app_registry, builtin_registry};
@@ -51,11 +52,11 @@ const fn slot(id: &'static str, stub: &'static str, keys: &'static [&'static str
     SlotDef {
         id,
         stub,
-        source: PluginSource {
+        source: Some(PluginSource {
             id,
             owner: "example",
             repo: "example",
-        },
+        }),
         keys,
         adapter: Adapter::None,
         memory: DEFAULT_MEMORY,
@@ -334,7 +335,7 @@ fn every_row_is_registered_after_the_built_ins() {
     );
     for slots in [SANDBOX_SLOTS, TEST_SLOTS] {
         let mut r = builtin_registry(&link, &devices);
-        super::register(&mut r, slots, None, None, &link);
+        super::register(&mut r, slots, None, None, None, &link);
         assert_eq!(r.len(), BUILT_INS + slots.len());
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<_> = sealed.order().iter().map(|i| i.to_string()).collect();
@@ -344,7 +345,7 @@ fn every_row_is_registered_after_the_built_ins() {
     let rt = PluginRuntime::builtins(Bus::new(), &devices, None, None);
     assert_eq!(
         rt.host().list().plugins.len(),
-        BUILT_INS + SANDBOX_SLOTS.len()
+        BUILT_INS + SANDBOX_SLOTS.len() + PRIVATE_ROWS.len()
     );
 }
 
@@ -455,6 +456,7 @@ impl Live {
             clock: Arc::new(SystemClock),
             random: Box::new(|| Some("0".repeat(64))),
             app_version: "2.3.0".into(),
+            options: Default::default(),
             on_denied: Arc::new(|_, _| {}),
         })
         .unwrap();
@@ -621,6 +623,8 @@ fn slow_events_fail_only_their_own_plugin() {
             secrets: None,
             grants: Vec::new(),
             data: None,
+            game_running: None,
+            options: Default::default(),
             random: Opaque("0".repeat(64)),
             app_version: "2.3.0".into(),
             api: "1".into(),
@@ -767,6 +771,7 @@ fn runtime_of(slots: &'static [SlotDef], data: &Path) -> PluginRuntime {
     super::register(
         &mut r,
         slots,
+        None,
         Some(data.to_path_buf()),
         Some(options.clone()),
         &BackendLink::default(),
@@ -1093,5 +1098,251 @@ fn a_plugin_that_hangs_at_its_stop_is_cut_short() {
     rt.host().set_enabled(ID, false, true);
     assert_eq!(row(&rt).state, PluginState::Off);
     on();
+    rt.shutdown();
+}
+
+/// A slot with two switches, one of them on at first, and a number that is no switch.
+fn with_switches() -> &'static [SlotDef] {
+    let stub = format!(
+        "{}\n[settings]\n\
+         sharing = {{ type = \"bool\", label = \"Sharing\", default = false }}\n\
+         sounds = {{ type = \"bool\", label = \"Sounds\", default = true }}\n\
+         level = {{ type = \"int\", label = \"Level\", default = 2 }}\n",
+        TEST_SLOTS[0].stub
+    );
+    vec![slot(ID, stub.leak(), TEST_SLOTS[0].keys)].leak()
+}
+
+/// The host with the slot's plugin.
+fn runtime_and_plugin(
+    slots: &'static [SlotDef],
+    data: &Path,
+    options: &Arc<MemOptions>,
+) -> (PluginRuntime, Arc<super::plugin::SlotPlugin>) {
+    let mut r = app_registry();
+    let link = BackendLink::default();
+    let data = Some(data.to_path_buf());
+    let mut all = super::register(&mut r, slots, None, data, Some(options.clone()), &link);
+    let options = HostOptions {
+        options: Some(options.clone()),
+        ..HostOptions::default()
+    };
+    let rt = PluginRuntime::with_options(r, Bus::new(), link, options);
+    (rt, all.plugins.remove(0))
+}
+
+/// Only the switches of the slot's own manifest reach a plugin: not its on/off switch, not a
+/// number, not what else the store holds under its id, not what its package declares.
+#[test]
+fn options_hold_only_declared_keys() {
+    use starorg_plugin_host::OptionStore;
+    let options = Arc::new(MemOptions::default());
+    for (key, on) in [
+        ("sharing", true),
+        (SWITCH, true),
+        ("level", true),
+        ("x", true),
+    ] {
+        options.set(ID, key, on).unwrap();
+    }
+    options.set("com.example.other", "sounds", false).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let slots = with_switches();
+    let (rt, plugin) = runtime_and_plugin(slots, data.path(), &options);
+    let stub = Manifest::parse(slots[0].stub).unwrap();
+    let got: Vec<_> = plugin.switches(&stub).into_iter().collect();
+    assert_eq!(
+        got,
+        [("sharing".to_string(), true), ("sounds".to_string(), true)]
+    );
+    rt.shutdown();
+}
+
+/// The plugin says "connected" when its `start` holds `"sharing":true`, else "waiting".
+#[test]
+fn an_option_change_restarts_with_the_new_value() {
+    let wasm = wat::parse_str(
+        r#"(module
+            (memory (export "memory") 2)
+            (data (i32.const 16) "[{\"t\":\"status\",\"state\":\"connected\"}]")
+            (data (i32.const 80) "[{\"t\":\"status\",\"state\":\"waiting\"}]")
+            (func (export "so_alloc") (param i32) (result i32) (i32.const 65536))
+            (func (export "so_free") (param i32 i32))
+            (func (export "so_event") (param $at i32) (param $len i32) (param i32 i32)
+                (result i64)
+                (local $end i32)
+                (local.set $end (i32.add (local.get $at) (local.get $len)))
+                (block $no
+                    (loop $l
+                        (br_if $no (i32.ge_u (local.get $at) (local.get $end)))
+                        ;; g":t
+                        (if (i32.eq (i32.load align=1 (local.get $at)) (i32.const 0x743a2267))
+                            (then (return (i64.const 0x1000000024))))
+                        (local.set $at (i32.add (local.get $at) (i32.const 1)))
+                        (br $l)))
+                (i64.const 0x5000000022)))"#,
+    )
+    .unwrap();
+    let data = tempfile::tempdir().unwrap();
+    install(data.path(), &package_manifest(), &wasm, "");
+    let options = Arc::new(MemOptions::default());
+    let (rt, plugin) = runtime_and_plugin(with_switches(), data.path(), &options);
+    let host = rt.host();
+    let says = |what: &str| until(what, || row(&rt).activity.as_deref() == Some(what));
+    let starts = || plugin.control().unwrap().counts().starts;
+    host.set_enabled(ID, true, true);
+    says("Waiting");
+    host.set_option(ID, "sharing", true).unwrap();
+    says("Connected");
+    assert_eq!(starts(), 2);
+    // The same value again is no change.
+    host.set_option(ID, "sharing", true).unwrap();
+    host.set_option(ID, "sharing", false).unwrap();
+    says("Waiting");
+    assert_eq!(starts(), 3);
+    assert_eq!(row(&rt).state, PluginState::Running);
+
+    // Changed while it is off, it is there at the next start.
+    host.set_enabled(ID, false, true);
+    host.set_option(ID, "sharing", true).unwrap();
+    assert_eq!(row(&rt).state, PluginState::Off);
+    host.set_enabled(ID, true, true);
+    says("Connected");
+    rt.shutdown();
+}
+
+// --- Private rows ----------------------------------------------------------------------------
+
+#[test]
+fn private_slots_fit_the_totals() {
+    use starorg_plugin_api::{SettingType, within_private_maximum};
+    use starorg_plugin_host::private::PRIVATE_SLOTS;
+    assert_eq!(
+        check_charges(SANDBOX_SLOTS.iter().chain(PRIVATE_ROWS)),
+        Ok(())
+    );
+    assert!(SANDBOX_SLOTS.len() + PRIVATE_ROWS.len() <= MAX_SLOTS);
+    let ids: Vec<_> = PRIVATE_ROWS.iter().map(|s| s.id).collect();
+    assert_eq!(ids, PRIVATE_SLOTS);
+    for (n, slot) in PRIVATE_ROWS.iter().enumerate() {
+        assert!(slot.is_private() && slot.keys.is_empty());
+        assert_eq!(slot.charge(), 49 << 20);
+        assert_eq!((slot.memory, slot.wasm), (DEFAULT_MEMORY, DEFAULT_WASM));
+        assert!(slot.sent_per_day <= MAX_SENT_PER_DAY);
+        let stub = Manifest::parse(slot.stub).unwrap();
+        assert_eq!(stub.id.as_str(), slot.id);
+        assert_eq!(stub.name, format!("Private plugin {}", n + 1));
+        assert_eq!(within_private_maximum(&stub, |_| true), Ok(()));
+        assert!(stub.capabilities.storage <= Some(MAX_SLOT_STORAGE));
+        assert!(
+            stub.capabilities.net.is_empty(),
+            "no host is the app's to name"
+        );
+        let settings: Vec<_> = stub
+            .settings
+            .iter()
+            .map(|f| (f.key.as_str(), f.ty))
+            .collect();
+        assert_eq!(settings, [("sharing", SettingType::Bool)]);
+    }
+}
+
+/// No plugin of the user's can take an id of this app: every one is under a reserved prefix or
+/// in the registry when the rows are made.
+#[test]
+fn every_id_of_this_app_is_reserved() {
+    let link = BackendLink::default();
+    let devices = crate::devices::DevicesRuntime::new(
+        starorg_devices::Registry::new(Arc::new(crate::devices::NoDevices)),
+        Bus::new(),
+    );
+    let ids = builtin_registry(&link, &devices).ids();
+    assert_eq!(ids.len(), 10);
+    for id in ids
+        .iter()
+        .map(|i| i.as_str())
+        .chain(SANDBOX_SLOTS.iter().map(|s| s.id))
+    {
+        assert!(id.starts_with("tools.starorg."), "{id}");
+    }
+}
+
+#[test]
+fn private_is_off_in_the_store_build() {
+    const { assert!(!super::PRIVATE_IN_STORE) };
+    assert_eq!(super::private_in_this_flavour(), !cfg!(feature = "store"));
+    if super::private_in_this_flavour() {
+        return;
+    }
+    struct Untouched;
+    impl starorg_plugin_host::private::KeySafe for Untouched {
+        fn get(&self) -> Result<Option<String>, starorg_plugin_host::private::SafeError> {
+            panic!("the keyring was asked")
+        }
+        fn set(&self, _: &str) -> Result<(), starorg_plugin_host::private::SafeError> {
+            panic!("the keyring was asked")
+        }
+        fn random(&self) -> Option<[u8; 32]> {
+            None
+        }
+    }
+    struct UntouchedKeyring;
+    impl crate::tokens::Keyring for UntouchedKeyring {
+        fn get(&self, _: crate::tokens::Slot) -> Result<String, keyring::Error> {
+            panic!("the keyring was asked")
+        }
+        fn set(&self, _: crate::tokens::Slot, _: &str) -> Result<(), keyring::Error> {
+            panic!("the keyring was asked")
+        }
+        fn delete(&self, _: crate::tokens::Slot) -> Result<(), keyring::Error> {
+            panic!("the keyring was asked")
+        }
+        fn absent(&self, _: &keyring::Error) -> bool {
+            true
+        }
+    }
+    let data = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(data.path().join("plugins")).unwrap();
+    std::fs::write(data.path().join("plugins/private.toml"), "not a list").unwrap();
+    let devices = crate::devices::DevicesRuntime::new(
+        starorg_devices::Registry::new(Arc::new(crate::devices::NoDevices)),
+        Bus::new(),
+    );
+    let link = BackendLink::default();
+    let mut r = builtin_registry(&link, &devices);
+    let private = super::PrivateRows {
+        slots: PRIVATE_ROWS,
+        safe: Arc::new(Untouched),
+        sign_in: super::services::signin::SignInParts {
+            keyring: Arc::new(UntouchedKeyring),
+            browser: Arc::new(|_| panic!("the browser was opened")),
+        },
+    };
+    let on = Arc::new(|| true);
+    let data = Some(data.path().to_path_buf());
+    let slots = super::register_with(&mut r, &[], Some(private), data, None, &link, on);
+    let rt = PluginRuntime::with_options(r, Bus::new(), link, HostOptions::default());
+    let store = super::install::Store::new(slots, Arc::downgrade(&rt.host)).unwrap();
+    for p in rt.host().list().plugins.iter().skip(10) {
+        assert!(matches!(p.state, PluginState::Unavailable(_)), "{}", p.id);
+    }
+    use crate::contract::plugins::*;
+    assert!(store.private_keys().is_err());
+    let add = PrivateKeyAddRequest {
+        key: SPARE_KEY.into(),
+        label: "x".into(),
+    };
+    assert!(store.private_key_add(add).is_err());
+    let saved = PluginSavedAnswer::Keep;
+    let key_id = "0123456789ABCDEF".into();
+    let remove = PrivateKeyRemoveRequest { key_id, saved };
+    assert!(store.private_key_remove(remove).is_err());
+    assert!(
+        store
+            .private_keys_start_anew(PrivateKeysAnewRequest { saved })
+            .is_err()
+    );
+    // Nothing runs, so there is nothing to sign in.
+    assert!(store.sign_in(PRIVATE_ROWS[0].id).is_err());
     rt.shutdown();
 }

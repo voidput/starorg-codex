@@ -16,6 +16,7 @@ use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
 use starorg_plugin_api as api;
 use starorg_plugin_host as host;
+use starorg_plugin_host::private::is_private_slot;
 
 /// Event name of [`PluginList`]: the whole list after every host pass that changed a state,
 /// an activity line or a hold.
@@ -465,9 +466,23 @@ pub trait PluginBackend {
     fn plugin_list(&self, l: &host::PluginList) -> PluginList {
         let mut out = PluginList::from(l);
         if let Some(p) = self.plugins_packages() {
-            out.packages = Some(p.info());
+            out.packages = p.info();
+            out.plugins.retain(|row| !p.hides(&row.id));
             for row in &mut out.plugins {
                 row.package = p.package(&row.id);
+            }
+            // A slot with nothing in it uses nothing, whether or not its own row is shown.
+            let there = |id: &str| {
+                let package = p.package(id);
+                package.is_none_or(|p| p.installed.is_some())
+            };
+            for row in &mut out.plugins {
+                row.used_by.retain(|r| there(&r.id));
+            }
+        } else {
+            out.plugins.retain(|row| !is_private_slot(&row.id));
+            for row in &mut out.plugins {
+                row.used_by.retain(|r| !is_private_slot(&r.id));
             }
         }
         out
@@ -489,7 +504,8 @@ pub trait PluginBackend {
         Ok(out)
     }
 
-    /// One of a plugin's options; never starts or stops it.
+    /// One of a plugin's options; never starts or stops it (a sandboxed one gets a fresh
+    /// instance).
     fn plugin_set_option(&self, req: PluginOptionRequest) -> CmdResult<PluginList> {
         let host = self.plugins_host();
         match &req.value {
@@ -557,6 +573,17 @@ pub trait PluginBackend {
         changed(self, |p| p.start_empty(&req.id))
     }
 
+    /// The user pressed Connect at a plugin that signs in at a host it names. The list comes back
+    /// at once; `signed_in` changes when the browser is done and the plugin kept its sign-in.
+    fn plugin_sign_in(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.sign_in(&req.id))
+    }
+
+    /// The user pressed Disconnect.
+    fn plugin_sign_out(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.sign_out(&req.id))
+    }
+
     fn plugin_uninstall(&self, req: PluginUninstallRequest) -> CmdResult<PluginList> {
         changed(self, |p| p.uninstall(req))
     }
@@ -576,6 +603,32 @@ pub trait PluginBackend {
     fn plugin_values(&self) -> CmdResult<Vec<PluginValueSource>> {
         let p = self.plugins_packages();
         Ok(p.map(|p| p.value_sources()).unwrap_or_default())
+    }
+
+    /// The user's own signing keys and what they signed.
+    fn private_keys(&self) -> CmdResult<PrivateKeys> {
+        packages(self)?.private_keys()
+    }
+
+    /// "Try again" at a keyring that gave no answer: it is asked once more, and what waits for it
+    /// starts if it answers.
+    fn private_keys_retry(&self) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_keys_retry())
+    }
+
+    /// Adds a key, after a system dialog. Only with Developer tools on.
+    fn private_key_add(&self, req: PrivateKeyAddRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_key_add(req))
+    }
+
+    /// Removes a key and uninstalls what it signed, after a system dialog.
+    fn private_key_remove(&self, req: PrivateKeyRemoveRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_key_remove(req))
+    }
+
+    /// Only while the list of keys does not read: an empty one, and every private plugin goes.
+    fn private_keys_start_anew(&self, req: PrivateKeysAnewRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.private_keys_start_anew(req))
     }
 
     fn plugins_kept_data(&self) -> CmdResult<PluginKeptData> {
@@ -627,6 +680,7 @@ plugin_commands! {
     plugins_kept_data() -> PluginKeptData;
     plugin_values() -> Vec<PluginValueSource>;
     plugin_delete_kept(req: PluginIdRequest) -> PluginKeptData;
+    private_keys() -> PrivateKeys;
 }
 
 /// The commands that change a sandboxed plugin. Every window hears of it: a plugin that is off
@@ -655,9 +709,15 @@ package_commands! {
     plugin_set_data_limit(req: PluginDataLimitRequest);
     plugin_delete_data(req: PluginIdRequest);
     plugin_start_empty(req: PluginIdRequest);
+    plugin_sign_in(req: PluginIdRequest);
+    plugin_sign_out(req: PluginIdRequest);
     plugin_uninstall(req: PluginUninstallRequest);
     plugins_remove_all();
     plugins_repair_stop_list();
+    private_keys_retry();
+    private_key_add(req: PrivateKeyAddRequest);
+    private_key_remove(req: PrivateKeyRemoveRequest);
+    private_keys_start_anew(req: PrivateKeysAnewRequest);
 }
 
 /// The Plugins list's switch. Live telemetry's own sections read their status again after it
@@ -690,10 +750,17 @@ pub const PLUGIN_COMMAND_NAMES: &[&str] = &[
     "plugin_set_data_limit",
     "plugin_delete_data",
     "plugin_start_empty",
+    "plugin_sign_in",
+    "plugin_sign_out",
     "plugin_uninstall",
     "plugins_remove_all",
     "plugins_repair_stop_list",
     "plugins_kept_data",
     "plugin_delete_kept",
     "plugin_values",
+    "private_keys",
+    "private_keys_retry",
+    "private_key_add",
+    "private_key_remove",
+    "private_keys_start_anew",
 ];

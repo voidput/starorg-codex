@@ -37,14 +37,19 @@ sha2.workspace = true
 # data and evaluation only, with no request (`starorg_core::source::plugin_index`). The app
 # links this crate already.
 starorg-core.workspace = true
+# Signs the packages of the private plugin tests with a key made while the test runs
+# (src/testkeys.rs). Only with `test-packages`; already in the lock through starorg-net.
+ring = { version = "0.17", optional = true }
 
 [dev-dependencies]
 # Plugin storage tests.
 tempfile.workspace = true
+ring = "0.17"
 
 [features]
-# `Package::unsigned`, for tests: asked for by dev-dependencies only, never by a build.
-test-packages = []
+# `Package::unsigned` and `testkeys`, for tests: asked for by dev-dependencies only, never by a
+# build.
+test-packages = ["dep:ring"]
 
 [lints]
 workspace = true

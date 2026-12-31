@@ -9,6 +9,7 @@
   import PluginHead from './PluginHead.svelte';
   import PluginSection from './PluginSection.svelte';
   import PluginOptions from './PluginOptions.svelte';
+  import PackagePluginPage from './PackagePluginPage.svelte';
   import TelemetryPluginPage from './TelemetryPluginPage.svelte';
   import BridgePluginPage from './BridgePluginPage.svelte';
   import McpDesignDrafts from '@/components/settings/McpDesignDrafts.svelte';
@@ -46,7 +47,8 @@
     </Card.Content>
   </Card.Root>
   {#if id === MCP_PLUGIN && p.state.state !== 'unavailable'}<McpDesignDrafts />{/if}
-  {#if on || settingUp}
+  {#if p.package && p.state.state !== 'unavailable'}<PackagePluginPage {p} />
+  {:else if on || settingUp}
     <div class="grid gap-2">
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
       {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
