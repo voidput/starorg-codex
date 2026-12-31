@@ -11,12 +11,13 @@
    *   a paired device they move that device alone.
    * - A ring that has just opened takes no press for a moment: the second tap of a double tap would
    *   land on a slice the player has not read yet.
-   * - It closes to the first ring after CLOSE_MS without a press, and when the page changes.
+   * - It closes to the first ring after CLOSE_MS without a press, and when the page changes; never
+   *   under someone who is in it by keys or a screen reader.
    * - `cockpit-wheel-try` (the editor): a preview whose groups open; nothing else does anything.
    */
   import { getContext, tick, untrack } from 'svelte';
   import type { PageSlice, Slice, WheelMenuEl } from '@/lib/designer/panel';
-  import { isAction, isGroup, menuLayout, menuName, SAMPLE_PAGES, placedAt, ringAt, sliceIcon, withPages, type MenuCell } from '@/lib/designer/wheelMenu';
+  import { isAction, isGroup, menuLayout, menuName, SAMPLE_PAGES, placedAt, ringAt, sliceIcon, withPages, type MenuCell, type MenuPage } from '@/lib/designer/wheelMenu';
   import { WHEEL_CORNERS, wheelHit, wheelStep, wheelWord, type WheelSector } from '@/lib/designer/wheel';
   import { FACE_STACK } from '@/lib/designer/look';
   import { blockedBy, pageTarget, pagesTarget, pressLine, unreadable, type KeyFaceView, type PageNav, type PageTarget } from '@/lib/designer/keys';
@@ -53,7 +54,9 @@
   let path = $state.raw<readonly number[]>([]);
   let more = $state(0);
   /** Its slices with the pages of the design among them (a picture has a few of its own). */
-  const slices = $derived(withPages(el.items, nav?.().pages ?? (preview ? SAMPLE_PAGES : [])));
+  /** The pages by what a slice needs of them: a page turned is no new list, and lays nothing out anew. */
+  const pageKey = $derived(JSON.stringify((nav?.().pages ?? (preview ? SAMPLE_PAGES : [])).map((p: MenuPage) => ({ id: p.id, name: p.name, parent: p.parent, shared: p.shared }))));
+  const slices = $derived(withPages(el.items, JSON.parse(pageKey) as MenuPage[]));
   const ring = $derived(ringAt(slices, path));
   const inside = $derived(ring.path.length > 0);
   const title = $derived(ring.group?.label ?? el.label ?? '');
@@ -121,7 +124,7 @@
   let pointed = $state<number | null>(null);
   let focused = $state<number | null>(null);
   let pressed = $state<number | null>(null);
-  let slide = $state.raw<{ id: number; x: number; y: number; far: boolean; over: number | null; to: [number, number] } | null>(null);
+  let slide = $state.raw<{ id: number; touch: boolean; on: string; x: number; y: number; far: boolean; over: number | null; to: [number, number] } | null>(null);
   /** The last slide ended on a slice that has to be held. */
   let holdIt = $state<string | null>(null);
   let saidTimer: ReturnType<typeof setTimeout> | null = null;
@@ -172,11 +175,15 @@
   // ---- Moving between rings ---------------------------------------------------------------------------
   /** When the ring drawn now came: `FRESH_MS` after it a press may land. Not a state: nothing draws it. */
   let since = -Infinity;
+  /** A ring has come since it was drawn: from then on the first one is announced too. */
+  let moved = $state(false);
   const slots = () => [...(box?.querySelectorAll<HTMLElement>('[data-wheel-key]') ?? [])];
   const buttonOf = (i: number) => slots()[i]?.querySelector<HTMLElement>('button') ?? null;
 
   async function show(to: readonly number[], page = 0, at: 'first' | 'more' | number = 'first') {
     const had = !!box?.contains(document.activeElement);
+    cancelSlide();
+    moved = true;
     const byKeys = had && !!document.activeElement?.matches(':focus-visible');
     path = to;
     more = page;
@@ -200,9 +207,7 @@
     if (!(w > 0 && h > 0)) return 0;
     const r = ringAt(slices, up);
     const o = { wide, label: !!(r.group?.label ?? el.label), inside: up.length > 0 };
-    const all = r.items.map(menuName);
-    for (let p = 0; p < menuLayout(all, w, h, o).pages; p++) if (menuLayout(all, w, h, { ...o, page: p }).cells.some((c) => c.t === 'slice' && c.i === i)) return p;
-    return 0;
+    return Math.floor(i / menuLayout(r.items.map(menuName), w, h, o).per);
   }
   const home = () => {
     if (path.length || more) void show([]);
@@ -228,13 +233,16 @@
     home();
   }
 
-  // Closes by itself. A finger down, a slide or an open question keeps it.
+  // Closes by itself. A finger down, a slide or an open question keeps it, and so does the focus of
+  // someone who came by keys or a screen reader: the ring would go from under them.
   let held = false;
+  let byHand = true;
+  const busy = () => held || !!slide || controls.confirmOpen || (!!box?.contains(document.activeElement) && (!byHand || !!document.activeElement?.matches(':focus-visible')));
   let rest: ReturnType<typeof setTimeout> | null = null;
   function wake() {
     if (rest) clearTimeout(rest);
     rest = null;
-    if (path.length || more) rest = setTimeout(() => (held || slide || controls.confirmOpen ? wake() : home()), CLOSE_MS);
+    if (path.length || more) rest = setTimeout(() => (busy() ? wake() : home()), CLOSE_MS);
   }
   $effect(() => {
     void [path, more];
@@ -250,6 +258,7 @@
     const now = onPage;
     if (now === was) return;
     was = now;
+    untrack(cancelSlide);
     untrack(home);
   });
 
@@ -262,12 +271,24 @@
   let early = false;
   function downAny() {
     held = true;
+    byHand = true;
     early = performance.now() - since < FRESH_MS;
     holdIt = null;
     wake();
   }
+  /** The same for an engine with touch events only: the finger's start counts, not its lift. */
+  function touchAny(e: TouchEvent) {
+    if (e.touches.length !== 1) return;
+    byHand = true;
+    early = performance.now() - since < FRESH_MS;
+  }
+  /** The click `end` makes for a slide: looked at already. */
+  let bySlide = false;
+  const fresh = () => performance.now() - since < FRESH_MS;
   function clickAny(e: MouseEvent) {
-    if (e.detail !== 0 && (early || performance.now() - since < FRESH_MS)) {
+    if (!bySlide && e.detail === 0) byHand = false;
+    // A key or a screen reader (`detail` 0) has no start to look at, but no more time to read either.
+    if (!bySlide && (fresh() || (early && e.detail !== 0))) {
       e.stopPropagation();
       e.preventDefault();
       return;
@@ -277,7 +298,14 @@
     wake();
   }
   function keyDown(e: KeyboardEvent) {
+    byHand = false;
     wake();
+    // Before the key itself sees it: a held key goes down there, with no click.
+    if ((e.key === 'Enter' || e.key === ' ') && fresh()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if ((e.key === 'Escape' || e.key === 'Backspace') && inside) {
       e.preventDefault();
       e.stopPropagation();
@@ -302,8 +330,57 @@
   const slides = $derived(!!el.drag && opens && !!round);
   /** The slide that has just ended had left the hub: the click after it is no press of Back. */
   let slid = -Infinity;
-  function begin(id: number, x: number, y: number) {
-    slide = { id, x, y, far: false, over: null, to: [0, 0] };
+  /** The ring and the page a slide lies on: what it ends on must be what the player set out over. */
+  const where = () => `${ring.path.join('.')}|${lay?.page ?? 0}|${onPage}|${keys.length}`;
+  function begin(id: number, touch: boolean, x: number, y: number) {
+    slide = { id, touch, on: where(), x, y, far: false, over: null, to: [0, 0] };
+  }
+  /** Gives a slide up: it presses nothing, and its finger, still down, neither clicks nor swipes the page. */
+  function cancelSlide() {
+    const s = slide;
+    if (!s) return;
+    slide = null;
+    held = false;
+    early = true;
+    if (s.touch) return;
+    const done = (e: PointerEvent) => {
+      if (e.pointerId !== s.id) return;
+      if (e.type === 'pointerup') e.preventDefault();
+      off();
+    };
+    const off = () => {
+      for (const k of ['pointerup', 'pointercancel', 'pointerdown'] as const) window.removeEventListener(k, done, true);
+    };
+    for (const k of ['pointerup', 'pointercancel', 'pointerdown'] as const) window.addEventListener(k, done, true);
+  }
+  const sliding = $derived(slide !== null);
+  $effect(() => {
+    if (!sliding) return;
+    const hidden = () => document.visibilityState !== 'visible' && cancelSlide();
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !slide) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancelSlide();
+    };
+    const second = (e: TouchEvent) => e.touches.length > 1 && cancelSlide();
+    window.addEventListener('blur', cancelSlide);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('touchstart', second, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('blur', cancelSlide);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('touchstart', second, true);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  });
+  // Taken off the page mid-slide.
+  $effect(() => () => cancelSlide());
+  /** WebKit may tell of a lost capture before the release it belongs to: a turn later, the slide is still there only if none came. */
+  function hubLost(e: PointerEvent) {
+    const on = slide?.on;
+    setTimeout(() => slide && !slide.touch && slide.id === e.pointerId && slide.on === on && cancelSlide(), 0);
   }
   function moveTo(x: number, y: number) {
     if (!slide || !box || !round) return;
@@ -314,6 +391,7 @@
     slide = { ...slide, far: slide.far || Math.hypot(x - slide.x, y - slide.y) > SLOP_PX, over: hit !== null && hit < keys.length ? hit : null, to };
   }
   function end() {
+    if (slide && slide.on !== where()) return cancelSlide();
     const s = slide;
     slide = null;
     if (!s?.far) return;
@@ -328,28 +406,32 @@
     if (b.dataset.hold !== undefined) return say(s.over, 'Hold it to press');
     say(s.over);
     // The key's own press, as Enter on it: its rule, the gate and the question for a dangerous one all stand.
+    bySlide = true;
     b.click();
+    bySlide = false;
   }
   function hubDown(e: PointerEvent) {
-    if (!slides || !e.isPrimary || e.button !== 0 || performance.now() - since < FRESH_MS) return;
+    if (!slides || !e.isPrimary || e.button !== 0 || fresh()) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    begin(e.pointerId, e.clientX, e.clientY);
+    begin(e.pointerId, false, e.clientX, e.clientY);
   }
+  const hubMove = (e: PointerEvent) => slide && !slide.touch && slide.id === e.pointerId && moveTo(e.clientX, e.clientY);
   function hubUp(e: PointerEvent) {
-    if (!slide || slide.id !== e.pointerId) return;
+    if (!slide || slide.touch || slide.id !== e.pointerId) return;
     moveTo(e.clientX, e.clientY);
     // Said to the page it lies on: this was no swipe (DesignViewer.svelte `up`).
     if (slide.far) e.preventDefault();
     end();
   }
   // An engine that reports a finger as touch events only (swipePage.ts): the same slide from those.
-  const TOUCH = -1;
   function hubTouch(e: TouchEvent) {
-    const t = e.changedTouches[0];
-    if (!t) return;
     if (e.type === 'touchstart') {
-      if (slides && !slide && e.touches.length === 1 && performance.now() - since >= FRESH_MS) begin(TOUCH, t.clientX, t.clientY);
-    } else if (slide?.id === TOUCH) {
+      const t = e.changedTouches[0];
+      if (t && slides && !slide && e.touches.length === 1 && !fresh()) begin(t.identifier, true, t.clientX, t.clientY);
+      return;
+    }
+    const t = slide?.touch ? Array.from(e.changedTouches).find((x) => x.identifier === slide!.id) : undefined;
+    if (t) {
       moveTo(t.clientX, t.clientY);
       if (e.type === 'touchend') end();
     }
@@ -406,6 +488,7 @@
   bind:clientHeight={h}
   onkeydowncapture={keyDown}
   onpointerdowncapture={downAny}
+  ontouchstartcapture={touchAny}
   onpointerupcapture={() => (held = false)}
   onpointercancelcapture={() => (held = false)}
   onpointerover={(e) => (pointed = keyOf(e))}
@@ -432,11 +515,11 @@
       {/if}
       {#if round && inside}
         {#if opens}
-          <button type="button" class="cp-wm-hub" data-drag={slides || undefined} style:left="{round.cx}px" style:top="{round.cy}px" style:width="{round.hub * 2}px" style:height="{round.hub * 2}px" aria-label="Back from {title}" onpointerdown={hubDown} onpointermove={(e) => slide?.id === e.pointerId && moveTo(e.clientX, e.clientY)} onpointerup={hubUp} onpointercancel={() => (slide = null)} ontouchstart={hubTouch} ontouchmove={hubTouch} ontouchend={hubTouch} ontouchcancel={() => (slide = null)} onkeydown={once} onclick={hubClick}>{@render hubWords()}</button>
+          <button type="button" class="cp-wm-hub" data-drag={slides || undefined} style:left="{round.cx}px" style:top="{round.cy}px" style:width="{round.hub * 2}px" style:height="{round.hub * 2}px" aria-label="Back from {title}" onpointerdown={hubDown} onpointermove={hubMove} onpointerup={hubUp} onpointercancel={cancelSlide} onlostpointercapture={hubLost} ontouchstart={hubTouch} ontouchmove={hubTouch} ontouchend={hubTouch} ontouchcancel={cancelSlide} onkeydown={once} onclick={hubClick}>{@render hubWords()}</button>
         {/if}
       {:else if round}
         <!-- svelte-ignore a11y_no_static_element_interactions: a slide from here is the second way to press a slice; every slice is a button of its own. -->
-        <span class="cp-wm-hub" data-drag={slides || undefined} style:left="{round.cx}px" style:top="{round.cy}px" style:width="{round.hub * 2}px" style:height="{round.hub * 2}px" onpointerdown={hubDown} onpointermove={(e) => slide?.id === e.pointerId && moveTo(e.clientX, e.clientY)} onpointerup={hubUp} onpointercancel={() => (slide = null)} ontouchstart={hubTouch} ontouchmove={hubTouch} ontouchend={hubTouch} ontouchcancel={() => (slide = null)}>{@render hubWords()}</span>
+        <span class="cp-wm-hub" data-drag={slides || undefined} style:left="{round.cx}px" style:top="{round.cy}px" style:width="{round.hub * 2}px" style:height="{round.hub * 2}px" onpointerdown={hubDown} onpointermove={hubMove} onpointerup={hubUp} onpointercancel={cancelSlide} onlostpointercapture={hubLost} ontouchstart={hubTouch} ontouchmove={hubTouch} ontouchend={hubTouch} ontouchcancel={cancelSlide}>{@render hubWords()}</span>
       {/if}
       {#if form}
         {#each keys as k, i (i)}
@@ -473,5 +556,5 @@
       {/if}
     </div>
   {/key}
-  <span class="cp-sr" role="status">{inside && opens ? `${title}: ${ring.items.length} slices. Escape goes back.` : ''}</span>
+  <span class="cp-sr" role="status">{inside && opens ? `${title}: ${ring.items.length} slices. Escape goes back.` : moved && opens ? `First ring: ${ring.items.length} slices.` : ''}</span>
 </div>

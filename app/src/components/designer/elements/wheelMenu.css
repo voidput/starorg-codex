@@ -21,6 +21,9 @@
 }
 .cp-wm-hub[data-drag] {
   touch-action: none;
+  /* A drag from here selects no words: the next one would begin as a drag of that selection. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 button.cp-wm-hub {
   border: 1.5px solid var(--look-accent);

@@ -181,9 +181,10 @@ ready-made ones: **Pages wheel** (the pages of whatever design it is on, those u
   page, sends nothing to the game. The centre says what the slice under the finger does, and goes one ring
   back. Arrow keys go round, Enter presses, Escape or Backspace goes back.
 - **Slide** (a tick box, on for a new one): press the centre, slide to a slice, let go. Letting go in the
-  centre or outside the wheel does nothing. A slice that has to be held is never pressed by a slide, and a
+  centre or outside the wheel does nothing. Escape, a second finger or a page that turns gives the slide up. A slice that has to be held is never pressed by a slide, and a
   dangerous one asks as always.
-- It goes back to its first ring after 8 seconds without a press (not while it asks you something), and when
+- It goes back to its first ring after 8 seconds without a press (not while it asks you something, nor under someone in it by
+  keys or a screen reader), and when
   the page changes.
 - **Room**: every slice stays 44 px or more by touch. Where they would be smaller the wheel shows fewer and a
   **More** slice; the editor says so. Where the place is far from square the slices stand in rows.
