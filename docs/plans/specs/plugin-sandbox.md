@@ -2,7 +2,7 @@
 title: "Plugin sandbox (2.3): WebAssembly plugins, first for the relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Plugin sandbox (2.3): WebAssembly plugins, first for the relay
@@ -35,7 +35,8 @@ refuters with a fresh context, 36 findings, none refuted) is worked in as well: 
 sharing, the lock after a final close, who reads the room id, the gate on the session, and the
 phases. Research items were not repeated. **Amended on 2026-12-29** (section 22): several
 plugins, grants for the log stream, named hosts, storage and signals, and install from a file;
-the older rules it replaces are listed in 22.1. Not yet on `main`:
+the older rules it replaces are listed in 22.1. **Amended on 2026-12-30** (22.15): private
+plugins, signed with a key the user added, and two additions to api `"1"`. Not yet on `main`:
 the Need help key's reasons (`local/2.3`: `8a4652ab`, `fb990152`, `dce96ed4`), which add a closed
 list of seven host-worded reasons and are host code in the slot.
 
@@ -230,7 +231,7 @@ audit list as a denial.
 | `ws_open` | `user_origin` with `ws` | no argument: the host uses the saved address and the path `/ws`; refused in mode `idle`; held back until the reconnect floor (section 7); **(12-28)** refused while the final-close lock holds (section 9) |
 | `ws_send {text}` | same | text only, size and rate caps; in mode `view` one a connection |
 | `ws_close` | same | - |
-| `http_post {id, route: "exchange", verifier}` | `user_origin` with `auth` | only while a sign-in waits for its exchange, once; `verifier` is 43 to 128 characters of `A-Za-z0-9-._~` and its S256 equals the challenge of this sign-in. The host adds the code and posts to `/auth/exchange` |
+| `http_post {id, route: "exchange", verifier}` | `user_origin` with `auth`; **(12-30)** or `sign_in` with a named host (22.15.8) | only while a sign-in waits for its exchange, once; `verifier` is 43 to 128 characters of `A-Za-z0-9-._~` and its S256 equals the challenge of this sign-in. The host adds the code and posts to `/auth/exchange` |
 | `http_post {id, route: "refresh"}` | same | only with a stored token, which the host puts in the header; no body; posts to `/auth/refresh` |
 | `sign_in_open {challenge}` | `sign_in` | once per `sign_in` event, within 120 s of it; `challenge` is exactly 43 base64url characters; the host adds the port and the state and opens `<address>/auth/login?...` itself |
 | `secret_set {name: "token", value}` | `secrets` | the shape of a client token (three base64url parts, at most 4096 bytes, `crates/starorg-relay/src/secret.rs:112-140`), **and** the value stands in the last 200 answer to this instance's own `http_post` |
@@ -259,7 +260,7 @@ The fields:
 
 | Event | Fields |
 |---|---|
-| `start` | `mode` (`publish`, `publish_receive`, `view`, `idle`), `settings {room, name?, room_id?}`, `secrets {token?, pass?, invite?}` (not both `pass` and `invite`), `random` (64 lowercase hex), `app_version`, `api` (`"1"`) |
+| `start` | `mode` (`publish`, `publish_receive`, `view`, `idle`), `settings {room, name?, room_id?}`, `secrets {token?, pass?, invite?}` (not both `pass` and `invite`), `random` (64 lowercase hex), `app_version`, `api` (`"1"`). **(12-30)** `game_running?` and `options`: 22.15.6 |
 | `stop` | `reason` |
 | `timer` | `slot` (0 to 7) |
 | `frame` | none; the filtered frame is the body, empty when the group is off |
@@ -295,7 +296,7 @@ The fields:
 | `group_off` | a group turned off while another stays on |
 | `host_session` | the leave clock, the launch settle, the rejoin when the game comes back, the answer to "Reconnect to the last room?" |
 | `final_close` | the relay closed with 1008, 4401, 4403 or 4409 |
-| `settings_change` | a changed address, room, name in the room or room password |
+| `settings_change` | a changed address, room, name in the room or room password. **(12-30)** One of the plugin's own switches (22.15.6) |
 | `sign_in_change` | a pasted token, a new browser sign-in while connected, Sign out, Remove saved sign-in |
 | `try_again` | Try again |
 | `switched_off` | the plugin's switch off |
@@ -1709,6 +1710,7 @@ of them.
 |---|---|---|
 | `log_events` | `seq`, `dropped`, `items[]` of `{kind, t_ms?, data?}` (at most 64 an event) | none |
 | `log_lines` | `level` (`redacted` or `raw`), `seq`, `lines`, `dropped`, `cut`, `held_back` | the lines, joined by a line feed, UTF-8 |
+| **(12-30)** `game` | `running`: the game was started or closed (22.15.6) | none |
 
 - A batch is at most 256 lines and 256 KiB (so the 250 ms deadline of section 7 holds); at most
   4 batches a second; at most 8 batches wait for a plugin. Over that the oldest waiting batch is
@@ -1881,7 +1883,7 @@ then, in Rust, before anything is written:
 `install` has no argument that says "confirmed". The window shows the same words in its review,
 but nothing its script sends can stand for a yes. Cancel in either dialog installs nothing.
 
-**Stored.** `installed.toml`, **format 2**. Per plugin: `version`, `sha256`, `capabilities`
+**Stored.** `installed.toml`, **format 2** (**(12-30)** now 3, with one more origin: 22.15.3). Per plugin: `version`, `sha256`, `capabilities`
 (the grants given, as strings: `log:redacted`, `net:api.example.org`,
 `net:hooks.example.com/in/abc/`, `storage:65536`, and today's `shared:frame` and so on), and
 new: `off` (grants given and switched off), `origin` (`index` or `file`), `listed` (false for
@@ -2253,7 +2255,7 @@ S9b)** One ignored test, `real_logs`, reads the newest logs of the folder in
 | `update_compares_with_what_was_given`, `declined_level_is_not_raised_by_update` | each kind of "more"; less asks nothing; off carries over; a manifest that still asks `raw` leaves `log:events` as it is and shows no `raw` dialog |
 | `update_asks_again_for_player_data_with_a_way_out` | an update with the same grants shows the louder dialog with the new-code sentence, and the `raw` dialog when `raw` is on; cancel keeps the old version |
 | `log_level_switch` | off and down at once; up only through the dialogs; the instance restarts; the service refuses the old level |
-| `installed_toml_format_2`, `a_damaged_installed_list_stops_all_and_is_kept` | the new fields round-trip; format 1 and an unknown key are `Corrupt`; the file is not overwritten |
+| `installed_toml_format_3`, `a_damaged_installed_list_stops_all_and_is_kept` | the new fields round-trip; formats 1 and 2 and an unknown key are `Corrupt`; the file is not overwritten |
 | `uninstall_removes_one_id` | package, grants and secrets of that id; another plugin untouched; the day count stays. **(12-29, second)** Its saved data follows the answer: `uninstall_keeps_or_deletes_data_as_answered` (the command has no default; keep leaves the key-value file and the database and lists them; delete removes both; a reinstall finds kept data and applies the schema rule) |
 | **(12-29, second)** `data_limit_is_the_users` | install gives min(asked, 50 MiB); an update that asks more leaves it; the command clamps to used..row ceiling..10 GiB; nothing else writes it |
 | **(12-29, second)** `lines_for_data_values_content_memory` | each has its line in the words of 22.9.2, 22.10, 22.11, 22.12; memory only above 16 MiB |
@@ -2970,3 +2972,331 @@ programs under Wine. Two tests fail there and only there, `free_space_of_a_folde
 keeps a deleted file in its folder until the last reader closes it. **Only a Windows PC or the CI job can show:** the free-space reading, the
 MSVC build, real scanner locks, the file and question dialogs, the app window, and downloads with
 Windows' own certificates.
+
+### 22.15 Private plugins (amendment of 2026-12-30)
+
+A plugin that is not published and that StarOrg never sees: its author makes a signing key, adds
+the public half to the app on their own PC, and installs the signed file there. For somebody who
+connects the app to a server of their own. Built behind the feature `sandbox`, like all of this
+section; sign-in is in 22.15.8, the page and the tools in 22.15.11.
+
+**What stays as it was.** A file without a signature is refused. No repository can be added: a
+file the user picks is the only source. No package draws anything or calls the system. The id
+prefix `tools.starorg.` belongs to this app's own plugins.
+
+**Owner's decisions (2026-12-30).**
+
+| Question | Decision |
+|---|---|
+| Who sees it | Only with Developer tools on |
+| How many | Two slots |
+| `log = "raw"` | Never for a private plugin; `redacted` at most |
+| A PC without a system keyring | No private plugins there |
+| Removing a key | Uninstalls what it signed; whether the saved data stays is asked |
+| Words from the package | None are shown. The user's name for the key and the package's own id are |
+| The same version with other bytes | Allowed, as an update with a full review |
+| The way back from a sign-in, and the form of the exchange | Declared in the manifest (22.15.8) |
+| Microsoft Store build | Off, by a constant |
+| Blocking a key id from StarOrg's list | Not in this work (22.15.9) |
+
+#### 22.15.1 Two slots, and the slot's id as an alias
+
+The registry is closed at the start (22.2), so a private plugin gets a place that was there
+already: the rows `tools.starorg.private1` and `tools.starorg.private2`, the same in every build.
+A row has a stub manifest, no keys and no repository. It counts as a third party's.
+
+**Everything in the app knows the slot's id only**: the registry, `installed.toml`, the folders of
+packages and data, day counts, the audit list, Activity, the diagnostics report, `PluginInfo`, the
+switches in `config.toml`. The package's own id (`com.example.bridge`) is in the signed file and in
+`private.toml`, and is shown by a review, the system dialogs and the command `private_keys`, which
+only the main window may call. So it is in no log, report, stream or request, because nothing that
+writes one has it. Test `private_id_is_in_no_output` plants a made-up id, key name and text and
+looks for them.
+
+A slot is taken while a plugin is installed in it **or saved data of one is kept in it**. Kept data
+is never handed to another plugin and never deleted for one. A new plugin in a freed slot starts
+with every switch off and nothing saved.
+
+#### 22.15.2 The keys: `plugins/private.toml`
+
+```toml
+mac = "<64 hex>"                    # HMAC-SHA-256 of every byte after this line
+format = 1
+counter = 7                         # one more at every write
+
+[[key]]
+id = "0123456789ABCDEF"
+key = "RW..."                       # the public key line of minisign
+label = "my key"                    # the user's words
+added = "2026-12-30T12:00:00Z"
+
+[[plugin]]                          # one for each id that was ever installed
+slot = "tools.starorg.private1"     # only while it is installed or its data is kept
+own_id = "com.example.bridge"
+key = "0123456789ABCDEF"            # the first key that installed this id
+key_sha256 = "<64 hex>"             # of that whole public key
+floor = "0.3.1"                     # the highest version that was installed
+floor_sha256 = "<64 hex>"
+unverified = true                   # only after "start anew", see below
+```
+
+- The key of the MAC and the last counter are in the system's keyring (one entry). A file that
+  does not fit them, does not parse, is an older copy, or is gone while the keyring has an entry,
+  counts as **no keys**: every private plugin stops (`private_keys_unreadable`) and nothing is
+  written over by itself. "Start the list of keys anew" is the user's answer to it: a system
+  dialog, all keys removed, all private plugins uninstalled, the data kept or deleted as answered.
+  The rows that still read stay, as `unverified`: nobody vouches for them, so one that names
+  another key or a higher floor does not refuse an install for good. The review says it in a box of
+  its own, and the user's yes replaces the row. Saved data whose slot no row names any more goes to
+  no plugin; the dialog and the page say that instead of "it is there again".
+- **The keyring may ask the user for a password**, for as long as they take. It is read on a thread
+  of its own; whoever asks waits 2 s at most, once, and gets `needs_keyring`. When the answer comes
+  the plugin host looks again and the plugins start. A keyring that said no is asked again only by
+  something the user does: **Try again** (`private_keys_retry`), adding a key, an install. Reading
+  the page never brings the prompt back.
+- At most 4 keys. The app updater's key and every key of a compiled-in row are refused.
+- **An id belongs to the first key that installed it**, also after an uninstall and after the key
+  was removed. Another key's package with that id is refused. The 8 bytes of a key id can be chosen
+  by whoever makes a key, so the whole key counts (`key_sha256`): one with the id of a known key is
+  not added, and the dialog that adds a key shows its fingerprint.
+- **No version below `floor`** comes back, also after an uninstall. The same version with other
+  bytes is an update and its review says so: an author rebuilds without a new number, and there is
+  no published list that could tie a version to one file.
+- An id is refused when it is under a reserved prefix or is the id of any plugin of this app.
+- A key can be removed, and the list started anew, also when `installed.toml` does not read. What
+  could not be uninstalled then is said, and does not run without its key.
+
+**Adding a key** needs Developer tools and a yes in a system dialog that the backend opens; the
+command has no field for a yes. The dialog names the key and says whose code it lets in, that
+StarOrg has not checked it and cannot stop it, and that a key somebody else sent is not to be
+added. **Removing one** asks the same way and uninstalls what it signed. The dialog is a yes or a
+no; whether the saved data stays is an argument the command cannot do without, and the dialog's
+button names it.
+
+#### 22.15.3 The package
+
+One path in: the bundle reader, the package reader, the limits and the engine of every package
+(22.6). The signature is checked with the user's keys only for a file whose key id is no
+compiled-in row's, and a file from a key that is not on this PC is refused before its manifest is
+read. Then the **private maximum** stands where a slot's ceiling stands
+(`within_private_maximum`):
+
+| Capability | A private plugin |
+|---|---|
+| `kind` | `sink` |
+| `depends` | nothing, or Live telemetry as `requires` |
+| `log` | up to `redacted` |
+| `net` | up to 2 entries; a host where anybody can have a place needs a path of its own |
+| `storage`, `data` | up to 1 MiB; up to 10 GiB, with 50 MiB until the user raises it |
+| `sign_in`, `secrets` | yes, at one of its own hosts (22.15.8), or it is not installed; `token` only |
+| memory, module | 16 MiB, 1 MiB |
+| bytes sent a day | 16 MiB (proposal: no use is measured) |
+| everything else | never: `raw`, `user_origin`, `shared`, `team`, `values`, `content`, more `memory`, `signals`, `actions`, `hid`, `publish`, `screen`, `frames`, `trusted`, another signal source |
+
+A new capability is refused until somebody adds it here: the function names every field.
+
+`installed.toml` is **format 3**: `origin` can be `private`, and the signer is then a key of the
+user's. The entry must agree with `private.toml` in version, bytes, key and slot, or the plugin does
+not start (`not_the_installed`): the grants of an entry are as open to other programs as those of
+every plugin (22.5), but what code runs is not. The package is held to the maximum again at every
+start.
+
+#### 22.15.4 The review
+
+As for every package (22.5), with these differences:
+
+- First, in a box: "Private plugin. StarOrg has not seen or checked this file. It is signed with
+  your key "my key" (0123456789ABCDEF)." Then its own id, version and the start of its hash.
+- **Every** install and update ends in a system dialog, also without the pair of player data and a
+  way out. With the pair the louder dialog comes as well.
+- The row's name is "Private plugin 1".
+
+#### 22.15.5 States, and the official list
+
+The official list has no say: it is not read for a private slot, no request names one, and no
+block, withdrawal, minimum or age of the list stops one. `min_app` holds, at the install and at
+every start. A damaged `installed.toml` stops private plugins like all. So does a damaged
+`index-state.json` in an app with a row for the official list's plugins; an app without one does
+not read that file, because it could not repair it either (the fresh list would have nothing to
+answer for).
+
+| State | When |
+|---|---|
+| `needs_developer_tools` | Developer tools was turned off: stopped at once, and nothing is deleted. On again, it goes on without a question |
+| `needs_keyring` | the keyring does not answer |
+| `private_keys_unreadable`, `private_keys_not_opened` | see 22.15.2; the second is a file that another program holds |
+| `private_key_gone` | its key is not on the list |
+| `not_the_installed` | the entry and the list of keys do not agree |
+
+`plugins_list` leaves an empty private row out while Developer tools is off, and says nothing of
+sandboxed plugins at all when no other row is there, no list of keys and no kept data: a key and
+saved data can always be taken away. While it is off and there is no list the keyring is not asked.
+What a row "is used by" names a private plugin only while one is installed there and shown.
+
+In the Microsoft Store build (`PRIVATE_IN_STORE`, a constant) the rows are `Unavailable`, the
+commands refuse, and neither `private.toml` nor the keyring is read.
+
+#### 22.15.6 Two additions to api `"1"`, for every sandboxed plugin
+
+- **The game.** `start.game_running` and the event `game {running}`, both only with `log` at any
+  level. The log cannot say it: a crash writes no line. The log service asks the process list at
+  its 5 s look, on a thread of its own, and tells a change once. `game_running` is absent when it is
+  not known (no folder of the game is set).
+- **Its switches.** `start.options`: every bool setting of the row's stub (at most 16) and its
+  value now, never one a package declares by itself. A change ends the instance with `stop
+  settings_change` and a fresh one gets the new values. The private rows have one: **Sharing**,
+  off at first. It tells the plugin what the user wants; what holds a plugin back is its grants
+  and its own switch.
+
+#### 22.15.7 Threats
+
+| Threat | What stands against it |
+|---|---|
+| Somebody is talked into adding a stranger's key | The private maximum: the redacted log, never the raw one, to two named hosts, with a day's cap. Developer tools, and a system dialog whose last line names this case |
+| A private key is stolen | Nothing installs or updates by itself. The user removes the key, which uninstalls, and signs again with a new one |
+| A package made to do harm | The same reader, limits and engine as every package; no signature by a known key, no look at the manifest |
+| Another program, or a restored backup, plants a key or brings an old file back | The MAC and the counter, whose key is in the keyring. **Not covered:** a program that runs as the user and may read the keyring can do what the app can |
+| A plugin starts a sign-in, or keeps something else as one | One press of Connect opens the browser once, within 2 minutes; `secret_set` takes only what stands in the answer of this sign-in |
+| Another program on the PC takes the way back from the browser | The port is random and closed after one answer; path and state must be right; the code is worth nothing without the verifier, which only the plugin has |
+| A private id, host or key name gets out | The alias of 22.15.1; no request for the official list names a slot |
+| A private plugin passes as StarOrg's | No word of the package is shown; third party; its id cannot begin with `tools.starorg.` |
+| One private plugin reads another's data | Files, counts and secrets hang on the slot's id; a slot with kept data is not free |
+| A damaged list is used to get rid of the floor | Starting anew keeps the rows it can still read. A list that is truly gone takes its floors with it; its plugins are uninstalled then |
+
+#### 22.15.8 Sign-in at a named host, and what is kept
+
+A plugin without `user_origin` signs in at a host it names. The table is in the manifest
+(`Rule::SignIn`):
+
+```toml
+[capabilities]
+net     = ["api.example.org"]
+sign_in = true
+secrets = ["token"]
+
+[sign_in]
+host       = "api.example.org"     # one of `net`
+login      = "/auth/login"         # opened in the browser
+token      = "/auth/token"         # the one POST that turns the code into a sign-in
+callback   = "/api/demo/callback"  # the way back on this PC; left out: "/cb"
+token_body = "form"                # or "json": code and verifier
+```
+
+Login and exchange must be under the host's path in `net`, when it has one. The table without
+`sign_in = true`, or beside `user_origin`, is refused. `sign_in` or `secrets` without the table
+parses (the relay signs in at the user's address), but a private package like that is refused at the
+review and at the start.
+
+**The way through.**
+
+1. The user presses **Connect** (`plugin_sign_in`). The plugin gets `sign_in` with 32 random bytes.
+   Nothing else makes that event.
+2. `sign_in_open {challenge}` counts once for a press, within 120 s. The host makes the state,
+   listens on `127.0.0.1` at a random port and opens `https://<host><login>?port=..&state=..&challenge=..`.
+   Without a press it is refused and counted (`sign_in:no_click`, `sign_in:click_too_old`).
+3. The host takes one request at the declared path with the right state. It keeps the code; the
+   plugin hears `sign_in_result`.
+4. `http_post {route: "exchange", verifier}` goes out once. The verifier must fit the challenge; a
+   wrong one uses the sign-in up. The host adds the code. Address check, day's cap and size caps are
+   those of `http_send` (22.4.2). `refresh` is `refused`: the table names no path for it.
+5. `secret_set` is taken only if the value stands in the 200 answer of this instance's exchange.
+   What is refused is counted (`secrets:not_from_the_exchange`), at most 6 a minute are looked at.
+
+**What the plugin sees:** the answer, so its token, because it must send it. Never the code, the
+state, the port or the address.
+
+**What is kept** is one keyring entry for each slot, name and host, named by a hash
+(`plugin-secret-<32 hex digits>`). There is no file in its place. `plugins/secrets/<slot>.json`
+lists those hashes, so that every entry can be found again and deleted; it says nothing of a host.
+`start.secrets.token` is there only with `secrets`, for the host the table names and `net` still
+covers. A new version that signs in elsewhere gets nothing, and the old entry is deleted.
+
+**Disconnect** (`plugin_sign_out`) is the app's. It works with the plugin off, blocked or failed,
+ends a sign-in that is under way, and starts a running plugin afresh (`stop sign_in_change`).
+Uninstall and key removal delete the entries too, also when the saved data stays. Each does all of
+its steps, also after one failed, and says what failed. A keyring that does not delete is said in
+an error. The list of hashes then has a mark, written before the first deletion: until a new
+sign-in is kept, the plugin gets nothing, also after a restart, and each start of it tries the
+deletion again.
+
+`plugins_list` says `signed_in`, never of whom or where, and `sign_in_phase`: `none`, `waiting`,
+`refused` or `failed` (over 150 s in one step counts as that). It is the host's own view, and a new
+list goes to the windows when either changes, or when the first value is saved. A browser that does not open is told to the
+plugin as `listen`: api `"1"` has no code of its own for it.
+
+The two services (`services/signin.rs`, `services/secrets.rs`) know nothing of private plugins; the
+relay adapter (S9c) can use them with its own address.
+
+#### 22.15.9 Open (recommended answer first)
+
+1. **StarOrg can block a key id:** yes, after the first use. The list is read whole and compared on
+   the PC, so nothing is sent; the 7-day rule would then hold for private plugins with a way out.
+2. **Bytes a day:** 16 MiB until a real use is measured.
+3. **The process look on Windows:** what it costs every 5 s is not measured on a real PC.
+
+#### 22.15.10 Tests
+
+| Test | Shows |
+|---|---|
+| `private_keys_round_trip`, `a_changed_key_file_counts_as_no_keys`, `an_older_key_file_is_refused` | the file, its MAC and its counter |
+| `an_id_is_pinned_to_its_first_key`, `a_reserved_or_compiled_in_id_is_refused`, `the_updater_key_and_slot_keys_cannot_be_added`, `every_id_of_this_app_is_reserved` | whose id it is |
+| `floor_survives_uninstall_and_key_removal`, `lower_version_is_refused_same_version_is_reviewed` | no way back to an older version |
+| `private_maximum_table`, `raw_is_never_private`, `no_user_origin_shared_team_in_private`, `net_count_and_shared_host_rules` | each key: allowed, above, never |
+| `private_install_needs_developer_tools_key_and_dialog` | in the host and through the app's commands |
+| `developer_tools_off_stops_private_plugins`, `removing_a_key_uninstalls_what_it_signed` | |
+| `no_request_names_a_private_slot`, `a_private_slot_is_never_listed_or_held` | the official list has no say and hears nothing |
+| `private_id_is_in_no_output` | lists, `Debug`, errors, audit, Activity, the report, file names; `nothing_that_sends_names_the_plugin_values` for the code that serves or sends |
+| `two_private_plugins_share_nothing`, `a_freed_slot_hands_nothing_to_the_next_plugin` | |
+| `an_id_is_pinned_to_the_whole_key`, `a_row_nobody_vouches_for_can_be_overruled`, `a_false_row_of_a_damaged_key_list_can_be_overruled`, `data_without_an_owner_is_not_promised_back` | twin key ids, and starting anew |
+| `a_keyring_that_waits_for_the_user_holds_nobody_up`, `a_keyring_that_waits_for_the_user_holds_up_no_other_plugin`, `try_again_asks_the_keyring_and_starts_what_waits` | the keyring's prompt |
+| `a_key_goes_also_when_the_installed_list_does_not_read`, `a_removal_does_every_step`, `a_sign_out_outlasts_a_restart` | what is taken away is gone |
+| `what_can_be_taken_away_is_never_hidden`, `an_empty_slot_uses_nothing`, `without_listed_slots_the_stop_list_is_not_read` | 22.15.5 |
+| `the_window_is_told_what_only_the_page_shows`, `the_page_is_told_how_a_sign_in_ends` | the page follows by itself |
+| `private_slots_fit_the_totals`, `private_is_off_in_the_store_build` | |
+| `sign_in_only_by_the_users_click`, `connect_opens_the_browser_and_nothing_else_does` | 22.15.8, step 1 and 2; the second over the real engine |
+| `sign_in_goes_only_to_a_granted_host`, `callback_takes_only_the_declared_path_and_state` | |
+| `exchange_is_once_and_checks_the_verifier`, `exchange_body_form_and_json` | |
+| `secret_set_only_from_the_exchange_answer`, `secrets_are_per_slot_and_host`, `no_secret_in_debug_or_audit` | |
+| `sign_out_works_with_the_plugin_stopped`, `disconnect_deletes_the_sign_in_whatever_the_plugin_does`, `uninstall_and_key_removal_delete_secrets` | with a keyring that refuses, too |
+| `a_sign_in_without_a_host_is_not_installed`, `a_named_sign_in_is_said_with_its_host` | the review |
+| `game_stop_is_told_once`, `start_says_whether_the_game_runs`, `an_option_change_restarts_with_the_new_value`, `options_hold_only_declared_keys` | 22.15.6 |
+
+#### 22.15.11 The page, the tools and the sample
+
+**The page** (Settings > Add-ons > Plugins). Every word on it is the app's own.
+
+- `PrivatePlugins.svelte`: the keys, the form that adds one, and Install from a file; under it the
+  rows of what is installed. It is there when a private row is, or a key to take away (22.15.5). A
+  name for a key has 40 characters, there as in the host. The form refuses the
+  private half of a key before it is sent to the backend.
+- `PluginReviewDialog.svelte`: the boxed standing, the louder line of the picked log level, one line
+  for each grant ("New" at an update), the buttons of widgets with their real actions, the own id,
+  the key and the first 12 digits of the hash, as the system's dialog shows them. No log level is
+  picked for the user. Closing it is `plugin_review_cancel`.
+- `PackagePluginPage.svelte`: the page of any sandboxed plugin, the same with the switch off.
+  `lib/pluginPackages.ts` says for each state code what the user can do; a test holds its codes to
+  `PackageState::code`. The sign-in's text is `sign_in_phase`; the page has no clock of its own. It
+  reads the list again when it opens and before Uninstall asks. "What it may do" reads the installed package's grants, not the row's.
+- `PackageNotices.svelte`: Repair and Remove all. `SavedDialog.svelte`: keep or delete, with neither
+  picked. `KeptData.svelte`: the data of removed plugins.
+- A "Cancel" in a system dialog (`cancelled`) is said as "Nothing was changed", never as an error.
+- Mock: `&plugins=private&private=<scenario>` (`mock-private-plugins.ts`), rendered in every state
+  by `app/scripts/render-private-plugins.cjs`.
+
+**The tools** ([the guide](../../private-plugins.md)). `scripts/private-plugin.mjs` makes a key,
+packs and signs a folder, and checks a zip. Keys and signatures come from the Tauri CLI that signs
+the app's releases; its `.pub` file is the key text once more in base64, which `PublicKeyLine::parse`
+takes. Packing and checking is `app/src-tauri/examples/private-plugin.rs`: the app's own
+`read_bundle`, `read_private_package`, `private::LIMITS` and `Module::load_capped`, with no network,
+no keyring and no settings.
+
+**The sample**, `examples/private-plugin`: WebAssembly text with `log = "events"` and 4 KiB of
+storage. It counts what happens in the game. It has **no cockpit panel and no live value**: the
+private maximum has neither `content` nor `values` (22.15.3). What shows is its state word on its
+row and the size of what it saved.
+
+| Test | Shows |
+|---|---|
+| `the_sample_plugin_installs_and_counts` | key, review, install, switch, option, events of a real log reader, storage across a restart |
+| `the_packed_sample_installs_and_counts` (needs `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_PUB`) | the same for a zip of the packer, so for a signature of the Tauri CLI |
+| `app/tests/pluginpackages.test.ts` | words for every state and grant, the groups, the mock |

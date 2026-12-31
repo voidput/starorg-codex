@@ -26,11 +26,11 @@ pub fn slot(id: &'static str, sent_per_day: u64) -> SlotDef {
     SlotDef {
         id,
         stub: "",
-        source: starorg_core::source::plugin_index::PluginSource {
+        source: Some(starorg_core::source::plugin_index::PluginSource {
             id,
             owner: "example",
             repo: "example",
-        },
+        }),
         keys: &[],
         adapter: Adapter::None,
         memory: DEFAULT_MEMORY,
@@ -62,6 +62,8 @@ struct Script {
     seen: Arc<Mutex<Vec<EventKind>>>,
     say: Arc<Mutex<Vec<Action>>>,
     data: Arc<Mutex<Option<StartData>>>,
+    game: Arc<Mutex<Option<bool>>>,
+    token: Arc<Mutex<Option<String>>>,
 }
 
 impl Script {
@@ -71,8 +73,17 @@ impl Script {
         if !matches!(e.kind, EventKind::Timer { .. } | EventKind::Start { .. }) {
             lock(&self.seen).push(e.kind.clone());
         }
-        if let EventKind::Start { data, .. } = &e.kind {
+        if let EventKind::Start {
+            data,
+            game_running,
+            secrets,
+            ..
+        } = &e.kind
+        {
+            let token = secrets.as_ref().and_then(|s| s.token.clone());
+            *lock(&self.token) = token.map(|t| t.0);
             *lock(&self.data) = *data;
+            *lock(&self.game) = *game_running;
         }
         let mut say = std::mem::take(&mut *lock(&self.say));
         say.push(Action::TimerSet {
@@ -117,6 +128,17 @@ impl Rig {
         grants: &[&str],
         change: impl FnOnce(Vec<Box<dyn Service>>) -> Vec<Box<dyn Service>>,
     ) -> Rig {
+        Rig::signing_in(services, slot, grants, None, change)
+    }
+
+    /// For a package that signs in at a host it names.
+    pub fn signing_in(
+        services: &Services,
+        slot: &SlotDef,
+        grants: &[&str],
+        sign_in: Option<SignIn>,
+        change: impl FnOnce(Vec<Box<dyn Service>>) -> Vec<Box<dyn Service>>,
+    ) -> Rig {
         let audit: Arc<Mutex<Vec<String>>> = Arc::default();
         let changed = Arc::new(AtomicUsize::new(0));
         let (a, c) = (audit.clone(), changed.clone());
@@ -130,6 +152,7 @@ impl Rig {
                 schema: 3,
             }),
             values: declared(),
+            sign_in,
         };
         let clock = Arc::new(TestClock(Mutex::new((Instant::now(), T0))));
         let script = Script::default();
@@ -144,6 +167,7 @@ impl Rig {
             clock: clock.clone(),
             random: Box::new(|| Some("0".repeat(64))),
             app_version: "2.3.0".into(),
+            options: Default::default(),
             on_denied: Arc::new(move |scope, what| lock(&a).push(format!("{scope}:{what}"))),
         })
         .unwrap();
@@ -191,6 +215,16 @@ impl Rig {
     /// What `start` said of its database.
     pub fn data(&self) -> Option<StartData> {
         *lock(&self.script.data)
+    }
+
+    /// The sign-in `start` handed it.
+    pub fn token(&self) -> Option<String> {
+        lock(&self.script.token).clone()
+    }
+
+    /// What `start` said of the game.
+    pub fn game(&self) -> Option<bool> {
+        *lock(&self.script.game)
     }
 
     pub fn stop(&mut self) {
@@ -431,7 +465,7 @@ fn net_rig(s: &Services, slot: &SlotDef, grants: &[&str], send: Send) -> Rig {
 }
 
 /// Waits for the answers of the threads.
-fn next(rig: &mut Rig, n: usize) -> Vec<EventKind> {
+pub fn next(rig: &mut Rig, n: usize) -> Vec<EventKind> {
     let end = Instant::now() + Duration::from_secs(20);
     let mut seen = Vec::new();
     while seen.len() < n {

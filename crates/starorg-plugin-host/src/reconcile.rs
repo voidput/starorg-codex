@@ -142,6 +142,15 @@ impl Core {
                         dirty = false;
                         let _ = reply.send(());
                     }
+                    Msg::OptionChanged { idx, reply } => {
+                        if let Some(p) = self.plugins.get(idx) {
+                            let p = p.clone();
+                            guard(|| p.option_changed());
+                        }
+                        self.pass();
+                        dirty = false;
+                        let _ = reply.send(());
+                    }
                     Msg::Retry { id, reply } => {
                         if let Some(i) = self.find(&id) {
                             self.rt[i].failed = None;
@@ -438,6 +447,8 @@ impl Core {
     }
 
     fn publish(&mut self, holders: Vec<BTreeSet<String>>) {
+        // Before the list is made: what changes from here on asks for the next pass.
+        let asked = (self.shared.republish).swap(false, std::sync::atomic::Ordering::SeqCst);
         let refs = |ids: &[usize]| -> Vec<PluginRef> {
             ids.iter()
                 .map(|&k| self.shared.statics[k].plugin_ref())
@@ -482,7 +493,7 @@ impl Core {
             view.list = list;
             changed
         };
-        if changed {
+        if changed || asked {
             let sink = lock(&self.shared.sink).clone();
             if let Some(sink) = sink {
                 let list = self.shared.list();

@@ -3999,7 +3999,8 @@ impl Backend for RealBackend {
         a.show_older_channels = req.show_older_channels;
         a.auto_apply = req.auto_apply;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
-        if a.dev.developer_mode != req.advanced.developer_mode {
+        let dev_changed = a.dev.developer_mode != req.advanced.developer_mode;
+        if dev_changed {
             // Developer tools' exports stop following Developer mode (their migration).
             self.plugin_options
                 .freeze(crate::plugins::DEVTOOLS_ID)
@@ -4010,6 +4011,11 @@ impl Backend for RealBackend {
         self.telemetry
             .lan()
             .set_maker_auto(req.appearance.maker_accent == MakerAccent::Auto);
+        if dev_changed {
+            // A private plugin stops, or may start again. Not waited for: the switch of the
+            // Developer tools plugin comes through here on the plugin host's own thread.
+            (self.plugins.host().nudger())();
+        }
         if dev_off {
             // Off: the explorer's memory is returned at once.
             self.dev.stop();

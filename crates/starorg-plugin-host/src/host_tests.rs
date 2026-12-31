@@ -653,6 +653,31 @@ fn activity_and_used_by_are_in_the_rows() {
     assert_eq!(row(&f.host.list(), LIGHTS).activity, None);
 }
 
+/// What the app shows beside the rows changes without a row that reads different.
+#[test]
+fn a_list_that_reads_the_same_is_given_again_when_asked() {
+    let f = Fx::new(none);
+    f.on(FEED);
+    let given = Arc::new(AtomicUsize::new(0));
+    let n = given.clone();
+    f.host.set_sink(Arc::new(move |_| {
+        n.fetch_add(1, Ordering::SeqCst);
+    }));
+    let times = || {
+        f.host.sync();
+        given.load(Ordering::SeqCst)
+    };
+    f.host.refresh();
+    f.feed.ctx().unwrap().report(Report::ActivityChanged);
+    assert_eq!(times(), 0);
+    f.feed.ctx().unwrap().report(Report::PageChanged);
+    assert_eq!(times(), 1);
+    f.host.refresh();
+    assert_eq!(times(), 1, "once");
+    f.host.republisher()();
+    assert_eq!(times(), 2);
+}
+
 #[test]
 fn a_sink_that_calls_back_in_does_not_deadlock() {
     let f = Fx::new(none);

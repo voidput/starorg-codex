@@ -367,7 +367,7 @@ fn file_and_index_use_one_review() {
     assert_eq!(s.given().origin, Origin::Index);
     assert!(s.given().listed);
     let e = s.installed().get(&id(LIGHTS)).unwrap().clone();
-    let crate::package::Signer::StarOrg { key_id } = e.signer;
+    let key_id = e.signer.key_id();
     assert!(PLUGIN_KEY.contains(&key_id.to_string()));
     assert_eq!(s.app.review_index(&id(LIGHTS)), Err(Refusal::NothingNewer));
     assert_eq!(s.app.review_file(&path), Err(Refusal::AlreadyInstalled));
@@ -1839,4 +1839,704 @@ fn reads_are_due_only_with_a_plugin_installed() {
     assert!(!s.app.refresh_due(), "a failure waits half an hour");
     let v = s.app.view(&id(LIGHTS)).unwrap();
     assert!(v.published && !v.not_offered && v.update.is_none());
+}
+
+// --- Private plugins (spec 22.15) ------------------------------------------------------------
+
+use crate::private::tests::TestSafe;
+use crate::private::{PRIVATE_SLOTS, Reserved};
+use crate::testkeys::TestKey;
+
+const SHARE: &str = "org.example.share";
+const LABEL: &str = "my own key";
+const PRIVATE_CAPS: &str = "net = [\"api.example.org\"]\nlog = \"redacted\"\nstorage = \"64KiB\"";
+const REDACTED: Option<Pick> = Some(Pick::Level(LogGrant::Redacted));
+
+struct Own {
+    s: Setup,
+    key: TestKey,
+    keys: Arc<KeyStore>,
+}
+
+/// Developer tools on, and nothing else yet.
+fn own() -> Own {
+    own_with(setup())
+}
+
+/// As in a release without a slot for the official list's plugins.
+fn own_alone() -> Own {
+    let mut s = setup();
+    let app = IndexVersion::new(2, 3, 0);
+    s.app = Installer::new(s.data.clone(), Vec::new(), NONE, app, s.desk.clone());
+    own_with(s)
+}
+
+fn own_with(mut s: Setup) -> Own {
+    let safe = Arc::new(TestSafe::default());
+    let reserved = Reserved::new([UPDATER_KEY, PLUGIN_KEY], vec![id(LIGHTS)]);
+    let keys = Arc::new(KeyStore::new(s.data.clone(), safe, reserved));
+    let rows = PRIVATE_SLOTS.map(|slot| PrivateRow {
+        stub: Manifest::parse(&toml(
+            slot,
+            "0.0.0",
+            "log = \"redacted\"\ndata = \"200MiB\"",
+        ))
+        .unwrap(),
+        sent_per_day: 16 << 20,
+    });
+    s.app = s.app.with_private(Private {
+        rows: rows.into(),
+        keys: keys.clone(),
+        limits: PrivateLimits {
+            max_wasm: 1 << 20,
+            shared_host: |_| false,
+        },
+    });
+    s.set(|s| s.developer = true);
+    Own {
+        s,
+        key: TestKey::new(),
+        keys,
+    }
+}
+
+impl Own {
+    fn bundle_of(
+        &self,
+        key: &TestKey,
+        own: &str,
+        version: &str,
+        caps: &str,
+        mark: &str,
+    ) -> Vec<u8> {
+        let toml = toml(own, version, caps);
+        key.bundle(
+            version,
+            &[
+                ("plugin.toml", toml.as_bytes()),
+                ("plugin.wasm", b"\0asm\x01\0\0\0"),
+                ("LICENSE", mark.as_bytes()),
+                ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+            ],
+        )
+    }
+
+    fn bundle(&self, own: &str, version: &str) -> Vec<u8> {
+        self.bundle_of(&self.key, own, version, PRIVATE_CAPS, "MIT")
+    }
+
+    fn add(&self, key: &TestKey) -> KeyId {
+        self.s.answers(&[true]);
+        self.s.app.add_key(&key.line(), LABEL).unwrap()
+    }
+
+    fn install(&self, bundle: &[u8]) -> PluginId {
+        let t = self.s.app.review_bundle(bundle).unwrap();
+        self.s.answers(&[true, true]);
+        let pick = REDACTED.filter(|_| !t.review.levels.is_empty());
+        self.s.app.install(t.number, pick).unwrap()
+    }
+
+    fn save(&self, slot: &PluginId) {
+        std::fs::write(self.s.data.join("plugins").join(format!("{slot}.kv")), "x").unwrap();
+    }
+
+    fn saved(&self, slot: &PluginId) -> bool {
+        saved::saved_ids(&self.s.data).contains(slot)
+    }
+
+    fn state(&self, n: usize) -> PackageState {
+        self.s.app.package_state(&id(PRIVATE_SLOTS[n]))
+    }
+}
+
+/// Developer tools, a key the user added, and the dialog: every one of the three alone, and in
+/// every order, installs nothing.
+#[test]
+fn private_install_needs_developer_tools_key_and_dialog() {
+    let o = own();
+    let bundle = o.bundle(SHARE, "1.0.0");
+    let unknown = Refusal::Package(PackageError::UnknownKey);
+    let nothing = |o: &Own| {
+        assert!(o.s.installed().plugins().next().is_none());
+        assert_eq!(o.state(0), PackageState::NotInstalled);
+    };
+    // No key: a file signed by nobody this PC knows, whatever Developer tools says.
+    for on in [true, false] {
+        o.s.set(|s| s.developer = on);
+        assert_eq!(o.s.app.review_bundle(&bundle).unwrap_err(), unknown);
+    }
+    // No key without Developer tools, and none without the dialog.
+    let off = Refusal::Private(PrivateError::NeedsDeveloperTools);
+    o.s.answers(&[true]);
+    assert_eq!(o.s.app.add_key(&o.key.line(), LABEL).unwrap_err(), off);
+    assert!(o.s.asked().is_empty());
+    o.s.set(|s| s.developer = true);
+    o.s.answers(&[false]);
+    let e = o.s.app.add_key(&o.key.line(), LABEL).unwrap_err();
+    assert_eq!(e, Refusal::Cancelled);
+    assert!(o.keys.read().unwrap().keys().is_empty() && !o.keys.has_file());
+    let ask = o.s.asked().remove(0);
+    assert_eq!(ask.yes, "Add this key");
+    let key_id = KeyId::of_public_key(&o.key.line()).unwrap();
+    for part in [
+        &key_id.to_string(),
+        LABEL,
+        "do not.",
+        "Fingerprint (SHA-256)",
+        "other players' names",
+    ] {
+        assert!(ask.text.contains(part), "{part}: {}", ask.text);
+    }
+    assert_eq!(o.add(&o.key), key_id);
+
+    // The key is there. Off again: neither a review nor an answer to one that waits.
+    let t = o.s.app.review_bundle(&bundle).unwrap();
+    o.s.set(|s| s.developer = false);
+    assert_eq!(o.s.app.review_bundle(&bundle).unwrap_err(), unknown);
+    o.s.answers(&[true, true]);
+    assert_eq!(o.s.app.install(t.number, REDACTED).unwrap_err(), off);
+    assert!(o.s.asked().is_empty());
+    nothing(&o);
+    o.s.set(|s| s.developer = true);
+
+    // Each dialog has a "no", and the ticket is used up.
+    for (answers, asked) in [(&[][..], 1), (&[true][..], 2), (&[false, true][..], 1)] {
+        let t = o.s.app.review_bundle(&bundle).unwrap();
+        o.s.answers(answers);
+        let e = o.s.app.install(t.number, REDACTED).unwrap_err();
+        assert_eq!(e, Refusal::Cancelled);
+        assert_eq!(o.s.asked().len(), asked);
+        o.s.answers(&[true, true]);
+        let again = o.s.app.install(t.number, REDACTED).unwrap_err();
+        assert_eq!(again, Refusal::TicketOver);
+        nothing(&o);
+    }
+    // A level has to be picked, and only then is anything asked.
+    let t = o.s.app.review_bundle(&bundle).unwrap();
+    o.s.answers(&[true, true]);
+    let e = o.s.app.install(t.number, None).unwrap_err();
+    assert_eq!((e, o.s.asked().len()), (Refusal::PickALevel, 0));
+
+    // The review and its dialogs.
+    let t = o.s.app.review_bundle(&bundle).unwrap();
+    let r = &t.review;
+    assert_eq!((r.standing, r.origin), (Standing::Private, Origin::Private));
+    assert_eq!(r.id.as_str(), PRIVATE_SLOTS[0]);
+    assert_eq!(
+        r.standing_text(),
+        format!(
+            "Private plugin. StarOrg has not seen or checked this file. It is signed with your \
+             key \"{LABEL}\" ({key_id})."
+        )
+    );
+    assert!(
+        r.levels
+            .iter()
+            .all(|l| l.pick != Pick::Level(LogGrant::Raw))
+    );
+    assert!(r.lines.iter().all(|l| !l.text.contains("list of stopped")));
+    assert!(!format!("{t:?}").contains("example.share"));
+    o.s.answers(&[true, true]);
+    o.s.app.install(t.number, REDACTED).unwrap();
+    let asked = o.s.asked();
+    assert_eq!(asked[0].title, "Install this private plugin?");
+    assert_eq!(asked[0].yes, "Install");
+    assert!(asked[0].text.contains(SHARE) && asked[0].text.contains("Version 1.0.0"));
+    assert!(asked[1].text.contains("api.example.org"));
+    assert_eq!(o.state(0), PackageState::Ready);
+
+    // One without the louder pair has its dialog too.
+    let quiet = o.bundle_of(
+        &o.key,
+        "org.example.quiet",
+        "1.0.0",
+        "storage = \"64KiB\"",
+        "MIT",
+    );
+    let t = o.s.app.review_bundle(&quiet).unwrap();
+    o.s.answers(&[false]);
+    assert_eq!(
+        o.s.app.install(t.number, None).unwrap_err(),
+        Refusal::Cancelled
+    );
+    assert_eq!(o.s.asked().len(), 1);
+}
+
+#[test]
+fn a_private_update_is_reviewed_and_never_goes_back() {
+    let o = own();
+    let key = o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.1.0"));
+    assert_eq!(slot.as_str(), PRIVATE_SLOTS[0]);
+    let same = o.s.app.review_bundle(&o.bundle(SHARE, "1.1.0"));
+    assert_eq!(same.unwrap_err(), Refusal::AlreadyInstalled);
+    let review = |bundle: &[u8]| o.s.app.review_bundle(bundle).map(|t| t.review);
+    let private = |e| Err(Refusal::Private(e));
+    let older = o.bundle(SHARE, "1.0.9");
+    assert_eq!(review(&older), private(PrivateError::LowerVersion));
+
+    // The same version, other bytes: said in the review and in the dialog.
+    let other = o.bundle_of(&o.key, SHARE, "1.1.0", PRIVATE_CAPS, "Other");
+    let t = o.s.app.review_bundle(&other).unwrap();
+    assert!(t.review.private.as_ref().unwrap().same_version);
+    o.s.answers(&[true, true]);
+    // What was given stands: no level to pick.
+    o.s.app.install(t.number, None).unwrap();
+    let text = &o.s.asked()[0].text;
+    assert!(text.contains("Replaces another file with the same version."));
+    assert_eq!(o.state(0), PackageState::Ready);
+    o.install(&o.bundle(SHARE, "1.2.0"));
+    assert!(o.s.asked()[0].text.contains("Replaces version 1.1.0."));
+
+    // Another key of the user's cannot take the id over.
+    let second = TestKey::new();
+    o.add(&second);
+    let theirs = o.bundle_of(&second, SHARE, "2.0.0", PRIVATE_CAPS, "MIT");
+    assert_eq!(review(&theirs), private(PrivateError::OtherKey));
+    // Nor can any key sign one of StarOrg's ids, or ask for more than a private plugin has.
+    for own in [LIGHTS, "tools.starorg.other", PRIVATE_SLOTS[1]] {
+        let b = o.bundle(own, "2.0.0");
+        assert_eq!(review(&b), private(PrivateError::ReservedId), "{own}");
+    }
+    let raw = o.bundle_of(&o.key, "org.example.raw", "1.0.0", "log = \"raw\"", "MIT");
+    assert!(matches!(
+        review(&raw),
+        Err(Refusal::Package(PackageError::Ceiling(_)))
+    ));
+
+    // Two slots: a third id finds none, also after an uninstall that keeps what was saved.
+    let two = o.install(&o.bundle("org.example.two", "1.0.0"));
+    let three = o.bundle("org.example.three", "1.0.0");
+    assert_eq!(review(&three), private(PrivateError::NoFreeSlot));
+    o.save(&two);
+    o.s.app.uninstall(&two, Saved::Keep).unwrap();
+    assert_eq!(review(&three), private(PrivateError::NoFreeSlot));
+    assert_eq!(o.s.app.kept().len(), 1);
+    o.s.app.delete_kept(&two).unwrap();
+    assert_eq!(review(&three).unwrap().id, two);
+    // The floor outlives the uninstall.
+    let older = o.bundle("org.example.two", "0.9.0");
+    assert_eq!(review(&older), private(PrivateError::LowerVersion));
+    assert_eq!(o.keys.read().unwrap().keys()[0].id, key);
+}
+
+/// The review names the place a private plugin signs in at, and says it again when that moves.
+#[test]
+fn a_named_sign_in_is_said_with_its_host() {
+    let o = own();
+    o.add(&o.key);
+    let bundle = |version: &str, host: &str| {
+        let caps = format!(
+            "net = [\"api.example.org\", \"id.example.org\"]\nsign_in = true\n\
+             secrets = [\"token\"]\n[sign_in]\nhost = \"{host}\"\nlogin = \"/in\"\n\
+             token = \"/token\"\ntoken_body = \"json\""
+        );
+        o.bundle_of(&o.key, SHARE, version, &caps, "MIT")
+    };
+    let line = |bundle: &[u8]| {
+        let r = o.s.app.review_bundle(bundle).unwrap().review;
+        let line = r.lines.iter().find(|l| l.kind == "sign_in").unwrap();
+        (line.text.clone(), line.more)
+    };
+    let said = |host: &str| {
+        format!(
+            "Sign-in: this plugin can open your browser at `{host}` when you press Connect, and \
+             keep the sign-in it gets on this PC."
+        )
+    };
+    let first = bundle("1.0.0", "api.example.org");
+    assert_eq!(line(&first), (said("api.example.org"), true));
+    o.install(&first);
+    let same = bundle("1.1.0", "api.example.org");
+    assert_eq!(line(&same), (said("api.example.org"), false));
+    let moved = bundle("1.1.0", "id.example.org");
+    assert_eq!(line(&moved), (said("id.example.org"), true));
+}
+
+#[test]
+fn removing_a_key_uninstalls_what_it_signed() {
+    for what in [Saved::Keep, Saved::Delete] {
+        let o = own();
+        let (second, key) = (TestKey::new(), o.add(&o.key));
+        o.add(&second);
+        let mine = o.install(&o.bundle(SHARE, "1.0.0"));
+        let other = o.bundle_of(&second, "org.example.two", "1.0.0", PRIVATE_CAPS, "MIT");
+        let other = o.install(&other);
+        o.save(&mine);
+        o.save(&other);
+
+        o.s.answers(&[false]);
+        let e = o.s.app.remove_key(key, what).unwrap_err();
+        assert_eq!(e, Refusal::Cancelled);
+        assert_eq!(
+            (o.state(0), o.state(1)),
+            (PackageState::Ready, PackageState::Ready)
+        );
+        let ask = o.s.asked().remove(0);
+        assert!(ask.text.contains(LABEL) && ask.text.contains("1 plugin signed with it"));
+        assert!(ask.yes.contains(if what == Saved::Keep {
+            "keep"
+        } else {
+            "delete"
+        }));
+
+        // Taking away works with Developer tools off as well.
+        o.s.set(|s| s.developer = false);
+        o.s.answers(&[true]);
+        o.s.calls();
+        o.s.app.remove_key(key, what).unwrap();
+        o.s.set(|s| s.developer = true);
+        assert_eq!(o.state(0), PackageState::NotInstalled);
+        assert_eq!(o.state(1), PackageState::Ready);
+        let calls = o.s.calls();
+        // Held, its sign-in and switch gone, let go.
+        assert_eq!(
+            calls,
+            [
+                format!("hold {mine}"),
+                format!("consent {mine}"),
+                format!("removed {mine}"),
+                format!("resume {mine}"),
+            ]
+        );
+        assert_eq!(
+            (o.saved(&mine), o.saved(&other)),
+            (what == Saved::Keep, true)
+        );
+        let e =
+            o.s.app
+                .review_bundle(&o.bundle(SHARE, "2.0.0"))
+                .unwrap_err();
+        assert_eq!(e, Refusal::Package(PackageError::UnknownKey));
+        // Added again, the floor still stands.
+        o.add(&o.key);
+        let e =
+            o.s.app
+                .review_bundle(&o.bundle(SHARE, "0.9.0"))
+                .unwrap_err();
+        assert_eq!(e, Refusal::Private(PrivateError::LowerVersion));
+        assert_eq!(o.install(&o.bundle(SHARE, "1.0.0")), mine);
+        assert_eq!(o.saved(&mine), what == Saved::Keep);
+    }
+}
+
+/// A key that does not stop its plugin's removal: the plugin does not stop, and still never runs.
+#[test]
+fn a_removed_key_stops_a_plugin_that_could_not_be_removed() {
+    let o = own();
+    let key = o.add(&o.key);
+    o.install(&o.bundle(SHARE, "1.0.0"));
+    o.s.set(|s| s.does_not_stop = true);
+    o.s.answers(&[true]);
+    let e = o.s.app.remove_key(key, Saved::Keep).unwrap_err();
+    assert_eq!(e, Refusal::StillStopping);
+    assert_eq!(o.state(0), PackageState::PrivateKeyGone);
+}
+
+#[test]
+fn a_changed_key_list_stops_every_private_plugin() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    o.save(&slot);
+    o.s.install(&quiet("1.0.0"), None);
+    o.s.answers(&[true]);
+    let e = o.s.app.start_keys_anew(Saved::Keep).unwrap_err();
+    assert_eq!(e, Refusal::Private(PrivateError::NotDamaged));
+
+    let path = crate::private::private_path(&o.s.data);
+    let good = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, good.replace(LABEL, "another")).unwrap();
+    assert_eq!(o.state(0), PackageState::PrivateKeys(Unread::Damaged));
+    assert_eq!(o.state(0).code(), "private_keys_unreadable");
+    assert_eq!(
+        o.s.state(),
+        PackageState::Ready,
+        "a plugin of StarOrg's goes on"
+    );
+    let e =
+        o.s.app
+            .review_bundle(&o.bundle(SHARE, "2.0.0"))
+            .unwrap_err();
+    assert_eq!(e, Refusal::Private(PrivateError::Unread(Unread::Damaged)));
+
+    o.s.answers(&[false]);
+    assert!(o.s.app.start_keys_anew(Saved::Keep).is_err());
+    assert_eq!(o.state(0), PackageState::PrivateKeys(Unread::Damaged));
+    o.s.answers(&[true]);
+    o.s.app.start_keys_anew(Saved::Keep).unwrap();
+    assert_eq!(o.state(0), PackageState::NotInstalled);
+    assert_eq!(o.s.state(), PackageState::Ready);
+    assert!(o.saved(&slot));
+    // What it saved is still its own, and no other plugin's.
+    o.add(&o.key);
+    let two = o.s.app.review_bundle(&o.bundle("org.example.two", "1.0.0"));
+    assert_eq!(two.unwrap().review.id.as_str(), PRIVATE_SLOTS[1]);
+    assert_eq!(o.install(&o.bundle(SHARE, "1.0.0")), slot);
+}
+
+/// A false row in a damaged list neither runs anything nor shuts the user's own plugin out for
+/// good: the review and the dialog say what it says, and the user decides.
+#[test]
+fn a_false_row_of_a_damaged_key_list_can_be_overruled() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    let path = crate::private::private_path(&o.s.data);
+    let good = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        &path,
+        good.replace("floor = \"1.0.0\"", "floor = \"9.0.0\""),
+    )
+    .unwrap();
+    // The plugin does not stop, so its files stay when the list is made anew.
+    o.s.set(|s| s.does_not_stop = true);
+    o.s.answers(&[true]);
+    let e = o.s.app.start_keys_anew(Saved::Keep).unwrap_err();
+    assert_eq!(e, Refusal::StillStopping);
+    o.s.set(|s| s.does_not_stop = false);
+    o.add(&o.key);
+    assert_eq!(o.state(0), PackageState::NotTheInstalled);
+    o.s.app.uninstall(&slot, Saved::Keep).unwrap();
+
+    const SAID: &str = "Your old key list, which did not read, says";
+    let t = o.s.app.review_bundle(&o.bundle(SHARE, "1.1.0")).unwrap();
+    assert!(t.review.standing_text().contains(SAID));
+    o.s.answers(&[false]);
+    let e = o.s.app.install(t.number, REDACTED).unwrap_err();
+    assert_eq!(e, Refusal::Cancelled);
+    assert!(o.s.asked()[0].text.contains(SAID));
+    o.install(&o.bundle(SHARE, "1.1.0"));
+    assert_eq!(o.state(0), PackageState::Ready);
+    let t = o.s.app.review_bundle(&o.bundle(SHARE, "1.2.0")).unwrap();
+    assert!(!t.review.standing_text().contains(SAID));
+    let e = o.s.app.review_bundle(&o.bundle(SHARE, "1.0.9"));
+    assert_eq!(e.unwrap_err(), Refusal::Private(PrivateError::LowerVersion));
+}
+
+/// Nothing in the damaged file says whose the saved data is: no plugin gets it, and the dialog
+/// does not promise it.
+#[test]
+fn data_without_an_owner_is_not_promised_back() {
+    for (text, nobodys) in [(None, true), (Some("damaged"), true), (Some(""), false)] {
+        let o = own();
+        o.add(&o.key);
+        let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+        o.save(&slot);
+        let path = crate::private::private_path(&o.s.data);
+        match text {
+            None => std::fs::remove_file(&path).unwrap(),
+            Some("") => {
+                let good = std::fs::read_to_string(&path).unwrap();
+                std::fs::write(&path, good.replace(LABEL, "another")).unwrap();
+            }
+            Some(text) => std::fs::write(&path, text).unwrap(),
+        }
+        assert_eq!(o.s.app.keeps_nobodys(), nobodys);
+        o.s.answers(&[true]);
+        o.s.app.start_keys_anew(Saved::Keep).unwrap();
+        let ask = o.s.asked().remove(0).text;
+        assert_eq!(ask.contains("No plugin gets that data back"), nobodys);
+        assert!(o.saved(&slot));
+        o.add(&o.key);
+        let again = o.install(&o.bundle(SHARE, "1.0.0"));
+        assert_eq!(again == slot, !nobodys, "{again}");
+        assert_eq!(o.saved(&again), !nobodys);
+    }
+}
+
+/// A key can always be taken away, whatever became of the list of installed plugins.
+#[test]
+fn a_key_goes_also_when_the_installed_list_does_not_read() {
+    let o = own_alone();
+    let key = o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    o.save(&slot);
+    std::fs::write(installed_path(&o.s.data), "damaged = [").unwrap();
+    o.s.answers(&[true]);
+    let e = o.s.app.remove_key(key, Saved::Delete).unwrap_err();
+    assert!(e.to_string().contains("Remove all sandboxed plugins"));
+    assert!(o.s.asked()[0].text.contains("not uninstalled now"));
+    assert!(o.keys.read().unwrap().keys().is_empty());
+    assert_eq!(o.state(0), PackageState::InstalledListUnreadable);
+    // And that is the way out it names, also with a damaged stop list: no slot here is on it.
+    std::fs::write(state_path(&o.s.data), "damaged").unwrap();
+    o.s.answers(&[true]);
+    o.s.app.remove_all().unwrap();
+    assert_eq!(o.state(0), PackageState::NotInstalled);
+}
+
+/// In a release without a slot for the official list's plugins, nothing can repair the stop list
+/// and there is no block it could hold: it stops no private plugin there, and no removal.
+#[test]
+fn without_listed_slots_nothing_waits_for_the_stop_list() {
+    let o = own_alone();
+    o.add(&o.key);
+    std::fs::write(state_path(&o.s.data), "damaged").unwrap();
+    o.install(&o.bundle(SHARE, "1.0.0"));
+    assert_eq!(o.state(0), PackageState::Ready);
+    // With one, taking everything away still needs it.
+    let o = own();
+    o.add(&o.key);
+    std::fs::write(state_path(&o.s.data), "damaged").unwrap();
+    std::fs::write(installed_path(&o.s.data), "damaged = [").unwrap();
+    assert_eq!(o.s.app.remove_all(), Err(Refusal::StopListUnreadable));
+}
+
+/// `installed.toml` and the package folder are files another program can write. The key list says
+/// which copy the user installed.
+#[test]
+fn a_copy_put_in_a_private_slot_does_not_run() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    let old = o.s.installed();
+    o.install(&o.bundle(SHARE, "1.1.0"));
+    old.write(&o.s.data).unwrap();
+    assert_eq!(o.state(0), PackageState::NotTheInstalled);
+    // Said to be signed by a compiled-in key, or in a compiled-in row.
+    let mut said = old.clone();
+    let key_id = KeyId::of_public_key(PLUGIN_KEY).unwrap();
+    said.change(&slot, |e| {
+        e.signer = crate::package::Signer::StarOrg { key_id };
+        e.given.origin = Origin::File;
+    });
+    std::fs::write(
+        installed_path(&o.s.data),
+        said.to_toml() + &format!("\n[seen.\"{slot}\"]\nversion = \"9.0.0\"\nlisted = true\n"),
+    )
+    .unwrap();
+    assert_eq!(o.state(0), PackageState::KeyNotKnown);
+    let text = old.to_toml().replace(slot.as_str(), LIGHTS);
+    std::fs::write(installed_path(&o.s.data), text).unwrap();
+    assert_eq!(o.s.state(), PackageState::KeyNotKnown);
+}
+
+#[test]
+fn no_request_names_a_private_slot() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    // Nothing was read for the install, and with a private plugin alone nothing is due.
+    assert!(!o.s.data.join("plugins").join("index-state.json").exists());
+    assert!(!o.s.app.refresh_due());
+    assert!(
+        o.s.app
+            .index_ids()
+            .iter()
+            .all(|i| !i.as_str().contains("private"))
+    );
+    assert_eq!(o.s.app.index_ids().len(), 2);
+    for id in [&slot, &id(SHARE)] {
+        let e = o.s.app.review_index(id).unwrap_err();
+        assert_eq!(e, Refusal::Package(PackageError::NoSlot));
+    }
+    o.s.install(&quiet("1.0.0"), None);
+    o.s.set(|s| s.now += 86_400);
+    assert!(o.s.app.refresh_due());
+    o.s.app.refresh();
+    assert!(lock(&o.s.desk.0).requests.is_empty());
+}
+
+/// A list that names a private slot is about something else: it neither publishes the plugin nor
+/// stops it.
+#[test]
+fn a_private_slot_is_never_listed_or_held() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    let entry = o.s.installed().get(&slot).unwrap().clone();
+    let index_id = IndexId::parse(slot.as_str()).unwrap();
+    let listed = IndexEntry {
+        version: IndexVersion::new(1, 0, 0),
+        sha256: hex(&entry.sha256),
+        size: 1,
+        key_id: "0123456789ABCDEF".into(),
+        min_app: IndexVersion::ZERO,
+        yanked: true,
+    };
+    let newer = IndexEntry {
+        version: IndexVersion::new(9, 0, 0),
+        yanked: false,
+        ..listed.clone()
+    };
+    let mut index = index_of(vec![]);
+    index.plugins.insert(index_id.clone(), vec![listed, newer]);
+    index.blocked.push(BlockEntry {
+        plugin: index_id,
+        ..block(1, VersionRange::All)
+    });
+    o.s.set(|s| s.index = Some(index));
+    o.s.app.refresh();
+    // A year without a list, too.
+    o.s.set(|s| s.now += 366 * 86_400);
+    assert_eq!(o.state(0), PackageState::Ready);
+    let view = o.s.app.view(&slot).unwrap();
+    assert_eq!(
+        (view.published, view.update, view.not_offered, view.yanked),
+        (false, None, false, false)
+    );
+    assert!(!view.entry.given.listed);
+    assert!(o.s.installed().seen(&slot).is_none());
+    // A damaged stop list stops it like every other: what is broken there is not known.
+    std::fs::write(state_path(&o.s.data), "x").unwrap();
+    assert_eq!(o.state(0), PackageState::StopListUnreadable);
+}
+
+#[test]
+fn a_freed_slot_hands_nothing_to_the_next_plugin() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "3.0.0"));
+    o.save(&slot);
+    o.s.app.uninstall(&slot, Saved::Delete).unwrap();
+    o.s.calls();
+    let next = o.install(&o.bundle("org.example.next", "1.0.0"));
+    assert_eq!(next, slot);
+    // Its switch, options and secrets are cleared before the new files are there.
+    assert_eq!(
+        o.s.calls(),
+        [
+            format!("hold {slot}"),
+            format!("removed {slot}"),
+            format!("resume {slot}")
+        ]
+    );
+    assert!(!o.saved(&slot));
+    // Neither the floor nor the grants of the one before.
+    assert_eq!(o.state(0), PackageState::Ready);
+    let list = o.keys.read().unwrap();
+    assert_eq!(
+        list.in_slot(&slot).unwrap().own_id.as_str(),
+        "org.example.next"
+    );
+    assert_eq!(list.plugins().len(), 2);
+    // An update of the same plugin clears nothing.
+    o.install(&o.bundle("org.example.next", "1.1.0"));
+    assert!(!o.s.calls().iter().any(|c| c.starts_with("removed")));
+}
+
+#[test]
+fn a_private_install_that_fails_leaves_the_old_copy() {
+    let o = own();
+    o.add(&o.key);
+    let slot = o.install(&o.bundle(SHARE, "1.0.0"));
+    let t = o.s.app.review_bundle(&o.bundle(SHARE, "1.1.0")).unwrap();
+    // Something is in the way of the new folder.
+    let staging = (o.s.data.join("plugins/packages")).join(slot.as_str());
+    let aside = o.s.data.join("aside");
+    let was = staging.clone();
+    o.s.answers(&[true, true]);
+    o.s.set(|s| {
+        s.during_hold = Some(Box::new(move |_| {
+            std::fs::rename(&was, &aside).unwrap();
+            std::fs::write(&was, "x").unwrap();
+        }));
+    });
+    assert!(o.s.app.install(t.number, None).is_err());
+    std::fs::remove_file(&staging).unwrap();
+    std::fs::rename(o.s.data.join("aside"), &staging).unwrap();
+    assert_eq!(o.state(0), PackageState::Ready);
+    assert_eq!(o.keys.read().unwrap().plugins()[0].floor, v("1.0.0"));
 }

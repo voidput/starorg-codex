@@ -3,7 +3,9 @@
 
 use starorg_plugin_api::wasm;
 use starorg_plugin_net::signin::{self, CODE_MAX, SignInError};
-use starorg_plugin_net::{CheckError, Confirmed, PostFailure, Refusal, http, named, ws};
+use starorg_plugin_net::{
+    CheckError, Confirmed, NamedHost, PostFailure, Refusal, SignInTarget, http, named, ws,
+};
 
 #[test]
 fn caps_match_the_interface() {
@@ -94,4 +96,50 @@ fn failure_codes_are_the_interfaces() {
                 .unwrap_or_else(|_| panic!("{e:?}"));
         assert!(code.is_host_only(), "{e:?}");
     }
+}
+
+/// What a manifest's `[sign_in]` table takes, a sign-in can be started with.
+#[test]
+fn the_sign_in_table_fits_the_host() {
+    use starorg_plugin_api::manifest::{DEFAULT_CALLBACK, MAX_CALLBACK, Manifest};
+    assert_eq!(signin::CALLBACK_MAX, MAX_CALLBACK);
+    let parse = |login: &str, callback: &str| {
+        Manifest::parse(&format!(
+            "[plugin]\nid = \"com.example.demo\"\nname = \"Demo\"\ndescription = \"Made up.\"\n\
+             version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
+             net = [\"api.example.org\"]\nsign_in = true\n[sign_in]\nhost = \"api.example.org\"\n\
+             login = {login:?}\ntoken = \"/t\"\ncallback = {callback:?}\ntoken_body = \"form\"\n"
+        ))
+    };
+    let granted = [NamedHost {
+        host: "api.example.org".into(),
+        prefix: None,
+    }];
+    let named = |login: &str, callback: &str| {
+        SignInTarget::named("api.example.org", login, callback, &granted)
+    };
+    let long = format!("/{}", "a".repeat(63));
+    for path in ["/", "/a", "/a/b/", "/a.b", "/a~b!$&'()*+,=:@", "/cb", &long] {
+        assert!(
+            parse(path, path).is_ok() && named(path, path).is_some(),
+            "{path}"
+        );
+    }
+    for path in ["", "a", "/a b", "/a?b", "/a#b", "/é"] {
+        assert!(
+            parse(path, "/cb").is_err() && named(path, "/cb").is_none(),
+            "{path}"
+        );
+        assert!(
+            parse("/a", path).is_err() && named("/a", path).is_none(),
+            "{path}"
+        );
+    }
+    for login in ["//a", "/../a", "/a/..", "/%2e%2e/a", "/a\\b", "/..;x"] {
+        assert!(
+            parse(login, "/cb").is_err() && named(login, "/cb").is_none(),
+            "{login}"
+        );
+    }
+    assert!(named("/a", DEFAULT_CALLBACK).is_some());
 }

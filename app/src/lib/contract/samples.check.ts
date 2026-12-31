@@ -385,6 +385,8 @@ interface Samples {
   plugins_list_packages: T.PluginList;
   plugin_review: T.PluginReview;
   plugin_review_update: T.PluginReview;
+  plugin_review_private: T.PluginReview;
+  private_keys: T.PrivateKeys;
   plugins_kept_data: T.PluginKeptData;
   plugin_values: T.PluginValueSource[];
   devices_list: T.DevicesStatus;

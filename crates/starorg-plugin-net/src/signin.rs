@@ -1,16 +1,18 @@
-//! The host's half of the relay sign-in (spec section 9, "Sign-in"; copied from
-//! `starorg-relay/src/signin.rs` and reshaped):
+//! The host's half of a sign-in (spec section 9, "Sign-in"; copied from
+//! `starorg-relay/src/signin.rs` and reshaped), at a relay or, for a plugin that names its host,
+//! where its manifest says ([`SignInTarget`], spec 22.15.8):
 //!
 //! 1. [`CallbackListener::bind`] listens on `127.0.0.1:<free port>`;
 //! 2. [`SignInStart::new`] takes the plugin's PKCE challenge (exactly 43 base64url characters,
-//!    checked here), makes a random `state` and builds `<address>/auth/login?port=&state=&challenge=`
+//!    checked here), makes a random `state` and builds `<login>?port=&state=&challenge=`
 //!    for the app to open in the system browser (not done here);
-//! 3. [`CallbackListener::wait`] takes the one `GET /cb?code=&state=`, checks `state` in
+//! 3. [`CallbackListener::wait_for`] takes the one `GET <callback>?code=&state=`, checks `state` in
 //!    constant time, checks the code's grammar (1 to 512 characters of `A-Za-z0-9-._~`), answers
 //!    a fixed page and closes;
 //! 4. [`SignInStart::into_pending`] keeps the code for the one exchange
-//!    ([`crate::http::Post::Exchange`]). The plugin never sees the code or the state.
+//!    ([`crate::http::Post::Exchange`], [`crate::NamedService::begin_exchange`]). The plugin never sees the code or the state.
 
+use crate::named::{NamedHost, is_granted};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
@@ -29,6 +31,8 @@ pub const VERIFIER_MIN: usize = 43;
 pub const VERIFIER_MAX: usize = 128;
 /// The callback's code: 1 to this many characters of `A-Za-z0-9-._~` (section 4, (p)).
 pub const CODE_MAX: usize = 512;
+/// The longest path of a callback, with its `/`.
+pub const CALLBACK_MAX: usize = 64;
 const MAX_REQUEST_HEAD: usize = 8 * 1024;
 /// Longest time one request may take to arrive.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -36,6 +40,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_SLICE: Duration = Duration::from_millis(100);
 
 const PAGE_OK: &str = "<!doctype html><meta charset=utf-8><title>Star Org Codex</title><body style=\"font:16px system-ui;margin:3rem\"><h1>Signed in to the relay</h1><p>You can close this tab and go back to Star Org Codex.</p>";
+const PAGE_OK_NAMED: &str = "<!doctype html><meta charset=utf-8><title>Star Org Codex</title><body style=\"font:16px system-ui;margin:3rem\"><h1>Sign-in received</h1><p>You can close this tab and go back to Star Org Codex.</p>";
 const PAGE_BAD: &str = "<!doctype html><meta charset=utf-8><title>Star Org Codex</title><body style=\"font:16px system-ui;margin:3rem\"><h1>Sign-in not completed</h1><p>Nothing was signed in. Start again from the app.</p>";
 
 /// The browser half of a sign-in that failed: the host's codes of section 4's sign-in error
@@ -130,6 +135,63 @@ fn random_b64(n: usize) -> Result<String, SignInError> {
     Ok(URL_SAFE_NO_PAD.encode(&b))
 }
 
+/// Where the relay's browser sign-in comes back to.
+const RELAY_CALLBACK: &str = "/cb";
+
+/// Where a sign-in goes, and how the browser comes back.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SignInTarget {
+    /// The exchange goes only here.
+    origin: String,
+    /// The page to open, without a query.
+    login: String,
+    /// The path on this PC.
+    callback: String,
+    page: &'static str,
+}
+
+impl fmt::Debug for SignInTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SignInTarget { .. }")
+    }
+}
+
+/// The relay's own fixed paths.
+impl From<&RelayAddress> for SignInTarget {
+    fn from(relay: &RelayAddress) -> Self {
+        Self {
+            origin: relay.origin().to_string(),
+            login: format!("{}/auth/login", relay.auth_base()),
+            callback: RELAY_CALLBACK.into(),
+            page: PAGE_OK,
+        }
+    }
+}
+
+impl SignInTarget {
+    /// HTTPS on a named host: only one of `granted`, under its path. `None`: it is not.
+    pub fn named(host: &str, login: &str, callback: &str, granted: &[NamedHost]) -> Option<Self> {
+        let ok = is_granted(granted, host, login)
+            && !login.contains('?')
+            && callback.starts_with('/')
+            && callback.len() <= CALLBACK_MAX
+            && callback
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !matches!(b, b'?' | b'#'));
+        ok.then(|| Self {
+            origin: named_origin(host),
+            login: format!("{}{login}", named_origin(host)),
+            callback: callback.into(),
+            page: PAGE_OK_NAMED,
+        })
+    }
+}
+
+/// What a sign-in at a named host is bound to.
+pub(crate) fn named_origin(host: &str) -> String {
+    format!("https://{host}")
+}
+
 /// One sign-in: the host's `state`, the plugin's challenge and the URL for the browser.
 pub struct SignInStart {
     /// [`RelayAddress::origin`] of the relay the URL points at.
@@ -138,6 +200,8 @@ pub struct SignInStart {
     challenge: String,
     port: u16,
     url: String,
+    callback: String,
+    page: &'static str,
 }
 
 impl fmt::Debug for SignInStart {
@@ -149,12 +213,16 @@ impl fmt::Debug for SignInStart {
 impl SignInStart {
     /// A fresh `state` (32 random bytes, 43 characters) for the plugin's `challenge` and a
     /// callback on `port`. A challenge outside its grammar is refused: no URL is built.
-    pub fn new(relay: &RelayAddress, port: u16, challenge: &str) -> Result<Self, SignInError> {
-        Self::with(relay, port, challenge, random_b64(32)?)
+    pub fn new(
+        target: impl Into<SignInTarget>,
+        port: u16,
+        challenge: &str,
+    ) -> Result<Self, SignInError> {
+        Self::with(target, port, challenge, random_b64(32)?)
     }
 
     pub(crate) fn with(
-        relay: &RelayAddress,
+        target: impl Into<SignInTarget>,
         port: u16,
         challenge: &str,
         state: String,
@@ -162,12 +230,17 @@ impl SignInStart {
         if port < 1024 || !valid_state(&state) || !valid_challenge(challenge) {
             return Err(SignInError::InvalidParams);
         }
-        let url = format!(
-            "{}/auth/login?port={port}&state={state}&challenge={challenge}",
-            relay.auth_base()
-        );
+        let SignInTarget {
+            origin,
+            login,
+            callback,
+            page,
+        } = target.into();
+        let url = format!("{login}?port={port}&state={state}&challenge={challenge}");
         Ok(Self {
-            origin: relay.origin().to_string(),
+            origin,
+            callback,
+            page,
             state,
             challenge: challenge.to_string(),
             port,
@@ -175,7 +248,7 @@ impl SignInStart {
         })
     }
 
-    /// `https://<relay>/auth/login?port=&state=&challenge=`, for the system browser.
+    /// `<login>?port=&state=&challenge=`, for the system browser.
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -189,7 +262,7 @@ impl SignInStart {
         self.port
     }
 
-    /// The origin of the relay this sign-in was started with; the exchange goes only there.
+    /// The origin this sign-in was started with; the exchange goes only there.
     pub fn relay_origin(&self) -> &str {
         &self.origin
     }
@@ -205,7 +278,7 @@ impl SignInStart {
 }
 
 /// A sign-in that waits for its one exchange. Taken by value by
-/// [`crate::http::PostService::post`], so a second exchange cannot be asked for.
+/// [`crate::http::PostService::post`] and [`crate::NamedService::begin_exchange`], so a second exchange cannot be asked for.
 pub struct PendingExchange {
     pub(crate) origin: String,
     pub(crate) challenge: String,
@@ -215,6 +288,20 @@ pub struct PendingExchange {
 impl fmt::Debug for PendingExchange {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("PendingExchange { .. }")
+    }
+}
+
+impl PendingExchange {
+    /// The code, if this sign-in is `origin`'s and `verifier` is the one its challenge was made
+    /// of. Either way the sign-in is used up.
+    pub(crate) fn open(self, origin: &str, verifier: &str) -> Option<Secret> {
+        let ok = self.origin == origin
+            && valid_verifier(verifier)
+            && ct_eq(
+                pkce_challenge(verifier).as_bytes(),
+                self.challenge.as_bytes(),
+            );
+        ok.then_some(self.code)
     }
 }
 
@@ -308,7 +395,7 @@ impl CallbackListener {
     }
 
     /// Wait for the browser's return until `timeout` ([`CALLBACK_TIMEOUT`] in the app) or
-    /// `cancel()`. Only `GET /cb` with our `state` ends it (with the code, or the relay's
+    /// `cancel()`. Only `GET` of the callback's path (the relay's `/cb`) with our `state` ends it (with the code, or the relay's
     /// error); any other request (another path, a wrong or missing `state`, from any local
     /// process or a web page probing ports) is answered 404 / 400 and the wait goes on, so it
     /// cannot end a sign-in in progress. Connections that send nothing (browser pre-connects)
@@ -317,6 +404,27 @@ impl CallbackListener {
     /// grammar ends it with [`SignInError::BadCallback`]. The listener is closed on return.
     pub fn wait(
         self,
+        expected_state: &str,
+        timeout: Duration,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Secret, SignInError> {
+        self.wait_at(RELAY_CALLBACK, PAGE_OK, expected_state, timeout, cancel)
+    }
+
+    /// [`Self::wait`] for the state and the path of `start`.
+    pub fn wait_for(
+        self,
+        start: &SignInStart,
+        timeout: Duration,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Secret, SignInError> {
+        self.wait_at(&start.callback, start.page, &start.state, timeout, cancel)
+    }
+
+    fn wait_at(
+        self,
+        callback: &str,
+        page: &str,
         expected_state: &str,
         timeout: Duration,
         cancel: &dyn Fn() -> bool,
@@ -350,7 +458,7 @@ impl CallbackListener {
             let Some(req) = read_request(&mut stream, req_deadline, cancel) else {
                 continue;
             };
-            if req.method != "GET" || req.path != "/cb" {
+            if req.method != "GET" || req.path != callback {
                 respond(&mut stream, "404 Not Found", PAGE_BAD);
                 continue;
             }
@@ -377,7 +485,7 @@ impl CallbackListener {
             }
             return match code.filter(|c| valid_code(c)) {
                 Some(c) => {
-                    respond(&mut stream, "200 OK", PAGE_OK);
+                    respond(&mut stream, "200 OK", page);
                     Ok(Secret::new(c))
                 }
                 None => {
@@ -653,5 +761,78 @@ mod tests {
         let l = CallbackListener::bind().unwrap();
         let r = l.wait(STATE, Duration::from_secs(10), &|| true);
         assert_eq!(r.unwrap_err(), SignInError::Cancelled);
+    }
+
+    fn named(login: &str, callback: &str) -> Option<SignInTarget> {
+        let granted = [NamedHost {
+            host: "api.example.org".into(),
+            prefix: Some("/in/abc/".into()),
+        }];
+        SignInTarget::named("api.example.org", login, callback, &granted)
+    }
+
+    #[test]
+    fn a_named_host_signs_in_where_it_is_granted() {
+        let at = named("/in/abc/login", "/api/demo/callback").unwrap();
+        assert!(!format!("{at:?}").contains("example"));
+        let s = SignInStart::new(at, 49152, CHALLENGE).unwrap();
+        assert_eq!(
+            s.url(),
+            format!(
+                "https://api.example.org/in/abc/login?port=49152&state={}&challenge={CHALLENGE}",
+                s.state()
+            )
+        );
+        for (login, callback) in [
+            ("/login", "/cb"),
+            ("/in/abc/../login", "/cb"),
+            ("/in/abc/login?x=1", "/cb"),
+            ("@other.example.org/", "/cb"),
+            ("/in/abc/login", "cb"),
+            ("/in/abc/login", "/cb?x"),
+            ("/in/abc/login", "/a b"),
+            ("/in/abc/login", ""),
+        ] {
+            assert!(named(login, callback).is_none(), "{login} {callback}");
+        }
+        assert!(SignInTarget::named("other.example.org", "/in/abc/login", "/cb", &[]).is_none());
+        // The relay keeps its own paths.
+        let r = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+        let relay = SignInTarget::from(&r);
+        assert_eq!(relay.callback, "/cb");
+        assert_eq!(relay.login, "https://relay.example.org/auth/login");
+    }
+
+    #[test]
+    fn callback_takes_only_the_declared_path_and_state() {
+        let start = SignInStart::with(
+            named("/in/abc/login", "/api/demo/callback").unwrap(),
+            2000,
+            CHALLENGE,
+            STATE.into(),
+        )
+        .unwrap();
+        let l = CallbackListener::bind().unwrap();
+        let port = l.port();
+        let t = std::thread::spawn(move || {
+            [
+                format!("/cb?code=stolen&state={STATE}"),
+                format!("/api/demo/callback/?code=stolen&state={STATE}"),
+                format!("/api/demo?code=stolen&state={STATE}"),
+                format!("/API/demo/callback?code=stolen&state={STATE}"),
+                "/api/demo/callback?code=stolen&state=someone-elses-state-xx".into(),
+                "/api/demo/callback?code=stolen".into(),
+                format!("/api/demo/callback?code=one-time-code&state={STATE}"),
+            ]
+            .map(|x| get(port, &x))
+        });
+        let code = l.wait_for(&start, Duration::from_secs(10), &|| false);
+        assert_eq!(code.unwrap().expose_secret(), "one-time-code");
+        let answers = t.join().unwrap();
+        for (a, want) in answers.iter().zip([404, 404, 404, 404, 400, 400, 200]) {
+            assert!(a.starts_with(&format!("HTTP/1.1 {want}")), "{a}");
+        }
+        assert!(answers[6].contains("Sign-in received") && !answers[6].contains("one-time-code"));
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
     }
 }

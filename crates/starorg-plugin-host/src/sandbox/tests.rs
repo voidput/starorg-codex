@@ -1,6 +1,7 @@
 //! The runner with scripted guests and a clock the test moves. No thread but where the test
 //! says so. Every value is made up.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -235,6 +236,7 @@ fn setup(
         random: Box::new(|| Some(RANDOM.into())),
         app_version: "2.3.0".into(),
         on_denied: Arc::new(move |scope, what| lock(&audit).push(format!("{scope}:{what}"))),
+        options: Default::default(),
     })
     .unwrap();
     Setup {
@@ -483,6 +485,7 @@ fn a_grant_nobody_serves_starts_nothing() {
         random: Box::new(|| Some(RANDOM.into())),
         app_version: "2.3.0".into(),
         on_denied: Arc::new(|_, _| {}),
+        options: Default::default(),
     };
     assert_eq!(
         Runner::new(parts(&["log:events"])).unwrap_err(),
@@ -504,53 +507,51 @@ fn a_grant_nobody_serves_starts_nothing() {
 
 // --- The gate --------------------------------------------------------------------------------
 
-/// One of each action, and the grant that lets it through.
-fn every_action() -> Vec<(&'static str, Option<&'static str>)> {
+/// One of each action, and the grants that let it through, each by itself.
+fn every_action() -> Vec<(&'static str, &'static [&'static str])> {
     vec![
-        (r#"{"t":"ws_open"}"#, Some("user_origin:ws")),
-        (r#"{"t":"ws_send","text":"x"}"#, Some("user_origin:ws")),
-        (r#"{"t":"ws_close"}"#, Some("user_origin:ws")),
+        (r#"{"t":"ws_open"}"#, &["user_origin:ws"]),
+        (r#"{"t":"ws_send","text":"x"}"#, &["user_origin:ws"]),
+        (r#"{"t":"ws_close"}"#, &["user_origin:ws"]),
         (
             r#"{"t":"http_post","id":1,"route":"refresh"}"#,
-            Some("user_origin:auth"),
+            // At a host the package names it is the sign-in's own.
+            &["user_origin:auth", "sign_in"],
         ),
         (
             r#"{"t":"sign_in_open","challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}"#,
-            Some("sign_in"),
+            &["sign_in"],
         ),
         (
             r#"{"t":"secret_set","name":"token","value":"YQ.Yg.Yw"}"#,
-            Some("secrets:token"),
+            &["secrets:token"],
         ),
         (
             r#"{"t":"secret_delete","name":"token"}"#,
-            Some("secrets:token"),
+            &["secrets:token"],
         ),
-        (r#"{"t":"timer_set","slot":0,"after_ms":50}"#, None),
-        (r#"{"t":"timer_clear","slot":0}"#, None),
-        (r#"{"t":"status","state":"waiting"}"#, None),
+        (r#"{"t":"timer_set","slot":0,"after_ms":50}"#, &[]),
+        (r#"{"t":"timer_clear","slot":0}"#, &[]),
+        (r#"{"t":"status","state":"waiting"}"#, &[]),
         (
             r#"{"t":"team","link":"off","count":0,"members":[],"fleet":[],"squads":[],"pulses":{"downs":0,"deads":0,"helps":0}}"#,
-            Some("team"),
+            &["team"],
         ),
-        (r#"{"t":"help_ready","ready":true}"#, Some("shared:help")),
+        (r#"{"t":"help_ready","ready":true}"#, &["shared:help"]),
         (
             r#"{"t":"net_request","id":1,"host":"api.example.org","method":"GET","path":"/"}"#,
-            Some("net:api.example.org"),
+            &["net:api.example.org"],
         ),
         (
             r#"{"t":"store_set","key":"a","value":"b"}"#,
-            Some("storage:1024"),
+            &["storage:1024"],
         ),
-        (r#"{"t":"store_delete","key":"a"}"#, Some("storage:1024")),
-        (
-            r#"{"t":"store_get","id":1,"key":"a"}"#,
-            Some("storage:1024"),
-        ),
-        (r#"{"t":"store_list","id":1}"#, Some("storage:1024")),
+        (r#"{"t":"store_delete","key":"a"}"#, &["storage:1024"]),
+        (r#"{"t":"store_get","id":1,"key":"a"}"#, &["storage:1024"]),
+        (r#"{"t":"store_list","id":1}"#, &["storage:1024"]),
         (
             r#"{"t":"value_set","values":[{"name":"a","v":1}]}"#,
-            Some("values:1"),
+            &["values:1"],
         ),
     ]
 }
@@ -589,17 +590,18 @@ fn action_without_its_grant_is_dropped_and_counted() {
             (reached, lock(&s.denied).clone(), s.control.counts())
         };
         // Every other grant is on: only its own counts.
-        let others = EVERY.into_iter().filter(|g| Some(*g) != needs).collect();
+        let others = EVERY.into_iter().filter(|g| !needs.contains(g)).collect();
         let (reached, denied, counts) = run(others);
-        match needs {
-            Some(grant) => {
-                assert!(!reached, "{name}");
-                assert_eq!(denied, [format!("action:{name}")]);
-                assert_eq!(counts.denied[&("action", name)], 1);
-                let (reached, denied, _) = run(vec![grant]);
-                assert!(reached && denied.is_empty(), "{name} with {grant}");
-            }
-            None => assert!(denied.is_empty(), "{name}: {denied:?}"),
+        if needs.is_empty() {
+            assert!(denied.is_empty(), "{name}: {denied:?}");
+            continue;
+        }
+        assert!(!reached, "{name}");
+        assert_eq!(denied, [format!("action:{name}")]);
+        assert_eq!(counts.denied[&("action", name)], 1);
+        for grant in needs {
+            let (reached, denied, _) = run(vec![grant]);
+            assert!(reached && denied.is_empty(), "{name} with {grant}");
         }
     }
 }
@@ -653,6 +655,11 @@ fn event_without_its_grant_is_never_sent() {
                     data: None,
                 }],
             },
+            &["log:events", "log:redacted", "log:raw"],
+        ),
+        // `game_event_needs_log`.
+        (
+            EventKind::Game { running: true },
             &["log:events", "log:redacted", "log:raw"],
         ),
         (lines(LogLevel::Redacted), &["log:redacted", "log:raw"]),
@@ -1024,6 +1031,142 @@ fn a_grant_change_restarts_the_instance_and_drops_its_queues() {
     assert_eq!(s.control.counts().starts, 2);
 }
 
+/// Another switch: the instance is told, and a fresh one gets the new values.
+#[test]
+fn an_option_change_restarts_with_the_new_value() {
+    let clock = TestClock::new();
+    let given: Arc<Mutex<Vec<BTreeMap<String, bool>>>> = Arc::default();
+    let sink = given.clone();
+    let mut s = setup(&clock, &Totals::new(), with_socket(), move |e| {
+        if let EventKind::Start { options, .. } = &e.kind {
+            lock(&sink).push(options.clone());
+        }
+        Ok(actions(r#"[{"t":"ws_close"}]"#))
+    });
+    s.settle();
+    let sharing = |on| BTreeMap::from([("sharing".to_string(), on)]);
+    s.sink().push(text(1));
+    let old = s.sink();
+    s.control.set_options(sharing(false));
+    // From the call on.
+    assert_eq!(old.push(text(1)), Pushed::Over);
+    s.settle();
+    let start = "start shared:frame user_origin:ws";
+    assert_eq!(s.seen(), [start, "stop SettingsChange", start]);
+    assert_eq!(*lock(&given), [BTreeMap::new(), sharing(false)]);
+    assert_eq!(
+        *lock(&s.log),
+        [
+            "start",
+            "ws_close",
+            "Stopped(SettingsChange)",
+            "start",
+            "ws_close"
+        ]
+    );
+
+    // Neither is lost to a change of the grants, in either order.
+    s.control.set_options(sharing(true));
+    s.control.regrant(granted(&["shared:frame"])).unwrap();
+    s.control.set_options(sharing(false));
+    s.settle();
+    assert_eq!(s.seen()[3..], ["start shared:frame"]);
+    assert_eq!(lock(&given)[2..], [sharing(false)]);
+    // A stop is a stop.
+    s.control.set_options(sharing(true));
+    s.control.stop(StopReason::SwitchedOff);
+    s.control.set_options(sharing(true));
+    assert_eq!(
+        s.settle(),
+        Step::Ended(Ended::Stopped(StopReason::SwitchedOff))
+    );
+    assert_eq!(lock(&given).len(), 3);
+}
+
+/// Signed out: the instance is told, and a fresh one starts without what was kept. Only a
+/// plugin with `secrets:token` is handed it at all.
+#[test]
+fn a_sign_in_change_restarts_with_what_is_kept_then() {
+    struct Keeper(Arc<Mutex<Option<&'static str>>>);
+    impl Service for Keeper {
+        fn name(&self) -> &'static str {
+            "keeper"
+        }
+        fn grants(&self) -> &'static [&'static str] {
+            &["secrets", "sign_in"]
+        }
+        fn start_token(&mut self) -> Option<Opaque<String>> {
+            lock(&self.0).map(|t| Opaque(t.into()))
+        }
+        fn on_action(&mut self, _: &Action, _: &mut Cx<'_>) -> Outcome {
+            Outcome::NotMine
+        }
+        fn on_stop(&mut self, _: StopCause) {}
+    }
+    let kept = Arc::new(Mutex::new(Some("YQ.Yg.Yw")));
+    let given: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let run = |grants: &[&'static str]| {
+        let (seen, sink): (Seen, _) = (Arc::default(), given.clone());
+        let on = move |e: &Event| {
+            if let EventKind::Start { secrets, .. } = &e.kind {
+                let token = secrets.as_ref().and_then(|s| s.token.clone());
+                lock(&sink).push(token.map(|t| t.0));
+            }
+            Ok(Ok(vec![]))
+        };
+        let (runner, control) = Runner::new(RunnerParts {
+            rank: 0,
+            totals: Totals::new(),
+            granted: granted(grants),
+            guest: Box::new(Script {
+                seen: seen.clone(),
+                flag: Arc::default(),
+                asks: None,
+                on: Box::new(on),
+                alive: false,
+            }),
+            services: vec![Box::new(Keeper(kept.clone()))],
+            status: StatusBoard::new(|| {}),
+            clock: TestClock::new(),
+            random: Box::new(|| Some(RANDOM.into())),
+            app_version: "2.3.0".into(),
+            on_denied: Arc::new(|_, _| {}),
+            options: Default::default(),
+        })
+        .unwrap();
+        (runner, control, seen)
+    };
+    let settle = |r: &mut Runner| while r.step() == Step::Busy {};
+
+    let (mut runner, control, seen) = run(&["secrets:token"]);
+    settle(&mut runner);
+    *lock(&kept) = None;
+    control.sign_in_changed();
+    settle(&mut runner);
+    let start = "start secrets:token";
+    assert_eq!(*lock(&seen), [start, "stop SignInChange", start]);
+    assert_eq!(*lock(&given), [Some("YQ.Yg.Yw".to_string()), None]);
+    // With a switch at the same time there is still one restart.
+    control.set_options(BTreeMap::from([("sharing".to_string(), true)]));
+    control.sign_in_changed();
+    settle(&mut runner);
+    assert_eq!(lock(&seen)[3..], ["stop SignInChange", start]);
+    // A stop is a stop.
+    control.sign_in_changed();
+    control.stop(StopReason::SwitchedOff);
+    assert_eq!(
+        runner.step(),
+        Step::Ended(Ended::Stopped(StopReason::SwitchedOff))
+    );
+
+    *lock(&kept) = Some("YQ.Yg.Yw");
+    lock(&given).clear();
+    for grants in [&["sign_in"][..], &["secrets:door"]] {
+        settle(&mut run(grants).0);
+    }
+    assert_eq!(*lock(&given), [None, None]);
+}
+
 /// New grants are held to the package like the first ones: one it does not ask for ends the
 /// plugin before a service or an instance sees it.
 #[test]
@@ -1161,6 +1304,7 @@ fn the_stop_is_looked_at_before_each_action() {
         random: Box::new(|| Some(RANDOM.into())),
         app_version: "2.3.0".into(),
         on_denied: Arc::new(|_, _| {}),
+        options: Default::default(),
     })
     .unwrap();
     *lock(&slot) = Some(control.clone());
@@ -1224,6 +1368,55 @@ fn timers_run_out_once_in_their_slot() {
     clock.pass(ms(1_000));
     assert_eq!(s.settle(), Step::Idle(None));
     assert_eq!(s.seen()[1..], ["timer 7", "timer 0"]);
+}
+
+/// "As soon as you can" is a time that a service reads itself. With the real clock that is always
+/// a moment after the step began: it was never due, and the thread turned without a pause.
+#[test]
+fn a_service_that_wants_to_be_woken_now_is_woken() {
+    struct Now(Arc<AtomicUsize>);
+    impl Service for Now {
+        fn name(&self) -> &'static str {
+            "now"
+        }
+        fn grants(&self) -> &'static [&'static str] {
+            &["storage"]
+        }
+        fn on_action(&mut self, _: &Action, _: &mut Cx<'_>) -> Outcome {
+            Outcome::NotMine
+        }
+        fn on_stop(&mut self, _: StopCause) {}
+        fn wake(&self) -> Option<Instant> {
+            (self.0.load(Ordering::SeqCst) == 0).then(Instant::now)
+        }
+        fn on_wake(&mut self, _: &mut Cx<'_>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let woken = Arc::new(AtomicUsize::new(0));
+    let (mut runner, _control) = Runner::new(RunnerParts {
+        rank: 0,
+        totals: Totals::new(),
+        granted: granted(&["storage:1024"]),
+        guest: Box::new(Script {
+            seen: Arc::default(),
+            flag: Arc::default(),
+            asks: None,
+            on: Box::new(quiet),
+            alive: false,
+        }),
+        services: vec![Box::new(Now(woken.clone()))],
+        status: StatusBoard::new(|| {}),
+        clock: Arc::new(SystemClock),
+        random: Box::new(|| Some(RANDOM.into())),
+        app_version: "2.3.0".into(),
+        on_denied: Arc::new(|_, _| {}),
+        options: Default::default(),
+    })
+    .unwrap();
+    assert_eq!(runner.step(), Step::Busy);
+    assert_eq!(runner.step(), Step::Idle(None));
+    assert_eq!(woken.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -1504,7 +1697,7 @@ fn package_states() {
     // Installed on 2001-09-09T01:00:00Z, 2,800 s before `now`.
     let entry = |caps: &str, listed: bool| {
         Installed::parse(&format!(
-            "format = 2\n[seen.\"{id}\"]\nversion = \"1.2.0\"\nsha256 = \"{hash}\"\nlisted = false\n\
+            "format = 3\n[seen.\"{id}\"]\nversion = \"1.2.0\"\nsha256 = \"{hash}\"\nlisted = false\n\
              [plugin.\"{id}\"]\nversion = \"1.2.0\"\nsha256 = \"{hash}\"\n\
              signer = \"0123456789ABCDEF\"\norigin = \"file\"\nlisted = {listed}\n\
              installed_at = \"2001-09-09T01:00:00Z\"\ncapabilities = [{caps}]\noff = []\n"
@@ -1610,6 +1803,7 @@ fn package_states() {
     .enumerate()
     {
         let facts = PackageFacts {
+            private: None,
             installed: installed.ok_or(&InstalledError::Corrupt),
             index: index.ok_or(&StateError::Damaged),
             at_build,
@@ -1629,6 +1823,7 @@ fn package_states() {
     }
     // Lists that are not damaged and cannot be used either: no repair is promised.
     let with = |installed, index| PackageFacts {
+        private: None,
         installed,
         index,
         at_build: &open,

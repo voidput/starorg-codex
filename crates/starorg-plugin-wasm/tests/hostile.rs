@@ -97,6 +97,8 @@ fn start_event() -> Event {
         secrets: None,
         grants: Vec::new(),
         data: None,
+        game_running: None,
+        options: Default::default(),
         random: Opaque("0".repeat(64)),
         app_version: "0.0.0".into(),
         api: "1".into(),

@@ -1,0 +1,1102 @@
+//! Private plugins in the app (spec 22.15): keys, two rows and Developer tools, over the real
+//! store, the real engine and a made-up keyring. Every key is made while the test runs.
+
+use std::collections::BTreeMap;
+use std::sync::Condvar;
+use std::sync::atomic::AtomicBool;
+
+use starorg_plugin_host::OptionStore;
+use starorg_plugin_host::installed::time_text;
+use starorg_plugin_host::private::PRIVATE_SLOTS;
+use starorg_plugin_host::testkeys::TestKey;
+use starorg_telemetry::gamelog::GameLog;
+
+use super::super::super::plugin::SlotPlugin;
+use super::super::super::private::{PRIVATE_ROWS, SystemSafe};
+use super::super::super::services::secrets::Vault;
+use super::super::super::services::signin::SignInParts;
+use super::super::super::{PrivateRows, register_with};
+use super::*;
+use crate::tokens::{Keyring, Slot};
+use serde_json::json;
+
+const OWN_ID: &str = "org.example.markerplugin";
+const LABEL: &str = "marker label";
+const HOST: &str = "api.marker.example.org";
+
+/// `None`: no entry. `broken`: a system without a keyring.
+#[derive(Default)]
+struct MemKeyring {
+    /// Behind the list of keys.
+    entry: Mutex<Option<String>>,
+    /// The sign-ins of the plugins.
+    secrets: Mutex<BTreeMap<u128, Option<String>>>,
+    broken: AtomicBool,
+    /// It is locked and shows a prompt when the list of keys is asked for.
+    prompt: Mutex<bool>,
+    closed: Condvar,
+}
+
+/// Keeps every switch, except "sharing" while it refuses.
+#[derive(Default)]
+struct Switches {
+    kept: MemOptions,
+    refuses: AtomicBool,
+}
+
+impl OptionStore for Switches {
+    fn get(&self, plugin: &str, key: &str) -> Option<bool> {
+        self.kept.get(plugin, key)
+    }
+    fn set(&self, plugin: &str, key: &str, on: bool) -> Result<(), String> {
+        if key == "sharing" && self.refuses.load(Ordering::SeqCst) {
+            return Err("made up".into());
+        }
+        self.kept.set(plugin, key, on)
+    }
+}
+
+impl MemKeyring {
+    fn set_prompt(&self, on: bool) {
+        *self.prompt.lock().unwrap() = on;
+        self.closed.notify_all();
+    }
+
+    fn at<T>(
+        &self,
+        slot: Slot,
+        f: impl FnOnce(&mut Option<String>) -> T,
+    ) -> Result<T, keyring::Error> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(keyring::Error::NoStorageAccess("made up".into()));
+        }
+        match slot {
+            Slot::PrivatePluginKeys => Ok(f(&mut self.entry.lock().unwrap())),
+            Slot::PluginSecret(id) => Ok(f(self.secrets.lock().unwrap().entry(id).or_default())),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The sign-ins that are there.
+    fn secrets(&self) -> usize {
+        self.secrets.lock().unwrap().values().flatten().count()
+    }
+}
+
+impl Keyring for MemKeyring {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
+        if matches!(slot, Slot::PrivatePluginKeys) {
+            let prompt = self.prompt.lock().unwrap();
+            drop(self.closed.wait_while(prompt, |open| *open).unwrap());
+        }
+        self.at(slot, |e| e.clone())?.ok_or(keyring::Error::NoEntry)
+    }
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
+        self.at(slot, |e| *e = Some(secret.into()))
+    }
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
+        self.at(slot, |e| *e = None)
+    }
+    fn absent(&self, _: &keyring::Error) -> bool {
+        true
+    }
+}
+
+/// The app's two rows. Without the need of Live telemetry, which is not in this registry.
+fn rows() -> &'static [SlotDef] {
+    let without = |s: &SlotDef| {
+        let needs = "requires = [\"tools.starorg.telemetry\"]";
+        let stub = s.stub.replace(needs, "");
+        assert_ne!(stub, s.stub);
+        SlotDef {
+            id: s.id,
+            stub: stub.leak(),
+            source: None,
+            keys: &[],
+            adapter: Adapter::None,
+            memory: s.memory,
+            wasm: s.wasm,
+            sent_per_day: s.sent_per_day,
+        }
+    };
+    PRIVATE_ROWS.iter().map(without).collect::<Vec<_>>().leak()
+}
+
+struct Own {
+    a: App,
+    dir: tempfile::TempDir,
+    developer: Arc<AtomicBool>,
+    keyring: Arc<MemKeyring>,
+    /// Every address the browser was given.
+    opened: Arc<Mutex<Vec<String>>>,
+    options: Arc<Switches>,
+    plugins: Vec<Arc<SlotPlugin>>,
+    key: TestKey,
+}
+
+fn own() -> Own {
+    let dir = tempfile::tempdir().unwrap();
+    own_over(
+        TEST_SLOTS,
+        dir,
+        Arc::default(),
+        Arc::default(),
+        TestKey::new(),
+    )
+}
+
+/// As the app is now: no slot for the official list's plugins.
+fn own_alone() -> Own {
+    let dir = tempfile::tempdir().unwrap();
+    own_over(&[], dir, Arc::default(), Arc::default(), TestKey::new())
+}
+
+/// The app started over these files, keyring and switches.
+fn own_over(
+    listed: &'static [SlotDef],
+    dir: tempfile::TempDir,
+    keyring: Arc<MemKeyring>,
+    options: Arc<Switches>,
+    key: TestKey,
+) -> Own {
+    let developer = Arc::new(AtomicBool::new(true));
+    let opened: Arc<Mutex<Vec<String>>> = Arc::default();
+    let mut r = app_registry();
+    let link = BackendLink::default();
+    let private = PrivateRows {
+        slots: rows(),
+        safe: Arc::new(SystemSafe::with(keyring.clone())),
+        sign_in: SignInParts {
+            keyring: keyring.clone(),
+            browser: {
+                let opened = opened.clone();
+                Arc::new(move |url| {
+                    opened.lock().unwrap().push(url.into());
+                    Ok(())
+                })
+            },
+        },
+    };
+    let on = developer.clone();
+    let slots = register_with(
+        &mut r,
+        listed,
+        Some(private),
+        Some(dir.path().to_path_buf()),
+        Some(options.clone()),
+        &link,
+        Arc::new(move || on.load(Ordering::SeqCst)),
+    );
+    Own {
+        plugins: slots.plugins.clone(),
+        a: over(r, slots, link, options.clone()),
+        dir,
+        developer,
+        keyring,
+        opened,
+        options,
+        key,
+    }
+}
+
+impl Own {
+    /// The app ends and is started again.
+    fn restart(self) -> Own {
+        self.a.rt.shutdown();
+        own_over(TEST_SLOTS, self.dir, self.keyring, self.options, self.key)
+    }
+
+    /// What the windows are told of the first private plugin, without asking.
+    fn told(&self) -> Arc<Mutex<Vec<PluginPackage>>> {
+        let told: Arc<Mutex<Vec<PluginPackage>>> = Arc::default();
+        let (store, out) = (self.a.store.clone(), told.clone());
+        self.a.rt.host().set_sink(Arc::new(move |_| {
+            let package = store.package(PRIVATE_SLOTS[0]).unwrap();
+            out.lock().unwrap().push(package);
+        }));
+        told
+    }
+
+    fn developer(&self, on: bool) {
+        self.developer.store(on, Ordering::SeqCst);
+        self.a.rt.host().refresh();
+    }
+
+    fn bundle(&self, own: &str, version: &str, caps: &str, start: &str) -> Vec<u8> {
+        self.with_code(own, version, caps, &guest("", start, "", "(i64.const 0)"))
+    }
+
+    fn with_code(&self, own: &str, version: &str, caps: &str, wasm: &[u8]) -> Vec<u8> {
+        let manifest = format!(
+            "[plugin]\nid = \"{own}\"\nname = \"Marker name\"\ndescription = \"Marker text\"\n\
+             version = \"{version}\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n{caps}\n"
+        );
+        let members: [(&str, &[u8]); 4] = [
+            ("plugin.toml", manifest.as_bytes()),
+            ("plugin.wasm", wasm),
+            ("LICENSE", b"Made up\n"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ];
+        self.key.bundle(version, &members)
+    }
+
+    fn review(&self, bundle: &[u8]) -> crate::contract::types::CmdResult<PluginReview> {
+        let path = self.dir.path().join("picked.zip");
+        std::fs::write(&path, bundle).unwrap();
+        self.a.desk.0.lock().unwrap().pick = Some(path);
+        self.a.plugin_review_file().map(Option::unwrap)
+    }
+
+    fn add_key(&self) -> crate::contract::types::CmdResult<PluginList> {
+        self.a.private_key_add(PrivateKeyAddRequest {
+            key: self.key.line(),
+            label: LABEL.into(),
+        })
+    }
+
+    fn install(&self, bundle: &[u8]) -> PluginReview {
+        let review = self.review(bundle).unwrap();
+        self.a.answer(&[true, true]);
+        let log = (!review.levels.is_empty()).then_some(PluginLogPick::Redacted);
+        let ticket = review.ticket;
+        let request = PluginInstallRequest { ticket, log };
+        self.a.plugin_install(request).unwrap();
+        review
+    }
+
+    fn row(&self, n: usize) -> Option<PluginInfo> {
+        let rows = self.a.plugins_list().unwrap().plugins;
+        rows.into_iter().find(|p| p.id == PRIVATE_SLOTS[n])
+    }
+
+    fn package(&self, n: usize) -> PluginPackage {
+        self.row(n).unwrap().package.unwrap()
+    }
+
+    fn switch(&self, n: usize, on: bool) {
+        self.a.rt.host().set_enabled(PRIVATE_SLOTS[n], on, true);
+    }
+
+    fn says(&self, n: usize, what: Option<&str>) {
+        until(&format!("{n} says {what:?}"), || {
+            self.row(n).is_some_and(|r| r.activity.as_deref() == what)
+        });
+    }
+
+    fn kv(&self, n: usize) -> PathBuf {
+        let name = format!("{}.kv", PRIVATE_SLOTS[n]);
+        self.dir.path().join("plugins").join(name)
+    }
+}
+
+const WAITING: &str = r#"[{"t":"status","state":"waiting"}]"#;
+const LOUD: &str = "net = [\"api.marker.example.org\"]\nlog = \"redacted\"";
+
+/// From the file dialog to a running plugin: nothing goes without the key, Developer tools and a
+/// yes in the system's own dialog.
+#[test]
+fn private_install_needs_developer_tools_key_and_dialog() {
+    let o = own();
+    let bundle = o.bundle(OWN_ID, "1.0.0", LOUD, WAITING);
+    assert_eq!(code(o.review(&bundle)), ErrorCode::Invalid);
+    o.a.answer(&[false]);
+    assert_eq!(code(o.add_key()), ErrorCode::Cancelled);
+    assert_eq!(o.a.private_keys().unwrap().keys, []);
+    o.developer(false);
+    o.a.answer(&[true]);
+    assert_eq!(code(o.add_key()), ErrorCode::Invalid);
+    o.developer(true);
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let keys = o.a.private_keys().unwrap();
+    assert_eq!(
+        (keys.state, keys.keys[0].label.as_str()),
+        (PrivateKeysState::Ok, LABEL)
+    );
+
+    let review = o.review(&bundle).unwrap();
+    assert_eq!(
+        (review.standing.as_str(), review.origin),
+        ("private", PluginPackageOrigin::Private)
+    );
+    assert_eq!(
+        (review.id.as_str(), review.name.as_str()),
+        (PRIVATE_SLOTS[0], "Private plugin 1")
+    );
+    assert!(review.standing_text.contains(LABEL));
+    let private = review.private.as_ref().unwrap();
+    assert_eq!(
+        (private.own_id.as_str(), private.same_version),
+        (OWN_ID, false)
+    );
+    // Not the package's own name and text.
+    assert!(!json!(review).to_string().contains("Marker name"));
+    let picks: Vec<_> = review.levels.iter().map(|l| l.pick).collect();
+    let (off, events) = (PluginLogPick::Off, PluginLogPick::Events);
+    assert_eq!(picks, [off, events, PluginLogPick::Redacted]);
+    let request = |ticket, log| PluginInstallRequest { ticket, log };
+    // What is not offered cannot be asked for either.
+    let raw =
+        o.a.plugin_install(request(review.ticket, Some(PluginLogPick::Raw)));
+    assert!(raw.is_err());
+    // The first dialog of the two has a yes, the second does not.
+    let review = o.review(&bundle).unwrap();
+    o.a.answer(&[true]);
+    let no =
+        o.a.plugin_install(request(review.ticket, Some(PluginLogPick::Redacted)));
+    assert_eq!(code(no), ErrorCode::Cancelled);
+    assert_eq!(o.package(0).state, "not_installed");
+    o.install(&bundle);
+    let package = o.package(0);
+    assert_eq!(package.state, "ready");
+    let installed = package.installed.unwrap();
+    assert_eq!(
+        (installed.origin, installed.listed),
+        (PluginPackageOrigin::Private, false)
+    );
+    let plugins = o.a.private_keys().unwrap().plugins;
+    assert_eq!(
+        (plugins[0].slot.as_str(), plugins[0].installed),
+        (PRIVATE_SLOTS[0], true)
+    );
+    // Off until the user turns it on.
+    assert!(!o.row(0).unwrap().enabled);
+    // Nobody was asked about it, now or at a look.
+    o.a.store.look(true);
+    o.switch(0, true);
+    assert_eq!(o.a.online.0.load(Ordering::SeqCst), 0);
+    assert!(
+        o.a.plugin_review_index(PluginIdRequest {
+            id: PRIVATE_SLOTS[0].into()
+        })
+        .is_err()
+    );
+    o.a.rt.shutdown();
+}
+
+#[test]
+fn developer_tools_off_stops_private_plugins() {
+    let o = own();
+    // Nothing to see while there is nothing and nothing can be added.
+    assert!(o.row(0).is_some() && o.row(1).is_some());
+    o.developer(false);
+    assert!(o.row(0).is_none() && o.row(1).is_none());
+    assert_eq!(o.a.private_keys().unwrap().keys, []);
+    assert_eq!(*o.keyring.entry.lock().unwrap(), None);
+    o.developer(true);
+
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    o.developer(false);
+    let row = o.row(0).unwrap();
+    match row.state {
+        PluginStateInfo::Waiting {
+            cause: PluginWaitCause::Own { reason },
+        } => assert_eq!(reason.code, "needs_developer_tools"),
+        other => panic!("{other:?}"),
+    }
+    assert!(row.enabled, "its switch stays");
+    assert_eq!(row.activity, None);
+    assert_eq!(o.a.private_keys().unwrap().keys.len(), 1);
+    // On again: it goes on without a question.
+    let asked = o.a.asked();
+    o.developer(true);
+    o.says(0, Some("Waiting"));
+    assert_eq!(o.a.asked(), asked);
+    o.a.rt.shutdown();
+}
+
+#[test]
+fn removing_a_key_uninstalls_what_it_signed() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    o.switch(0, true);
+    o.a.rt
+        .host()
+        .set_option(PRIVATE_SLOTS[0], "sharing", true)
+        .unwrap();
+    o.says(0, Some("Waiting"));
+    let key_id = o.a.private_keys().unwrap().keys[0].key_id.clone();
+    let saved = PluginSavedAnswer::Delete;
+    let remove = PrivateKeyRemoveRequest { key_id, saved };
+    o.a.answer(&[]);
+    assert_eq!(
+        code(o.a.private_key_remove(remove.clone())),
+        ErrorCode::Cancelled
+    );
+    assert_eq!(o.package(0).state, "ready");
+    o.a.answer(&[true]);
+    o.a.private_key_remove(remove.clone()).unwrap();
+    assert_eq!(o.package(0).state, "not_installed");
+    let row = o.row(0).unwrap();
+    assert_eq!((row.enabled, row.state), (false, PluginStateInfo::Off));
+    assert_eq!(o.options.get(PRIVATE_SLOTS[0], "sharing"), Some(false));
+    assert_eq!(code(o.a.private_key_remove(remove)), ErrorCode::Invalid);
+    o.a.rt.shutdown();
+}
+
+/// Without a keyring there is no private plugin, and no file takes its place.
+#[test]
+fn without_a_keyring_nothing_is_added_and_nothing_runs() {
+    let o = own();
+    o.keyring.broken.store(true, Ordering::SeqCst);
+    o.a.answer(&[true]);
+    assert!(o.add_key().is_err());
+    let keys = o.a.private_keys().unwrap();
+    assert_eq!(keys.state, PrivateKeysState::NoKeyring);
+    assert!(!keys.text.is_empty());
+    assert!(!o.dir.path().join("plugins/private.toml").exists());
+
+    // Not a list that somebody else wrote either.
+    o.keyring.broken.store(false, Ordering::SeqCst);
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    let path = o.dir.path().join("plugins/private.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace(LABEL, "other label")).unwrap();
+    assert_eq!(o.package(0).state, "private_keys_unreadable");
+    assert_eq!(
+        o.a.private_keys().unwrap().state,
+        PrivateKeysState::Unreadable
+    );
+    let saved = PluginSavedAnswer::Keep;
+    o.a.answer(&[true]);
+    o.a.private_keys_start_anew(PrivateKeysAnewRequest { saved })
+        .unwrap();
+    assert_eq!(o.a.private_keys().unwrap().keys, []);
+    assert_eq!(o.package(0).state, "not_installed");
+    o.a.rt.shutdown();
+}
+
+/// A locked keyring waits for the user's password for as long as it takes: every other plugin
+/// starts meanwhile, and this one when the keyring is open.
+#[test]
+fn a_keyring_that_waits_for_the_user_holds_up_no_other_plugin() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    o.keyring.set_prompt(true);
+    let o = o.restart();
+    // One thread starts and stops every plugin of the app. It goes on with the others.
+    let told = o.told();
+    let host = o.a.rt.host();
+    host.set_option(PRIVATE_SLOTS[1], "sharing", true).unwrap();
+    until("the host works", || !told.lock().unwrap().is_empty());
+    let began = Instant::now();
+    for _ in 0..20 {
+        assert_eq!(o.package(0).state, "needs_keyring");
+    }
+    o.a.store.look(false);
+    assert!(began.elapsed() < Duration::from_secs(2));
+    assert_eq!(
+        o.a.private_keys().unwrap().state,
+        PrivateKeysState::NoKeyring
+    );
+    o.keyring.set_prompt(false);
+    // Nobody presses anything, and the window is told.
+    until("it runs", || {
+        let told = told.lock().unwrap();
+        told.last().is_some_and(|p| p.state == "ready")
+    });
+    o.says(0, Some("Waiting"));
+    o.a.rt.shutdown();
+}
+
+/// A keyring that said no is asked again by the user's "Try again" and by nothing else, and what
+/// waited for it goes on then.
+#[test]
+fn try_again_asks_the_keyring_and_starts_what_waits() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    o.switch(0, true);
+    o.keyring.broken.store(true, Ordering::SeqCst);
+    let o = o.restart();
+    assert_eq!(o.package(0).state, "needs_keyring");
+    o.keyring.broken.store(false, Ordering::SeqCst);
+    o.a.store.look(false);
+    assert_eq!(
+        o.a.private_keys().unwrap().state,
+        PrivateKeysState::NoKeyring
+    );
+    assert_eq!(o.package(0).state, "needs_keyring");
+    let list = o.a.private_keys_retry().unwrap();
+    let row = list.plugins.iter().find(|p| p.id == PRIVATE_SLOTS[0]);
+    assert_eq!(row.unwrap().package.as_ref().unwrap().state, "ready");
+    assert_eq!(o.a.private_keys().unwrap().keys.len(), 1);
+    o.says(0, Some("Waiting"));
+    o.a.rt.shutdown();
+}
+
+/// With Developer tools off the section stays while there is a key or saved data to take away.
+#[test]
+fn what_can_be_taken_away_is_never_hidden() {
+    let o = own_alone();
+    let shown = || {
+        let l = o.a.plugins_list().unwrap();
+        assert!(l.plugins.is_empty(), "no row while nothing is installed");
+        l.packages.is_some()
+    };
+    o.developer(false);
+    assert!(!shown());
+    o.developer(true);
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.developer(false);
+    assert!(shown());
+    std::fs::remove_file(o.dir.path().join("plugins/private.toml")).unwrap();
+    assert!(!shown());
+    std::fs::write(o.kv(1), "x").unwrap();
+    assert!(shown());
+    o.a.rt.shutdown();
+}
+
+/// Nothing can repair the stop list in an app without a slot for the official list's plugins, so
+/// a damaged one is no reason to stop, and no repair is offered.
+#[test]
+fn without_listed_slots_the_stop_list_is_not_read() {
+    let o = own_alone();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let state = o.dir.path().join("plugins/index-state.json");
+    std::fs::write(state, "damaged").unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    let info = o.a.plugins_list().unwrap().packages.unwrap();
+    assert!(!info.stop_list_damaged);
+    o.a.rt.shutdown();
+}
+
+/// The row of what a private plugin needs names it only while something is installed there.
+#[test]
+fn an_empty_slot_uses_nothing() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let users = || {
+        let mut l = o.a.rt.host().list();
+        let slots = l
+            .plugins
+            .iter()
+            .filter(|p| PRIVATE_SLOTS.contains(&p.id.as_str()));
+        let refs: Vec<_> = slots
+            .map(|p| starorg_plugin_api::PluginRef {
+                id: PluginId::parse(&p.id).unwrap(),
+                name: p.name.clone(),
+            })
+            .collect();
+        assert_eq!(refs.len(), 2);
+        // As Live telemetry's, which is not in this registry.
+        let first = l.plugins.iter_mut();
+        let mut first = first.filter(|p| !PRIVATE_SLOTS.contains(&p.id.as_str()));
+        first.next().unwrap().used_by = refs;
+        let served = o.a.plugin_list(&l).plugins;
+        let users = served.iter().flat_map(|p| &p.used_by);
+        users.map(|r| r.id.clone()).collect::<Vec<_>>()
+    };
+    assert!(users().is_empty());
+    o.developer(false);
+    assert!(users().is_empty());
+    o.developer(true);
+    o.install(&o.bundle(OWN_ID, "1.0.0", "", WAITING));
+    assert_eq!(users(), [PRIVATE_SLOTS[0]]);
+    o.a.rt.shutdown();
+}
+
+/// One step of a removal fails: the others are done all the same, and all is said.
+#[test]
+fn a_removal_does_every_step() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", SIGNS_IN, WAITING));
+    o.signed_in(0);
+    o.switch(0, true);
+    let host = o.a.rt.host();
+    host.set_option(PRIVATE_SLOTS[0], "sharing", true).unwrap();
+    o.options.refuses.store(true, Ordering::SeqCst);
+    o.keyring.broken.store(true, Ordering::SeqCst);
+    let saved = PluginSavedAnswer::Delete;
+    let id = PRIVATE_SLOTS[0].into();
+    let gone = o.a.plugin_uninstall(PluginUninstallRequest { id, saved });
+    let e = gone.unwrap_err().message;
+    let (sign_in, options) = (e.find("password store"), e.find("options are kept"));
+    assert!(sign_in.is_some() && sign_in < options, "{e}");
+    let row = o.row(0).unwrap();
+    assert!(!row.enabled && row.package.unwrap().installed.is_none());
+    o.a.rt.shutdown();
+}
+
+/// The first saved bytes and the end of a sign-in change nothing in the host's own row. The
+/// window hears of them all the same.
+#[test]
+fn the_window_is_told_what_only_the_page_shows() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let open = r#"{"t":"sign_in_open","challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}"#;
+    let wasm = guest("", &keeps("x"), &format!("[{open}]"), "(call $answer)");
+    o.install(&o.with_code(OWN_ID, "1.0.0", SIGNS_IN, &wasm));
+    let told = o.told();
+    let heard = |what: &str, of: &dyn Fn(&PluginPackage) -> bool| {
+        until(what, || told.lock().unwrap().iter().any(of));
+    };
+    o.switch(0, true);
+    heard("it saved something", &|p| {
+        p.installed.as_ref().is_some_and(|i| i.saved_bytes > 0)
+    });
+    o.a.plugin_sign_in(Own::id(0)).unwrap();
+    assert_eq!(o.package(0).sign_in_phase, PluginSignInPhase::Waiting);
+    until("the browser opens", || o.opened.lock().unwrap().len() == 1);
+    let url = tauri::Url::parse(&o.opened.lock().unwrap()[0]).unwrap();
+    let q: BTreeMap<String, String> = url.query_pairs().into_owned().collect();
+    let mut s = std::net::TcpStream::connect(format!("127.0.0.1:{}", q["port"])).unwrap();
+    let path = starorg_plugin_api::manifest::DEFAULT_CALLBACK;
+    let state = &q["state"];
+    write!(s, "GET {path}?error=denied&state={state} HTTP/1.1\r\n\r\n").unwrap();
+    heard("it was refused", &|p| {
+        p.sign_in_phase == PluginSignInPhase::Refused
+    });
+    o.a.rt.shutdown();
+}
+
+/// Stores what it is started with a name for.
+fn keeps(value: &str) -> String {
+    format!(
+        r#"[{{"t":"store_set","key":"k","value":"{value}"}},{{"t":"status","state":"waiting"}}]"#
+    )
+}
+
+#[test]
+fn two_private_plugins_share_nothing() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let storage = "storage = \"64KiB\"";
+    for (n, own_id) in ["org.example.one", "org.example.two"]
+        .into_iter()
+        .enumerate()
+    {
+        let start = keeps(&format!("saved-by-{n}"));
+        let review = o.install(&o.bundle(own_id, "1.0.0", storage, &start));
+        assert_eq!(review.id, PRIVATE_SLOTS[n]);
+    }
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    assert!(!o.row(1).unwrap().enabled);
+    o.a.rt
+        .host()
+        .set_option(PRIVATE_SLOTS[0], "sharing", true)
+        .unwrap();
+    assert!(!o.row(1).unwrap().options[0].on);
+    o.switch(1, true);
+    o.says(1, Some("Waiting"));
+    for n in 0..2 {
+        until("it is saved", || o.kv(n).exists());
+        let text = std::fs::read_to_string(o.kv(n)).unwrap();
+        assert!(text.contains(&format!("saved-by-{n}")));
+        assert!(!text.contains(&format!("saved-by-{}", 1 - n)));
+    }
+    // One of them goes; the other neither stops nor loses a thing.
+    let gone = PluginUninstallRequest {
+        id: PRIVATE_SLOTS[0].into(),
+        saved: PluginSavedAnswer::Delete,
+    };
+    o.a.plugin_uninstall(gone).unwrap();
+    assert!(!o.kv(0).exists() && o.kv(1).exists());
+    assert_eq!(o.row(1).unwrap().state, PluginStateInfo::Running);
+    o.a.rt.shutdown();
+}
+
+#[test]
+fn a_freed_slot_hands_nothing_to_the_next_plugin() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let storage = "storage = \"64KiB\"";
+    o.install(&o.bundle("org.example.one", "3.0.0", storage, &keeps("saved-by-one")));
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    until("it is saved", || o.kv(0).exists());
+    o.a.rt
+        .host()
+        .set_option(PRIVATE_SLOTS[0], "sharing", true)
+        .unwrap();
+    let gone = PluginUninstallRequest {
+        id: PRIVATE_SLOTS[0].into(),
+        saved: PluginSavedAnswer::Delete,
+    };
+    o.a.plugin_uninstall(gone).unwrap();
+    let review = o.install(&o.bundle("org.example.two", "1.0.0", "", WAITING));
+    assert_eq!(
+        (review.id.as_str(), review.previous),
+        (PRIVATE_SLOTS[0], None)
+    );
+    let row = o.row(0).unwrap();
+    assert!(!row.enabled && !row.options[0].on);
+    assert!(!o.kv(0).exists());
+    let installed = row.package.unwrap().installed.unwrap();
+    assert_eq!((installed.grants.len(), installed.saved_bytes), (0, 0));
+    o.a.rt.shutdown();
+}
+
+/// The id inside a private package, the user's name for the key and the host it sends to are for
+/// the review and the plugin's page alone. What serves other programs has no way to them:
+/// `nothing_that_sends_names_the_plugin_values` in `contract/tests_plugins.rs`.
+#[test]
+fn private_id_is_in_no_output() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let bundle = o.bundle(
+        OWN_ID,
+        "1.0.0",
+        LOUD,
+        r#"[{"t":"ws_open"},{"t":"status","state":"waiting"}]"#,
+    );
+    let review = o.install(&bundle);
+    o.switch(0, true);
+    // It has `log`, and nothing reads the log here.
+    o.says(0, Some(super::super::super::plugin::LOG_IS_OFF));
+    until("it was refused something", || {
+        !o.a.rt.host().audit().is_empty()
+    });
+    let host = o.a.rt.host();
+    let list = o.a.plugins_list().unwrap();
+    let served = list.plugins.iter().map(|p| {
+        // The hosts it was given are on the plugin's own page.
+        let mut p = p.clone();
+        if let Some(i) = p.package.as_mut().and_then(|k| k.installed.as_mut()) {
+            i.grants.retain(|g| !g.starts_with("net:"));
+        }
+        p
+    });
+    let served: Vec<_> = served.collect();
+    let older = o
+        .review(&o.bundle(OWN_ID, "0.9.0", LOUD, WAITING))
+        .unwrap_err();
+    let too_much = o.bundle(OWN_ID, "2.0.0", "log = \"raw\"", WAITING);
+    let too_much = o.review(&too_much).unwrap_err();
+    let keys = o.a.private_keys().unwrap();
+    let store = &o.a.store;
+    let mut outputs = vec![
+        ("the list", json!(served).to_string()),
+        ("the list's Debug", format!("{served:?}")),
+        ("the host's list", format!("{:?}", host.list())),
+        (
+            "the audit list",
+            format!("{:?}{:?}", host.audit(), o.a.plugins_audit()),
+        ),
+        ("Activity", format!("{:?}", host.log_lines())),
+        ("the report", crate::plugins::diagnostics_section(host)),
+        (
+            "the report's packages",
+            crate::plugins::packages_section(host, o.a.plugins_packages()),
+        ),
+        ("a refusal", format!("{older:?}{too_much:?}")),
+        ("the review's Debug", format!("{:?}", review.private)),
+        ("the keys' Debug", format!("{keys:?}")),
+        (
+            "the cockpit",
+            format!("{:?}", store.documents(PackKind::Panel)),
+        ),
+        (
+            "the values",
+            format!("{:?}{:?}", store.value_sources(), store.values()),
+        ),
+        ("the kept data", format!("{:?}", o.a.plugins_kept_data())),
+    ];
+    let plugins = o.dir.path().join("plugins");
+    for name in ["installed.toml", "index-state.json"] {
+        outputs.push((
+            name,
+            std::fs::read_to_string(plugins.join(name)).unwrap_or_default(),
+        ));
+    }
+    for (who, text) in outputs {
+        for marker in [OWN_ID, "markerplugin", LABEL, "Marker name", "Marker text"] {
+            assert!(!text.contains(marker), "{who}: {marker}");
+        }
+        assert!(
+            who == "installed.toml" || !text.contains(HOST),
+            "{who}: the host"
+        );
+    }
+    // Nor in a name of a file.
+    let mut at = vec![plugins];
+    while let Some(dir) = at.pop() {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            assert!(!path.to_string_lossy().contains("markerplugin"));
+            if path.is_dir() {
+                at.push(path);
+            }
+        }
+    }
+    o.a.rt.shutdown();
+}
+
+// --- Sign-in ---------------------------------------------------------------------------------
+
+/// A package that signs in at its host.
+const SIGNS_IN: &str = "net = [\"api.marker.example.org\"]\nstorage = \"64KiB\"\nsign_in = true\n\
+                        secrets = [\"token\"]\n[sign_in]\nhost = \"api.marker.example.org\"\n\
+                        login = \"/auth/login\"\ntoken = \"/auth/token\"\ntoken_body = \"form\"";
+const TOKEN: &str = "bWFya2Vy.dG9rZW4.c2ln";
+
+impl Own {
+    /// A sign-in the plugin `n` kept before.
+    fn signed_in(&self, n: usize) {
+        let data = Some(self.dir.path().to_path_buf());
+        Vault::new(PRIVATE_SLOTS[n], data, self.keyring.clone()).put(HOST, TOKEN);
+        assert!(self.package(n).signed_in);
+    }
+
+    fn id(n: usize) -> PluginIdRequest {
+        let id = PRIVATE_SLOTS[n].into();
+        PluginIdRequest { id }
+    }
+}
+
+/// Over the real engine: the plugin asks for the browser from the start on, and gets it at the
+/// press of Connect alone.
+#[test]
+fn connect_opens_the_browser_and_nothing_else_does() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let open = r#"{"t":"sign_in_open","challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}"#;
+    let start =
+        format!(r#"[{open},{{"t":"status","state":"needs_sign_in","reason":"token_missing"}}]"#);
+    let wasm = guest("", &start, &format!("[{open}]"), "(call $answer)");
+    let review = o.install(&o.with_code(OWN_ID, "1.0.0", SIGNS_IN, &wasm));
+    let line = review.lines.iter().find(|l| l.kind == "sign_in").unwrap();
+    assert_eq!(
+        line.text,
+        "Sign-in: this plugin can open your browser at `api.marker.example.org` when you press \
+         Connect, and keep the sign-in it gets on this PC."
+    );
+    // Not while it is off.
+    assert_eq!(code(o.a.plugin_sign_in(Own::id(0))), ErrorCode::Invalid);
+    o.switch(0, true);
+    o.says(0, Some("Needs a sign-in"));
+    until("its own try is refused", || {
+        let audit = format!("{:?}", o.a.rt.host().audit());
+        audit.contains("sign_in:no_click")
+    });
+    assert!(o.opened.lock().unwrap().is_empty());
+    assert!(!o.package(0).signed_in);
+    o.a.plugin_sign_in(Own::id(0)).unwrap();
+    until("the browser opens", || o.opened.lock().unwrap().len() == 1);
+    let url = o.opened.lock().unwrap()[0].clone();
+    assert!(
+        url.starts_with("https://api.marker.example.org/auth/login?port="),
+        "{url}"
+    );
+    assert!(code(o.a.plugin_sign_in(Own::id(1))) == ErrorCode::Invalid);
+    let none = PluginIdRequest { id: "x".into() };
+    assert!(o.a.plugin_sign_in(none).is_err());
+    o.a.rt.shutdown();
+}
+
+/// Disconnect is the app's: with the plugin running, off, held back by Developer tools, or
+/// failed.
+#[test]
+fn disconnect_deletes_the_sign_in_whatever_the_plugin_does() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.bundle(OWN_ID, "1.0.0", SIGNS_IN, WAITING));
+    let out = || {
+        assert_eq!(o.keyring.secrets(), 1);
+        o.a.plugin_sign_out(Own::id(0)).unwrap();
+        assert_eq!(o.keyring.secrets(), 0);
+        assert!(!o.package(0).signed_in);
+    };
+    o.signed_in(0);
+    out();
+    o.signed_in(0);
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    out();
+    o.says(0, Some("Waiting"));
+    assert_eq!(o.row(0).unwrap().state, PluginStateInfo::Running);
+    o.signed_in(0);
+    o.developer(false);
+    out();
+    o.developer(true);
+    let trap = guest("", WAITING, "", "(unreachable)");
+    o.switch(0, false);
+    o.install(&o.with_code(OWN_ID, "1.1.0", SIGNS_IN, &trap));
+    o.signed_in(0);
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    // Any event ends this one.
+    let _ = o.a.plugin_sign_in(Own::id(0));
+    until("it failed", || {
+        matches!(o.row(0).unwrap().state, PluginStateInfo::Failed { .. })
+    });
+    out();
+    // A keyring that does not answer: said, not hidden.
+    o.signed_in(0);
+    o.keyring.broken.store(true, Ordering::SeqCst);
+    let e = o.a.plugin_sign_out(Own::id(0)).unwrap_err();
+    assert!(e.message.contains("password store") && !e.message.contains(TOKEN));
+    o.keyring.broken.store(false, Ordering::SeqCst);
+    out();
+    o.a.rt.shutdown();
+}
+
+/// Also when the user keeps the saved data: a sign-in is none.
+#[test]
+fn uninstall_and_key_removal_delete_secrets() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    for saved in [PluginSavedAnswer::Keep, PluginSavedAnswer::Delete] {
+        o.install(&o.bundle(OWN_ID, "1.0.0", SIGNS_IN, WAITING));
+        o.signed_in(0);
+        let id = PRIVATE_SLOTS[0].into();
+        o.a.plugin_uninstall(PluginUninstallRequest { id, saved })
+            .unwrap();
+        assert_eq!(o.keyring.secrets(), 0, "{saved:?}");
+        assert!(!o.package(0).signed_in);
+    }
+    o.install(&o.bundle(OWN_ID, "1.0.0", SIGNS_IN, WAITING));
+    o.install(&o.bundle("org.example.two", "1.0.0", SIGNS_IN, WAITING));
+    o.signed_in(0);
+    o.signed_in(1);
+    assert_eq!(o.keyring.secrets(), 2);
+    let key_id = o.a.private_keys().unwrap().keys[0].key_id.clone();
+    let saved = PluginSavedAnswer::Keep;
+    o.a.answer(&[true]);
+    o.a.private_key_remove(PrivateKeyRemoveRequest { key_id, saved })
+        .unwrap();
+    assert_eq!(o.package(0).state, "not_installed");
+    assert_eq!(o.keyring.secrets(), 0);
+    let left = std::fs::read_dir(o.dir.path().join("plugins/secrets"));
+    assert_eq!(left.map_or(0, Iterator::count), 0);
+    o.a.rt.shutdown();
+}
+
+/// It would have nowhere to sign in at.
+#[test]
+fn a_sign_in_without_a_host_is_not_installed() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    for caps in ["sign_in = true", "secrets = [\"token\"]"] {
+        let e = o.review(&o.bundle(OWN_ID, "1.0.0", caps, WAITING));
+        assert_eq!(code(e), ErrorCode::Invalid, "{caps}");
+    }
+    o.a.rt.shutdown();
+}
+
+// --- The sample ------------------------------------------------------------------------------
+
+/// `examples/private-plugin` as its packer packs it, signed with this run's key.
+fn sample(key: &TestKey) -> Vec<u8> {
+    let wasm = wat::parse_str(include_str!(
+        "../../../../../examples/private-plugin/plugin.wat"
+    ))
+    .unwrap();
+    let members: [(&str, &[u8]); 4] = [
+        (
+            "plugin.toml",
+            include_bytes!("../../../../../examples/private-plugin/plugin.toml"),
+        ),
+        ("plugin.wasm", &wasm),
+        (
+            "LICENSE",
+            include_bytes!("../../../../../examples/private-plugin/LICENSE"),
+        ),
+        (
+            "THIRD_PARTY_NOTICES.md",
+            include_bytes!("../../../../../examples/private-plugin/THIRD_PARTY_NOTICES.md"),
+        ),
+    ];
+    key.bundle("1.0.0", &members)
+}
+
+/// The click path of the sample, from the key to a number that is there again after a restart.
+fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
+    o.a.answer(&[true]);
+    o.a.private_key_add(PrivateKeyAddRequest {
+        key: key.into(),
+        label: LABEL.into(),
+    })
+    .unwrap();
+    let review = o.review(bundle).unwrap();
+    assert_eq!(
+        review.private.as_ref().unwrap().own_id,
+        "com.example.logcounter"
+    );
+    let kinds: Vec<_> = review.lines.iter().map(|l| l.kind.as_str()).collect();
+    assert_eq!(kinds, ["log", "storage"]);
+    assert_eq!(review.louder, None, "it has no way out");
+    // The one dialog every private install has.
+    o.a.answer(&[true]);
+    let ticket = review.ticket;
+    let log = Some(PluginLogPick::Events);
+    o.a.plugin_install(PluginInstallRequest { ticket, log })
+        .unwrap();
+
+    let hub = o.plugins.last().unwrap().logs().clone();
+    let mut log = GameLog::new(false);
+    log.set_tap(Some(hub.tap()));
+    o.switch(0, true);
+    o.says(0, Some("Off"));
+    let host = o.a.rt.host();
+    host.set_option(PRIVATE_SLOTS[0], "sharing", true).unwrap();
+    o.says(0, Some("Waiting"));
+    let at = time_text(now() + 1);
+    let at = at.trim_end_matches('Z');
+    for shard in ["101", "102", "103"] {
+        let line = format!(
+            "<{at}.000Z> [Notice] <Join PU> address[192.0.2.7] port[64123] \
+             shard[pub_use1b_{shard}_010] [Team_X]\n"
+        );
+        log.feed_bytes(line.as_bytes());
+    }
+    log.end_poll(i64::try_from(now()).unwrap() * 1000);
+    o.says(0, Some("Connected"));
+    until("the number is saved", || {
+        std::fs::read_to_string(o.kv(0)).is_ok_and(|t| t.contains('3'))
+    });
+    // A fresh start without a new event: it finds its number.
+    o.switch(0, false);
+    o.switch(0, true);
+    o.says(0, Some("Connected"));
+    assert!(o.package(0).installed.unwrap().saved_bytes > 0);
+    host.set_option(PRIVATE_SLOTS[0], "sharing", false).unwrap();
+    o.says(0, Some("Off"));
+    o.a.rt.shutdown();
+}
+
+#[test]
+fn the_sample_plugin_installs_and_counts() {
+    let o = own();
+    // The key as `tauri signer generate` writes it.
+    the_sample_runs(&o, &o.key.wrapped_pub(), &sample(&o.key));
+}
+
+/// The sample as `scripts/private-plugin.mjs` signed it with the signing command of the app's
+/// own releases. Needs that zip and its `.pub`: `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_PUB`.
+#[test]
+#[ignore = "needs a zip signed by the packer"]
+fn the_packed_sample_installs_and_counts() {
+    let read = |name| std::fs::read(std::env::var_os(name).unwrap()).unwrap();
+    let key = String::from_utf8(read("STARORG_SAMPLE_PUB")).unwrap();
+    the_sample_runs(&own(), &key, &read("STARORG_SAMPLE_ZIP"));
+}
