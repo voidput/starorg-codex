@@ -266,8 +266,8 @@ fn trades_are_off_until_asked_for_and_stay_out_of_everything_else() {
     assert_eq!(trades(&log)[0].total, 987_654);
     assert_eq!((log.version(), view(&log)), before);
     let debug = format!("{log:?} {:?}", trades(&log));
-    for secret in ["987654", "aaaaaaaa", "SCShop", "7700"] {
-        assert!(!debug.contains(secret), "{secret}");
+    for word in ["987654", "aaaaaaaa", "SCShop", "7700"] {
+        assert!(!debug.contains(word), "{word}");
     }
     log.set_trades(false);
     assert!(log.trades().is_none());

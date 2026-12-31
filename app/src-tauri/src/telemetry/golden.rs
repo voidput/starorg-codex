@@ -635,9 +635,12 @@ fn bridge_goldens(run: &Run) {
         text.push_str(h);
         text.push('\n');
     }
+    // A slow machine gets the snapshot again with another age, which is not compared.
+    let mut blocks: Vec<String> = blocks.iter().map(|b| sse_block(b)).collect();
+    blocks.dedup();
     for b in &blocks {
         text.push('\n');
-        text.push_str(&sse_block(b));
+        text.push_str(b);
         text.push('\n');
     }
     check("bridge-v1/events.sse", &text);

@@ -33,14 +33,14 @@ struct FakeKeyring {
 impl Keyring for FakeKeyring {
     fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
         let Slot::PluginSecret(id) = slot else {
-            panic!("{slot:?}")
+            panic!("another kind of entry")
         };
         let entry = lock(&self.entries).get(&id).cloned();
         entry.ok_or(keyring::Error::NoEntry)
     }
     fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
         let Slot::PluginSecret(id) = slot else {
-            panic!("{slot:?}")
+            panic!("another kind of entry")
         };
         lock(&self.entries).insert(id, secret.into());
         Ok(())
@@ -50,7 +50,7 @@ impl Keyring for FakeKeyring {
             return Err(keyring::Error::NoStorageAccess("made up".into()));
         }
         let Slot::PluginSecret(id) = slot else {
-            panic!("{slot:?}")
+            panic!("another kind of entry")
         };
         lock(&self.entries)
             .remove(&id)
@@ -156,7 +156,7 @@ fn world() -> World {
                     .unwrap();
                     let mut page = String::new();
                     let _ = s.read_to_string(&mut page);
-                    assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+                    assert!(page.starts_with("HTTP/1.1 200"));
                 });
             }
             Ok(())

@@ -17,7 +17,7 @@
  */
 import type { LanDevice, LanStatus } from './contract/lan';
 import type { DisplayOpenRequest, DisplayWindow } from './contract/telemetry';
-import { DISPLAY_MODES, DISPLAY_SLOTS, displayKeys, monitorName, monitorOf, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
+import { DISPLAY_MODES, DISPLAY_SLOTS, displayKeys, monitorOf, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
 import { lanStateText } from './lanView.ts';
 
 export const DISPLAY_SETS_KEY = 'starorg.telemetry.displaySets';

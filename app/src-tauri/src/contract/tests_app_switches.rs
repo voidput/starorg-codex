@@ -381,8 +381,8 @@ fn the_answer_tells_nothing_but_the_switches() {
         }
     }
     for t in &texts {
-        for secret in [ADDRESS, "example.org", ROOM, PASSWORD, MEMBER, "127.0.0.1"] {
-            assert!(!t.contains(secret), "{secret} in {t}");
+        for word in [ADDRESS, "example.org", ROOM, PASSWORD, MEMBER, "127.0.0.1"] {
+            assert!(!t.contains(word), "{word} in {t}");
         }
     }
     for s in read(&b) {

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_AUDIO_KEY, DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_SLOTS, displayKeys, displaySlot, labelOf, lowestSlot, slotOf, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, displayWhy, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_AUDIO_KEY, DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_SLOTS, displayKeys, displaySlot, labelOf, lowestSlot, slotOf, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, displayWhy, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, windowLabel, zoomFor } from '../src/lib/display.ts';
 import { PASSPHRASE_NONE, PASSPHRASE_REFUSED } from '../src/lib/telemetry.ts';
 
 test('the display window is picked by ?window=display only', () => {

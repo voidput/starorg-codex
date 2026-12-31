@@ -298,7 +298,7 @@ fn debug_text_names_nothing() {
     s.add(vec![buy(4000)]);
     let rows = format!("{:?}", s.rows());
     let debug = format!("{s:?} {rows}");
-    for secret in ["987654", "aaaaaaaa", "SCShop"] {
-        assert!(!debug.contains(secret), "{secret}");
+    for word in ["987654", "aaaaaaaa", "SCShop"] {
+        assert!(!debug.contains(word), "{word}");
     }
 }

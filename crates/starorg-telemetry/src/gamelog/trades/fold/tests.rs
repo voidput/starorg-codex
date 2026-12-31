@@ -125,7 +125,7 @@ fn debug_text_names_nothing() {
     let mut f = TradeFold::new("LIVE");
     f.bytes(text().as_bytes());
     let debug = format!("{f:?} {:?}", f.drain());
-    for secret in ["9600", "12800", "aaaaaaaa", "SCShop", "Test_Station"] {
-        assert!(!debug.contains(secret), "{secret}");
+    for word in ["9600", "12800", "aaaaaaaa", "SCShop", "Test_Station"] {
+        assert!(!debug.contains(word), "{word}");
     }
 }

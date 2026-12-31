@@ -135,7 +135,10 @@ fn another_channel_is_followed_from_its_start() {
     g.until("PTU", || g.rows().len() == 1);
     g.follow("EPTU");
     g.until("EPTU", || g.rows().len() == 2);
-    assert_eq!(g.host.status().channel.as_deref(), Some("EPTU"));
+    // The rows come a moment before the status that names their channel.
+    g.until("its name", || {
+        g.host.status().channel.as_deref() == Some("EPTU")
+    });
     // The same channel in another folder.
     let moved = g.dir.path().join("moved");
     std::fs::create_dir_all(&moved).unwrap();

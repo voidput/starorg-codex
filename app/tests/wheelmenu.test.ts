@@ -240,7 +240,7 @@ test('every page of the app that reads panels brings the menu code, no overlay p
       if (!/\.(ts|svelte)$/.test(f)) continue;
       const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
       for (const m of src.matchAll(/^\s*(?:import|export)\s+(type\s+)?(?:([^'";]*?)\s+from\s+)?['"]([^'"]+)['"]/gm)) {
-        if (m[1] || (m[2] && /^\{\s*(type [^,}]+,?\s*)+\}$/.test(m[2]))) continue;
+        if (m[1] || (m[2] && /^\{\s*type [^,}]+(,\s*type [^,}]+)*,?\s*\}$/.test(m[2]))) continue;
         const to = file(f, m[3]!);
         if (to) seen.add(to);
       }

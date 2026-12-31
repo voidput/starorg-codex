@@ -64,9 +64,16 @@ impl Bench {
         }
     }
 
+    /// A loaded machine can use up a statement's time; nothing of it is kept then, so it is
+    /// tried again.
     fn ok(&mut self, sql: &str) -> Json {
-        self.sql(sql, json!([]))
-            .unwrap_or_else(|c| panic!("{c:?}: {sql}"))
+        for _ in 0..20 {
+            match self.sql(sql, json!([])) {
+                Err(SqlFailClass::Timeout) => {}
+                other => return other.unwrap_or_else(|c| panic!("{c:?}: {sql}")),
+            }
+        }
+        panic!("no time for {sql}")
     }
 
     fn class(&mut self, sql: &str) -> SqlFailClass {

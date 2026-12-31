@@ -12,7 +12,7 @@ import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
 import { SERVER_IDS } from '../src/lib/designer/serverValues.ts';
 import { overlaySample } from '../src/lib/designer/overlayUse.ts';
 import { parseLogic } from '../src/lib/designer/pageLogic.ts';
-import { accepts, isBare, parsePanel, signalsOf, type Panel } from '../src/lib/designer/panel.ts';
+import { accepts, isBare, parsePanel, type Panel } from '../src/lib/designer/panel.ts';
 import { PC_GROUP, PC_IDS, isPcHidden, isPcId, pcDef, pcOffered, samplePcValues, withPcHidden } from '../src/lib/designer/pcValues.ts';
 import { defOf } from '../src/lib/designer/pluginValues.ts';
 import { validSignalId, validateRule } from '../src/lib/designer/rules.ts';

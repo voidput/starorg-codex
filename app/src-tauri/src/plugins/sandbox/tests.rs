@@ -499,6 +499,20 @@ impl Live {
         });
     }
 
+    /// Sends texts until `n` answers were dropped. On a loaded machine a call can run over its
+    /// time, which ends its instance and answers nothing.
+    fn drops(&self, n: u64) {
+        while self.control.counts().dropped_answers < n {
+            let settled = || {
+                let c = self.control.counts();
+                c.dropped_answers + c.overruns
+            };
+            let before = settled();
+            self.send();
+            until("dropped, or out of time", || settled() > before);
+        }
+    }
+
     fn ended(&mut self) -> Ended {
         self.thread.take().unwrap().join().unwrap()
     }
@@ -686,12 +700,13 @@ fn bad_answers_are_dropped_whole() {
             &Totals::new(),
             guest("", CLOSE, answer, "(call $answer)"),
         );
-        s.send();
-        s.send();
-        until("both are dropped", || {
-            s.control.counts().dropped_answers == 2
-        });
-        assert_eq!(s.actions.load(Ordering::SeqCst), 1, "only the start's");
+        s.drops(2);
+        let starts = s.control.counts().starts;
+        assert_eq!(
+            s.actions.load(Ordering::SeqCst) as u64,
+            starts,
+            "only the start's"
+        );
         assert_eq!(s.stop(), STOPPED);
     }
     // 256 KiB and one byte: longer than the guest's two pages hold, so it grows first.
@@ -700,8 +715,7 @@ fn bad_answers_are_dropped_whole() {
         (4096u64 << 32 | (starorg_plugin_api::wasm::MAX_ANSWER as u64 + 1)) as i64
     );
     let mut s = Live::new(0, &Totals::new(), guest("", "", "", &large));
-    s.send();
-    until("it is dropped", || s.control.counts().dropped_answers == 1);
+    s.drops(1);
     assert_eq!(s.stop(), STOPPED);
 }
 

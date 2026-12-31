@@ -162,7 +162,7 @@ fn the_file_holds_no_id_and_no_player() {
     run(&mut b, &mut store);
     let file = std::fs::read_to_string(f.dir.path().join("trades").join(FILE_NAME)).unwrap();
     assert!(file.contains("Test_Station"));
-    for secret in ["7700", "TestPilot"] {
-        assert!(!file.contains(secret), "{secret}");
+    for word in ["7700", "TestPilot"] {
+        assert!(!file.contains(word), "{word}");
     }
 }

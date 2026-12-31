@@ -394,7 +394,7 @@ const relabel = (d) => void (d.panels[0].elements[0].label = `Round ${Math.rando
     });
     await page.locator('[data-draft-mark]').nth(1).waitFor();
     await page.locator('[data-draft-status]').hover();
-    await round(page, new Function('d', `const [l] = d.layouts, p = l.pages[0], f = p.forms[l.hints.shape]; const same = p.panels.filter((x) => x.panel === ${JSON.stringify(two.panel.ref)}).map((x) => x.id); const id = same.sort((a, b) => f.find((x) => x.p === b).y - f.find((x) => x.p === a).y)[0]; p.panels = p.panels.filter((x) => x.id !== id); for (const k in p.forms) p.forms[k] = p.forms[k].filter((x) => x.p !== id); const e = d.panels[0].elements[0]; e.signal = 'ship.fuel.hydrogen'; e.label = 'Hydrogen'; delete e.format;`));
+    await round(page, new Function('d', `const [l] = d.layouts, p = l.pages[0], f = p.forms[l.hints.shape]; const same = p.panels.filter((x) => x.panel === ${JSON.stringify(two.panel.ref).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))}).map((x) => x.id); const id = same.sort((a, b) => f.find((x) => x.p === b).y - f.find((x) => x.p === a).y)[0]; p.panels = p.panels.filter((x) => x.id !== id); for (const k in p.forms) p.forms[k] = p.forms[k].filter((x) => x.p !== id); const e = d.panels[0].elements[0]; e.signal = 'ship.fuel.hydrogen'; e.label = 'Hydrogen'; delete e.format;`));
     await drawnIs(page, 4);
     await wait(400);
     const list = await page.locator('[data-comment]').allInnerTexts();

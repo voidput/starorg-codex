@@ -496,6 +496,7 @@ mod tests {
         assert_eq!(exec_program(""), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_folder_is_the_users_config_folder() {
         let o = |s: &'static str| Some(OsStr::new(s));
@@ -506,6 +507,7 @@ mod tests {
         assert_eq!(at(None, None), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_appimage_is_named_by_its_file_not_its_mount() {
         let o = |s: &'static str| Some(OsStr::new(s));

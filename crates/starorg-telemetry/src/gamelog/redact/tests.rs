@@ -144,7 +144,7 @@ fn redact_table() {
         }
     }
     // By their shape alone.
-    for (secret, mark) in [
+    for (word, mark) in [
         (
             "eyJhbGciOiJub25l.eyJzdWIiOiJ0ZXN0In0.c2ln",
             "[removed:sign-in]",
@@ -180,15 +180,15 @@ fn redact_table() {
             ("", ""),
         ] {
             assert_eq!(
-                red(&format!("{a}{secret}{b}")),
+                red(&format!("{a}{word}{b}")),
                 format!("{a}{mark}{b}"),
-                "{secret}"
+                "{word}"
             );
         }
         // A URL ends at a space, a quote or an angle bracket only.
-        if !secret.contains("://") {
-            assert_eq!(red(&format!("x|{secret}|y")), format!("x|{mark}|y"));
-            assert_eq!(red(&format!("x {secret}, y")), format!("x {mark}, y"));
+        if !word.contains("://") {
+            assert_eq!(red(&format!("x|{word}|y")), format!("x|{mark}|y"));
+            assert_eq!(red(&format!("x {word}, y")), format!("x {mark}, y"));
         }
     }
     for (line, want) in [

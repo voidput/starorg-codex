@@ -12,7 +12,6 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
 const only = process.argv[2] || null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
-const ROW = 'plugin-tools.starorg.relay';
 const set = (s, more = '') => `&screen=settings&telemetry=on&plugins=on&relayplugin=${s}${more}`;
 const page = (s, more = '') => `&screen=share-relay&telemetry=on&plugins=on&relayplugin=${s}${more}`;
 const live = (s, more = '') => `&screen=telemetry&telemetry=on&plugins=on&relayplugin=${s}${more}`;

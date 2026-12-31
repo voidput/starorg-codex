@@ -70,7 +70,7 @@ const LINES = LIST.replace(',', '\n');
   await send(p, ['Volmer Pike']);
   await offer(p).waitFor();
   check('a report stays', await dialog(p).getByText('Matched ships').isVisible());
-  await dialog(p).getByRole('button', { name: /^Import \d|and import$/ }).click();
+  await dialog(p).getByRole('button', { name: /^(?:Import \d|.*and import$)/ }).click();
   await box(p).waitFor();
   check('after the import the list that came meanwhile is next', (await box(p).inputValue()) === 'Volmer Pike' && (await calls(p)) === 2, `${await box(p).inputValue()} ${await calls(p)}`);
   await p.keyboard.press('Escape');

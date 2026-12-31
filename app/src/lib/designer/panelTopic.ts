@@ -103,7 +103,8 @@ const ACTION_TOPICS: readonly (readonly [RegExp, TopicId])[] = [
   [/^v_set_\w+_mode$|^v_master_mode_/, 'controls'],
   [/^emote_|^pc_|^visor_|^toggle_flashlight$|^toggleEquipHelmet$|^mobiglas$/, 'foot'],
   [/mining|salvage/, 'mining'],
-  [/^v_(weapon|missile|target_(?!hail)|shield)|countermeasure|gimbal/, 'combat'],
+  [/^v_(weapon|missile|target_(?!hail)|shield)/, 'combat'],
+  [/countermeasure|gimbal/, 'combat'],
 ];
 /** The subject of an action a key sends; Controls when it has none of its own. */
 export const actionTopic = (action: string): TopicId => ACTION_TOPICS.find(([re]) => re.test(action))?.[1] ?? 'controls';

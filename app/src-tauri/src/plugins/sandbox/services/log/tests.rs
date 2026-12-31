@@ -172,8 +172,8 @@ fn events_level_has_no_text() {
         for i in items {
             kinds.push(i.kind.clone());
             let text = serde_json::to_string(i).unwrap().to_lowercase();
-            for secret in ["zq7", "77", "192.0", "64123", "detail", "part_text"] {
-                assert!(!text.contains(secret), "{secret}: {text}");
+            for word in ["zq7", "77", "192.0", "64123", "detail", "part_text"] {
+                assert!(!text.contains(word), "{word}: {text}");
             }
         }
     }
