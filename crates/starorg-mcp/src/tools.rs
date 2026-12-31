@@ -4423,6 +4423,18 @@ impl Tools {
         }
     }
 
+    /// The display names of the channel's commodities by record id (lower case). Reads cached
+    /// data only; `None` while there is none this version can use.
+    pub fn commodity_names(&self, channel: &str) -> Option<Arc<HashMap<String, String>>> {
+        let ctx = self.cached_ctx(Some(channel))?;
+        let data = self.commodity_data(&ctx).ok()?;
+        ctx.store
+            .typed(&ctx.dir, "commodity-names", || {
+                Ok(starorg_gamedata::query::commodities::commodity_names(&data))
+            })
+            .ok()
+    }
+
     /// One resource in full for the Commodities screen: forms, quality, volatility, cargo,
     /// where it is mined (cached mining data only) and kiosk prices (UEX files, ranked once
     /// per set of files and build).

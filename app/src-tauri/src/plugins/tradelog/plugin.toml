@@ -1,0 +1,19 @@
+# The Trade log as a built-in plugin (docs/plans/specs/trade-log.md). Reads the game's log, writes
+# one small file of its own and sends nothing anywhere: no signal, no address, no other plugin.
+[plugin]
+id = "tools.starorg.tradelog"
+name = "Trade log"
+description = "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+party = "first"
+experimental = true
+
+[capabilities]
+trusted = [
+  "install",        # finds the channel whose log it follows
+  "game-log",       # Game.log; logbackups/ only when you ask for the older logs
+  "app-data",       # the trades, telemetry/trades/trades.json
+  "game-data",      # the commodities' names, from the cached game data
+]

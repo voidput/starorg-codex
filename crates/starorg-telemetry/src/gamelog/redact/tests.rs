@@ -700,7 +700,7 @@ const SHAPES: &[Shape] = &[
 ];
 
 /// Every source file of the log's reader but [`NO_PARSER`].
-const PARSERS: [(&str, &str); 21] = [
+const PARSERS: [(&str, &str); 25] = [
     ("injuries.rs", include_str!("../injuries.rs")),
     ("marks.rs", include_str!("../marks.rs")),
     ("missions.rs", include_str!("../missions.rs")),
@@ -735,6 +735,10 @@ const PARSERS: [(&str, &str); 21] = [
     ("signals.rs", include_str!("../signals.rs")),
     ("stints.rs", include_str!("../stints.rs")),
     ("trades.rs", include_str!("../trades.rs")),
+    ("trades/backfill.rs", include_str!("../trades/backfill.rs")),
+    ("trades/fold.rs", include_str!("../trades/fold.rs")),
+    ("trades/ledger.rs", include_str!("../trades/ledger.rs")),
+    ("trades/store.rs", include_str!("../trades/store.rs")),
     ("usage.rs", include_str!("../usage.rs")),
     ("watch.rs", include_str!("../watch.rs")),
 ];

@@ -21058,7 +21058,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.settingsbackup: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\ntools.starorg.dumpers: off, switch off\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.settingsbackup: off, switch off\ntools.starorg.tradelog: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\ntools.starorg.dumpers: off, switch off\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -36195,6 +36195,32 @@
       },
       {
         "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
         "enabled": false,
         "experimental": true,
@@ -36916,6 +36942,32 @@
         },
         {
           "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
           "enabled": false,
           "experimental": true,
@@ -37525,6 +37577,32 @@
               "on": false
             }
           ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
           "party": "first",
           "requires": [],
           "session_only": false,
@@ -38165,6 +38243,32 @@
         },
         {
           "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
           "enabled": false,
           "experimental": true,
@@ -38774,6 +38878,32 @@
               "on": false
             }
           ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.tradelog",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Trade log",
+          "note": null,
+          "optional": [],
+          "options": [],
           "party": "first",
           "requires": [],
           "session_only": false,
@@ -39414,6 +39544,32 @@
             "on": false
           }
         ],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
         "party": "first",
         "requires": [],
         "session_only": false,
@@ -40298,6 +40454,32 @@
       },
       {
         "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
         "enabled": false,
         "experimental": true,
@@ -40909,6 +41091,32 @@
             "on": false
           }
         ],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lists what you bought and sold at commodity terminals, from your game log, with an estimated trading result.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.tradelog",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Trade log",
+        "note": null,
+        "optional": [],
+        "options": [],
         "party": "first",
         "requires": [],
         "session_only": false,
@@ -58536,6 +58744,14 @@
           "path": "/synthetic/data/telemetry/sounds"
         },
         {
+          "bytes": 3222,
+          "files": 1,
+          "id": "trade-log",
+          "in_cache": false,
+          "label": "Trade log",
+          "path": "/synthetic/data/telemetry/trades"
+        },
+        {
           "bytes": 37800000,
           "files": 30,
           "id": "backups",
@@ -58553,7 +58769,7 @@
       "cache_overridden": false,
       "cache_path": "/synthetic/cache",
       "cap_bytes": 1073741824,
-      "total_bytes": 131101815
+      "total_bytes": 131105037
     },
     "unconfirmed": 0
   },
@@ -58640,6 +58856,14 @@
         "path": "/synthetic/data/telemetry/sounds"
       },
       {
+        "bytes": 3222,
+        "files": 1,
+        "id": "trade-log",
+        "in_cache": false,
+        "label": "Trade log",
+        "path": "/synthetic/data/telemetry/trades"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -58657,7 +58881,7 @@
     "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 131101815
+    "total_bytes": 131105037
   },
   "storage_old_caches": {
     "bytes": 81000000,
@@ -58766,6 +58990,14 @@
         "path": "/synthetic/data/telemetry/sounds"
       },
       {
+        "bytes": 3222,
+        "files": 1,
+        "id": "trade-log",
+        "in_cache": false,
+        "label": "Trade log",
+        "path": "/synthetic/data/telemetry/trades"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -58783,7 +59015,7 @@
     "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 179101815
+    "total_bytes": 179105037
   },
   "string_detail": {
     "also_used_by": [],
@@ -71000,6 +71232,919 @@
       "changes_at_ms": null,
       "open": null,
       "opened_ms": null
+    }
+  },
+  "trade_log_clear": {
+    "channel": "LIVE",
+    "error": null,
+    "old_logs": {
+      "channel": "LIVE",
+      "files": 3,
+      "files_failed": 1,
+      "files_read": 2,
+      "state": "done"
+    },
+    "reader": "following"
+  },
+  "trade_log_read_old": {
+    "channel": "LIVE",
+    "error": null,
+    "old_logs": {
+      "channel": "LIVE",
+      "files": 3,
+      "files_failed": 1,
+      "files_read": 2,
+      "state": "done"
+    },
+    "reader": "following"
+  },
+  "trade_log_view": {
+    "ledger": {
+      "channel": "LIVE",
+      "channels": [
+        "LIVE",
+        "PTU"
+      ],
+      "held": [
+        {
+          "commodity": "a1000002-0000-4000-8000-000000000002",
+          "cost": 48000,
+          "name": "Example food",
+          "quantity": 3200,
+          "stale_cost": 0,
+          "stale_quantity": 0
+        },
+        {
+          "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+          "cost": 88000,
+          "name": "Unknown commodity (1a2b3c4d)",
+          "quantity": 1600,
+          "stale_cost": 0,
+          "stale_quantity": 0
+        }
+      ],
+      "held_cost": 136000,
+      "rows": [
+        {
+          "auto_load": true,
+          "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+          "mode": null,
+          "name": "Unknown commodity (1a2b3c4d)",
+          "place": "Example_Station",
+          "quantity": 1600,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794685560000,
+          "total": 88000,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000003-0000-4000-8000-000000000003",
+          "mode": "Entities",
+          "name": "Example gem",
+          "place": "Example_Station",
+          "quantity": 7,
+          "refused": null,
+          "result": {
+            "cost": 0,
+            "matched_quantity": 0,
+            "other_sales": 26600,
+            "result": null
+          },
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794684420000,
+          "total": 26600,
+          "unit": "item"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000004-0000-4000-8000-000000000004",
+          "mode": "ResourceContainer",
+          "name": "Example scrap",
+          "place": null,
+          "quantity": 1800,
+          "refused": null,
+          "result": {
+            "cost": 0,
+            "matched_quantity": 0,
+            "other_sales": 122400,
+            "result": null
+          },
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794683940000,
+          "total": 122400,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": "ResourceContainer",
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 4800,
+          "refused": null,
+          "result": {
+            "cost": 195200,
+            "matched_quantity": 3200,
+            "other_sales": 113600,
+            "result": 32000
+          },
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794683580000,
+          "total": 340800,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": null,
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 9600,
+          "refused": "InvalidQuantityError",
+          "result": null,
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794681900000,
+          "total": 585600,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": null,
+          "name": "Example ore",
+          "place": null,
+          "quantity": 3200,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794681300000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794681840000,
+          "total": 195200,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000002-0000-4000-8000-000000000002",
+          "mode": null,
+          "name": "Example food",
+          "place": "Example_Station",
+          "quantity": 3200,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794510000000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794513300000,
+          "total": 48000,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": false,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": "ResourceContainer",
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 6400,
+          "refused": null,
+          "result": {
+            "cost": 384000,
+            "matched_quantity": 6400,
+            "other_sales": 0,
+            "result": 67200
+          },
+          "run_ms": 1794510000000,
+          "shop": "SCShop_Example_Admin",
+          "side": "sell",
+          "t_ms": 1794512460000,
+          "total": 451200,
+          "unit": "centi_scu"
+        },
+        {
+          "auto_load": true,
+          "commodity": "a1000001-0000-4000-8000-000000000001",
+          "mode": null,
+          "name": "Example ore",
+          "place": "Example_Station",
+          "quantity": 6400,
+          "refused": null,
+          "result": null,
+          "run_ms": 1794510000000,
+          "shop": "SCShop_Example_Admin",
+          "side": "buy",
+          "t_ms": 1794510720000,
+          "total": 384000,
+          "unit": "centi_scu"
+        }
+      ],
+      "sessions": [
+        {
+          "run_ms": 1794681300000,
+          "sums": {
+            "bought": 283200,
+            "other_sales": 262600,
+            "refused": 1,
+            "result": 32000,
+            "sold": 489800,
+            "trades": 6
+          }
+        },
+        {
+          "run_ms": 1794510000000,
+          "sums": {
+            "bought": 432000,
+            "other_sales": 0,
+            "refused": 0,
+            "result": 67200,
+            "sold": 451200,
+            "trades": 3
+          }
+        }
+      ],
+      "stale_cost": 0,
+      "sums": {
+        "bought": 715200,
+        "other_sales": 262600,
+        "refused": 1,
+        "result": 99200,
+        "sold": 941000,
+        "trades": 9
+      }
+    },
+    "stamp": "1/LIVE/LIVE,PTU/4/498524",
+    "status": {
+      "channel": "LIVE",
+      "error": null,
+      "old_logs": {
+        "channel": null,
+        "files": 0,
+        "files_failed": 0,
+        "files_read": 0,
+        "state": "idle"
+      },
+      "reader": "following"
+    }
+  },
+  "trade_log_views": {
+    "LIVE": {
+      "ledger": {
+        "channel": "LIVE",
+        "channels": [
+          "LIVE",
+          "PTU"
+        ],
+        "held": [
+          {
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "cost": 48000,
+            "name": "Example food",
+            "quantity": 3200,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          },
+          {
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "cost": 88000,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "quantity": 1600,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          }
+        ],
+        "held_cost": 136000,
+        "rows": [
+          {
+            "auto_load": true,
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "mode": null,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "place": "Example_Station",
+            "quantity": 1600,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794685560000,
+            "total": 88000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000003-0000-4000-8000-000000000003",
+            "mode": "Entities",
+            "name": "Example gem",
+            "place": "Example_Station",
+            "quantity": 7,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 26600,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794684420000,
+            "total": 26600,
+            "unit": "item"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": "ResourceContainer",
+            "name": "Example scrap",
+            "place": null,
+            "quantity": 1800,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 122400,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683940000,
+            "total": 122400,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 4800,
+            "refused": null,
+            "result": {
+              "cost": 195200,
+              "matched_quantity": 3200,
+              "other_sales": 113600,
+              "result": 32000
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683580000,
+            "total": 340800,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 9600,
+            "refused": "InvalidQuantityError",
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681900000,
+            "total": 585600,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": null,
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681840000,
+            "total": 195200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": null,
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794513300000,
+            "total": 48000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": {
+              "cost": 384000,
+              "matched_quantity": 6400,
+              "other_sales": 0,
+              "result": 67200
+            },
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794512460000,
+            "total": 451200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794510720000,
+            "total": 384000,
+            "unit": "centi_scu"
+          }
+        ],
+        "sessions": [
+          {
+            "run_ms": 1794681300000,
+            "sums": {
+              "bought": 283200,
+              "other_sales": 262600,
+              "refused": 1,
+              "result": 32000,
+              "sold": 489800,
+              "trades": 6
+            }
+          },
+          {
+            "run_ms": 1794510000000,
+            "sums": {
+              "bought": 432000,
+              "other_sales": 0,
+              "refused": 0,
+              "result": 67200,
+              "sold": 451200,
+              "trades": 3
+            }
+          }
+        ],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 715200,
+          "other_sales": 262600,
+          "refused": 1,
+          "result": 99200,
+          "sold": 941000,
+          "trades": 9
+        }
+      },
+      "stamp": "1/LIVE/LIVE,PTU/4/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": null,
+          "files": 0,
+          "files_failed": 0,
+          "files_read": 0,
+          "state": "idle"
+        },
+        "reader": "following"
+      }
+    },
+    "PTU": {
+      "ledger": {
+        "channel": "PTU",
+        "channels": [
+          "LIVE",
+          "PTU"
+        ],
+        "held": [],
+        "held_cost": 0,
+        "rows": [
+          {
+            "auto_load": false,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": "ResourceContainer",
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 800,
+            "refused": null,
+            "result": {
+              "cost": 11200,
+              "matched_quantity": 800,
+              "other_sales": 0,
+              "result": -800
+            },
+            "run_ms": 1794168600000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794170700000,
+            "total": 10400,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": null,
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 800,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794168600000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794169800000,
+            "total": 11200,
+            "unit": "centi_scu"
+          }
+        ],
+        "sessions": [
+          {
+            "run_ms": 1794168600000,
+            "sums": {
+              "bought": 11200,
+              "other_sales": 0,
+              "refused": 0,
+              "result": -800,
+              "sold": 10400,
+              "trades": 2
+            }
+          }
+        ],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 11200,
+          "other_sales": 0,
+          "refused": 0,
+          "result": -800,
+          "sold": 10400,
+          "trades": 2
+        }
+      },
+      "stamp": "1/PTU/LIVE,PTU/1/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": null,
+          "files": 0,
+          "files_failed": 0,
+          "files_read": 0,
+          "state": "idle"
+        },
+        "reader": "following"
+      }
+    },
+    "empty": {
+      "ledger": {
+        "channel": "LIVE",
+        "channels": [
+          "LIVE"
+        ],
+        "held": [],
+        "held_cost": 0,
+        "rows": [],
+        "sessions": [],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 0,
+          "other_sales": 0,
+          "refused": 0,
+          "result": 0,
+          "sold": 0,
+          "trades": 0
+        }
+      },
+      "stamp": "3/LIVE/LIVE/0/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": "LIVE",
+          "files": 3,
+          "files_failed": 1,
+          "files_read": 2,
+          "state": "done"
+        },
+        "reader": "following"
+      }
+    },
+    "older": {
+      "ledger": {
+        "channel": "LIVE",
+        "channels": [
+          "LIVE",
+          "PTU"
+        ],
+        "held": [
+          {
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "cost": 48000,
+            "name": "Example food",
+            "quantity": 3200,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          },
+          {
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "cost": 88000,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "quantity": 1600,
+            "stale_cost": 0,
+            "stale_quantity": 0
+          }
+        ],
+        "held_cost": 136000,
+        "rows": [
+          {
+            "auto_load": true,
+            "commodity": "1a2b3c4d-0000-4000-8000-000000000005",
+            "mode": null,
+            "name": "Unknown commodity (1a2b3c4d)",
+            "place": "Example_Station",
+            "quantity": 1600,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794685560000,
+            "total": 88000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000003-0000-4000-8000-000000000003",
+            "mode": "Entities",
+            "name": "Example gem",
+            "place": "Example_Station",
+            "quantity": 7,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 26600,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794684420000,
+            "total": 26600,
+            "unit": "item"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": "ResourceContainer",
+            "name": "Example scrap",
+            "place": null,
+            "quantity": 1800,
+            "refused": null,
+            "result": {
+              "cost": 0,
+              "matched_quantity": 0,
+              "other_sales": 122400,
+              "result": null
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683940000,
+            "total": 122400,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 4800,
+            "refused": null,
+            "result": {
+              "cost": 195200,
+              "matched_quantity": 3200,
+              "other_sales": 113600,
+              "result": 32000
+            },
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794683580000,
+            "total": 340800,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 9600,
+            "refused": "InvalidQuantityError",
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681900000,
+            "total": 585600,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": null,
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794681300000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794681840000,
+            "total": 195200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000002-0000-4000-8000-000000000002",
+            "mode": null,
+            "name": "Example food",
+            "place": "Example_Station",
+            "quantity": 3200,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794513300000,
+            "total": 48000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": "ResourceContainer",
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": {
+              "cost": 384000,
+              "matched_quantity": 6400,
+              "other_sales": 0,
+              "result": 67200
+            },
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1794512460000,
+            "total": 451200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000001-0000-4000-8000-000000000001",
+            "mode": null,
+            "name": "Example ore",
+            "place": "Example_Station",
+            "quantity": 6400,
+            "refused": null,
+            "result": null,
+            "run_ms": 1794510000000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1794510720000,
+            "total": 384000,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": false,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": "ResourceContainer",
+            "name": "Example scrap",
+            "place": "Example_Station",
+            "quantity": 2400,
+            "refused": null,
+            "result": {
+              "cost": 144000,
+              "matched_quantity": 2400,
+              "other_sales": 0,
+              "result": 19200
+            },
+            "run_ms": 1793909400000,
+            "shop": "SCShop_Example_Admin",
+            "side": "sell",
+            "t_ms": 1793912280000,
+            "total": 163200,
+            "unit": "centi_scu"
+          },
+          {
+            "auto_load": true,
+            "commodity": "a1000004-0000-4000-8000-000000000004",
+            "mode": null,
+            "name": "Example scrap",
+            "place": "Example_Station",
+            "quantity": 2400,
+            "refused": null,
+            "result": null,
+            "run_ms": 1793909400000,
+            "shop": "SCShop_Example_Admin",
+            "side": "buy",
+            "t_ms": 1793910300000,
+            "total": 144000,
+            "unit": "centi_scu"
+          }
+        ],
+        "sessions": [
+          {
+            "run_ms": 1794681300000,
+            "sums": {
+              "bought": 283200,
+              "other_sales": 262600,
+              "refused": 1,
+              "result": 32000,
+              "sold": 489800,
+              "trades": 6
+            }
+          },
+          {
+            "run_ms": 1794510000000,
+            "sums": {
+              "bought": 432000,
+              "other_sales": 0,
+              "refused": 0,
+              "result": 67200,
+              "sold": 451200,
+              "trades": 3
+            }
+          },
+          {
+            "run_ms": 1793909400000,
+            "sums": {
+              "bought": 144000,
+              "other_sales": 0,
+              "refused": 0,
+              "result": 19200,
+              "sold": 163200,
+              "trades": 2
+            }
+          }
+        ],
+        "stale_cost": 0,
+        "sums": {
+          "bought": 859200,
+          "other_sales": 262600,
+          "refused": 1,
+          "result": 118400,
+          "sold": 1104200,
+          "trades": 11
+        }
+      },
+      "stamp": "2/LIVE/LIVE,PTU/4/498524",
+      "status": {
+        "channel": "LIVE",
+        "error": null,
+        "old_logs": {
+          "channel": "LIVE",
+          "files": 3,
+          "files_failed": 1,
+          "files_read": 2,
+          "state": "done"
+        },
+        "reader": "following"
+      }
     }
   },
   "uex_token_status": {

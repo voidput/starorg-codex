@@ -382,6 +382,7 @@ fn samples() -> Value {
         .chain(super::tests_devices::device_samples())
         .chain(super::tests_joysticks::joystick_samples())
         .chain(super::nav::tests::nav_samples())
+        .chain(super::tests_trade_log::trade_log_samples())
         .chain(super::tests_settings_backup::settings_backup_samples())
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
@@ -703,6 +704,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::TelemetrySessions,
             StorageAreaId::TelemetryMissions,
             StorageAreaId::TelemetrySounds,
+            StorageAreaId::TradeLog,
             StorageAreaId::Backups,
         ]
     );
@@ -749,9 +751,15 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         !missions.in_cache && missions.files == 0,
         "nothing written yet"
     );
+    let trades = s
+        .areas
+        .iter()
+        .find(|a| a.id == StorageAreaId::TradeLog)
+        .unwrap();
+    assert!(!trades.in_cache && trades.files == 1 && trades.bytes > 0);
     assert_eq!(
         s.total_bytes,
-        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes
+        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes + trades.bytes
     );
 }
 
@@ -1995,6 +2003,7 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
                 || src.contains(&format!("$crate::contract::nav::{name},"))
                 || src.contains(&format!("$crate::contract::settings_backup::{name},"))
+                || src.contains(&format!("$crate::contract::trade_log::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
                 || src.contains(&format!("$crate::contract::cockpit::{name},"))
                 || src.contains(&format!("$crate::contract::design_drafts::{name},"))

@@ -332,14 +332,14 @@ fn every_row_is_registered_after_the_built_ins() {
     for slots in [SANDBOX_SLOTS, TEST_SLOTS] {
         let mut r = builtin_registry(&link, &devices);
         super::register(&mut r, slots, None, None, &link);
-        assert_eq!(r.len(), 10 + slots.len());
+        assert_eq!(r.len(), 11 + slots.len());
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<_> = sealed.order().iter().map(|i| i.to_string()).collect();
         let rows: Vec<_> = slots.iter().map(|s| s.id.to_string()).collect();
-        assert_eq!(order[10..], rows);
+        assert_eq!(order[11..], rows);
     }
     let rt = PluginRuntime::builtins(Bus::new(), &devices, None, None);
-    assert_eq!(rt.host().list().plugins.len(), 10 + SANDBOX_SLOTS.len());
+    assert_eq!(rt.host().list().plugins.len(), 11 + SANDBOX_SLOTS.len());
 }
 
 // --- Guests ----------------------------------------------------------------------------------

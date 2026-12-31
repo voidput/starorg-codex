@@ -27,6 +27,7 @@ pub mod relay;
 pub mod sandbox;
 pub mod settingsbackup;
 pub mod telemetry;
+pub mod tradelog;
 pub mod virpil;
 
 #[cfg(all(feature = "relay", feature = "relay-plugin"))]
@@ -46,6 +47,8 @@ pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
 pub const NAV_ID: &str = "tools.starorg.nav";
 /// Settings backup's plugin id.
 pub const SETTINGS_BACKUP_ID: &str = "tools.starorg.settingsbackup";
+/// The Trade log's plugin id.
+pub const TRADE_LOG_ID: &str = "tools.starorg.tradelog";
 /// Developer tools' plugin id (Developer mode's switch).
 pub const DEVTOOLS_ID: &str = "tools.starorg.devtools";
 /// Dumper's Repo's plugin id (`network.dumpers`'s switch).
@@ -59,6 +62,7 @@ pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
 pub const NAV_MANIFEST: &str = include_str!("nav/plugin.toml");
 pub const SETTINGS_BACKUP_MANIFEST: &str = include_str!("settingsbackup/plugin.toml");
+pub const TRADE_LOG_MANIFEST: &str = include_str!("tradelog/plugin.toml");
 pub const DEVTOOLS_MANIFEST: &str = include_str!("devtools/plugin.toml");
 pub const DUMPERS_MANIFEST: &str = include_str!("dumpers/plugin.toml");
 
@@ -94,7 +98,7 @@ pub fn app_registry() -> Registry {
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
 /// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
 /// relay (unavailable without the `relay` feature), Joystick slots, Navigation, Settings
-/// backup, Developer tools and Dumper's Repo, each over `link`;
+/// backup, Trade log, Developer tools and Dumper's Repo, each over `link`;
 /// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
@@ -111,6 +115,7 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
     r.register_builtin(Arc::new(settingsbackup::SettingsBackupPlugin::new(
         link.clone(),
     )));
+    r.register_builtin(Arc::new(tradelog::TradeLogPlugin::new(link.clone())));
     r.register_builtin(Arc::new(devtools::DevtoolsPlugin::new(link.clone())));
     r.register_builtin(Arc::new(dumpers::DumpersPlugin::new(link.clone())));
     r
@@ -349,7 +354,7 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 10);
+        assert_eq!(r.len(), 11);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
         assert_eq!(
@@ -363,6 +368,7 @@ mod tests {
                 JOYSTICKS_ID,
                 NAV_ID,
                 SETTINGS_BACKUP_ID,
+                TRADE_LOG_ID,
                 DEVTOOLS_ID,
                 DUMPERS_ID
             ]
@@ -382,6 +388,7 @@ mod tests {
             (JOYSTICKS_MANIFEST, Party::First),
             (NAV_MANIFEST, Party::First),
             (SETTINGS_BACKUP_MANIFEST, Party::First),
+            (TRADE_LOG_MANIFEST, Party::First),
             (DEVTOOLS_MANIFEST, Party::First),
             (crate::devices::VIRPIL_MANIFEST, Party::Third),
             (DUMPERS_MANIFEST, Party::Third),
@@ -484,6 +491,22 @@ mod tests {
         ] {
             assert!(defaults.contains(&(key, on)), "{key}");
         }
+        // The Trade log reads the log and writes its own file; amounts have no way out of it.
+        let g = Manifest::parse(TRADE_LOG_MANIFEST).unwrap();
+        assert_eq!(g.id.as_str(), TRADE_LOG_ID);
+        assert!(g.depends.requires.is_empty() && g.depends.optional.is_empty());
+        assert_eq!(
+            g.capabilities.trusted,
+            [
+                Trusted::Install,
+                Trusted::GameLog,
+                Trusted::AppData,
+                Trusted::GameData
+            ]
+        );
+        assert!(g.capabilities.signals.is_empty() && g.capabilities.publish.is_empty());
+        assert!(g.capabilities.net.is_empty() && !g.capabilities.actions);
+        assert!(g.settings.is_empty() && !g.session_only);
         let d = Manifest::parse(DEVTOOLS_MANIFEST).unwrap();
         assert_eq!(d.id.as_str(), DEVTOOLS_ID);
         assert!(d.depends.requires.is_empty() && d.depends.optional.is_empty());
@@ -504,7 +527,7 @@ mod tests {
         assert!(u.capabilities.signals.is_empty() && u.capabilities.publish.is_empty());
         assert!(u.depends.requires.is_empty() && !u.capabilities.actions);
         assert!(u.settings.is_empty() && !u.session_only);
-        for x in [&t, &b, &m, &j, &n, &s, &d, &u] {
+        for x in [&t, &b, &m, &j, &n, &s, &g, &d, &u] {
             assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
             assert!(x.experimental);
         }

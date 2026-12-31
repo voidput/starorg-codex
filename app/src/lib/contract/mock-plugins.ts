@@ -59,6 +59,7 @@ const RELAY = 'tools.starorg.relay';
 const JOYSTICKS = 'tools.starorg.joysticks';
 const NAV = 'tools.starorg.nav';
 const SETTINGSBACKUP = 'tools.starorg.settingsbackup';
+const TRADELOG = 'tools.starorg.tradelog';
 const DEVTOOLS = 'tools.starorg.devtools';
 const DUMPERS = 'tools.starorg.dumpers';
 
@@ -109,6 +110,8 @@ export interface PluginsMockCtx {
   nav?: { get(): boolean; set(on: boolean): void };
   /** Settings backup's, the same way (mock-settingsbackup.ts). */
   settingsbackup?: { get(): boolean; set(on: boolean): void };
+  /** The Trade log's, the same way (mock-tradelog.ts). */
+  tradelog?: { get(): boolean; set(on: boolean): void };
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
   /** An option changed (Developer tools' exports: the other mocks follow it). */
@@ -133,7 +136,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
   /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
   function followSwitches() {
-    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav], [SETTINGSBACKUP, ctx?.settingsbackup]] as const) {
+    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav], [SETTINGSBACKUP, ctx?.settingsbackup], [TRADELOG, ctx?.tradelog]] as const) {
       const p = byId(id);
       if (!p || !own || p.enabled === own.get()) continue;
       p.enabled = own.get();
@@ -254,6 +257,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       if (p.id === JOYSTICKS) ctx?.joysticks?.set(req.enabled);
       if (p.id === NAV) ctx?.nav?.set(req.enabled);
       if (p.id === SETTINGSBACKUP) ctx?.settingsbackup?.set(req.enabled);
+      if (p.id === TRADELOG) ctx?.tradelog?.set(req.enabled);
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();

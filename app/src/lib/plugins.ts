@@ -62,6 +62,9 @@ export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
 export const SETTINGS_BACKUP_PLUGIN = 'tools.starorg.settingsbackup';
 
+/** The Trade log's plugin id. */
+export const TRADE_LOG_PLUGIN = 'tools.starorg.tradelog';
+
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
 

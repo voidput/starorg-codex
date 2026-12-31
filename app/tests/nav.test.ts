@@ -10,7 +10,7 @@ import { stepTree } from '../src/lib/navTree.ts';
 import { OPEN_SCREEN_ID } from '../src/lib/openlink.ts';
 
 const DEVICES: NavParts = { devices: true, without: [] };
-const EVERYTHING: NavParts = { devices: true, joysticks: true, nav: true, without: [] };
+const EVERYTHING: NavParts = { devices: true, joysticks: true, nav: true, trades: true, without: [] };
 const layout = (dev: boolean, telemetry: boolean | null = null, parts?: NavParts) => navGroups(dev, telemetry, parts).map((g) => [g.label, g.items.map((i) => `${i.id}:${i.key}${i.children ? `(${i.children.map((c) => c.id).join(' ')})` : ''}`)]);
 
 const TEXT = ['Game text', ['enhancements:2', 'strings:3', 'patches:4', 'backups:7']];
@@ -28,7 +28,7 @@ test('with everything on: the groups in the owner’s order, no Alt key used twi
   assert.deepEqual(layout(true, true, EVERYTHING), [
     [null, ['home:1']],
     TEXT,
-    MINE,
+    ['My stuff', ['ships:6', 'blueprints:5', 'trades:']],
     ['Game data', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'timers:', 'nav:']],
     LIVE,
     SCREENS,

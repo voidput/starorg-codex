@@ -19,13 +19,22 @@
 //!   already in the list is not added twice.
 //! - **Amounts.** Off unless asked for ([`super::GameLog::set_trades`]). Trades are not
 //!   [`super::LogEvent`]s: those go to paired devices and the bridge. They are in no view and no
-//!   `Debug` text, in memory only, at most [`TRADES_CAP`]. The player, shop and kiosk ids of the
-//!   lines are never kept. (The lines themselves reach a plugin that was granted the log's lines.)
+//!   `Debug` text, and this fold keeps them in memory only, at most [`TRADES_CAP`]. The player,
+//!   shop and kiosk ids of the lines are never kept. (The lines themselves reach a plugin that
+//!   was granted the log's lines.)
+//!
+//! The Trade log plugin has a reader of its own: [`fold`] (the bytes of a log to rows), [`store`]
+//! (the rows in a file), [`backfill`] (older logs) and [`ledger`] (what the rows add up to).
 
 use super::between;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fmt;
+
+pub mod backfill;
+pub mod fold;
+pub mod ledger;
+pub mod store;
 
 #[cfg(test)]
 mod tests;
@@ -50,7 +59,7 @@ const MOVED: [&str; 4] = [
     "Loading screen for ",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     Buy,
@@ -58,7 +67,7 @@ pub enum Side {
 }
 
 /// What [`Trade::quantity`] counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Unit {
     /// Hundredths of an SCU.
@@ -67,7 +76,7 @@ pub enum Unit {
     Item,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Outcome {
     /// Sent, and no error seen. The log has no line for success.
@@ -175,25 +184,35 @@ fn guid(s: &str) -> Option<String> {
 }
 
 impl Trades {
-    /// One line without its time stamp; `run_ms`: see [`Trade::run_ms`].
-    pub fn line(&mut self, body: &str, t_ms: Option<i64>, run_ms: Option<i64>) {
+    /// One line without its time stamp; `run_ms`: see [`Trade::run_ms`]. Returns the trade the
+    /// line asked for (also when it was in the list already) or refused.
+    pub fn line(&mut self, body: &str, t_ms: Option<i64>, run_ms: Option<i64>) -> Option<&Trade> {
+        let mut seq = None;
         if let Some(at) = body.find(PROVIDER) {
             let rest = &body[at + PROVIDER.len()..];
             if let Some(r) = rest.strip_prefix(BUY) {
-                self.request(Side::Buy, r, t_ms, run_ms);
+                seq = self.request(Side::Buy, r, t_ms, run_ms);
             } else if let Some(r) = rest.strip_prefix(SELL) {
-                self.request(Side::Sell, r, t_ms, run_ms);
+                seq = self.request(Side::Sell, r, t_ms, run_ms);
             } else if let Some(r) = rest.strip_prefix(RESPONSE) {
-                self.refusal(r, t_ms);
+                seq = self.refusal(r, t_ms);
             }
         } else if let Some(at) = body.find(PLACE) {
             self.place = value(&body[at..], "Location").and_then(|p| name(p, 60));
         } else if MOVED.iter().any(|m| body.contains(m)) {
             self.place = None;
         }
+        let seq = seq?;
+        self.list.iter().rev().find(|t| t.seq == seq)
     }
 
-    fn request(&mut self, side: Side, s: &str, t_ms: Option<i64>, run_ms: Option<i64>) {
+    fn request(
+        &mut self,
+        side: Side,
+        s: &str,
+        t_ms: Option<i64>,
+        run_ms: Option<i64>,
+    ) -> Option<u64> {
         let seq = parse(side, s).map(|mut trade| {
             trade.t_ms = t_ms;
             if let Some(kept) = self.list.iter().find(|k| k.same(&trade)) {
@@ -213,6 +232,7 @@ impl Trades {
             self.drop_answered(t_ms);
             self.open.push_back(Open { side, t_ms, seq });
         }
+        seq
     }
 
     /// Requests too old (or, after another log, too new) for a refusal at `now`.
@@ -221,29 +241,22 @@ impl Trades {
             .retain(|o| (0..=REFUSAL_MS).contains(&(now - o.t_ms)));
     }
 
-    fn refusal(&mut self, s: &str, t_ms: Option<i64>) {
+    fn refusal(&mut self, s: &str, t_ms: Option<i64>) -> Option<u64> {
         let side = match value(s, "type") {
             Some("Buying") => Side::Buy,
             Some("Selling") => Side::Sell,
-            _ => return,
+            _ => return None,
         };
-        let Some(now) = t_ms else { return };
+        let now = t_ms?;
         self.drop_answered(now);
-        let Some(seq) = self
-            .open
-            .iter()
-            .position(|o| o.side == side)
-            .and_then(|at| self.open.remove(at))
-            .and_then(|o| o.seq)
-        else {
-            return;
-        };
+        let at = self.open.iter().position(|o| o.side == side)?;
+        let seq = self.open.remove(at)?.seq?;
         let reason = value(s, "result").and_then(|r| name(r, 60));
-        if let Some(t) = self.list.iter_mut().rev().find(|t| t.seq == seq) {
-            t.outcome = Outcome::Refused {
-                reason: reason.unwrap_or_else(|| "unknown".into()),
-            };
-        }
+        let t = self.list.iter_mut().rev().find(|t| t.seq == seq)?;
+        t.outcome = Outcome::Refused {
+            reason: reason.unwrap_or_else(|| "unknown".into()),
+        };
+        Some(seq)
     }
 
     /// Another Game.log, or the same one from its start: the trades stay.

@@ -51,6 +51,7 @@
   import DevicesScreen from '@/components/screens/DevicesScreen.svelte';
   import JoysticksScreen from '@/components/screens/JoysticksScreen.svelte';
   import NavScreen from '@/components/screens/NavScreen.svelte';
+  import TradeLogScreen from '@/components/screens/TradeLogScreen.svelte';
   import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
   import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -71,7 +72,8 @@
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { TEXT as DAYLIGHT } from '@/lib/daylight';
-  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
+  import { TEXT as TRADES } from '@/lib/tradelog';
+  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import PluginOff from '@/components/common/PluginOff.svelte';
   import TelemetryOff from '@/components/telemetry/TelemetryOff.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
@@ -96,7 +98,8 @@
   const devicesPhase = $derived(plugins.phase(VIRPIL_PLUGIN));
   const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
   const navPhase = $derived(plugins.phase(NAV_PLUGIN));
-  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
+  const tradesPhase = $derived(plugins.phase(TRADE_LOG_PLUGIN));
+  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', trades: tradesPhase === 'on', without: share.without });
   /** Off, or not read yet: the sidebar says neither of the other. */
   const navOff = $derived<NavOff>({
     off: [...share.off, ...(gameOverlay.status && !gameOverlay.on ? (['game-overlay'] as const) : [])],
@@ -262,6 +265,12 @@
               <PluginOff plugin={NAV_PLUGIN} name="Navigation" text={DAYLIGHT.off} />
             {:else if navPhase !== 'loading'}
               <NavScreen />
+            {/if}
+          {:else if screen === 'trades'}
+            {#if tradesPhase === 'off' || tradesPhase === 'unavailable'}
+              <PluginOff plugin={TRADE_LOG_PLUGIN} name="Trade log" text={TRADES.off} />
+            {:else if tradesPhase !== 'loading'}
+              <TradeLogScreen />
             {/if}
           {:else if isCockpitScreen(screen) && telemetryOn === false && screen !== 'tele-designer'}
             <TelemetryOff {screen} />

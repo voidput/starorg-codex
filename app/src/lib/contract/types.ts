@@ -2626,6 +2626,7 @@ export type * from './devices';
 export type * from './gameOverlay';
 export type * from './joysticks';
 export type * from './settingsbackup';
+export type * from './tradelog';
 export type * from './nav';
 export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
@@ -2705,7 +2706,7 @@ export interface MemoryLimitRequest {
   gb: number | null;
 }
 
-export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'telemetry-sounds' | 'backups';
+export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'telemetry-sounds' | 'trade-log' | 'backups';
 
 export interface StorageArea {
   id: StorageAreaId;

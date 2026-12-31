@@ -1,7 +1,7 @@
 ---
 title: "Trade log: a ledger of commodity trades from Game.log, as a sandboxed plugin"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-30
 ---
 
@@ -9,7 +9,8 @@ updated: 2026-12-30
 
 A first-party plugin that keeps every commodity buy and sell the game's log shows, and works out an estimated profit. It runs in
 [the plugin sandbox](plugin-sandbox.md). The parser is written with all of T1 (branch `feat/trade-log`,
-2026-12-30); nothing else is built, and no repository, key or slot row exists. "Checked": read in this worktree on 2026-12-30; p: a
+2026-12-30), and the built-in version is built ([as built](#12-as-built-built-in)); of the sandboxed one nothing is, and no
+repository, key or slot row exists. "Checked": read in this worktree on 2026-12-30; p: a
 proposal. Numbers "of the owner's logs" are counts of 2026-12-30, values only.
 
 **Decided (owner, 2026-12-30): built in first**, as section 3's right column: a page with every trade, a capped store and the old-log
@@ -199,3 +200,29 @@ in them yet), the storage list, the changelog.
    `tools.starorg.tradelog`.
 3. **May the app read `logbackups/` for older trades (T8)?** Yes, on a button press only.
 4. **Stock not seen sold for 30 days leaves the matching (section 6).** Yes: else lost cargo bends later results.
+
+## 12. As built (built in)
+
+Built on `feat/trade-log`, 2026-12-30: plugin `tools.starorg.tradelog`, experimental, switch `[experimental] trade_log`, off by default.
+
+| Part | Where |
+|---|---|
+| Fold, store, old logs, matching | `crates/starorg-telemetry/src/gamelog/trades/` (`fold`, `store`, `backfill`, `ledger`) |
+| Reader and plugin | `app/src-tauri/src/tradelog/`, `app/src-tauri/src/plugins/tradelog/` |
+| Commands `trade_log_view`, `trade_log_read_old`, `trade_log_clear` | `app/src-tauri/src/contract/trade_log.rs`, `app/src/lib/contract/tradelog.ts` |
+| Page and words | `app/src/components/screens/TradeLogScreen.svelte`, `app/src/lib/tradelog.ts` |
+
+Where it differs from the text above:
+
+- **Its own reader.** Section 3 reads `GameLog::trades()` in process. Built: the plugin has one thread of its own that follows the
+  channel's `Game.log` into a fold for trades alone. So it works with Live telemetry off, and the telemetry reader is unchanged. The
+  cost: with both on, the log is read twice.
+- **Channel:** the one whose game runs, else the app's default one, looked up again every 10 s.
+- **Store:** JSON, `<data>/telemetry/trades/trades.json`, 5000 rows and 2 MiB (section 3 named 2000 and 1 MiB). Clear leaves a time;
+  no trade before it is added again. When the cap or a Clear removes a buy, a later sale of it has no known purchase.
+- **Old logs** (section 8) are in, on a button press only: every unread log in `logbackups`, at most 128 MiB of each.
+- **Names** are joined when the page asks, from cached game data only; none is stored.
+- **Page** instead of the panel values and the table view of section 7. It is in the My stuff group, asks every 2 s while the window is
+  visible, and gets the trades again only when they changed. "Last session" is the newest one with a trade. A result with no matched sale
+  shows a dash, not 0.
+- Not built: anything on a cockpit panel, a file export, `confirmed` from balance changes (T9).

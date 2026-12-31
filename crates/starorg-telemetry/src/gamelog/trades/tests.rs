@@ -3,10 +3,10 @@
 use super::*;
 use crate::gamelog::GameLog;
 
-const A: &str = "AAAAAAAA-0000-4000-8000-00000000000a";
-const T0: i64 = 1_767_323_045_000; // 2026-01-02T03:04:05Z
+pub(super) const A: &str = "AAAAAAAA-0000-4000-8000-00000000000a";
+pub(super) const T0: i64 = 1_767_323_045_000; // 2026-01-02T03:04:05Z
 
-fn buy(price: &str, qty: &str) -> String {
+pub(super) fn buy(price: &str, qty: &str) -> String {
     format!(
         "[Notice] <CEntityComponentCommodityUIProvider::SendCommodityBuyRequest> Sending \
          SShopCommodityBuyRequest - playerId[770001] shopId[770002] shopName[SCShop_Test_Admin] \
@@ -16,7 +16,7 @@ fn buy(price: &str, qty: &str) -> String {
     )
 }
 
-fn sell(mode: &str, amount: &str, qty: &str) -> String {
+pub(super) fn sell(mode: &str, amount: &str, qty: &str) -> String {
     format!(
         "[Notice] <CEntityComponentCommodityUIProvider::SendCommoditySellRequest> Sending \
          SShopCommoditySellRequest - playerId[770001] shopId[770002] shopName[SCShop_Test_Admin] \
@@ -26,7 +26,7 @@ fn sell(mode: &str, amount: &str, qty: &str) -> String {
     )
 }
 
-fn error(kind: &str) -> String {
+pub(super) fn error(kind: &str) -> String {
     format!(
         "[Error] <CEntityComponentCommodityUIProvider::RmToken_CommodityTransactionResponse> \
          Commodity Transaction Response Error - playerId[770001] result[InvalidQuantityError] \
@@ -34,7 +34,7 @@ fn error(kind: &str) -> String {
     )
 }
 
-fn place(p: &str) -> String {
+pub(super) fn place(p: &str) -> String {
     format!(
         "[Notice] <RequestLocationInventory> Player[TestPilot_1] requested inventory for \
          Location[{p}] [Team_X][Inventory]"
@@ -216,7 +216,7 @@ fn the_list_is_bounded_and_carries_no_id() {
     assert!(!json.contains("7700"), "{json}");
 }
 
-fn stamped(ms: &str, body: &str) -> String {
+pub(super) fn stamped(ms: &str, body: &str) -> String {
     format!("<2026-01-02T03:04:{ms}Z> {body}\n")
 }
 
