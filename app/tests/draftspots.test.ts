@@ -51,3 +51,19 @@ test('of parts that share a place the one that is drawn', () => {
   assert.equal(partBehind({ kind: 'text', at: '0 0 12 12', reads: null, text: 'Docked' }, [hidden, other]), other);
   assert.equal(partBehind({ ...drawn, at: '1 1 1 1' }, [hidden, part]), null);
 });
+
+test('a panel behind a tab that is not open is its tab: for a click, a comment and a change', () => {
+  const back: ScenePanel = { ...panel, id: 'a/1', name: 'Power', ref: 'u1', tab: { place: 'a', at: 1 } };
+  const front: ScenePanel = { ...panel, tab: { place: 'a', at: 0 } };
+  const s: Scene = { kind: 'design', shape: 'wide', pages: [{ name: 'Page 1', panels: [front, back] }] };
+  const seen: Spot[] = [
+    { key: 'a', panel: front, on: onPanel(s, 0, front), label: 'Speed', x: 0, y: 0, w: 0.5, h: 1 },
+    { key: 'a/1', panel: back, on: onPanel(s, 0, back), label: 'Power, tab', behind: true, x: 0.25, y: 0, w: 0.25, h: 0.1 },
+  ];
+  assert.equal(spotAt(seen, 0.3, 0.05)?.on.panel?.name, 'Power');
+  assert.equal(spotAt(seen, 0.3, 0.5)?.on.panel?.name, 'Speed');
+  assert.equal(spotOf(seen, locate(onPart(s, 0, back, part), s)!), seen[1]);
+  assert.equal(spotOfMark(seen, { panel: 'a/1', part: { kind: 'gauge', at: [0, 0, 12, 12] } }), seen[1]);
+  assert.equal(spotOfMark(seen, { panel: 'a/1' }), seen[1]);
+  assert.equal(spotOfMark(seen, { panel: 'a', part: { kind: 'gauge', at: [1, 1, 1, 1] } }), null, 'open, and not drawn just now: as before');
+});

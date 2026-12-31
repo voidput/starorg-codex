@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDraft } from '../src/lib/contract/designDrafts.ts';
 import { demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
-import { sceneOf } from '../src/lib/designer/anchors.ts';
+import { locate, sceneOf } from '../src/lib/designer/anchors.ts';
 import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { applyDraft, readDraft } from '../src/lib/designer/drafts.ts';
 import { designsOf, emptyLayouts, loadLayouts } from '../src/lib/designer/layouts.ts';
@@ -97,4 +97,25 @@ test('the drawing keeps its ids from round to round', () => {
   b.panels[0]!.elements[0].label = 'Other';
   assert.deepEqual(ids(doc()), ids(b));
   assert.notEqual(seeded('a')(), seeded('b')());
+});
+
+test('a panel behind a tab: found by its name, and what changed in it is marked there', () => {
+  const a = doc();
+  const extra = structuredClone(a.panels[0]!);
+  extra.name = 'Behind';
+  a.panels.push(extra);
+  const place = a.layouts[0]!.pages[0].panels[0];
+  place.tabs = [`u${a.panels.length - 1}`];
+  const scene = sceneOf('design', read(a).preview, (ref) => panelFor(ref, {}));
+  const [first, second] = scene.pages[0]!.panels.filter((p) => p.tab?.place === place.id);
+  assert.deepEqual([first!.id, first!.tab!.at, second!.id, second!.name, second!.tab!.at], [place.id, 0, `${place.id}/1`, 'Behind', 1]);
+  assert.deepEqual(first!.box, second!.box);
+  const at = locate({ what: 'panel', shape: scene.shape!, page: { at: 0, name: scene.pages[0]!.name }, panel: { ref: second!.ref!, name: 'Behind', box: second!.box } }, scene, scene);
+  assert.equal(at?.panel, second);
+  assert.deepEqual(change(a, a).marks, []);
+  const b = structuredClone(a);
+  b.panels.at(-1)!.elements[0].label = 'Other';
+  assert.deepEqual(change(a, b).marks.map((m) => [m.page, m.panel, !!m.part]), [[0, `${place.id}/1`, true]]);
+  const added = change(doc(), a);
+  assert.deepEqual(added.marks.map((m) => m.panel), [`${place.id}/1`], 'a tab added is marked, its place is not');
 });

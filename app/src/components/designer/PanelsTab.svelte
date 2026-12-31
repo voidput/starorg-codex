@@ -30,6 +30,7 @@
   import type { Panel } from '@/lib/designer/panel';
   import { blankPanel, copyName } from '@/lib/designer/editor';
   import { overlaysUsing } from '@/lib/designer/overlayUse';
+  import { designPanelRefs } from '@/lib/designer/designs';
   import { designsOf, dropPanel, putPanel } from '@/lib/designer/layouts';
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { sampleValues } from '@/lib/designer/viewer';
@@ -102,7 +103,7 @@
   }
 
   async function remove(id: string, p: Panel) {
-    const used = designsOf(designer.data).designs.filter((d) => d.pages.some((pg) => pg.panels.some((x) => x.panel === id))).length + overlaysUsing(designer.overlays, 'panel', id).length;
+    const used = designsOf(designer.data).designs.filter((d) => designPanelRefs(d).includes(id)).length + overlaysUsing(designer.overlays, 'panel', id).length;
     try {
       await designer.change((l) => dropPanel(l, id));
       toast('info', `Deleted ${p.name}`, used ? `${used} ${used === 1 ? 'design shows' : 'designs show'} it as missing until you undo.` : 'Undo puts it back.', {

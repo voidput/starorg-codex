@@ -91,6 +91,7 @@ const KIND_TOPICS: Readonly<Partial<Record<Element['kind'], TopicId>>> = {
   logbook: 'missions',
   sounds: 'controls',
   page: 'controls',
+  pages: 'controls',
   wheel: 'wheels',
 };
 

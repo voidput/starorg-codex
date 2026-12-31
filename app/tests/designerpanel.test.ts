@@ -77,11 +77,12 @@ const EVERY_KIND = [
   { kind: 'selector', at: [12, 12, 4, 4], label: 'Mode', items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' }, icon: 'swords' }, { label: 'NAV', action: 'v_master_mode_set_nav' }] },
   { kind: 'stepper', at: [16, 12, 4, 4], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', signal: 'ship.speed', label: 'Focus', unit: 'x', format: 'int' },
   { kind: 'page', at: [20, 12, 2, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
+  { kind: 'pages', at: [22, 12, 2, 2], go: 'overview', label: 'Pages', icon: 'layers' },
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
   { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
   { kind: 'map', at: [16, 16, 4, 4], label: 'Go there' },
   { kind: 'emotes', at: [20, 16, 4, 4] },
-  { kind: 'logbook', at: [22, 12, 2, 4], of: 'sessions', rows: 3 },
+  { kind: 'logbook', at: [22, 14, 2, 2], of: 'sessions', rows: 3 },
   { kind: 'nav_strip', at: [0, 6, 2, 2], size: 'l' },
   { kind: 'nav_radar', at: [2, 6, 1, 2] },
   { kind: 'timers', at: [3, 6, 1, 1], rows: 3, started: true },
@@ -97,8 +98,8 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 45 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 45);
+test('all 46 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 46);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

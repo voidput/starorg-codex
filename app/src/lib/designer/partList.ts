@@ -239,8 +239,8 @@ export const sourcesOn = (list: readonly Listed[], view: Pick<PartView, 'sources
 
 /** How often a page has a panel. */
 export const usedOf = (used: Readonly<Record<string, number>> | undefined, ref: string | null): number => (used && ref !== null && Object.hasOwn(used, ref) ? used[ref]! : 0);
-export function countUsed(panels: readonly { panel: string }[]): Record<string, number> {
+export function countUsed(panels: readonly { panel: string; tabs?: readonly string[] }[]): Record<string, number> {
   const out: Record<string, number> = Object.create(null);
-  for (const p of panels) out[p.panel] = (out[p.panel] ?? 0) + 1;
+  for (const p of panels) for (const ref of [p.panel, ...(p.tabs ?? [])]) out[ref] = (out[ref] ?? 0) + 1;
   return out;
 }

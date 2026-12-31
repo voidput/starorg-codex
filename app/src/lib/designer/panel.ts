@@ -75,7 +75,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'logbook'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'logbook', 'pages'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -120,6 +120,8 @@ export const MIN_SLICES = 2;
 export const MAX_SLICES = 12;
 export const KEY_LOOKS = ['on', 'off', 'moving'] as const;
 export const PAGE_GOES = ['next', 'previous', 'follow', 'named'] as const;
+/** What the `pages` key does. A kind of its own: a build that does not know it keeps its place. */
+export const PAGES_GOES = ['overview', 'back'] as const;
 // The instruments (step U7): their fixed lists and caps.
 export const LEVEL_STYLES = ['nested', 'row', 'columns'] as const;
 export const PROGRESS_STYLES = ['ring', 'bar'] as const;
@@ -412,6 +414,13 @@ export interface PageEl extends Base {
   label?: string;
   icon?: IconName;
 }
+/** Opens the overview of every page of the design it is on, or goes back to the page above. It sends nothing to the game. */
+export interface PagesEl extends Base {
+  kind: 'pages';
+  go: (typeof PAGES_GOES)[number];
+  label?: string;
+  icon?: IconName;
+}
 /** How the alerts sound on this PC: On, Critical only, Off (soundMode.ts). It sends nothing to the game. */
 export interface SoundsEl extends Base {
   kind: 'sounds';
@@ -452,7 +461,7 @@ export interface LogbookEl extends Base {
   rows?: number;
 }
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | EmotesEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | EmotesEl | PagesEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -614,7 +623,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = LogbookEl | ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
+export type Element = LogbookEl | ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1314,6 +1323,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (!go || (go === 'named' && !page)) return none(ctx, `${path}.${go ? 'page' : 'go'}`);
       return set({ kind, ...base, go } as PageEl, { page: go === 'named' ? page : undefined, label: label(), icon: icon(o, path, ctx) });
     }
+    case 'pages': {
+      const go = pick(o, 'go', PAGES_GOES, path, ctx);
+      return go ? set({ kind, ...base, go } as PagesEl, { label: label(), icon: icon(o, path, ctx) }) : none(ctx, `${path}.go`);
+    }
     case 'sounds':
       return set({ kind, ...base } as SoundsEl, { label: label() });
     case 'map':
@@ -1710,7 +1723,7 @@ function onlyPcWords(els: readonly Element[]): boolean {
 export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel, 'size'>>): boolean {
   if (!p.elements.length) return false;
   if (!p.title && p.size?.default[1] === 1 && onlyPcWords(p.elements)) return true;
-  return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+  return p.elements.every((e) => e.kind === 'page' || e.kind === 'pages') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
 }
 
 /**
@@ -1752,6 +1765,7 @@ export function signalsOf(panel: Panel): string[] {
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
       case 'page':
+      case 'pages':
       case 'sounds':
       case 'map':
       case 'emotes':

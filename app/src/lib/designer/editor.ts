@@ -65,7 +65,7 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
   { label: 'Missions and sessions', kinds: ['logbook'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'sounds', 'map'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'pages', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -103,6 +103,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   selector: 'Mode selector',
   stepper: 'Less and more',
   page: 'Page button',
+  pages: 'All pages, Back',
   emotes: 'All emotes',
   logbook: 'Logbook',
   sounds: 'Alert sounds',
@@ -152,6 +153,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   selector: 'Up to eight choices, the one in force lit',
   stepper: 'Minus and plus round a value',
   page: 'Goes to a page of your design; nothing goes to the game',
+  pages: 'Opens an overview of every page, or goes back to the page above',
   emotes: 'Every emote the game lists, as keys, with pages where they do not fit',
   logbook: 'A list of your contracts, their steps, the cooldowns or your sessions; on this PC\'s windows only',
   sounds: 'On, Critical only or Off for the alert sounds',
@@ -204,7 +206,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   selector: [24, 10],
   stepper: [16, 7],
   logbook: [24, 16],
-  emotes: [24, 16], page: [8, 6], sounds: [24, 8], map: [12, 8],
+  emotes: [24, 16], page: [8, 6], pages: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
   nav_strip: [24, 12],
   nav_radar: [16, 24],
@@ -352,6 +354,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', label: 'Scan focus' };
     case 'page':
       return { kind, at, go: 'next' };
+    case 'pages':
+      return { kind, at, go: 'overview' };
     case 'sounds':
       return { kind, at, label: 'Alert sounds' };
     case 'map':
@@ -602,7 +606,9 @@ export function patchElement(panel: Panel, ref: LayerRef, i: number, patch: Reco
   if (!layer || !el) return panel;
   const next: Record<string, unknown> = { ...el };
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'at' || k === 'kind') continue;
+    if (k === 'at') continue;
+    // The page key's two kinds are one choice in the editor ("Goes to"); every other kind stays.
+    if (k === 'kind' && !(['page', 'pages'].includes(el.kind) && (v === 'page' || v === 'pages'))) continue;
     if (v === undefined) delete next[k];
     else next[k] = v;
   }
@@ -664,7 +670,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
   if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
-  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'pages' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'logbook') return `${kind}: ${LOG_LIST_LABEL[el.of].toLowerCase()}`;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;

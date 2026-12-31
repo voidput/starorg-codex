@@ -13,7 +13,7 @@
  */
 import type { DesignCommentOn, DesignDraftKind } from '../contract/designDrafts';
 import { GRID_COLS } from '../cockpit/grid.ts';
-import { PAGE_ROWS, rangesFor, shapeArrangement } from './designs.ts';
+import { PAGE_ROWS, panelsIn, rangesFor, shapeArrangement } from './designs.ts';
 import { elementName } from './editor.ts';
 import { walk, type Element, type Panel } from './panel.ts';
 import type { ImportPreview } from './share.ts';
@@ -31,8 +31,10 @@ export interface ScenePart {
 }
 
 export interface ScenePanel {
-  /** Its own id on the page: two may be the same panel. */
+  /** Its own id on the page: two may be the same panel. A tab after the first has its number after it. */
   id: string;
+  /** Behind a tab: the place that holds it, and which of its tabs it is (0 the first). */
+  tab?: { place: string; at: number };
   /** The document's ref (`u0`), a ready-made panel's id; null: the alerts part of an overlay. */
   ref: string | null;
   name: string;
@@ -108,9 +110,17 @@ export function sceneOf(kind: DesignDraftKind, p: ImportPreview, panelOf: (ref: 
       kind,
       shape,
       pages: d.pages.map((pg) => {
-        const refs = new Map(pg.panels.map((x) => [x.id, x.panel]));
+        const refs = new Map(pg.panels.map((x) => [x.id, panelsIn(x)]));
         const items = shapeArrangement(pg, shape, rangesFor(pg, (ref) => get(ref)?.size ?? null)).items;
-        return { name: keptName(pg.name), panels: items.map((it) => made(it.p, refs.get(it.p) ?? '', thousandths(it.x / GRID_COLS, it.y / PAGE_ROWS, it.w / GRID_COLS, it.h / PAGE_ROWS))) };
+        return {
+          name: keptName(pg.name),
+          panels: items.flatMap((it) => {
+            const box = thousandths(it.x / GRID_COLS, it.y / PAGE_ROWS, it.w / GRID_COLS, it.h / PAGE_ROWS);
+            const tabs = refs.get(it.p) ?? [''];
+            if (tabs.length < 2) return [made(it.p, tabs[0]!, box)];
+            return tabs.map((ref, at) => ({ ...made(at ? `${it.p}/${at}` : it.p, ref, box), tab: { place: it.p, at } }));
+          }),
+        };
       }),
     };
   }

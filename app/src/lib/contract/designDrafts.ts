@@ -151,6 +151,8 @@ export interface DesignPicture {
   shape: string | null;
   /** 1 is the first. */
   page: number;
+  /** The tab open in each place with several panels, 1 the first; left out: that. */
+  tab?: number;
   width: number;
   document: CockpitObject;
 }
