@@ -36,10 +36,41 @@ file that cannot be read is named in the Designer; the first save keeps it besid
 
 ## Panels
 
-The Panels tab lists your panels and the built-in ones, by what they are for (on foot, flight, ship
-systems, combat, quantum, missions, controls, status, team). Built-in panels are read-only: open one to
+The Panels tab lists your panels, those of your content packs and the built-in ones, each drawn small,
+in groups that fold, with a search, an order and filters ([Finding a panel](#finding-a-panel)). It
+starts by where they come from: yours first, then each pack's, then the built-in ones by what they are
+for (on foot, flight, ship systems, combat, quantum, missions, controls, status, team). Built-in panels are read-only: open one to
 look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
 deleted (a toast offers **Undo**).
+
+### Finding a panel
+
+The Panels tab and the **Panels** column of the screen design editor have the same controls; the
+column of the overlay editor has the search, the groups and the order.
+
+- **Search panels** finds a panel by its name or its group. Every word you type must match, in any
+  case, without accents. Esc or the cross clears it.
+- **Group by**: *What it shows* sorts every panel, yours and your packs' too, into the built-in groups
+  (Flight, On foot, Combat, ...); *Where from* puts yours, each pack's and the built-in ones apart;
+  *No groups* is one list. Click a group's name to fold it.
+- **Sort by**, within each group: *Name* ("Panel 2" before "Panel 10"), *Size* (the largest on a page
+  first) or *As listed*. There is no "newest": the app keeps no date for a panel.
+- **Filters**: **Yours**, **Built-in**, **Packs** (when you have some; plugins' panels too) and, in the
+  editor, **Not on this page**. In the column they are behind the button at the end of the row. A line
+  says how many panels are left ("12 of 170 panels"), and **Show all** brings the others back.
+- In the editor, **2×** on a row means the page has that panel twice.
+
+What you pick and fold is remembered on this PC, for each place by itself. It is for finding only: no
+panel, design or shared file has any of it.
+
+*What it shows* is worked out from what a panel draws: its values, its keys and its elements, in
+stacks and in every arrangement. When two thirds of it belong to one subject, the panel is in that
+group; otherwise it is under **Mixed**, and under **Other** when nothing says what it is about (only
+words, or a plugin's values). A panel's name plays no part. Panels shown only in ground vehicles are under
+Ground vehicle, those shown only while mining or salvaging under Mining. A built-in panel stays in its
+own group; your copy of one from Dashboard rows or New instruments goes where its content belongs.
+
+### The panel editor
 
 The panel editor has three columns:
 
@@ -228,7 +259,9 @@ shape it is made for, a look (and a look per page if you like) and a "made for" 
 pointer or view only) that only tells someone importing it what you had in mind: every screen
 keeps its own input kind.
 
-The design editor puts panels (built-in and yours) on a page of 24 columns and 12 rows. Like
+The design editor puts panels (built-in, yours and your packs') on a page of 24 columns and 12 rows:
+click one in the **Panels** column, or drag it onto the page. The column groups them by what they show,
+and has a search, an order and filters ([Finding a panel](#finding-a-panel)). Like
 panels, each screen shape has its own arrangement, automatic (reflowed from the nearest one)
 until you customise it; a panel may be left out of a shape and put back. **On each screen**
 previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.

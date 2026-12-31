@@ -164,6 +164,12 @@ built-in groups (`PANEL_GROUPS`' labels, their order) and one group a pack. A ro
 only what its heading does not say (the alerts' "cards, only while an alert shows"). The search
 folds case and accents and needs every word in the name, the group or the old sub-line.
 
+Since 2.3 the column (`OverlayPartsList.svelte`) also serves the cockpit editor, and a player can group
+it by where a part is from (the start here), by what it shows (`panelTopic.ts`) or not at all, and
+sort it by name or size (`partList.ts` `viewParts`; remembered per place by `partView.svelte.ts`). The
+cockpit editor and Designer > Panels have filters too. Build on screen's drawer keeps the groups by
+where from, and shares the folded groups with this column.
+
 - Editor (`OverlayPartsList.svelte`): headings are buttons with `aria-expanded`, a chevron and the
   count; folded groups in localStorage `starorg:overlay-parts-folded`, all open at first. While a
   search runs every group with a hit shows open and nothing is folded or unfolded; no hit: "No part
