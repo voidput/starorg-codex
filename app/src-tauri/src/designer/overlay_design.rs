@@ -67,6 +67,8 @@ pub struct Part {
     pub effect: &'static str,
     /// Its own size, times the canvas's type size: within `PART_SCALE`, 1 when absent.
     pub scale: f64,
+    /// Its panel without title, plate and frame ("No box"). Never on the alerts.
+    pub bare: bool,
     /// The party list's options for this part only (Build on screen); `None`: as its panel says.
     pub party: Option<Party>,
 }
@@ -203,6 +205,7 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         .unwrap_or("fade");
     // The alerts have no party list.
     let party = panel.as_ref().and(Party::read(o.get("party")));
+    let bare = panel.is_some() && o.get("bare") == Some(&Json::Bool(true));
     Some(Part {
         id,
         panel,
@@ -210,6 +213,7 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         show,
         effect,
         scale: scale_of(o.get("scale")),
+        bare,
         party,
     })
 }
@@ -510,6 +514,9 @@ pub fn serve(
             // Only when not 1, so a page of an older build reads what it always did.
             if x.scale != 1.0 {
                 j["scale"] = json!(x.scale);
+            }
+            if x.bare {
+                j["bare"] = json!(true);
             }
             // Only when the part has its own, as `scale`.
             if let Some(o) = x.party {

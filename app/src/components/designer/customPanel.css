@@ -1696,6 +1696,47 @@
 .cp.cp[data-bare][data-ground] {
   background: var(--look-surface);
 }
+/*
+ * An overlay part without its box (overlayDesigns.ts `bare`): over the game or a stream, so words and
+ * scales carry an outline in the look's own ground (`--cp-halo`, opaque), and the empty part of a scale
+ * is a mix of ink and ground that shows on a dark and on a bright picture. No `filter`: it costs frames.
+ */
+.cp.cp[data-nobox] {
+  /* The look sets its colours on the element itself. */
+  --look-track: color-mix(in srgb, color-mix(in srgb, var(--look-text) 30%, var(--cp-halo)) 82%, transparent) !important;
+  --look-muted: var(--look-text) !important;
+  --look-edge: color-mix(in srgb, var(--look-accent) 70%, var(--cp-halo)) !important;
+  overflow: visible;
+  font-weight: 600;
+}
+.cp[data-nobox] :is(.cp-body, .cp-value, .cp-label, .cp-unit) {
+  text-shadow:
+    0 0 1px var(--cp-halo),
+    0 0 2px var(--cp-halo),
+    0 0 3px var(--cp-halo),
+    0 1px 4px var(--cp-halo),
+    0 0 10px var(--cp-halo);
+}
+.cp[data-nobox] .cp-label {
+  font-weight: 700;
+}
+/* The lit step is a plate of its own: dark words on it need no outline. */
+.cp[data-nobox] .cp-steps li[data-now] .cp-step-word {
+  text-shadow: none;
+}
+/* Ticks are too thin for an outline: they stand on a strip that fades out sideways. */
+.cp[data-nobox] :is(.cp-tape, .cp-nav-strip) {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cp-halo) 52%, transparent) 35% 80%, transparent);
+}
+.cp[data-nobox] svg text {
+  paint-order: stroke;
+  stroke: var(--cp-halo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.cp[data-nobox] .cp-track {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cp-halo) 75%, transparent);
+}
 /* A bare panel with a plugin's value keeps the one line that says so. */
 .cp.cp[data-bare][data-from] {
   grid-template-rows: auto minmax(0, 1fr);

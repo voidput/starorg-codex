@@ -88,17 +88,17 @@
       ], "logic": { "on": true, "rules": [{ "when": { "signal": "game.in_ship", "is": true }, "page": "page-3" }], "default": null, "wait_ms": 1000 } }
     },
     {
-      "name": "a part's own size: within 0.4 to 3, three decimals; 1 and anything not a number are left out",
+      "name": "a part's own size: within 0.4 to 3, three decimals; 1 and anything not a number are left out; no box is only true, and only on a panel",
       "input": { "kind": "overlay", "name": "Sizes", "w": 1920, "h": 1080, "look": "hud", "pages": [{ "id": "p", "name": "P", "parts": [
-        { "id": "small", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 0.85 },
-        { "id": "tiny", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 0.1 },
-        { "id": "huge", "panel": "builtin-speed", "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "scale": 9 },
+        { "id": "small", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 0.85, "bare": true },
+        { "id": "tiny", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 0.1, "bare": "yes" },
+        { "id": "huge", "panel": "builtin-speed", "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "scale": 9, "bare": false },
         { "id": "odd", "panel": "builtin-speed", "x": 0.4, "y": 0.5, "w": 0.2, "h": 0.2, "scale": 1.23456 },
         { "id": "one", "panel": "builtin-speed", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 1 },
-        { "id": "word", "alerts": true, "x": 0.7, "y": 0.5, "w": 0.2, "h": 0.2, "scale": "big" }
+        { "id": "word", "alerts": true, "x": 0.7, "y": 0.5, "w": 0.2, "h": 0.2, "scale": "big", "bare": true }
       ] }] },
       "read": { "id": "overlay-1", "name": "Sizes", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
-        { "id": "small", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 0.85 },
+        { "id": "small", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 0.85, "bare": true },
         { "id": "tiny", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 0.4 },
         { "id": "huge", "panel": "builtin-speed", "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 3 },
         { "id": "odd", "panel": "builtin-speed", "x": 0.4, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 1.235 },

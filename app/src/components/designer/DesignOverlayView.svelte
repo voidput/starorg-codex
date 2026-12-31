@@ -62,7 +62,7 @@
     <div class="dov-at" data-part={p.id} style:left="{at[0]}px" style:top="{at[1]}px" style:width="{p.w * d.w}px" style:height="{p.h * d.h}px" style:transform={k === 1 ? undefined : `scale(${k})`}>
       <div class="dov-part" transition:partMotion|global={{ part: p, w: d.w, h: d.h, still }}>
         {#if p.panel}
-          <PanelBody panel={p.panel} {look} values={view.values} {rule} {now} {stale} team={quiet} {teamNow} {game} input="view" scale={overlayScale(d)} own={p.scale ?? 1} />
+          <PanelBody panel={p.panel} {look} values={view.values} {rule} {now} {stale} team={quiet} {teamNow} {game} input="view" scale={overlayScale(d)} own={p.scale ?? 1} nobox={p.bare} />
         {:else}
           <OverlayAlertsPart {cards} {look} {still} scale={partScale(d, p)} fromBottom={p.y + p.h / 2 > 0.5} />
         {/if}

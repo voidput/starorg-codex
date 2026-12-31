@@ -37,6 +37,9 @@ fn written(d: &Design) -> Json {
                     if x.scale != 1.0 {
                         j["scale"] = json!(x.scale);
                     }
+                    if x.bare {
+                        j["bare"] = json!(true);
+                    }
                     if let Some(o) = x.party {
                         j["party"] = o.to_json();
                     }
@@ -204,9 +207,12 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
                 "mine",
                 json!({"panel": "p-1", "show": {"signal": "ship.g", "above": 3}})
             ),
-            mk("ready", json!({"panel": "builtin-speed", "scale": 0.85})),
+            mk(
+                "ready",
+                json!({"panel": "builtin-speed", "scale": 0.85, "bare": true})
+            ),
             mk("gone", json!({"panel": "p-9"})),
-            mk("cards", json!({"alerts": true}))
+            mk("cards", json!({"alerts": true, "bare": true}))
         ]),
         json!({"look": "l-1", "sound": true}),
     );
@@ -232,6 +238,9 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
     let parts = &s.config["pages"][0]["parts"];
     assert_eq!(parts[1]["scale"], 0.85);
     assert!(parts[0].get("scale").is_none());
+    // "No box" too, and never on the alerts.
+    assert_eq!(parts[1]["bare"], true);
+    assert!(parts[0].get("bare").is_none() && parts[2].get("bare").is_none());
     assert_eq!(s.config["look"], json!({"builtin": "l-1"}));
     assert_eq!(s.config["sound"], true);
     // The built-in panel's own document came from the app's list.

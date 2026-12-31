@@ -502,6 +502,9 @@
     <label class="grid gap-1 text-[11.5px] font-medium">Size (%)<Input type="number" min={PART_SCALE[0] * 100} max={PART_SCALE[1] * 100} step={PART_SCALE_STEP * 100} value={Math.round((p.scale ?? 1) * 100)} aria-describedby="{uid}-size-hint" data-part-size onchange={(e) => sized(e.currentTarget.value)} /></label>
     <p id="{uid}-size-hint" class="text-muted-foreground self-end text-[11.5px]">Panel and text together; the box follows.</p>
   </div>
+  {#if !p.alerts}
+    <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" class="mt-0.5" checked={!!p.bare} data-part-bare onchange={(e) => commit(patchPart(d, at, p.id, { bare: e.currentTarget.checked }))} /><span><span class="font-medium">No box</span><span class="text-muted-foreground block text-[11.5px]">Without title and background. Words and scales get an outline, so they read over the game.</span></span></label>
+  {/if}
   <div class="grid gap-1">
     <span class="text-[12px] font-medium">Comes and goes with</span>
     <Segmented ariaLabel="Comes and goes with" size="sm" value={p.effect} onchange={(v: Effect) => commit(patchPart(d, at, p.id, { effect: v }))} options={EFFECTS.map((e) => ({ id: e, label: EFFECT_LABEL[e] }))} />

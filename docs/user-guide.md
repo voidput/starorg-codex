@@ -3134,8 +3134,13 @@ game.
 **Overlays & screens > Designer > Overlays** makes a whole overlay of your own: one Browser Source, any panels you
 like, placed anywhere.
 
-1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
-   Mission tracker, Quiet; pick a theme above them first), or **New overlay**.
+1. Press **Use this** on a ready-made one (pick a theme above them first), or **New overlay**.
+   Flight strip, Combat corners, Quantum banner, Mining, Mission tracker, Navigation and Quiet are
+   panels along the edges. Five are made to play with: they have no boxes and leave the crosshair free.
+   **Visor** has speed and height as walls beside the crosshair, with a landing line while the gear is
+   out. **Dogfight** and **Turret** put shields, guns and threats around it. **On foot** shows health
+   and oxygen, and the body figure once you are hurt. **All round** turns its page itself: flying, a
+   jump, mining, driving, on foot. **Lower third** is for a stream: your session in one line.
 2. **Canvas**: one size for both uses, 1920 x 1080 to start with. Over the game, pick your monitor
    from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
    stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
@@ -3157,6 +3162,9 @@ like, placed anywhere.
    **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
    size a panel can still be read at). Or type the pixels; arrow keys move it too. Parts snap to the
    edges, the centre, a margin and each other. **Alerts in words** is a part as well, one a page.
+   **No box** takes a panel's box and title away and outlines its text, so it reads over the bare
+   game picture, bright or dark. It is for small parts near the middle; the group **Slim parts for
+   overlays** has some made for it.
 4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
    come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
 5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never

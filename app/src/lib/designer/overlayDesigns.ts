@@ -58,6 +58,8 @@ export interface OverlayPart extends PartRect {
    * larger, on top of the canvas's type size. Absent: 1. A corner drag changes it with the box.
    */
   scale?: number;
+  /** No box: its panel drawn without title, plate and frame, its words and scales outlined so they read over anything. */
+  bare?: true;
   /** The party list's options for this part only, on every party element of its panel; absent: as the panel says. */
   party?: PartyOpts;
 }
@@ -148,6 +150,7 @@ function part(v: unknown, path: string, taken: ReadonlySet<string>, hasAlerts: b
   const out: OverlayPart = { id, ...(alerts ? { alerts: true as const } : { panel: panel as string }), ...r, effect: (EFFECTS as readonly unknown[]).includes(e) ? (e as Effect) : 'fade' };
   const k = partScaleOf(own(o, 'scale'));
   if (k !== 1) out.scale = k;
+  if (!alerts && own(o, 'bare') === true) out.bare = true;
   if (own(o, 'show') !== undefined) {
     const s = validateRule(own(o, 'show'));
     // A part whose rule cannot be read would always show: it is left out instead.
@@ -377,13 +380,14 @@ export function removePart(d: OverlayDesign, pi: number, id: string): OverlayDes
 }
 
 /** A part changed; `show: undefined` takes its rule off. */
-export function patchPart(d: OverlayDesign, pi: number, id: string, patch: Partial<Omit<OverlayPart, 'id' | 'panel' | 'alerts'>>): OverlayDesign {
+export function patchPart(d: OverlayDesign, pi: number, id: string, patch: Partial<Omit<OverlayPart, 'id' | 'panel' | 'alerts' | 'bare'>> & { bare?: boolean }): OverlayDesign {
   return onPage(d, pi, (p) => ({
     ...p,
     parts: p.parts.map((x) => {
       if (x.id !== id) return x;
       const n = { ...x, ...patch };
-      const out: OverlayPart = { ...n, ...fitRect(n) };
+      const { bare, ...rest } = n;
+      const out: OverlayPart = { ...rest, ...(bare && !n.alerts ? { bare: true as const } : {}), ...fitRect(n) };
       if (!out.show) delete out.show;
       if (!out.party || out.alerts) delete out.party;
       const k = partScaleOf(out.scale);

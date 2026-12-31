@@ -87,8 +87,17 @@ Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start w
 
 ## Ready-made overlays
 
-Flight strip, Combat corners, Quantum banner, Mining, Mission tracker, and Quiet (only shows
-something when there is something to show). All follow a theme.
+Flight strip, Combat corners, Quantum banner, Mining, Mission tracker, Navigation, and Quiet (only
+shows something when there is something to show). All follow a theme.
+
+For the game overlay: Visor, Dogfight, Turret, On foot and All round. Every part of them has **No box**,
+and none stands within a tenth of the canvas width of the middle. Lower third is for a stream.
+
+## No box
+
+`"bare": true` on a panel part: no plate, frame or title; the text gets an outline in the look's plate
+colour. Anything but `true` is dropped, and so is the field on the alerts in words. An older version
+drops it when it saves the design, and the panel has its box again.
 
 ## Sound
 
