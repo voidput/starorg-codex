@@ -32,10 +32,12 @@ in a wide, short layout and is driven by touch. The main window stays as it is.
 
 ## Several displays and display sets (2.0)
 
-Up to three display windows ("slots"); everything below holds for each of them.
+Up to six display windows ("slots"; three until 2.2); everything below holds for each of them.
+`DISPLAY_SLOTS` (display.ts) and `Slot::COUNT` with `DISPLAY_LABELS` (display.rs) set the number; a
+Rust test compares both with the capability file.
 
-- **Labels.** `telemetry-display` (slot 1), `telemetry-display-2`, `telemetry-display-3`.
-  `display::slot_of(label)` and its TS twin `slotOf` read them strictly; `Slot` is 1 to 3 on the
+- **Labels.** `telemetry-display` (slot 1), `telemetry-display-2` to `telemetry-display-6`.
+  `display::slot_of(label)` and its TS twin `slotOf` read them strictly; `Slot` is 1 to 6 on the
   wire too. The page of slot 2 is `index.html?window=display&slot=2`; slot 1 has no `slot`.
 - **Commands.** `telemetry_display_open { req, focus, slot, place }`, `_close`, `_status` and
   `_mode` take `slot` (left out: 1, or in `_mode` the display that asks). `place` puts a display
@@ -43,13 +45,23 @@ Up to three display windows ("slots"); everything below holds for each of them.
   stream stays). `DisplayOpenRequest.on` names a monitor by name and place, so two of one model
   differ. `DisplayStatus` and the `telemetry-display` event carry `slot`.
   `telemetry_display_windows` (main window only) lists the open ones with mode and monitor.
-- **Permissions.** The capability lists the three labels, no glob. `display_may_call` holds the
+- **Permissions.** The capability lists the six labels, no glob. `display_may_call` holds the
   one command list to every label that starts like a display's, so one that is nearly right gets
   no more. A display changes only its own mode.
 - **Own state.** `display.ts displayKeys(slot)`: slot 1 keeps the names from when there was one
   display, the others are `starorg.telemetry.display.<slot>.window|frame|page|shown|audio`. The
-  screen design is `starorg.cockpit.display|display-2|display-3.design` (`viewWin`). "Actions
+  screen design is `starorg.cockpit.display|display-<slot>.design` (`viewWin`). "Actions
   page", "Cockpit buttons" and Follow are one switch for all.
+- **"Open on…" lists monitors** (`displaySets.ts openTargets`), not slots. A monitor's line opens a
+  closed display there (the one last on it, else one never placed, else the lowest, which says it
+  forgets its old place) or replaces the cockpit of the display that is on it; no other open display
+  is touched. "Another window" opens a further one. Wayland: a new one opens fullscreen there.
+- **Monitor names.** `DisplayMonitor.name` stays the system's name (a device path on Windows) and is
+  what saved places are matched by; `model` beside it is what people read (`monitor_models.rs`:
+  `QueryDisplayConfig` on Windows, matched by device path; elsewhere the name is the model).
+  Without one: "Monitor 4". `monitorPlaces` says where each sits.
+- **Cost.** A slot that is closed has no window. Each open one is a webview and receives every
+  telemetry event; the stream itself is shared.
 - **Sounds.** With "Play sounds in the display window" on, only the lowest open slot plays
   (`playsHere`); another display asks which lower ones are open and stays silent until it knows.
 - **Display sets.** `lib/displaySets.ts` (rules, read as untrusted), `stores/displays.svelte.ts`
@@ -366,7 +378,7 @@ centred), so this stays simple:
   Cockpits > Display settings) and `cockpit-live-follow` (the Live page from Actions back to Now
   as the walk takes a seat).
 
-- Several displays: `display.rs` (`slots_are_one_to_three…`, `a_monitors_own_point…`, `sanitize`
+- Several displays: `display.rs` (`slots_are_one_to_six…`, `a_monitors_own_point…`, `sanitize`
   with `on`), three-window holds, one display's command naming another, the reopen of one leaving
   the others alone and the main window's close ending all over IPC (`tests_telemetry.rs`), the
   guard for each label (`commands.rs`); `tests/displaysets.test.ts` (hostile input, limits, a

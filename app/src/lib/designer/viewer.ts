@@ -116,7 +116,7 @@ export const SAMPLE_MAKER: MakerSeen = 'drake';
 
 /** A display's name in the keys below: the first keeps `display`, from when there was one. */
 export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);
-/** localStorage keys, per window (`main`, `display`, `display-2`, `display-3`: `viewWin`). */
+/** localStorage keys, per window (`main`, `display`, `display-2` and so on: `viewWin`). */
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;

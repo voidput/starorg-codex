@@ -2941,7 +2941,7 @@ fn the_display_frame_changes_live_or_by_reopening() {
     assert_eq!(reopen_phase(h, Slot::FIRST), "idle");
 }
 
-/// The app on `b` with the main window and all three displays.
+/// The app on `b` with the main window and every display.
 fn all_displays(b: MockBackend) -> (tauri::App<tauri::test::MockRuntime>, Vec<MockWindow>) {
     let (app, main, first, _seen) = two_windows(b);
     let mut all = vec![main, first];
@@ -2973,7 +2973,7 @@ fn wait_holds(app: &tauri::App<tauri::test::MockRuntime>, want: &[&str]) {
 }
 
 #[test]
-fn three_displays_hold_one_stream_and_the_last_one_out_stops_it() {
+fn every_display_holds_one_stream_and_the_last_one_out_stops_it() {
     use crate::display::{DISPLAY_LABELS, on_window_event};
     let (app, w) = all_displays(on_ptu());
     let req = json!({ "req": ptu() });
@@ -2982,16 +2982,23 @@ fn three_displays_hold_one_stream_and_the_last_one_out_stops_it() {
         let j = invoke(d, "telemetry_start", req.clone());
         assert_eq!(j["session"], a["session"], "{}: joined", d.label());
     }
-    let [one, two, three] = DISPLAY_LABELS;
-    wait_holds(&app, &["main", one, two, three]);
+    let mut held = vec!["main"];
+    held.extend(DISPLAY_LABELS);
+    wait_holds(&app, &held);
     invoke(&w[0], "telemetry_release", json!({}));
-    // One closed by the user (no JS runs), one that says so itself, then the last one.
+    // One closed by the user (no JS runs), one that says so itself, then the others to the last.
     on_window_event(&w[2].as_ref().window(), &tauri::WindowEvent::Destroyed);
-    wait_holds(&app, &[one, three]);
+    held.retain(|l| !["main", DISPLAY_LABELS[1]].contains(l));
+    wait_holds(&app, &held);
     let r = invoke(&w[1], "telemetry_release", json!({}));
-    assert_eq!(r["session"], a["session"], "display 3 still holds it");
-    assert_eq!(r["streaming"]["channel"], json!("PTU"));
-    on_window_event(&w[3].as_ref().window(), &tauri::WindowEvent::Destroyed);
+    assert_eq!(r["session"], a["session"], "the others still hold it");
+    for d in &w[3..] {
+        let st = invoke(&w[0], "telemetry_status", json!({}));
+        assert_eq!(st["streaming"]["channel"], json!("PTU"), "{}", d.label());
+        on_window_event(&d.as_ref().window(), &tauri::WindowEvent::Destroyed);
+        held.retain(|l| ![DISPLAY_LABELS[0], d.label()].contains(l));
+        wait_holds(&app, &held);
+    }
     wait_holds(&app, &[]);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !invoke(&w[0], "telemetry_status", json!({}))["streaming"].is_null() {
@@ -3007,7 +3014,7 @@ fn a_command_names_one_display_and_a_display_only_itself() {
     use crate::display::{DisplayMode, DisplayOpenRequest, Slot, close, reopen_phase, set_mode_on};
     use tauri::Manager;
     let (app, w) = all_displays(on_ptu());
-    for n in 1..=3 {
+    for n in 1..=6 {
         let st = invoke(&w[0], "telemetry_display_status", json!({ "slot": n }));
         assert_eq!((&st["slot"], &st["open"]), (&json!(n), &json!(true)));
     }
@@ -3018,7 +3025,7 @@ fn a_command_names_one_display_and_a_display_only_itself() {
         .iter()
         .map(|d| &d["slot"])
         .collect();
-    assert_eq!(slots, [1, 2, 3]);
+    assert_eq!(slots, [1, 2, 3, 4, 5, 6]);
     let full = |slot: Value| json!({ "req": { "mode": "fullscreen" }, "slot": slot });
     let st = invoke(&w[0], "telemetry_display_mode", full(json!(3)));
     assert_eq!(st, json!({ "slot": 3, "open": true, "mode": "fullscreen" }));
@@ -3028,7 +3035,7 @@ fn a_command_names_one_display_and_a_display_only_itself() {
         assert_eq!(st["slot"], json!(2));
     }
     assert!(try_invoke(&w[2], "telemetry_display_mode", full(json!(1))).is_err());
-    for bad in [json!(0), json!(4), json!("2"), json!(-1)] {
+    for bad in [json!(0), json!(7), json!("2"), json!(-1)] {
         assert!(
             try_invoke(&w[0], "telemetry_display_close", json!({ "slot": bad })).is_err(),
             "{bad}"
