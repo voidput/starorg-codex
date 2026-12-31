@@ -490,10 +490,13 @@ fn an_old_list_is_read_before_the_start() {
 /// Themes, widgets and layouts only: nothing runs, and nothing fails.
 #[test]
 fn a_package_of_content_runs_nothing() {
-    let ask = "content = [\"looks\"]";
+    // A button on its page needs no code: the app opens the address.
+    let ask = "content = [\"looks\"]\nopens = true";
+    let button = "\n[opens.manual]\nlabel = \"Manual\"\nurl = \"https://docs.example.org/a\"\n";
     let stub: &'static str = include_str!("test-slot.toml")
         .replace("storage = \"64KiB\"\nnet = [\"api.example.org\"]", ask)
         .leak();
+    let stub: &'static str = format!("{stub}{button}").leak();
     let slots: &'static [SlotDef] = vec![slot(ID, stub, TEST_SLOTS[0].keys)].leak();
     let dir = tempfile::tempdir().unwrap();
     let a = app(slots, dir.path());
@@ -516,6 +519,9 @@ fn a_package_of_content_runs_nothing() {
     a.rt.host().set_enabled(ID, true, true);
     assert_eq!(a.info().state, PluginStateInfo::Running);
     assert_eq!(a.info().activity, None);
+    let shown = a.store.links().declared(ID).unwrap();
+    assert_eq!(shown.opens.len(), 1);
+    assert!(shown.links.is_empty());
     a.rt.host().set_enabled(ID, false, true);
     assert_eq!(a.info().state, PluginStateInfo::Off);
     a.rt.shutdown();
@@ -757,6 +763,33 @@ fn content_name_is_the_stubs() {
         assert!(a.documents(kind).is_empty());
     }
     assert!(!format!("{docs:?}").contains("Made up by"));
+    a.rt.shutdown();
+}
+
+/// An official slot's overlay templates come the same way, and only where its ceiling has them.
+#[test]
+fn overlay_templates_of_an_official_plugin() {
+    let caps = "content = [\"overlays\"]";
+    let dir = tempfile::tempdir().unwrap();
+    let a = app(with_caps(caps), dir.path());
+    let one = made(
+        "1.0.0",
+        caps,
+        None,
+        &[("content/overlays/strip.json", b"{\"o\":1}")],
+    );
+    list(dir.path(), &[("1.0.0", &one)], &[]);
+    a.install(&one);
+    assert!(a.documents(PackKind::Overlay).is_empty(), "off");
+    a.switch(true);
+    let docs = a.documents(PackKind::Overlay);
+    assert_eq!(docs.len(), 1);
+    assert_eq!(
+        (docs[0].kind, docs[0].plugin, docs[0].text.as_str()),
+        (PackKind::Overlay, true, "{\"o\":1}")
+    );
+    a.switch(false);
+    assert!(a.documents(PackKind::Overlay).is_empty(), "off again");
     a.rt.shutdown();
 }
 

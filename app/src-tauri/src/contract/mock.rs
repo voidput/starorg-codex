@@ -3900,7 +3900,7 @@ impl Backend for MockBackend {
                 "{} {} {}\n",
                 e.time,
                 serde_plain(&e.level),
-                e.message
+                crate::pluginlink::for_report(&e.message)
             ));
         }
         text.push_str(&format!(

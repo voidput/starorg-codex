@@ -88,6 +88,7 @@ const KIND_TOPICS: Readonly<Partial<Record<Element['kind'], TopicId>>> = {
   qt_floor: 'pc',
   timers: 'timers',
   map: 'missions',
+  logbook: 'missions',
   sounds: 'controls',
   app_switch: 'controls',
   page: 'controls',

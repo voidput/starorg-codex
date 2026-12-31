@@ -5,12 +5,26 @@
  * Scenarios: `on` (default: one installed, running and signed in), `signedout`, `noanswer` (nobody finishes the sign-in), `refused` and `failed` (how the next one ends), `full` (both
  * places taken), `keys` (a key, nothing installed), `empty` (no key), `no-keyring`,
  * `keys-unreadable`, `keys-nobodys` (the same, with data nobody owns), `keys-not-opened`, `blocklist` (the block list is damaged), `list`
- * (`installed.toml` does not read), `data` (its database is damaged), `update` (the file picked
+ * (`installed.toml` does not read), `data` (its database is damaged), `content` (it brings cockpit
+ * content, a live value and an option; the documents are what a script put in the page, see
+ * `PluginSample`), `update` (the file picked
  * replaces what is there), `store` (a build that takes none), and any code of
  * `PluginPackage.state` (one installed plugin in that state).
  */
 import type * as T from './types';
 import type { PackagesSamples } from './mock-plugin-packages.ts';
+
+/**
+ * Cockpit content of a made-up plugin, for the renders: `globalThis.starorgPluginSample`, set
+ * before the app loads (scripts/render-plugin-content.cjs reads examples/private-plugin). The mock
+ * itself carries none.
+ */
+export interface PluginSample {
+  documents: T.PackDocument[];
+  values: T.PluginValueSource[];
+  review: T.PluginReviewContent[];
+}
+export const pluginSample = (): PluginSample | undefined => (globalThis as { starorgPluginSample?: PluginSample }).starorgPluginSample;
 
 const KEY = '00112233445566FF';
 const MIB = 1024 * 1024;
@@ -79,10 +93,10 @@ function installed(over: Partial<T.PluginInstalled> = {}): T.PluginInstalled {
     update: null,
     not_offered: false,
     yanked: false,
-    grants: ['data:209715200', 'log:events', 'net:api.example.org', 'secrets:token', 'sign_in', 'storage:65536'],
+    grants: ['data:209715200', 'links', 'log:events', 'net:api.example.org', 'opens', 'secrets:token', 'sign_in', 'storage:65536'],
     log: { now: 'events', asked: 'redacted' },
     memory: null,
-    content: { looks: 0, panels: 0, mfds: 0 },
+    content: { looks: 0, panels: 0, mfds: 0, overlays: 0 },
     data: { used: 12 * MIB, limit: 50 * MIB, asked: 200 * MIB, state: 'ok' },
     saved_bytes: 12 * MIB + 300,
     ...over,
@@ -108,6 +122,16 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
       break;
     case 'full':
       two = installed({ version: '0.3.0', data: null, saved_bytes: 0, grants: ['log:events', 'storage:4096'], log: { now: 'events', asked: 'events' } });
+      break;
+    case 'content':
+      one = installed({
+        version: '1.1.0',
+        data: null,
+        saved_bytes: 120,
+        grants: ['content:looks+panels+mfds+overlays', 'log:events', 'storage:4096', 'values:1'],
+        log: { now: 'events', asked: 'events' },
+        content: { looks: 1, panels: 1, mfds: 1, overlays: 1 },
+      });
       break;
     case 'data':
       one = installed({ data: { used: 12 * MIB, limit: 50 * MIB, asked: 200 * MIB, state: 'damaged' } });
@@ -140,6 +164,7 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
   packages.stop_list_damaged = state === 'stop_list_unreadable';
   packages.list_unreadable = state === 'installed_list_unreadable';
   const rows = [row(1, one, state), row(2, two)];
+  if (scenario === 'content') rows[0]!.options!.push({ key: 'from_zero', label: 'Start at zero', help: 'Off: it goes on from the number it had.', on: false, own: true });
   const no_answer = scenario === 'noanswer';
   const sign_in_ends = scenario === 'refused' || scenario === 'failed' ? scenario : undefined;
   if (scenario === 'signedout' || no_answer || sign_in_ends) rows[0]!.package!.signed_in = false;
@@ -147,5 +172,29 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
   for (const k of [keys, back]) if (k?.state === 'ok') rows.forEach((r, n) => r.package!.installed && k.plugins.push({ slot: r.id, own_id: n ? 'com.example.logcounter' : 'org.example.bridge', key_id: KEY, installed: true }));
   const base = review ?? samples.review;
   const file: T.PluginReview = scenario === 'update' ? { ...base, id: rows[0]!.id, name: rows[0]!.name, version: '1.1.0', previous: '1.0.0', levels: [], dropped: ['data'], lines: base.lines.map((l, i) => ({ ...l, more: i === 0 })) } : { ...base, id: rows[one ? 1 : 0]!.id, name: rows[one ? 1 : 0]!.name };
+  const sample = pluginSample();
+  if (sample) {
+    const update = scenario === 'update';
+    // An update: a changed theme, a widget as it was, and an overlay template that goes away.
+    file.content = update ? sample.review.map((c) => (c.kind === 'panels' ? { ...c, change: 'same', document: null } : c.kind === 'overlays' ? { ...c, change: 'gone', document: null } : { ...c, change: 'changed' })) : sample.review;
+    if (file.private)
+      file.private = {
+        ...file.private,
+        options: [
+          { label: 'Count jumps too', help: 'Off: only events.', change: update ? 'changed' : 'new' },
+          ...(update ? [{ label: 'Count deaths', help: null, change: 'same' }, { label: 'Count landings', help: null, change: 'gone' }] : []),
+        ],
+      };
+    samples = { ...samples, values: sample.values };
+    file.lines = [
+      { kind: 'storage', text: 'Saved data: this plugin can keep up to 4 KiB on this PC, also between runs.', more: true },
+      { kind: 'values', text: 'Live values: this plugin can show 1 value of its own in your cockpit windows on this PC.', more: true },
+      { kind: 'content', text: 'Cockpit content: 1 theme, 1 widget, 1 layout and 1 overlay template for the designer. They are data that StarOrg Codex draws. An overlay template is only shown once you make an overlay of your own from it.', more: true },
+      { kind: 'options', text: 'Options: 1 switch of its own on its page. It is off until you turn it on.', more: true },
+      { kind: 'links', text: 'Link: a website or another app can hand this plugin "\u2068Add to the count\u2069" (`add`) with `count` (a number from 1 to 99). You are asked each time and see what it says.', more: true },
+      { kind: 'links', text: 'Link: a website or another app can ask to show this plugin\'s page in StarOrg Codex ("\u2068Show the counter\u2069", `show`). You are asked first.', more: true },
+      { kind: 'opens', text: 'Button: "\u2068Where to mine\u2069" on this plugin\'s page shows Mining in StarOrg Codex when you press it.', more: true },
+    ];
+  }
   return { ...samples, no_answer, sign_in_ends, keys_back: back, list: { ...samples.list, plugins: rows, packages }, review: file, keys: scenario === 'store' ? undefined : keys, kept: scenario === 'keys' ? { items: [{ id: rows[0]!.id, bytes: 3 * MIB }] } : { items: [] } };
 }

@@ -31,9 +31,9 @@
  * Pure; node tests only (tests/designerpanel.test.ts).
  */
 import type { FollowPage } from '../followPage.ts';
-import { humanName } from '../telemetry.ts';
+import { humanName } from '../actionNames.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
-import { SHAPES, isShape, type Shape } from './shapes.ts';
+import { SHAPES, isShape, type Shape } from './screenShape.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
 import { defOf, isPluginId } from './pluginValues.ts';
 import { isPcId } from './pcValues.ts';
@@ -76,7 +76,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'pages'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'logbook', 'pages'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -97,7 +97,7 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'app_switch'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'app_switch', 'logbook'];
 /**
  * The indicators that may have a press of their own (`press`); each lamp of `lamps` has its own instead.
  * An element or lamp stays what it reads: a press is something it also has (docs/plans/specs/cockpit-controls.md).
@@ -106,6 +106,11 @@ export const PRESS_KINDS: readonly ElementKind[] = ['readout', 'bar', 'gauge', '
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
+/** The lists of a `logbook` (logbookPart.ts). */
+export const LOG_LISTS = ['steps', 'contracts', 'cooldowns', 'sessions', 'totals'] as const;
+export type LogList = (typeof LOG_LISTS)[number];
+/** The most rows a `logbook` lists. */
+export const MAX_LOG_ROWS = 20;
 export const FRAME_EDGES = ['box', 'top', 'bottom', 'left', 'right'] as const;
 // Controls (step U7). One press by a person sends one action: a state or a rule only picks which one
 // a press would send and what the key shows. Nothing here can press by itself.
@@ -297,10 +302,12 @@ export interface ListEl extends Base {
   signal: string;
   rows?: number;
 }
-/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap is the file's. */
+/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap and the filling are the file's. */
 export interface GunsEl extends Base {
   kind: 'guns';
   rows?: number;
+  /** The rows fill the box, evenly spread. */
+  fill?: boolean;
 }
 /** The body figure (body.ts): the parts Game.log last reported injured, a fixed source with no fields of its own. */
 export interface BodyEl extends Base {
@@ -451,6 +458,17 @@ export interface WheelEl extends Base {
  */
 export interface EmotesEl extends Base {
   kind: 'emotes';
+}
+/**
+ * One list of the player's own log (logbookPart.ts): the steps of the followed contract, the open
+ * contracts, the cooldowns, the sessions kept, the totals. It binds no signal: titles and history
+ * stay in the windows of the PC, and anywhere else the part says so. No money in any of them.
+ */
+export interface LogbookEl extends Base {
+  kind: 'logbook';
+  of: LogList;
+  /** Rows at most; as many as fit without it. */
+  rows?: number;
 }
 /** The elements a player presses. */
 export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | EmotesEl | PagesEl;
@@ -615,7 +633,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
+export type Element = LogbookEl | ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1217,7 +1235,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base, signal: s } as ListEl, { rows: bounded(o, 'rows', 1, 12, true, path, ctx) });
     }
     case 'guns':
-      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx) });
+      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx), fill: flag(o, 'fill', path, ctx) });
     case 'nav_strip':
       return set({ kind, ...base } as NavStripEl, { plain: flag(o, 'plain', path, ctx) });
     case 'nav_radar':
@@ -1232,6 +1250,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as QtFloorEl, {});
     case 'emotes':
       return set({ kind, ...base } as EmotesEl, {});
+    case 'logbook':
+      return set({ kind, ...base, of: pick(o, 'of', LOG_LISTS, path, ctx) ?? 'steps' } as LogbookEl, { rows: bounded(o, 'rows', 1, MAX_LOG_ROWS, true, path, ctx) });
     case 'jump_view':
       return set({ kind, ...base } as JumpViewEl, { style: pick(o, 'style', JUMP_STYLES, path, ctx) });
     case 'button': {
@@ -1684,6 +1704,13 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
   }
 }
 
+/** Every part of every arrangement, those in the cases of a stack too. */
+export function partsOf(panel: Panel): Element[] {
+  const out: Element[] = [];
+  for (const [els, root] of arrangements(panel)) walk(els, root, (e) => out.push(e));
+  return out;
+}
+
 /** Every button of every arrangement: what it shows beside the action it really presses. */
 export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } = {}): ButtonEntry[] {
   const dangerous = opts.dangerous ?? DANGEROUS_ACTIONS;
@@ -1721,12 +1748,12 @@ export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel
 }
 
 /**
- * A panel that shows nothing but this PC's own values (`pc.*`: place, destination, climb height), in
+ * A panel that shows nothing but this PC's own values (`pc.*`: place, destination, climb height; the logbook), in
  * every arrangement: where they are never sent it would be a tile of "Not shown here". The server
  * the player is on is not among them: its part keeps its place there and says so.
  */
 export function isPcOnly(p: Panel): boolean {
-  const only = (els: readonly Element[]): boolean => els.every((e) => e.kind === 'qt_floor' || (e.kind === 'readout' && isPcId(e.signal) && !isServerId(e.signal)) || (e.kind === 'stack' && [...e.cases.map((c) => c.elements), e.else ?? []].every(only)));
+  const only = (els: readonly Element[]): boolean => els.every((e) => e.kind === 'qt_floor' || e.kind === 'logbook' || (e.kind === 'readout' && isPcId(e.signal) && !isServerId(e.signal)) || (e.kind === 'stack' && [...e.cases.map((c) => c.elements), e.else ?? []].every(only)));
   return arrangements(p).every(([els]) => els.length > 0 && only(els));
 }
 
@@ -1764,6 +1791,7 @@ export function signalsOf(panel: Panel): string[] {
       case 'app_switch':
       case 'map':
       case 'emotes':
+      case 'logbook':
         break;
       case 'lamps':
         e.items.forEach((i) => add(i.signal));

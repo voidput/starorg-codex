@@ -1,7 +1,8 @@
 /**
  * Built-in panels: missions and the session (docs/plans/specs/v2-panel-designer.md, "Adding
- * built-ins"). Counts and times only: contract titles, givers and money can name a person or a
- * place, so no panel has them (the map key opens the contract's place without naming it). Read-only data; one author at a time owns this file.
+ * built-ins"). Counts and times, and lists from the player's own log (`logbook`): those name
+ * contracts and their steps, so they are drawn in the windows of the PC only and never leave it.
+ * No giver and no money in any of them. Read-only data; one author at a time owns this file.
  */
 import type { Element, GaugeEl, ProgressEl, ReadoutEl, Rect, StackEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
@@ -153,6 +154,36 @@ export default panels({
           ),
         },
       },
+    },
+    'builtin-contract-steps': {
+      name: 'Contract steps',
+      title: 'Contract steps',
+      size: { default: [12, 6], min: [10, 3], max: [24, 12] },
+      elements: [{ kind: 'logbook', of: 'steps', size: 'l', at: [0, 0, 24, 24] }],
+    },
+    'builtin-contracts-open': {
+      name: 'Open contracts',
+      title: 'Open contracts',
+      size: { default: [12, 5], min: [10, 3], max: [24, 12] },
+      elements: [{ kind: 'logbook', of: 'contracts', size: 'l', at: [0, 0, 24, 24] }],
+    },
+    'builtin-cooldown-list': {
+      name: 'Cooldowns by contract',
+      title: 'Cooldowns',
+      size: { default: [10, 5], min: [10, 3], max: [24, 12] },
+      elements: [{ kind: 'logbook', of: 'cooldowns', size: 'l', at: [0, 0, 24, 24] }],
+    },
+    'builtin-sessions': {
+      name: 'Earlier sessions',
+      title: 'Earlier sessions',
+      size: { default: [12, 6], min: [10, 3], max: [24, 12] },
+      elements: [{ kind: 'logbook', of: 'sessions', size: 'l', at: [0, 0, 24, 24] }],
+    },
+    'builtin-totals': {
+      name: 'Totals',
+      title: 'Totals',
+      size: { default: [10, 6], min: [10, 3], max: [24, 12] },
+      elements: [{ kind: 'logbook', of: 'totals', size: 'l', at: [0, 0, 24, 24] }],
     },
     'builtin-session': {
       name: 'Session',

@@ -41,6 +41,7 @@ fn open(contract: &str, acc_m: i64) -> ActiveMission {
         objective: None,
         objectives_done: None,
         objectives_total: None,
+        steps: Vec::new(),
         expires_ms: None,
         expires_basis: MissionLimitBasis::None,
         tracked: Some(false),

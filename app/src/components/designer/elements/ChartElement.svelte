@@ -11,7 +11,7 @@
   import { textWidth } from '@/lib/designer/fit';
   import { defOf } from '@/lib/designer/pluginValues';
   import { isMissing, readSignal, readingText, type MissingReading } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 

@@ -34,13 +34,13 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type LampItem, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type LampItem, type LogbookEl, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { BODY_SIGNALS } from '@/lib/designer/body';
   import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
   import { QT_FLOOR_PC } from '@/lib/designer/qtFloorPart';
   import { FACE_STACK, lookToCssVars, parseColour, sureColours, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
-  import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
+  import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/screenShape';
   import { defOf, originWords } from '@/lib/designer/pluginValues';
   import type { SignalDef } from '@/lib/designer/signals';
   import { bannerSilent, type ChartHistory } from '@/lib/designer/instruments';
@@ -136,7 +136,7 @@
     /** An overlay part's own size (overlayDesigns.ts `scale`): everything drawn this much larger, on top of `scale`. */
     own?: number;
     turn?: number;
-    button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
+    button?: Snippet<[ControlEl | LogbookEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
     /** The press laid over an indicator (or a lamp of a grid) that has one; without it, and on a view-only screen, the indicator alone is drawn. */
     press?: Snippet<[DrawElement | LampItem, { rule: RuleValues; now: number; pressable: boolean; preview: boolean }]>;
     spark?: Snippet<[SparkEl, boolean]>;
@@ -363,7 +363,7 @@
           {:else if e.kind === 'list'}
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'guns'}
-            <GunsElement el={e} {values} labelPx={typeOf(e).label} />
+            <GunsElement el={e} {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'nav_strip'}
             <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'nav_radar'}
@@ -386,6 +386,8 @@
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: typeOf(e).label * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'Set on the PC' }} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'pages' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
+          {:else if e.kind === 'logbook'}
+            {#if button}{@render button(e, { values, rule, now, pressable: false, preview, px: typeOf(e).label, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'On the PC only' }} />{/if}
           {:else if e.kind === 'levels'}
             <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'dial'}

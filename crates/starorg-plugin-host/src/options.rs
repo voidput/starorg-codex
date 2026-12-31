@@ -19,6 +19,10 @@ pub trait OptionStore: Send + Sync {
     fn get(&self, plugin: &str, key: &str) -> Option<bool>;
     /// Saves one value. The text of an error is shown to the user.
     fn set(&self, plugin: &str, key: &str, on: bool) -> Result<(), String>;
+    /// The keys of the switches that were ever saved for a plugin.
+    fn keys(&self, _plugin: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// The saved value of a choice (an `enum` field); `None`: never set.
     fn get_choice(&self, _plugin: &str, _key: &str) -> Option<String> {
         None

@@ -29,7 +29,7 @@ use starorg_core::source::plugin_index::{
     AtBuild, IndexId, IndexRead, IndexState, IndexVersion, PluginSource, StateError,
 };
 use starorg_plugin_api::manifest::MAX_DATA;
-use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, Version};
+use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, SettingField, Version};
 
 use crate::bundle;
 use crate::installed::{self, Given, Installed, InstalledEntry, InstalledError, Origin};
@@ -77,6 +77,10 @@ pub trait Side: Confirm {
     /// The plugin is gone: its switch goes off and its secrets are deleted. An error is a text
     /// for the window.
     fn removed(&self, id: &PluginId) -> Result<(), String>;
+    /// Another version takes the place of the private plugin `id`, which is stopped: every switch
+    /// a package of it brought goes off, but those in `keep`. An error is a text for the window,
+    /// and nothing is installed then.
+    fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String>;
     /// Something the plugin list shows has changed.
     fn changed(&self);
 }
@@ -160,8 +164,10 @@ pub struct Asks {
     pub memory: Option<u64>,
     pub data: Option<u64>,
     pub data_schema: u32,
-    /// Themes, widgets and layouts.
-    pub content: [usize; 3],
+    /// Of each [`ContentGrant::ALL`].
+    pub content: [usize; ContentGrant::ALL.len()],
+    /// A private plugin's own switches.
+    pub options: Vec<SettingField>,
 }
 
 /// The database of a plugin that may keep one, or that has one from an earlier version: then
@@ -698,6 +704,7 @@ impl Installer {
         };
         let (installed, review) = self.look(&p.package, p.origin, p.read_now)?;
         let (approved, asks) = what(&installed, &review)?;
+        let options = review.options;
         if !asks.iter().all(|a| self.side.confirm(a)) {
             return Err(Refusal::Cancelled);
         }
@@ -705,14 +712,15 @@ impl Installer {
             // A dialog can stand open for a long time: a block or a listing that came meanwhile
             // decides, and what was approved must still be what is written.
             let (mut installed, review) = self.look(&p.package, p.origin, p.read_now)?;
-            if what(&installed, &review)? != (approved.clone(), asks) {
+            if what(&installed, &review)? != (approved.clone(), asks) || review.options != options {
                 return Err(Refusal::TicketOver);
             }
             if installed.get(&id).is_some() {
                 self.side.consent_ended(&id);
             }
             if let Some(private) = &review.private {
-                return self.install_private(&mut installed, &p.package, private, approved);
+                let keep = review.kept_switches();
+                return self.install_private(&mut installed, &p.package, private, &keep, approved);
             }
             let _files = lock(&self.files);
             installed::install(&self.data, &mut installed, &p.package, approved)?;
@@ -728,6 +736,7 @@ impl Installer {
         installed: &mut Installed,
         package: &Package,
         review: &PrivateReview,
+        keep: &[String],
         given: Given,
     ) -> Result<(), Refusal> {
         let (slot, own_id) = (package.id(), &review.own_id);
@@ -742,6 +751,10 @@ impl Installer {
             self.side.removed(slot).map_err(Refusal::Other)?;
             saved::delete_saved(&self.data, slot)?;
         }
+        // Before the new code is there: it never runs with a switch that meant something else.
+        self.side
+            .keep_switches(slot, keep)
+            .map_err(Refusal::Other)?;
         let version = package.version();
         let over = review.over_old_list;
         keys.record(slot, own_id, review.key_id, version, package.sha256, over)?;
@@ -1348,6 +1361,16 @@ impl Installer {
         })
     }
 
+    /// The switches the installed private plugin `id` brings. Fit for the plugin host's thread.
+    pub fn options(&self, id: &PluginId) -> Vec<SettingField> {
+        let Ok(installed) = self.installed() else {
+            return Vec::new();
+        };
+        let entry = installed.get(id).filter(|e| e.signer.is_private()).cloned();
+        let asks = entry.and_then(|e| self.asks(&installed, id, &e));
+        asks.map(|a| a.options).unwrap_or_default()
+    }
+
     /// Read from the package once for each hash.
     fn asks(&self, installed: &Installed, id: &PluginId, entry: &InstalledEntry) -> Option<Asks> {
         let mut cached = lock(&self.asks);
@@ -1366,6 +1389,10 @@ impl Installer {
                 data: c.data,
                 data_schema: c.data_schema,
                 content: ContentGrant::ALL.map(count),
+                options: match p.signer.is_private() {
+                    true => p.manifest.settings.clone(),
+                    false => Vec::new(),
+                },
             }
         });
         cached.retain(|(i, ..)| i != id);

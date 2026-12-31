@@ -365,7 +365,7 @@ function joined(a: Cells, b: Cells): Cells | null {
   return null;
 }
 
-/** An arrangement without the panels `gone`: their room goes to the neighbours that fill a whole side of it, beside it first. */
+/** An arrangement without the panels `gone`: their room goes to the neighbours that fill a whole side of it, beside it first; over and under it, the lower one grows first. */
 export function closeUp(items: readonly GridItem[], gone: ReadonlySet<string>): GridItem[] {
   const kept = items.filter((i) => !gone.has(i.p)).map((i) => ({ ...i }));
   const holes: Cells[] = items.filter((i) => gone.has(i.p)).map(({ x, y, w, h }) => ({ x, y, w, h }));
@@ -375,7 +375,9 @@ export function closeUp(items: readonly GridItem[], gone: ReadonlySet<string>): 
       if (!one) continue;
       holes[i] = one;
       holes.splice(j, 1);
-      j = i;
+      // The larger one may join one passed before.
+      i = -1;
+      break;
     }
   }
   for (const o of holes) {
@@ -387,6 +389,15 @@ export function closeUp(items: readonly GridItem[], gone: ReadonlySet<string>): 
       [kept.filter((i) => i.y + i.h === o.y && stacked(i)), o.w, 'w', (i) => (i.h += o.h)],
       [kept.filter((i) => i.y === o.y + o.h && stacked(i)), o.w, 'w', (i) => ((i.y = o.y), (i.h += o.h))],
     ];
+    // One panel over the other, both as wide as the hole: each row goes to the lower of the two.
+    const [above, below] = [sides[2]![0], sides[3]![0]].map((near) => (near.length === 1 && near[0]!.w === o.w ? near[0]! : null));
+    if (above && below && !kept.some((i) => beside(i) && (i.x + i.w === o.x || i.x === o.x + o.w))) {
+      for (let r = 0; r < o.h; r++) {
+        if (above.h <= below.h) above.h++;
+        else (below.y--, below.h++);
+      }
+      continue;
+    }
     const side = sides.find(([near, room, along]) => near.length > 0 && near.reduce((n, i) => n + i[along], 0) === room);
     side?.[0].forEach(side[3]);
   }

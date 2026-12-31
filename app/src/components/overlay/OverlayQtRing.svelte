@@ -4,7 +4,8 @@
    * while travelling, with the time to arrival. Hidden otherwise; it fades in and out
    * (lib/overlay/motion.ts) and its ring eases to the spool's new value (overlay.css).
    */
-  import { arcPath, dash, qtRing } from '@/lib/overlay/graphic';
+  import { qtRing } from '@/lib/overlay/graphic';
+  import { arcPath, dash } from '@/lib/overlay/arcs';
   import { part } from '@/lib/overlay/motion';
   import type { BarData } from '@/lib/overlay/types';
 

@@ -90,6 +90,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(count(panel, ['app_switch']) ? ['The app switches are left out: they are set on the PC'] : []),
         ...(count(panel, ['emotes']) ? ['The emote keys are left out: nothing presses there'] : []),
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
+        ...(count(panel, ['logbook']) ? ['The logbook is left out: contracts and history stay on this PC'] : []),
         ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
         ...(team && relay ? ["The team parts only with this source's Teammates switch on"] : []),
         ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
@@ -114,6 +115,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
           ...(count(panel, ['emotes']) ? ['The emotes press only while the PC allows actions from that device'] : []),
           ...(count(panel, ['app_switch']) ? ['The app switches say "Set on the PC": a device never turns a part of the app on or off'] : []),
           ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
+          ...(count(panel, ['logbook']) ? ['The logbook reads "On the PC only": contracts and history are not sent to a screen on a device'] : []),
           ...(team && relay ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
         ],
       };

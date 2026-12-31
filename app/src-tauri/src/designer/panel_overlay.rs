@@ -597,6 +597,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "jump_view",
         "qt_floor",
         "emotes",
+        "logbook",
         "pages",
     ];
     if !known.contains(&kind) {
@@ -743,6 +744,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         }
         // What the app does is the player's own business, and nothing presses there.
         "app_switch" => return None,
+        // Contracts and history stay in the windows of the PC.
+        "logbook" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -2035,6 +2038,7 @@ mod tests {
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
             {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "relay", "label": "Relay"},
+            {"kind": "logbook", "at": [12, 12, 6, 6], "of": "sessions"},
             {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},
             {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"},
             {"kind": "wheel", "at": [18, 12, 6, 6], "label": "Ship", "items": [

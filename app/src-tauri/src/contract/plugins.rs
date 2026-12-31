@@ -216,6 +216,9 @@ pub struct PluginOption {
     /// A choice's value; none for a switch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
+    /// The words are a private plugin's, not the app's: say so beside it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 impl From<&host::OptionStatus> for PluginOption {
@@ -227,6 +230,7 @@ impl From<&host::OptionStatus> for PluginOption {
             on: o.on,
             choices: o.choices.clone(),
             value: o.value.clone(),
+            own: false,
         }
     }
 }
@@ -470,6 +474,7 @@ pub trait PluginBackend {
             out.plugins.retain(|row| !p.hides(&row.id));
             for row in &mut out.plugins {
                 row.package = p.package(&row.id);
+                row.options.extend(p.options(&row.id));
             }
             // A slot with nothing in it uses nothing, whether or not its own row is shown.
             let there = |id: &str| {
@@ -508,6 +513,12 @@ pub trait PluginBackend {
     /// instance).
     fn plugin_set_option(&self, req: PluginOptionRequest) -> CmdResult<PluginList> {
         let host = self.plugins_host();
+        if let Some(p) = self.plugins_packages().filter(|_| req.value.is_none())
+            && p.options(&req.id).iter().any(|o| o.key == req.key)
+        {
+            p.set_option(&req.id, &req.key, req.on)?;
+            return Ok(self.plugin_list(&host.list()));
+        }
         match &req.value {
             Some(v) => host.set_choice(&req.id, &req.key, v),
             None => host.set_option(&req.id, &req.key, req.on),

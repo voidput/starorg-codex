@@ -9,6 +9,7 @@
 
 pub mod data;
 pub mod disk;
+pub mod links;
 pub mod log;
 pub mod net;
 pub mod secrets;
@@ -31,6 +32,7 @@ use starorg_plugin_net::{InFlight, NamedService, Resolve, SystemResolver};
 
 use self::data::{DataHome, DataService, DataStart};
 use self::disk::FreeSpace;
+use self::links::{HandError, LinkSink, LinksService};
 use self::log::{LogHub, LogService};
 use self::net::NetService;
 use self::secrets::{SecretsService, Vault};
@@ -76,6 +78,7 @@ struct Kept {
     changes: Arc<Mutex<Rate>>,
     sql: Arc<Mutex<SqlClock>>,
     desk: Arc<SignInDesk>,
+    links: Arc<LinkSink>,
     /// `None`: this app keeps no sign-ins.
     vault: Option<Arc<Vault>>,
     /// Sets and deletes of the sign-in.
@@ -104,6 +107,8 @@ pub struct Start {
     pub data: Option<DataStart>,
     /// With the grant `values`: what the package declares.
     pub values: Vec<ValueDecl>,
+    /// Whose those are: `plugin.<slug>.<name>`.
+    pub slug: Option<String>,
     /// Where the package signs in: a host it names itself.
     pub sign_in: Option<SignIn>,
 }
@@ -154,6 +159,7 @@ impl Services {
             changes: Arc::new(Mutex::new(Rate::new(storage::CHANGES_PER_MINUTE))),
             sql: Arc::default(),
             desk: Arc::default(),
+            links: Arc::default(),
             vault: self
                 .sign_in
                 .as_ref()
@@ -191,6 +197,24 @@ impl Services {
         kept.vault.map_or(Ok(()), |v| v.forget())
     }
 
+    /// The user said yes to a link for the plugin of `slot`.
+    pub fn hand_link(
+        &self,
+        slot: &SlotDef,
+        name: &str,
+        values: crate::pluginlink::Values,
+    ) -> Result<(), HandError> {
+        self.kept(slot).links.hand(name, values)
+    }
+
+    /// The browser a sign-in uses, or the system's.
+    pub fn open_in_browser(&self, url: &str) -> Result<(), String> {
+        match &self.sign_in {
+            Some(parts) => (parts.browser)(url),
+            None => (SignInParts::system().browser)(url),
+        }
+    }
+
     /// The services of one start of the plugin in `slot`.
     pub fn for_slot(&self, slot: &SlotDef, mut start: Start) -> Vec<Box<dyn Service>> {
         let kept = self.kept(slot);
@@ -208,7 +232,12 @@ impl Services {
         });
         let (audit, changed) = (start.audit.clone(), start.changed.clone());
         let declared = std::mem::take(&mut start.values);
-        let values = ValuesService::new(self.values.clone(), slot, declared, audit.clone());
+        let values = ValuesService::new(
+            self.values.clone(),
+            start.slug.take(),
+            declared,
+            audit.clone(),
+        );
         let mut all: Vec<Box<dyn Service>> = Vec::new();
         // Without a place to sign in at, nobody serves the two grants and the start is refused.
         if let (Some(at), Some(parts), Some(vault)) =
@@ -232,7 +261,8 @@ impl Services {
                 changed.clone(),
             )));
         }
-        let others: [Box<dyn Service>; 6] = [
+        let others: [Box<dyn Service>; 7] = [
+            Box::new(LinksService(kept.links)),
             Box::new(DataService::new(home, start.data, audit, changed.clone())),
             Box::new(LogService::new(self.logs.clone(), start)),
             Box::new(NetService::new(

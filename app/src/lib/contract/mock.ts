@@ -23,7 +23,7 @@
  * added; `&dev=open` also opens LIVE's explorer (mock-dev.ts).
  * Ships screen: `&fleet=imported` (fleet imported, ship names off), `&fleet=grouped` (on, a group
  * and a rename), `&fleet=review` (imported, two rows still to match), `&fleet=nodata` (game data
- * not read yet), `&fleetlink=<list>` (a ship list waiting from a link; `__fleetLink([...])` sends
+ * not read yet), `&pluginlink=<ask|page|off|openpage|ignored>` (mock-plugin-links.ts), `&fleetlink=<list>` (a ship list waiting from a link; `__fleetLink([...])` sends
  * another). MCP: `&mcp=on` (the local MCP server running, with sample requests).
  * UEX market data: `&uex=fetched` (both files there; the default with `state=ready`), `&uex=missing`.
  * Blueprints: `&bphint=larger` (auto mode, another character owns far more: the warning),
@@ -93,7 +93,8 @@ import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import type { PackagesSamples } from './mock-plugin-packages';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
-import { privateScenario } from './mock-private-plugins';
+import { pluginSample, privateScenario } from './mock-private-plugins';
+import { createPluginLinksMock } from './mock-plugin-links';
 import { sampleValuesOf } from '../designer/pluginValues';
 import { samplePcValues } from '../designer/pcValues';
 import { sampleServerValues } from '../designer/serverValues';
@@ -235,6 +236,8 @@ const SAMPLES = samples as unknown as {
   plugin_review?: T.PluginReview;
   plugin_review_update?: T.PluginReview;
   plugin_review_private?: T.PluginReview;
+  plugin_link_pending?: T.PluginLinkPending;
+  plugin_links?: T.PluginLinks;
   plugins_kept_data?: T.PluginKeptData;
   plugin_values?: T.PluginValueSource[];
   private_keys?: T.PrivateKeys;
@@ -1366,6 +1369,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     params.get('packs') === 'demo',
     () => cockpit.handlers.cockpit_layouts_get().doc,
     params.get('packs') === 'damaged',
+    () => (params.get('private') === 'content' ? (pluginSample()?.documents ?? []) : []),
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
@@ -1404,6 +1408,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       },
     });
 
+  const pluginLinks = createPluginLinksMock(
+    () => pluginsMock.handlers.plugins_list().plugins,
+    ownPlugins && SAMPLES.plugin_link_pending && SAMPLES.plugin_links ? { ask: SAMPLES.plugin_link_pending, links: SAMPLES.plugin_links } : undefined,
+    params.get('pluginlink'),
+  );
+  if (typeof window !== 'undefined') Object.assign(window, { __pluginLink: pluginLinks.send });
+
   const h: Handlers = {
     ...cockpit.handlers,
     ...designDrafts.handlers,
@@ -1416,6 +1427,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...gameOverlayMock.handlers,
     ...hotkeysMock.handlers,
     ...pluginsMock.handlers,
+    ...pluginLinks.handlers,
     // As the app: these blocks are always there for this PC's windows, one with values of the plugins that are on.
     telemetry_signals: () => {
       const on = new Set(pluginsMock.handlers.plugins_list().plugins.flatMap((p) => (p.enabled ? [p.id] : [])));
@@ -2680,6 +2692,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onFleetLink(cb) {
       fleetLinkArrived.add(cb);
       return () => void fleetLinkArrived.delete(cb);
+    },
+    async onPluginLink(cb) {
+      return pluginLinks.onPluginLink(cb);
     },
     // No LAN view in this version: no event ever.
     async onLan() {

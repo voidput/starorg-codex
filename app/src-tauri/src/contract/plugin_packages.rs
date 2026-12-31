@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use super::packs::{PackDocument, PackKind};
+use super::plugins::PluginOption;
 use super::types::*;
 use serde::{Deserialize, Serialize};
 use starorg_plugin_api::{ContentGrant, LogGrant};
@@ -129,6 +130,9 @@ pub struct PluginContentCounts {
     pub looks: u32,
     pub panels: u32,
     pub mfds: u32,
+    /// Overlay templates.
+    #[serde(default)]
+    pub overlays: u32,
 }
 
 /// The package in a sandboxed plugin's slot.
@@ -200,6 +204,7 @@ impl From<&InstalledView> for PluginInstalled {
                     looks: n(ContentGrant::Looks),
                     panels: n(ContentGrant::Panels),
                     mfds: n(ContentGrant::Mfds),
+                    overlays: n(ContentGrant::Overlays),
                 }
             }),
             data: v.data.map(|d| PluginData {
@@ -278,7 +283,7 @@ pub struct PluginReviewLine {
 /// A theme, widget or layout in the package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginReviewContent {
-    /// `looks`, `panels`, `mfds`.
+    /// `looks`, `panels`, `mfds`, `overlays`.
     pub kind: String,
     /// Its file name without the ending.
     pub name: String,
@@ -338,6 +343,25 @@ pub struct PrivateReviewInfo {
     pub label: String,
     /// It replaces another file with the same version.
     pub same_version: bool,
+    /// The switches it brings, and those the update takes away.
+    #[serde(default)]
+    pub options: Vec<PluginReviewOption>,
+}
+
+/// One switch of a private plugin, in its maker's words.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginReviewOption {
+    pub label: String,
+    pub help: Option<String>,
+    /// `new`, `changed` (its words), `same`, `gone`. New and changed ones are off after the
+    /// install.
+    pub change: String,
+}
+
+impl std::fmt::Debug for PluginReviewOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PluginReviewOption({})", self.change)
+    }
 }
 
 impl std::fmt::Debug for PrivateReviewInfo {
@@ -389,6 +413,13 @@ impl From<&Ticket> for PluginReview {
                 own_id: p.own_id.to_string(),
                 label: p.label.clone(),
                 same_version: p.same_version,
+                options: (r.options.iter())
+                    .map(|o| PluginReviewOption {
+                        label: o.label.clone(),
+                        help: o.help.clone(),
+                        change: o.change.as_str().into(),
+                    })
+                    .collect(),
             }),
         }
     }
@@ -685,6 +716,16 @@ pub trait PluginPackages: Send + Sync {
     fn values(&self) -> (u64, BTreeMap<String, serde_json::Value>);
     /// Whose live values there can be, and what each is.
     fn value_sources(&self) -> Vec<PluginValueSource>;
+    /// The switches the private plugin in `id` brings, under those of its row. From the plugin
+    /// host's thread too.
+    fn options(&self, _id: &str) -> Vec<PluginOption> {
+        Vec::new()
+    }
+    /// Changes one of [`Self::options`]; the caller has looked that it is one. The plugin gets a
+    /// fresh instance.
+    fn set_option(&self, _id: &str, _key: &str, _on: bool) -> CmdResult<()> {
+        Err(not_available())
+    }
     /// The user turns `id` on: an old stop list is read first.
     fn before_start(&self, id: &str);
     fn review_index(&self, id: &str) -> CmdResult<PluginReview>;
@@ -717,4 +758,6 @@ pub trait PluginPackages: Send + Sync {
     fn private_key_remove(&self, req: PrivateKeyRemoveRequest) -> CmdResult<()>;
     /// Asks first.
     fn private_keys_start_anew(&self, req: PrivateKeysAnewRequest) -> CmdResult<()>;
+    /// The links these plugins take and the buttons on their pages.
+    fn links(&self) -> &dyn super::plugin_links::PluginLinkHost;
 }

@@ -28,6 +28,7 @@ import type { PacksCommandMap } from './packs';
 import type { DesignDraftCommandMap, DesignDraftCommentsEvent, DesignDraftDisplayEvent } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import type { OpenCommandMap, OpenLink } from './open';
+import type { PluginLinkCommandMap } from './pluginlinks';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -49,13 +50,15 @@ const RELAY_ASK_EVENT = 'relay-ask';
 const OPEN_LINK_EVENT = 'open-link';
 /** Event name of "a ship list arrived by link" (open.ts has it too). */
 const FLEET_LINK_EVENT = 'fleet-link';
+/** Event name of "a plugin link arrived" (pluginlinks.ts has it too; same reason). */
+const PLUGIN_LINK_EVENT = 'plugin-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
 const LAN_EVENT = 'lan';
 /** Event name of the Plugins list after a host pass that changed it (plugins.ts has it too). */
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, AppSwitchCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PluginLinkCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, AppSwitchCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -479,6 +482,11 @@ export const COMMANDS = [
   'private_key_add',
   'private_key_remove',
   'private_keys_start_anew',
+  'plugin_link_pending',
+  'plugin_link_answer',
+  'plugin_links',
+  'plugin_link_ask_again',
+  'plugin_open',
   'devices_list',
   'device_outputs',
   'device_bindings',
@@ -603,6 +611,8 @@ export interface Transport {
   onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
   /** Subscribe to "a ship list arrived by link" (no payload; fetch it with `open_pending_fleet_link`). */
   onFleetLink(cb: () => void): Promise<() => void>;
+  /** Subscribe to "a plugin link arrived" (no payload; fetch it with `plugin_link_pending`). */
+  onPluginLink(cb: () => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
   /** Subscribe to the Plugins list after a host pass that changed it (the mock: never). */
@@ -700,6 +710,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onFleetLink(cb) {
       return listen<null>(FLEET_LINK_EVENT, () => cb());
+    },
+    async onPluginLink(cb) {
+      return listen<null>(PLUGIN_LINK_EVENT, () => cb());
     },
     async onLan(cb) {
       return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
@@ -986,6 +999,8 @@ export const api = {
   onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
   /** A `starorg-codex://fleet/import` link reached the app: fetch it with `openApi.pendingFleetLink()`. */
   onFleetLink: async (cb: () => void) => (await getTransport()).onFleetLink(cb),
+  /** A `starorg-codex://plugin/...` link reached the app: fetch it with `pluginLinksApi.pending()`. */
+  onPluginLink: async (cb: () => void) => (await getTransport()).onPluginLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),

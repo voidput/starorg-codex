@@ -793,6 +793,15 @@ fn content_only_package() {
         PackageError::MissingFile
     );
     assert_eq!(read("", false, &[]).unwrap_err(), PackageError::MissingFile);
+    // The app opens a button's address itself; a link needs code that takes it.
+    let button = "\nopens = true\n[opens.a]\nlabel = \"A\"\nscreen = \"mining\"";
+    let p = read(&format!("{looks}{button}"), false, one).unwrap();
+    assert_eq!(p.manifest.opens.len(), 1);
+    let link = "\nlinks = true\n[links.a]\nlabel = \"A\"\nopens_page = true";
+    assert_eq!(
+        read(&format!("{looks}{link}"), false, one).unwrap_err(),
+        PackageError::MissingFile
+    );
     // A package names each live value it counts; only the app's own manifest has a bare count.
     let named = "values = 1\n[values.a]\nkind = \"bool\"";
     assert_eq!(read(named, true, &[]).unwrap().manifest.values.len(), 1);
@@ -943,6 +952,139 @@ fn a_private_package_reads_by_its_own_key() {
         read_private_package(&zip, &sig, &user_keys(&[&mine]), &small).unwrap_err(),
         PackageError::CodeTooBig
     );
+}
+
+/// Content, values and switches of its own, and what is refused of them.
+#[test]
+fn a_private_package_brings_content_values_and_options() {
+    let mine = TestKey::new();
+    let read = |caps: &str, code: bool, content: &[(&str, &[u8])]| {
+        let m = manifest("com.example.lights", "1.2.0") + "[capabilities]\n" + caps;
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("plugin.toml", m.as_bytes()),
+            ("LICENSE", b"MIT (made up)\n"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ];
+        if code {
+            files.push(("plugin.wasm", b"\0asm\x01\0\0\0"));
+        }
+        files.extend_from_slice(content);
+        let zip = zip_of(&files);
+        let sig = mine.sign(&zip, "1.2.0");
+        read_private_package(&zip, &sig, &user_keys(&[&mine]), &LIMITS)
+    };
+    let all: &[(&str, &[u8])] = &[
+        ("content/looks/a.json", b"{}"),
+        ("content/mfds/a.json", b"{}"),
+        ("content/overlays/a.json", b"{}"),
+        ("content/panels/a.json", b"{}"),
+    ];
+    const ALL: &str = "content = [\"looks\", \"panels\", \"mfds\", \"overlays\"]\n";
+    let option = |label: &str| {
+        format!("[settings.one]\ntype = \"bool\"\ndefault = false\nlabel = \"{label}\"\n")
+    };
+    let p = read(ALL, false, all).unwrap();
+    assert_eq!(p.content().len(), 4);
+    assert_eq!(
+        crate::review::content_counts(p.content()),
+        "1 theme, 1 widget, 1 layout and 1 overlay template"
+    );
+    let with = format!(
+        "{ALL}values = 1\n[values.done]\nkind = \"count\"\n{}",
+        option("Loud")
+    );
+    let p = read(&with, true, all).unwrap();
+    assert_eq!((p.manifest.values.len(), p.manifest.settings.len()), (1, 1));
+
+    // A document names the package's own values and no other, however it is written.
+    let named = |doc: &str| {
+        let caps = "content = [\"panels\"]\nvalues = 1\n[values.done]\nkind = \"count\"\n";
+        read(caps, true, &[("content/panels/a.json", doc.as_bytes())])
+    };
+    let p = named(r#"{"signal":"plugin.self.done","label":"my plugin.self.x"}"#).unwrap();
+    let slug = p.slug().unwrap();
+    assert_eq!(
+        p.content()[0].text(Some(&slug)).unwrap(),
+        format!(r#"{{"signal":"plugin.{slug}.done","label":"my plugin.self.x"}}"#)
+    );
+    let long = format!(r#"{{"a":[{{"signal":"plugin.self.{}"}}]}}"#, "a".repeat(52));
+    for bad in [
+        long.as_str(),
+        r#"{"signal":"plugin.self.other"}"#,
+        r#"{"signal":"plugin.lights.done"}"#,
+        r#"{"signal":"plugin.selfish.done"}"#,
+        r#"{"signal":"plugin.self"}"#,
+        r#"{"signal":"plugin.self.done.x"}"#,
+        r#"{"plugin.self.other":1}"#,
+        r#"{"signal":"plugin.self.other","signal":"ship.hull"}"#,
+        r#"{"signal":"\u0070lugin.self.done"}"#,
+        r#"{"signal":"plugin\u002eother.done"}"#,
+        r#"{"label":"\"plugin.self.done"}"#,
+    ] {
+        assert_eq!(
+            named(bad).map(drop),
+            Err(PackageError::ContentValue),
+            "{bad}"
+        );
+    }
+
+    let settings = Err(PackageError::Manifest(Rule::Settings));
+    // Nobody would read a switch of a package without code.
+    assert_eq!(
+        read(&(ALL.to_string() + &option("Loud")), false, all).map(drop),
+        settings
+    );
+    // Nothing hidden, and nothing that looks like the end of the quotes they stand in.
+    for bad in [
+        "Lo\u{202e}ud",
+        "Lo\u{200b}ud",
+        "Lo  ud",
+        "Lo\u{201d}ud",
+        "Lo''ud",
+        "Lo;ud",
+        "...",
+    ] {
+        let help = format!("{}help = \"{bad}\"\n", option("Loud"));
+        for caps in [option(bad), help] {
+            assert_eq!(read(&caps, true, &[]).map(drop), settings, "{bad:?}");
+        }
+    }
+    // Content alone may have buttons, which the app carries out, and no link: nothing takes one.
+    let opens = "opens = true\n[opens.mine]\nlabel = \"Mining\"\nscreen = \"mining\"\n";
+    let p = read(&format!("{ALL}{opens}"), false, all).unwrap();
+    assert_eq!(p.manifest.opens.len(), 1);
+    let links = "links = true\n[links.show]\nlabel = \"Show\"\nopens_page = true\n";
+    assert_eq!(
+        read(&format!("{ALL}{links}"), false, all).map(drop),
+        Err(PackageError::MissingFile)
+    );
+    // A kind that is not named, one that is named and not there, and one there is not.
+    assert_eq!(
+        read("content = [\"looks\"]\n", true, all).map(drop),
+        Err(PackageError::ContentKinds)
+    );
+    assert_eq!(
+        read(ALL, true, &all[..3]).map(drop),
+        Err(PackageError::ContentKinds)
+    );
+    let sounds: &[(&str, &[u8])] = &[("content/sounds/a.json", b"{}")];
+    assert!(read("", true, sounds).is_err());
+    // One document too big, and one too many.
+    let big = vec![b' '; crate::content::MAX_DOCUMENT as usize + 1];
+    assert!(
+        read(
+            "content = [\"overlays\"]\n",
+            false,
+            &[("content/overlays/a.json", &big)]
+        )
+        .is_err()
+    );
+    let names: Vec<String> = (0..=crate::content::MAX_DOCUMENTS)
+        .map(|n| format!("content/overlays/a{n}.json"))
+        .collect();
+    let many: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"{}"[..])).collect();
+    assert!(read("content = [\"overlays\"]\n", false, &many).is_err());
+    assert!(read("content = [\"overlays\"]\n", false, &many[1..]).is_ok());
 }
 
 /// The compiled-in rows and the user's keys are two lists, and no reader takes both.

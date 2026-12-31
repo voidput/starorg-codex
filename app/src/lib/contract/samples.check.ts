@@ -387,6 +387,16 @@ interface Samples {
   plugin_review: T.PluginReview;
   plugin_review_update: T.PluginReview;
   plugin_review_private: T.PluginReview;
+  plugin_link_event: string;
+  plugin_link_pending: T.PluginLinkPending;
+  plugin_link_pending_off: T.PluginLinkPending;
+  plugin_link_pending_page: T.PluginLinkPending;
+  plugin_link_pending_ignored: T.PluginLinkPending;
+  plugin_link_pending_none: T.PluginLinkPending | null;
+  plugin_link_answer: T.PluginLinkAnswered;
+  plugin_links: T.PluginLinks;
+  plugin_open: T.PluginOpened;
+  plugin_open_web: T.PluginOpened;
   private_keys: T.PrivateKeys;
   plugins_kept_data: T.PluginKeptData;
   plugin_values: T.PluginValueSource[];

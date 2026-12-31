@@ -4,7 +4,7 @@
    * what to do about it, updates, its sign-in, options, what it may read of the game's log, what
    * it saved, what it may do, and Uninstall. All of it is there while the plugin is off too: what
    * stops it, and taking it away, never depend on its switch. The words are the app's own; of the
-   * package only its id is shown.
+   * package only its id and the labels of its links and buttons are shown, those in PluginLinks.svelte.
    */
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -13,6 +13,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import PackageNotices from './PackageNotices.svelte';
+  import PluginLinks from './PluginLinks.svelte';
   import PluginOptions from './PluginOptions.svelte';
   import PluginSection from './PluginSection.svelte';
   import SavedDialog from './SavedDialog.svelte';
@@ -154,6 +155,8 @@
         {#if p.enabled}<p class="text-muted-foreground text-[12px]">A change here restarts the plugin.</p>{/if}
       </PluginSection>
     {/if}
+
+    {#if i.grants.includes('links') || i.grants.includes('opens')}<PluginLinks id={p.id} ownId={own ? mine.own_id : p.id} version="{i.sha256} {k.state}" />{/if}
 
     {#if i.log}
       {@const levels = logLevels(i.log.asked)}

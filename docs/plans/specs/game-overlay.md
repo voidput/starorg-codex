@@ -265,6 +265,12 @@ Label `game-overlay`, page `game-overlay.html` (a Vite entry of its own). Capabi
   So no message is lost before the page listens.
 - `relay_team`
 
+The page is at most 200 KB gzip with every kind of part, look and instrument style in it, so each
+part draws in the first frame and nothing is loaded later. It imports nothing of the app's own pages:
+Vite keeps, of a module several pages share, all that any of them uses, so what both need has a small
+module of its own (`lib/actionNames.ts`, `lib/telemetryFormat.ts`, `lib/overlay/arcs.ts`,
+`lib/designer/screenShape.ts` and others). `gameoverlaypage.test.ts` names an import that breaks this.
+
 Not `relay_need_help`, not `telemetry_trigger`, not `get_settings`. A second list in that file,
 `arranging`, counts only while [Arrange on screen](#arrange-on-screen) is on.
 

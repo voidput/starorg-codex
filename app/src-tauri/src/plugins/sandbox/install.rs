@@ -21,16 +21,19 @@ use starorg_plugin_host::package::{KeyId, PackageError, PluginKeys, Slot, hex, s
 use starorg_plugin_host::private::{PrivateError, PrivateList, Unread, is_private_slot};
 use starorg_plugin_host::review::{Ask, Refusal};
 use starorg_plugin_host::sandbox::PackageState;
-use starorg_plugin_host::sandbox::values::{PluginValue, PluginValues, Reading, slug};
+use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
 use starorg_plugin_host::{Host, SetOutcome, bundle};
 
+use super::links::AlwaysLinks;
 use super::packages::Packages;
 use super::plugin::SlotPlugin;
 use super::services::signin::{ClickError, SignInPhase};
 use super::slots::{Adapter, SlotDef};
 use super::{Registered, files_in_this_flavour};
 use crate::contract::packs::{PackDocument, PackKind};
+use crate::contract::plugin_links::PluginLinkHost;
 use crate::contract::plugin_packages::*;
+use crate::contract::plugins::PluginOption;
 use crate::contract::real::{DialogSlot, FileFilter};
 use crate::contract::signals::SPECIAL_NA;
 use crate::contract::types::{AppError, CmdResult, ErrorCode};
@@ -101,6 +104,8 @@ struct AppSide {
     plugins: Vec<Arc<SlotPlugin>>,
     host: Weak<Host>,
     online: Arc<dyn Online>,
+    /// The links that need no question any more.
+    always: AlwaysLinks,
     /// Without one every dialog is a "Cancel".
     dialogs: OnceLock<DialogSlot>,
 }
@@ -175,6 +180,11 @@ impl Side for AppSide {
         }
     }
 
+    fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String> {
+        self.plugin(id)
+            .map_or(Ok(()), |p| p.forget_other_switches(keep))
+    }
+
     fn removed(&self, id: &PluginId) -> Result<(), String> {
         // Every step, whatever became of the one before; what failed is said at the end. The
         // sign-in first, and whatever the user keeps of its data: it is not saved data.
@@ -194,7 +204,9 @@ impl Side for AppSide {
             }
             _ => Ok(()),
         };
-        let steps = [signed_out, switches, off];
+        let links = self.always.forget(id.as_str());
+        let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
+        let steps = [signed_out, switches, off, links];
         let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
         match failed.is_empty() {
             true => Ok(()),
@@ -252,6 +264,7 @@ impl Store {
             keys.on_late_answer(move || tell());
         }
         let side = Arc::new(AppSide {
+            always: AlwaysLinks::new(packages.data().map(Into::into)),
             packages,
             plugins,
             host,
@@ -276,7 +289,14 @@ impl Store {
         let _ = self.side.dialogs.set(dialogs);
     }
 
-    #[cfg(test)]
+    pub(super) fn plugins(&self) -> &[Arc<SlotPlugin>] {
+        &self.side.plugins
+    }
+
+    pub(super) fn always(&self) -> &AlwaysLinks {
+        &self.side.always
+    }
+
     pub(super) fn packages(&self) -> &Packages {
         &self.side.packages
     }
@@ -401,6 +421,7 @@ fn grant_of(kind: PackKind) -> Option<ContentGrant> {
         PackKind::Look => Some(ContentGrant::Looks),
         PackKind::Panel => Some(ContentGrant::Panels),
         PackKind::Mfd => Some(ContentGrant::Mfds),
+        PackKind::Overlay => Some(ContentGrant::Overlays),
         _ => None,
     }
 }
@@ -429,6 +450,8 @@ fn value_wire(r: &Reading) -> serde_json::Value {
     match r {
         Reading::NotSet => serde_json::Value::Null,
         Reading::NotAvailable => json!({ "special": SPECIAL_NA }),
+        // Of a plugin's values alone.
+        Reading::TooOld => json!({ "special": "stale" }),
         Reading::Value(PluginValue::Bool(b)) => json!(b),
         Reading::Value(PluginValue::Number(n)) => json!(n),
         Reading::Value(PluginValue::Count(n)) => json!(n),
@@ -524,14 +547,15 @@ impl PluginPackages for Store {
             let Ok(checked) = self.side.packages.check(slot, &stub) else {
                 continue;
             };
+            let slug = checked.slug();
             for item in checked.content().iter().filter(|i| i.kind == grant) {
-                let Ok(text) = String::from_utf8(item.json.clone()) else {
+                let Some(text) = item.text(slug.as_deref()) else {
                     continue;
                 };
                 out.push(PackDocument {
                     pack: slot.id.into(),
                     pack_name: stub.name.clone(),
-                    id: document_id(slot.id, grant, &item.name),
+                    id: document_id(checked.names_documents(), grant, &item.name),
                     kind,
                     name: item.name.clone(),
                     text,
@@ -571,13 +595,26 @@ impl PluginPackages for Store {
             let Ok(stub) = Manifest::parse(slot.stub) else {
                 continue;
             };
-            let (Some(slug), Some(_)) = (slug(&stub.id), stub.capabilities.values) else {
+            // A private place may have values, and whose they are is known with its package.
+            if !slot.is_private() && stub.capabilities.values.is_none() {
+                continue;
+            }
+            let checked = self.side.packages.check(slot, &stub).ok();
+            let slug = match &checked {
+                Some(c) => c.slug(),
+                None if slot.is_private() => None,
+                None => values::slug(&stub.id).map(str::to_string),
+            };
+            let Some(slug) = slug else {
                 continue;
             };
-            let checked = self.side.packages.check(slot, &stub).ok();
+            let none = checked.as_ref().is_some_and(|c| c.values().is_empty());
+            if slot.is_private() && none {
+                continue;
+            }
             out.push(PluginValueSource {
                 id: slot.id.into(),
-                slug: slug.into(),
+                slug,
                 name: stub.name.clone(),
                 installed: checked.is_some(),
                 values: checked
@@ -591,6 +628,36 @@ impl PluginPackages for Store {
             });
         }
         out
+    }
+
+    fn options(&self, id: &str) -> Vec<PluginOption> {
+        let Some(plugin) = self.side.plugins.iter().find(|p| p.slot().id == id) else {
+            return Vec::new();
+        };
+        let Ok(id) = PluginId::parse(id) else {
+            return Vec::new();
+        };
+        let own = self.installer.options(&id).into_iter();
+        own.map(|f| PluginOption {
+            on: plugin.own_switch(&f.key),
+            key: f.key,
+            label: f.label,
+            help: f.help,
+            choices: Vec::new(),
+            value: None,
+            own: true,
+        })
+        .collect()
+    }
+
+    fn set_option(&self, id: &str, key: &str, on: bool) -> CmdResult<()> {
+        let done = self.known(id)?.set_own_switch(key, on);
+        done.map_err(|why| AppError::new(ErrorCode::Invalid, why))?;
+        // The host's own list has no such switch, so nothing in it changed.
+        if let Some(host) = self.side.host.upgrade() {
+            host.republisher()();
+        }
+        Ok(())
     }
 
     fn before_start(&self, id: &str) {
@@ -749,5 +816,9 @@ impl PluginPackages for Store {
         self.private()?;
         let done = self.installer.start_keys_anew(req.saved.into());
         done.map_err(refused)
+    }
+
+    fn links(&self) -> &dyn PluginLinkHost {
+        self
     }
 }

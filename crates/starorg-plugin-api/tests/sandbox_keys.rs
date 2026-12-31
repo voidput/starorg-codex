@@ -3,7 +3,9 @@
 //! `capability_above_the_ceiling` and `trusted_or_frames_key` rows of section 16's
 //! hostile-package table, at the manifest level). All ids are made up.
 
-use starorg_plugin_api::manifest::ValueKind;
+use starorg_plugin_api::manifest::{
+    LinkParamKind, MAX_LINK_LABEL, MAX_LINKS, OpenTarget, ValueKind,
+};
 use starorg_plugin_api::{
     CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant,
     TokenBody, Trusted, UserOriginGrant, names_its_sign_in, within_ceiling, within_private_maximum,
@@ -42,9 +44,9 @@ const STUB: &str = "signals = [\"ship.*\", \"identity.shard\"]\n\
 fn the_counts_move_with_the_new_keys() {
     // 26 before S8; `shared`, `user_origin` and `secrets` each have a rule of their own, and
     // `log` since S9b, `data`, `values`, `content` and `memory` since S10, `[sign_in]` with the
-    // private plugins.
+    // private plugins, `links` and `opens` with the plugin links.
     // `sign_in` and `team` are true or false and break only `Type`.
-    assert_eq!(Rule::ALL.len(), 35);
+    assert_eq!(Rule::ALL.len(), 37);
     // No new trusted name: the sandbox keys are their own keys, not `trusted` entries.
     assert_eq!(Trusted::ALL.len(), 13);
     assert_eq!(SharedGrant::ALL.len(), 4);
@@ -237,6 +239,278 @@ fn net_takes_a_host_and_a_path_prefix() {
     };
     assert_eq!(parse(&many(48)).capabilities.net.len(), 48);
     assert_eq!(refused(&many(49)).1, Rule::Net);
+}
+
+#[test]
+fn links_and_what_they_carry() {
+    let m = parse(
+        "links = true\n[links.show]\nlabel = \"Show the notes\"\nopens_page = true\n\
+         [links.add]\nlabel = \"Add a note\"\n\
+         [links.add.params.text]\ntype = \"text\"\nmax_length = 40\nrequired = true\n\
+         [links.add.params.count]\ntype = \"number\"\nmin = -1\nmax = 2.5\n\
+         [links.add.params.loud]\ntype = \"bool\"\n\
+         [links.add.params.kind]\ntype = \"choice\"\nchoices = [\"a\", \"B-2\"]\n",
+    );
+    let names: Vec<_> = m.links.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["add", "show"]);
+    assert!(m.links[1].opens_page && !m.links[0].opens_page);
+    let params: Vec<_> = (m.links[0].params.iter())
+        .map(|p| (p.name.as_str(), p.required, p.kind.clone()))
+        .collect();
+    let choices = vec!["a".to_string(), "B-2".to_string()];
+    assert_eq!(
+        params,
+        [
+            ("text", true, LinkParamKind::Text { max_chars: 40 }),
+            (
+                "count",
+                false,
+                LinkParamKind::Number {
+                    min: -1.0,
+                    max: 2.5
+                }
+            ),
+            ("loud", false, LinkParamKind::Bool),
+            ("kind", false, LinkParamKind::Choice { choices }),
+        ],
+        "in the manifest's order"
+    );
+}
+
+#[test]
+fn parameters_keep_the_order_they_are_written_in() {
+    let names = |rest: &str| -> Vec<String> {
+        let m = parse(&format!(
+            "links = true\n[links.add]\nlabel = \"Add\"\n{rest}"
+        ));
+        m.links[0].params.iter().map(|p| p.name.clone()).collect()
+    };
+    let table = |n: &str| format!("[links.add.params.{n}]\ntype = \"bool\"\n");
+    assert_eq!(
+        names(&["z", "b", "m", "a"].map(table).concat()),
+        ["z", "b", "m", "a"]
+    );
+    assert_eq!(
+        names("params = { z = { type = \"bool\" }, a = { type = \"bool\" } }"),
+        ["z", "a"]
+    );
+    assert_eq!(
+        names("params.z.type = \"bool\"\nparams.a.type = \"bool\"\nparams.z.required = true"),
+        ["z", "a"]
+    );
+}
+
+/// A label stands in quotes beside the app's words.
+#[test]
+fn a_label_is_made_of_letters_digits_and_a_few_signs() {
+    let caps = |label: &str| {
+        let label = toml::Value::String(label.into());
+        [
+            format!("links = true\n[links.a]\nlabel = {label}"),
+            format!("opens = true\n[opens.a]\nlabel = {label}\nscreen = \"mining\""),
+        ]
+    };
+    for ok in [
+        "Add a note (2), it's 50% + more: a/b & c - ok?!",
+        "Notiz hinzufügen",
+        "メモを追加",
+        "أضف ملاحظة",
+        "Добавить",
+        "7",
+    ] {
+        for caps in caps(ok) {
+            parse(&caps);
+        }
+    }
+    for bad in [
+        "a\" b",
+        "a\u{201D} b",
+        "a\u{2033} b",
+        "a\u{02BA} b",
+        "a\u{02EE} b",
+        "a\u{05F4} b",
+        "a\u{FF02} b",
+        "a\u{300D} b",
+        "a\u{A78C}\u{A78C} b",
+        "a'' b",
+        "a` b",
+        "a\u{202E}b",
+        "a\u{200F}b",
+        "a\u{2069}b",
+        "a\u{200B}b",
+        "a\u{00A0}b",
+        "a\tb",
+        "a\u{0301}b",
+        "\u{3164}",
+        "\u{115F}\u{1160}",
+        "\u{FFA0}",
+        "\u{2800}",
+        "- -",
+        "a <b>",
+        "a \u{2713}",
+        "",
+    ] {
+        let [link, open] = caps(bad);
+        assert_eq!(refused(&link).1, Rule::Links, "{bad:?}");
+        assert_eq!(refused(&open).1, Rule::Opens, "{bad:?}");
+    }
+}
+
+#[test]
+fn a_link_table_outside_the_rules_is_refused() {
+    let link = |rest: &str| format!("links = true\n[links.add]\nlabel = \"Add\"\n{rest}");
+    let param = |rest: &str| link(&format!("[links.add.params.a]\n{rest}"));
+    let many = |n: usize, one: &dyn Fn(usize) -> String| (0..n).map(one).collect::<String>();
+    let long = "x".repeat(MAX_LINK_LABEL + 1);
+    for (caps, rule) in [
+        // The table without the capability.
+        ("[links.add]\nlabel = \"Add\"".to_string(), Rule::Links),
+        ("links = true\n[links.add]\n".into(), Rule::Missing),
+        (
+            "links = true\n[links.Add]\nlabel = \"Add\"".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.1a]\nlabel = \"Add\"".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.\"a/b\"]\nlabel = \"Add\"".into(),
+            Rule::Links,
+        ),
+        (
+            format!("links = true\n[links.a]\nlabel = \"{long}\""),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.a]\nlabel = \"a\\u202Eb\"".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.a]\nlabel = 'a\" b'".into(),
+            Rule::Links,
+        ),
+        (
+            "links = true\n[links.a]\nlabel = \"a\u{201D} b\"".into(),
+            Rule::Links,
+        ),
+        (link("url = \"x\""), Rule::UnknownKey),
+        (
+            link("opens_page = true\n[links.add.params.a]\ntype = \"bool\""),
+            Rule::Links,
+        ),
+        (param("type = \"url\""), Rule::Links),
+        (param("required = true"), Rule::Missing),
+        (param("type = \"text\"\nmax_length = 201"), Rule::Links),
+        (param("type = \"text\"\nmax_length = 0"), Rule::Links),
+        (param("type = \"text\"\nmin = 1"), Rule::UnknownKey),
+        (param("type = \"number\"\nmin = 1"), Rule::Missing),
+        (param("type = \"number\"\nmin = 1\nmax = 1"), Rule::Links),
+        (param("type = \"number\"\nmin = 1\nmax = inf"), Rule::Links),
+        (param("type = \"number\"\nmin = nan\nmax = 1"), Rule::Links),
+        (param("type = \"choice\""), Rule::Missing),
+        (param("type = \"choice\"\nchoices = []"), Rule::Links),
+        (param("type = \"choice\"\nchoices = [\"a b\"]"), Rule::Links),
+        (
+            many(MAX_LINKS + 1, &|n| format!("[links.l{n}]\nlabel = \"L\"\n")).replacen(
+                "[links",
+                "links = true\n[links",
+                1,
+            ),
+            Rule::Links,
+        ),
+        (
+            link(&many(9, &|n| {
+                format!("[links.add.params.p{n}]\ntype = \"bool\"\n")
+            })),
+            Rule::Links,
+        ),
+    ] {
+        assert_eq!(refused(&caps).1, rule, "{caps}");
+    }
+}
+
+#[test]
+fn an_open_is_a_fixed_https_address_or_a_screen() {
+    let open = |target: &str| format!("opens = true\n[opens.a]\nlabel = \"Go\"\n{target}");
+    let target = |t: &str| parse(&open(t)).opens[0].target.clone();
+    let web = |host: &str, path: &str| OpenTarget::Web {
+        host: host.into(),
+        path: path.into(),
+    };
+    assert_eq!(
+        target("url = \"https://example.org\""),
+        web("example.org", "/")
+    );
+    let deep = target("url = \"https://docs.example.org/a/b.html\"");
+    assert_eq!(deep, web("docs.example.org", "/a/b.html"));
+    assert_eq!(
+        target("screen = \"mining\""),
+        OpenTarget::Screen("mining".into())
+    );
+    for bad in [
+        "",
+        "url = \"https://example.org\"\nscreen = \"mining\"",
+        "screen = \"settings\"",
+        "screen = \"Mining\"",
+        "url = \"http://example.org/\"",
+        "url = \"HTTPS://example.org/\"",
+        "url = \"starorg-codex://open/mining\"",
+        "url = \"file:///etc/passwd\"",
+        "url = \"https://user@example.org/\"",
+        "url = \"https://example.org:8443/\"",
+        "url = \"https://127.0.0.1/\"",
+        "url = \"https://localhost/\"",
+        "url = \"https://*.example.org/\"",
+        "url = \"https://example.org/a?b=c\"",
+        "url = \"https://example.org/#a\"",
+        "url = \"https://example.org/a%2Fb\"",
+        "url = \"https://example.org/../a\"",
+        "url = \"https://example.org/a b\"",
+        "url = 'https://example.org\\@example.com/'",
+    ] {
+        assert_eq!(refused(&open(bad)).1, Rule::Opens, "{bad}");
+    }
+    let off = "[opens.a]\nlabel = \"Go\"\nscreen = \"mining\"";
+    assert_eq!(refused(off).1, Rule::Opens);
+}
+
+#[test]
+fn links_and_opens_have_a_ceiling() {
+    let above = |key| Err(CeilingError::AboveCeiling(key));
+    let link = parse("links = true\n[links.a]\nlabel = \"A\"");
+    let open = |t: &str| parse(&format!("opens = true\n[opens.a]\nlabel = \"A\"\n{t}"));
+    let web = |url: &str| open(&format!("url = \"{url}\""));
+    assert_eq!(
+        within_ceiling(&link, &parse("")),
+        above("capabilities.links")
+    );
+    assert_eq!(within_ceiling(&link, &parse("links = true")), Ok(()));
+    let screen = open("screen = \"loot\"");
+    assert_eq!(
+        within_ceiling(&screen, &parse("")),
+        above("capabilities.opens")
+    );
+    // A screen of the app needs no naming, an address does.
+    assert_eq!(within_ceiling(&screen, &parse("opens = true")), Ok(()));
+    let docs = web("https://docs.example.org/a/");
+    assert_eq!(
+        within_ceiling(&docs, &parse("opens = true")),
+        above("opens")
+    );
+    for ok in [
+        "https://docs.example.org/a/",
+        "https://docs.example.org/a/b",
+    ] {
+        assert_eq!(within_ceiling(&web(ok), &docs), Ok(()), "{ok}");
+    }
+    for no in [
+        "https://docs.example.org/",
+        "https://docs.example.org/ab",
+        "https://example.org/a/",
+    ] {
+        assert_eq!(within_ceiling(&web(no), &docs), above("opens"), "{no}");
+    }
 }
 
 /// A package may ask the ceiling's entry or a longer prefix, and a level up to the ceiling's.
@@ -472,19 +746,23 @@ fn party_in_a_package_is_ignored() {
 #[test]
 fn data_values_content_and_memory() {
     let m = parse(
-        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"mfds\", \"looks\"]\n\
+        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"overlays\", \"mfds\", \"looks\"]\n\
          memory = \"64MiB\"\n",
     );
     let c = &m.capabilities;
     assert_eq!((c.data, c.data_schema), (Some(200 << 20), 3));
     assert_eq!((c.values, c.memory), (Some(4), Some(64 << 20)));
-    assert_eq!(c.content, [ContentGrant::Looks, ContentGrant::Mfds]);
+    use ContentGrant::{Looks, Mfds, Overlays};
+    assert_eq!(c.content, [Looks, Mfds, Overlays], "in one order");
     assert!(!c.is_content_only());
     assert_eq!(parse("data = \"10240MiB\"").capabilities.data_schema, 1);
     assert_eq!(parse("").capabilities.data, None);
     for (caps, only) in [
         ("content = [\"looks\"]", true),
         ("", false),
+        ("content = [\"looks\"]\nopens = true", true),
+        ("opens = true", false),
+        ("content = [\"looks\"]\nlinks = true", false),
         ("content = [\"looks\"]\nmemory = \"1MiB\"", false),
         ("content = [\"looks\"]\nstorage = \"1KiB\"", false),
     ] {
@@ -527,6 +805,7 @@ fn data_values_content_and_memory() {
         ("data = \"101MiB\"", "capabilities.data"),
         ("values = 3", "capabilities.values"),
         ("content = [\"panels\"]", "capabilities.content"),
+        ("content = [\"overlays\"]", "capabilities.content"),
         ("memory = \"33MiB\"", "capabilities.memory"),
     ] {
         for ceiling in [&stub, &parse("")] {
@@ -536,6 +815,27 @@ fn data_values_content_and_memory() {
                 "{caps}"
             );
         }
+    }
+}
+
+/// `stale_after`, for every kind.
+#[test]
+fn a_value_says_how_long_it_counts() {
+    let of = |line: &str| format!("values = 1\n[values.done]\nkind = \"count\"\n{line}");
+    assert_eq!(parse(&of("")).values[0].stale_after, None);
+    assert_eq!(
+        parse(&of("stale_after = 86400")).values[0].stale_after,
+        Some(86400)
+    );
+    for (line, rule) in [
+        ("stale_after = 0", Rule::Values),
+        ("stale_after = 86401", Rule::Values),
+        ("stale_after = -1", Rule::Values),
+        ("stale_after = \"30\"", Rule::Type),
+        ("stale_after = 1.5", Rule::Type),
+    ] {
+        let want = ("values.done.stale_after".to_string(), rule);
+        assert_eq!(refused(&of(line)), want, "{line}");
     }
 }
 
@@ -674,8 +974,6 @@ fn private_maximum_table() {
             "capabilities.hid",
         ),
         ("secrets = [\"token\", \"door\"]", "capabilities.secrets"),
-        ("values = 1", "capabilities.values"),
-        ("content = [\"looks\"]", "capabilities.content"),
     ] {
         assert_eq!(
             private(&parse(caps)),
@@ -727,6 +1025,42 @@ fn private_maximum_table() {
     // `party` gives nothing.
     let first = Manifest::parse(&text("party = \"first\"", "team = true")).unwrap();
     assert!(private(&first).is_err());
+}
+
+/// Every kind of content and the most values any package has; and a few switches of its own.
+#[test]
+fn private_content_values_and_options() {
+    for caps in [
+        "content = [\"looks\", \"panels\", \"mfds\", \"overlays\"]",
+        "content = [\"overlays\"]",
+        "values = 32",
+    ] {
+        assert_eq!(private(&parse(caps)), Ok(()), "{caps}");
+    }
+    let option = |key: &str, ty: &str| format!("[settings.{key}]\nlabel = \"Made up\"\n{ty}\n");
+    let off = "type = \"bool\"\ndefault = false";
+    let many = |n: usize| {
+        (0..n)
+            .map(|i| option(&format!("o{i}"), off))
+            .collect::<String>()
+    };
+    assert_eq!(private(&parse(&many(8))), Ok(()));
+    for settings in [
+        many(9),
+        option("one", "type = \"bool\"\ndefault = true"),
+        option("one", "type = \"string\"\ndefault = \"x\""),
+        option("one", "type = \"int\"\ndefault = 1"),
+        option("one", "type = \"enum\"\noptions = [\"a\"]\ndefault = \"a\""),
+        // Its place's own switches.
+        option("sharing", off),
+        option("enabled", off),
+    ] {
+        assert_eq!(
+            private(&parse(&settings)),
+            Err(CeilingError::AboveCeiling("settings")),
+            "{settings}"
+        );
+    }
 }
 
 #[test]

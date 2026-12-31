@@ -1,5 +1,5 @@
 /** Greycat: a chunky rounded box with a marked rail on the right and key-cap buttons: a yard tractor. */
-import { mixHex } from '../../../makerTheme.ts';
+import { mixHex } from '../../../hexColour.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 

@@ -70,7 +70,12 @@ no crash upload and no account of its own.**
   list stays in this computer's memory only, until you close the dialog (or, if you edited it, the app)
   or 10 minutes pass while it waits. It is not sent anywhere, and Activity notes the number of
   entries, never a ship. The relay's join link (`starorg-codex://relay/join`) does nothing in this version but add a line to Activity
-  ([below](#telemetry-relay-off-by-default)). Three links from a program on
+  ([below](#telemetry-relay-off-by-default)). A plugin link (`starorg-codex://plugin/...`, for a
+  sandboxed plugin, which no released version has) brings the app forward and asks you before
+  the plugin gets its values. Whoever sent the link learns nothing: the app does the same whether or
+  not you have such a plugin. Activity notes the plugin and the name of the link, never a value; the
+  diagnostics report says only that there was a link.
+  The links you always allow are in `plugins/links.json` in the app's data folder. Three links from a program on
   this PC, such as the OBS plugin (`overlay/sample`, `overlay/sample-off`, `overlay/test-alert`),
   press the stream overlay's **Sample data** and **Test alert** and nothing else, only while the
   overlay is on ([stream overlay](telemetry-overlay.md#links-from-another-program)). The
@@ -221,7 +226,12 @@ built into the app: none is downloaded, and nothing in the list can add one.
   in your system's password store, where a plugin's sign-in is kept too. Remove a key or uninstall
   the plugin and its sign-in is deleted; whether its saved data stays is asked. If the password store
   does not delete it, the app says so, does not give it to the plugin again, and tries once more
-  when the plugin starts.
+  when the plugin starts. A private plugin may also bring themes, widgets, screens and overlay
+  templates, and live values for its widgets. The values are shown in this app's own windows on this
+  PC only: they are not on the stream overlay, the game overlay, a paired phone or tablet, the
+  telemetry bridge or the relay, not in the MCP server's answers, and not in the diagnostics report. (What
+  you capture of the app's own window is yours to watch.) A design you share may name such a value
+  by a code made from the plugin's id; it holds no value and not the id itself.
 - **Show activity** keeps the last 500 things plugins did in this run (started, stopped, a
   permission granted or refused, a key press) as plugin ids, names of permissions and counts:
   never a value from the game, a frame, a token or a path. It is held in memory only and gone

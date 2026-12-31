@@ -3,7 +3,8 @@
 //!
 //! Pure: no file and no network. A package from the official index and one from a file go
 //! through the same [`review`]; the origin is an argument. Every text is made here from the
-//! manifest's keys: no word comes from the package or the index. The name is the stub's.
+//! manifest's keys: no word comes from the package or the index, except the labels of its links
+//! and buttons, which stand in quotes (section 22.16). The name is the stub's.
 //!
 //! An update is compared with **what was given** (`installed.toml`), never with the old
 //! manifest: a declined log level stays declined.
@@ -11,8 +12,10 @@
 use starorg_core::source::plugin_index::{
     AtBuild, IndexId, IndexState, IndexVersion, PluginState as Listed, ReasonCode,
 };
-use starorg_plugin_api::manifest::net_within;
-use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, Version};
+use starorg_plugin_api::manifest::{
+    LinkDecl, LinkParam, LinkParamKind, OPEN_SCREENS, OpenDecl, OpenTarget, net_within,
+};
+use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, SettingField, Version};
 
 use crate::content::ContentItem;
 use crate::installed::{Given, Installed, InstalledEntry, InstalledError, Origin};
@@ -189,7 +192,7 @@ pub struct ContentLine {
     pub kind: ContentGrant,
     pub name: String,
     pub change: Change,
-    /// The document, for a new or changed widget or layout: the window lists every button in it
+    /// The document, for a new or changed widget, layout or overlay template: the window lists every button in it
     /// with its label and its real action, with the reader the designer uses for any import.
     pub document: Option<String>,
 }
@@ -198,6 +201,22 @@ impl std::fmt::Debug for ContentLine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (kind, change) = (self.kind.as_str(), self.change.as_str());
         write!(f, "ContentLine({kind} {} {change})", self.name)
+    }
+}
+
+/// One switch of a private package, in its maker's words.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OptionLine {
+    pub key: String,
+    pub label: String,
+    pub help: Option<String>,
+    /// `Changed`: the label or the help reads otherwise.
+    pub change: Change,
+}
+
+impl std::fmt::Debug for OptionLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "OptionLine({})", self.change.as_str())
     }
 }
 
@@ -250,6 +269,9 @@ pub struct Review {
     /// Kinds of grant the new version no longer asks for.
     pub dropped: Vec<&'static str>,
     pub content: Vec<ContentLine>,
+    /// The switches a private package brings. What is not [`Change::Same`] is off after the
+    /// install ([`Review::kept_switches`]).
+    pub options: Vec<OptionLine>,
     /// Not empty: the user picks one (a first install, or a plugin that had no `log`).
     pub levels: Vec<LevelChoice>,
     /// The boxed line above all others, for what is given without a pick to make.
@@ -261,6 +283,12 @@ pub struct Review {
 }
 
 impl Review {
+    /// The switches that say what they said before: the only ones that stay as the user set them.
+    pub fn kept_switches(&self) -> Vec<String> {
+        let same = self.options.iter().filter(|o| o.change == Change::Same);
+        same.map(|o| o.key.clone()).collect()
+    }
+
     /// The first line.
     pub fn standing_text(&self) -> String {
         let text = self.standing.text();
@@ -441,7 +469,8 @@ pub fn review(package: &Package, origin: Origin, f: &Facts<'_>) -> Result<Review
         }),
         lines: lines(package, f.old, &asked, &given, f.sent_per_day, data_limit),
         dropped,
-        content: content_changes(package.content(), f.old.map_or(&[][..], Package::content)),
+        content: content_changes(package, f.old.map_or(&[][..], Package::content)),
+        options: option_changes(package, f.old),
         levels,
         louder,
         data_limit,
@@ -694,6 +723,7 @@ pub fn content_counts(items: &[ContentItem]) -> String {
             ContentGrant::Looks => "theme",
             ContentGrant::Panels => "widget",
             ContentGrant::Mfds => "layout",
+            ContentGrant::Overlays => "overlay template",
         };
         let s = if n == 1 { "" } else { "s" };
         (n > 0).then(|| format!("{n} {word}{s}"))
@@ -829,11 +859,33 @@ fn lines(
     let kinds = asked.content();
     if !kinds.is_empty() {
         let text = format!(
-            "Cockpit content: {} for the designer. They are data that StarOrg Codex draws.",
-            content_counts(package.content())
+            "Cockpit content: {} for the designer. They are data that StarOrg Codex draws.{}",
+            content_counts(package.content()),
+            if kinds.contains(&ContentGrant::Overlays) {
+                " An overlay template is only shown once you make an overlay of your own from it."
+            } else {
+                ""
+            },
         );
         let had = given.content();
         add("content", text, kinds.iter().any(|k| !had.contains(k)));
+    }
+    if package.signer.is_private() && !package.manifest.settings.is_empty() {
+        let n = package.manifest.settings.len();
+        let options = option_changes(package, old);
+        let with = |c| options.iter().filter(|o| o.change == c).count();
+        let what = if n == 1 {
+            "1 switch of its own on its page. It is off until you turn it on.".into()
+        } else {
+            format!("{n} switches of its own on its page. They are off until you turn them on.")
+        };
+        let again = match with(Change::Changed) {
+            0 => String::new(),
+            1 => " 1 of them says something else than before and is switched off.".into(),
+            n => format!(" {n} of them say something else than before and are switched off."),
+        };
+        let more = with(Change::New) + with(Change::Changed) > 0;
+        add("options", format!("Options: {what}{again}"), more);
     }
     if let Some(bytes) = asked.memory().filter(|n| *n > PLAIN_MEMORY) {
         let text = format!("Memory: up to {} while it runs.", size_text(bytes));
@@ -843,10 +895,111 @@ fn lines(
             given.memory().unwrap_or(PLAIN_MEMORY) < bytes,
         );
     }
+    // Against the old package: the grants say only that it has some.
+    let old = old.map(|o| &o.manifest);
+    if asked.has("links") {
+        for l in &package.manifest.links {
+            let had = given.has("links") && old.is_some_and(|o| o.links.contains(l));
+            add("links", link_line(l), !had);
+        }
+    }
+    if asked.has("opens") {
+        for o in &package.manifest.opens {
+            let had = given.has("opens") && old.is_some_and(|old| old.opens.contains(o));
+            add("opens", open_line(o), !had);
+        }
+    }
     out
 }
 
-fn content_changes(new: &[ContentItem], old: &[ContentItem]) -> Vec<ContentLine> {
+/// The package's own words, in quotes and in a direction of their own (U+2068 to U+2069), so that
+/// they cannot reorder the app's. The manifest lets no such character into a label.
+fn quoted(label: &str) -> String {
+    format!("\"\u{2068}{label}\u{2069}\"")
+}
+
+/// What a parameter takes, with its limits.
+fn param_text(p: &LinkParam) -> String {
+    let takes = match &p.kind {
+        LinkParamKind::Text { max_chars } => format!("text, at most {max_chars} characters"),
+        LinkParamKind::Number { min, max } => format!("a number from {min} to {max}"),
+        LinkParamKind::Bool => "yes or no".into(),
+        LinkParamKind::Choice { choices } => format!("one of `{}`", choices.join(", ")),
+    };
+    let left_out = if p.required { "" } else { "; may be left out" };
+    format!("`{}` ({takes}{left_out})", p.name)
+}
+
+/// One link the plugin takes, with everything an update could change about it. The label is the
+/// package's.
+fn link_line(l: &LinkDecl) -> String {
+    let (label, name) = (quoted(&l.label), &l.name);
+    if l.opens_page {
+        return format!(
+            "Link: a website or another app can ask to show this plugin's page in StarOrg Codex \
+             ({label}, `{name}`). You are asked first."
+        );
+    }
+    let names: Vec<String> = l.params.iter().map(param_text).collect();
+    let with = match names.is_empty() {
+        true => String::new(),
+        false => format!(" with {}", list(&names)),
+    };
+    format!(
+        "Link: a website or another app can hand this plugin {label} (`{name}`){with}. You \
+         are asked each time and see what it says."
+    )
+}
+
+/// One button on the plugin's page. The label is the package's.
+fn open_line(o: &OpenDecl) -> String {
+    let label = quoted(&o.label);
+    match &o.target {
+        OpenTarget::Web { host, path } => format!(
+            "Button: {label} on this plugin's page opens `https://{host}{path}` in your \
+             browser when you press it."
+        ),
+        OpenTarget::Screen(name) => {
+            let screen = OPEN_SCREENS.iter().find(|(n, _)| n == name);
+            let screen = screen.map_or("", |(_, label)| label);
+            format!(
+                "Button: {label} on this plugin's page shows {screen} in StarOrg Codex when you \
+                 press it."
+            )
+        }
+    }
+}
+
+/// The switches of a private package against those of the installed one.
+fn option_changes(new: &Package, old: Option<&Package>) -> Vec<OptionLine> {
+    if !new.signer.is_private() {
+        return Vec::new();
+    }
+    let old = old.map_or(&[][..], |o| &o.manifest.settings);
+    let new = &new.manifest.settings[..];
+    let line = |f: &SettingField, change| OptionLine {
+        key: f.key.clone(),
+        label: f.label.clone(),
+        help: f.help.clone(),
+        change,
+    };
+    let mut out: Vec<OptionLine> = (new.iter())
+        .map(|f| {
+            let change = match old.iter().find(|o| o.key == f.key) {
+                None => Change::New,
+                Some(o) if (&o.label, &o.help) == (&f.label, &f.help) => Change::Same,
+                Some(_) => Change::Changed,
+            };
+            line(f, change)
+        })
+        .collect();
+    let gone = (old.iter()).filter(|o| new.iter().all(|f| f.key != o.key));
+    out.extend(gone.map(|o| line(o, Change::Gone)));
+    out
+}
+
+fn content_changes(package: &Package, old: &[ContentItem]) -> Vec<ContentLine> {
+    let (new, slug) = (package.content(), package.slug());
     let find = |all: &[ContentItem], i: &ContentItem| {
         let same = |o: &&ContentItem| o.kind == i.kind && o.name == i.name;
         all.iter().find(same).map(|o| o.sha256)
@@ -863,9 +1016,7 @@ fn content_changes(new: &[ContentItem], old: &[ContentItem]) -> Vec<ContentLine>
             kind: i.kind,
             name: i.name.clone(),
             change,
-            document: shown
-                .then(|| String::from_utf8(i.json.clone()).ok())
-                .flatten(),
+            document: shown.then(|| i.text(slug.as_deref())).flatten(),
         });
     }
     out.extend(

@@ -7,11 +7,11 @@
   import { defOf } from '@/lib/designer/pluginValues';
   import type { SignalDef } from '@/lib/designer/signals';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { arcPath } from '@/lib/overlay/graphic';
+  import { arcPath } from '@/lib/overlay/arcs';
   import { progressOf } from '@/lib/designer/instruments';
   import { textWidth, wordPx } from '@/lib/designer/fit';
   import { TONE_WORD, formatNumber, isMissing, readSignal, readingText, type Reading } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { Glide } from '@/lib/designer/glide';
   import ToneMark from './ToneMark.svelte';
   import { inUtc } from '@/lib/designer/zone';

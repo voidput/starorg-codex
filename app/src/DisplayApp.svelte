@@ -55,6 +55,7 @@
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import '@/lib/stores/contractMap.svelte';
   import '@/lib/stores/appSwitches.svelte';
+  import '@/lib/stores/logbook.svelte';
   import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';
   import { localPad, localReady } from '@/lib/actionsPad';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';

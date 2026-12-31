@@ -7,13 +7,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use starorg_core::source::plugin_index::{AtBuild, IndexState, StateError, state_path};
-use starorg_plugin_api::manifest::{SignIn, ValueDecl};
+use starorg_plugin_api::manifest::{LinkDecl, OpenDecl, SignIn, ValueDecl};
 use starorg_plugin_api::{Manifest, PluginId, Version, within_ceiling};
 use starorg_plugin_host::content::ContentItem;
 use starorg_plugin_host::installed::{self, Installed, InstalledError, installed_path};
 use starorg_plugin_host::package::{KeyId, Member, Package, PackageError};
 use starorg_plugin_host::private::{KeyStore, Unread, is_private_slot};
-use starorg_plugin_host::sandbox::{Failure, PackageFacts, PackageState, package_state};
+use starorg_plugin_host::sandbox::{Failure, PackageFacts, PackageState, package_state, values};
 use starorg_plugin_wasm::{LoadError, Module};
 
 use super::engine::{Loaded, load_failure};
@@ -55,10 +55,14 @@ pub struct Packages {
 
 /// An installed package that was read and checked.
 pub struct Checked {
+    /// Of the package file all of this was read from.
+    sha256: [u8; 32],
     manifest: Manifest,
     /// `None`: a package of content only.
     wasm: Option<Vec<u8>>,
     content: Vec<ContentItem>,
+    /// The id inside a private plugin's package.
+    own: Option<PluginId>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -268,7 +272,9 @@ impl Packages {
             return Err(load_failure(LoadError::TooLarge));
         }
         Ok(Checked {
+            sha256: package.sha256,
             content: package.content().to_vec(),
+            own: package.own_id().cloned(),
             manifest: package.manifest,
             wasm,
         })
@@ -318,9 +324,41 @@ impl Checked {
         self.manifest.capabilities.data_schema
     }
 
+    /// Whose its value ids are.
+    pub fn slug(&self) -> Option<String> {
+        values::slug_of(self.own.as_ref(), &self.manifest.id)
+    }
+
+    /// What the ids of its documents are made of: a private plugin's own id, so that a design
+    /// finds them again in the other place.
+    pub fn names_documents(&self) -> &str {
+        self.own.as_ref().unwrap_or(&self.manifest.id).as_str()
+    }
+
+    /// The keys of a private plugin's own switches.
+    pub fn switches(&self) -> Vec<String> {
+        let own = self.own.is_some().then_some(&self.manifest.settings);
+        own.into_iter().flatten().map(|f| f.key.clone()).collect()
+    }
+
     /// The live values it declares, in name order.
     pub fn values(&self) -> &[ValueDecl] {
         &self.manifest.values
+    }
+
+    /// Which file this is. [`Packages::installed_file`] may be a newer one already.
+    pub fn file(&self) -> [u8; 32] {
+        self.sha256
+    }
+
+    /// The links it takes, in name order.
+    pub fn links(&self) -> &[LinkDecl] {
+        &self.manifest.links
+    }
+
+    /// The buttons on its page, in name order.
+    pub fn opens(&self) -> &[OpenDecl] {
+        &self.manifest.opens
     }
 
     /// Its cockpit content, sorted by kind and name.

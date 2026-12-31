@@ -41,9 +41,9 @@ impl SignInParts {
         SignInParts {
             keyring: Arc::new(crate::tokens::OsKeyring),
             browser: Arc::new(|url| {
-                // Only what `SignInTarget::named` makes.
+                // Only what `SignInTarget::named` makes, or a button's fixed address.
                 if !url.starts_with("https://") {
-                    return Err("not a sign-in address".into());
+                    return Err("not a web address".into());
                 }
                 open::that_detached(url).map_err(|e| e.to_string())
             }),

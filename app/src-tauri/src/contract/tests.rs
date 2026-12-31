@@ -2024,6 +2024,7 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::game_overlay::{name},"))
                 || src.contains(&format!("$crate::contract::hotkeys::{name},"))
                 || src.contains(&format!("$crate::contract::plugins::{name},"))
+                || src.contains(&format!("$crate::contract::plugin_links::{name},"))
                 || src.contains(&format!("$crate::contract::devices::{name},"))
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
                 || src.contains(&format!("$crate::contract::nav::{name},"))

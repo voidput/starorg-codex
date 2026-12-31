@@ -4,10 +4,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DesignPicture } from '../src/lib/contract/designDrafts.ts';
 import { EXAMPLE } from '../scripts/gen-design-guide.ts';
-import { PICTURE_MAX_SIDE, PictureError, cssForPicture, pictureScale, planPicture } from '../src/lib/designer/picturePlan.ts';
+import { PICTURE_MAX_SIDE, PictureError, cssForPicture, pictureSample, pictureScale, planPicture } from '../src/lib/designer/picturePlan.ts';
 import { SHAPES } from '../src/lib/designer/shapes.ts';
+import { usePluginSources } from '../src/lib/designer/pluginValues.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
-import { clockText, formatNumber, readingText } from '../src/lib/designer/values.ts';
+import { clockText, formatNumber, readSignal, readingText } from '../src/lib/designer/values.ts';
+import { sampleValues } from '../src/lib/designer/viewer.ts';
 
 const ask = (more: Partial<DesignPicture> = {}): DesignPicture => ({ id: 'x', shape: null, page: 1, width: 960, document: structuredClone(EXAMPLE) as never, ...more });
 
@@ -99,6 +101,16 @@ test('a stream overlay is drawn at its own size, its page asked for, a clock in 
   assert.deepEqual(Object.keys(p.panels), ['u0', 'builtin-speed']);
   assert.equal((p.panels.u0!.panel.elements[0] as { zone?: string }).zone, 'utc');
   assert.throws(() => planPicture({ ...ask, page: 2 }, {}, {}), /the overlay has 1 page/);
+});
+
+test("a picture for the assistant has no plugin's words: its parts read \"Not shown here\"", () => {
+  usePluginSources(() => [{ id: 'tools.starorg.private1', slug: 'p0011223344556677', name: 'Private plugin 1', installed: true, values: [{ name: 'mode', kind: { t: 'state', keys: ['MAKERS_WORD'] } }] }]);
+  const id = 'plugin.p0011223344556677.mode';
+  assert.ok(JSON.stringify(sampleValues('ship', 40)).includes('MAKERS_WORD'), 'the designer shows them');
+  const s = pictureSample();
+  assert.ok(!('plugin_values' in s) && !JSON.stringify(s).includes('MAKERS_WORD'));
+  assert.equal(readSignal(s, id).t, 'not_here');
+  usePluginSources(() => []);
 });
 
 test('a picture opens the tab asked for; one that no place has is told', () => {

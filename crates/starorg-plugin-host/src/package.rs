@@ -24,13 +24,16 @@ use std::fmt;
 use std::io::{Cursor, Read};
 
 use sha2::{Digest, Sha256};
+use starorg_plugin_api::manifest::plain_label;
 use starorg_plugin_api::{
-    CeilingError, Manifest, PluginId, Rule, Version, names_its_sign_in, within_ceiling,
-    within_private_maximum,
+    CeilingError, Manifest, PluginId, Rule, SettingField, Version, names_its_sign_in,
+    within_ceiling, within_private_maximum,
 };
 
 use crate::content::{self, ContentItem};
 use crate::private::PRIVATE_SLOTS;
+use crate::sandbox::values;
+use crate::text::clean;
 
 /// Largest package file, packed (repo structure section 4).
 pub const MAX_PACKED: u64 = 8 * 1024 * 1024;
@@ -168,6 +171,8 @@ pub enum PackageError {
     Ceiling(CeilingError),
     /// A document below `content/` that breaks a rule: too many, too large, not one JSON object.
     BadContent,
+    /// A document names a live value that the manifest does not declare, or another plugin's.
+    ContentValue,
     /// A kind of content in the manifest without a document, or the other way round.
     ContentKinds,
     /// `plugin.wasm` is larger than the id's slot allows.
@@ -218,6 +223,9 @@ impl fmt::Display for PackageError {
             PackageError::LowerVersion => "the package's version is below the lowest allowed",
             PackageError::Ceiling(e) => return write!(f, "{e}"),
             PackageError::BadContent => "a cockpit content file in the package breaks a rule",
+            PackageError::ContentValue => {
+                "a cockpit content file names a live value that plugin.toml does not declare"
+            }
             PackageError::ContentKinds => {
                 "the package's cockpit content is not the kinds its manifest names"
             }
@@ -516,6 +524,11 @@ impl Package {
         self.files.members.iter().map(|(m, b)| (*m, b.as_slice()))
     }
 
+    /// Whose its value ids are.
+    pub fn slug(&self) -> Option<String> {
+        values::slug_of(self.own_id(), self.id())
+    }
+
     /// The cockpit content, sorted by kind and name.
     pub fn content(&self) -> &[ContentItem] {
         &self.files.content
@@ -534,17 +547,28 @@ impl Package {
         let own = signer.is_private().then(|| {
             manifest.name = "Private plugin".into();
             manifest.description.clear();
-            manifest.settings.clear();
             let slot = PluginId::parse(PRIVATE_SLOTS[0]).unwrap_or_else(|_| manifest.id.clone());
             std::mem::replace(&mut manifest.id, slot)
         });
         let caps = &manifest.capabilities;
         // The count is what the user agrees to: a package names each one.
+        if own.is_some() && !manifest.settings.iter().all(plain_words) {
+            return Err(PackageError::Manifest(Rule::Settings));
+        }
         if caps.values.unwrap_or_default() as usize != manifest.values.len() {
             return Err(PackageError::Manifest(Rule::Values));
         }
+        if caps.links == manifest.links.is_empty() {
+            return Err(PackageError::Manifest(Rule::Links));
+        }
+        if caps.opens == manifest.opens.is_empty() {
+            return Err(PackageError::Manifest(Rule::Opens));
+        }
         if !content::check_kinds(&caps.content, &files.content) {
             return Err(PackageError::ContentKinds);
+        }
+        if !(files.content.iter()).all(|c| content::check_values(&c.json, &manifest.values)) {
+            return Err(PackageError::ContentValue);
         }
         let package = Package {
             sha256,
@@ -559,6 +583,10 @@ impl Package {
         {
             return Err(PackageError::MissingFile);
         }
+        // Without code nobody reads a switch.
+        if package.member(Member::Wasm).is_none() && !package.manifest.settings.is_empty() {
+            return Err(PackageError::Manifest(Rule::Settings));
+        }
         Ok(package)
     }
 
@@ -568,6 +596,13 @@ impl Package {
     pub fn unsigned(bytes: &[u8], key_id: KeyId) -> Result<Package, PackageError> {
         Package::open(bytes, sha256(bytes), Signer::StarOrg { key_id })
     }
+}
+
+/// The label and help of a private plugin's option stand in quotes in the review, as a link's label
+/// does: the same signs.
+fn plain_words(f: &SettingField) -> bool {
+    let plain = |s: &str| plain_label(s) && clean(s, s.len()) == s;
+    plain(&f.label) && f.help.as_deref().is_none_or(plain)
 }
 
 /// Reads and checks one package and its `.sig` file. See the module text for the order.

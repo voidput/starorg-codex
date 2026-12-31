@@ -36,7 +36,9 @@ sharing, the lock after a final close, who reads the room id, the gate on the se
 phases. Research items were not repeated. **Amended on 2026-12-29** (section 22): several
 plugins, grants for the log stream, named hosts, storage and signals, and install from a file;
 the older rules it replaces are listed in 22.1. **Amended on 2026-12-30** (22.15): private
-plugins, signed with a key the user added, and two additions to api `"1"`. Not yet on `main`:
+plugins, signed with a key the user added, and two additions to api `"1"`; 22.15.12: overlay
+templates, and content, live values and options for private plugins; and 22.16: links into a plugin
+and buttons on its page. Not yet on `main`:
 the Need help key's reasons (`local/2.3`: `8a4652ab`, `fb990152`, `dce96ed4`), which add a closed
 list of seven host-worded reasons and are host code in the slot.
 
@@ -222,6 +224,7 @@ in `sc-tel-relay`, line 145), so nothing of a group turned off stays there.
 | `ws_open`, `ws_text`, `ws_closed` | `user_origin` with `ws` | text; close code and a cleaned reason of at most 120 characters |
 | `http`, `http_failed` | `user_origin` with `auth` | the request's number, status, body; or a failure class |
 | `sign_in`, `sign_in_result` | `sign_in` | 32 random bytes on the user's click; then "done" or an error class. The host keeps the code |
+| **(12-30)** `link` | `links` | the user said yes to a link of the plugin: its name and checked values (22.16.3) |
 
 **Actions (plugin to host).** An action without its capability is dropped and counted in the
 audit list as a denial.
@@ -2705,11 +2708,11 @@ format, no new reader in the window, no drawing language.** A layout is a `mfd` 
 
 | What | Rule |
 |---|---|
-| In the package | `content/looks/<name>.json`, `content/panels/<name>.json`, `content/mfds/<name>.json`. `<name>`: `a-z 0-9 -`, 1 to 40, starts with a letter or digit, no Windows device name. At most 24 documents (p), each UTF-8 JSON holding one object of at most 256 KiB (the packs' cap), 2 MiB together (p). Anything else under `content/` refuses the package. Not accepted: overlays, sounds, bars, icons, fonts, images, markup, script, a URL |
+| In the package | `content/looks/<name>.json`, `content/panels/<name>.json`, `content/mfds/<name>.json`, and since 22.15.12 `content/overlays/<name>.json`. `<name>`: `a-z 0-9 -`, 1 to 40, starts with a letter or digit, no Windows device name. At most 24 documents (p), each UTF-8 JSON holding one object of at most 256 KiB (the packs' cap), 2 MiB together (p). Anything else under `content/` refuses the package. Not accepted: sounds, bars, icons, fonts, images, markup, script, a URL |
 | Package limits | `MAX_FILES` 16 becomes 32; `MAX_UNPACKED` 5 MiB becomes 8 MiB; `MAX_PACKED` stays 8 MiB |
 | Manifest | `[capabilities] content = ["looks", "panels", "mfds"]`: the kinds the package brings. A folder without its kind, or a kind without a file, refuses the package. The ceiling of the row says which kinds the id may bring |
 | Signed | the documents are members of the signed package, so they change only with a version, through the update review |
-| A package with only content | has no `plugin.wasm` and no other capability. Nothing runs: no runner, no memory, no queue. `plugin.wasm` becomes optional in the reader **only** when `content` is the manifest's only capability; in every other case it stays required |
+| A package with only content | has no `plugin.wasm` and no other capability, except `opens` (22.16). Nothing runs: no runner, no memory, no queue. `plugin.wasm` becomes optional in the reader **only** when `content`, with or without `opens`, is the manifest's only capability; in every other case it stays required |
 | Listed | through the designer's existing hand-off: `packs_documents` also returns the documents of every sandboxed plugin that is installed, on, not blocked, not held (22.6) and whose hash checks. `pack` is the plugin id, `pack_name` the **stub's** name (compiled in, never a word from the package), and a new field `plugin = true` makes the group read "Plugin: <name>" |
 | Ids | fixed by the host: the first 16 hex digits of SHA-256 over plugin id, kind and file name. So a design keeps pointing at an item across updates and a reinstall, and two plugins cannot take one id. An id that is a built-in's or another item's is refused as for packs |
 | Buttons and keys | exactly an import's: dangerous actions are removed (there is no "keep" for a plugin's item), every remaining button is listed as "label: real action name" in the install and update review, and a press goes through the gates a press of the player's own panel goes through. **Nothing in content presses anything by itself**: a panel document has no timer, no rule that acts, and no binding |
@@ -2993,7 +2996,8 @@ prefix `tools.starorg.` belongs to this app's own plugins.
 | `log = "raw"` | Never for a private plugin; `redacted` at most |
 | A PC without a system keyring | No private plugins there |
 | Removing a key | Uninstalls what it signed; whether the saved data stays is asked |
-| Words from the package | None are shown. The user's name for the key and the package's own id are |
+| Words from the package | None are shown as the app's. The user's name for the key and the package's own id are; since 22.15.12 also the names of its content and the words of its options, marked as its own; **(22.16)** and the labels of its links and buttons, in quotes |
+| Cockpit content and live values | Yes: themes, widgets, screen and overlay templates, and widgets with the plugin's own data (22.15.12) |
 | The same version with other bytes | Allowed, as an update with a full review |
 | The way back from a sign-in, and the form of the exchange | Declared in the manifest (22.15.8) |
 | Microsoft Store build | Off, by a constant |
@@ -3089,9 +3093,12 @@ read. Then the **private maximum** stands where a slot's ceiling stands
 | `net` | up to 2 entries; a host where anybody can have a place needs a path of its own |
 | `storage`, `data` | up to 1 MiB; up to 10 GiB, with 50 MiB until the user raises it |
 | `sign_in`, `secrets` | yes, at one of its own hosts (22.15.8), or it is not installed; `token` only |
+| `links`, `opens` | yes (22.16); an address on a shared host needs a path |
 | memory, module | 16 MiB, 1 MiB |
 | bytes sent a day | 16 MiB (proposal: no use is measured) |
-| everything else | never: `raw`, `user_origin`, `shared`, `team`, `values`, `content`, more `memory`, `signals`, `actions`, `hid`, `publish`, `screen`, `frames`, `trusted`, another signal source |
+| `content`, `values` | every kind; up to 32; the limits of 22.10 and 22.11 (22.15.12) |
+| `[settings]` | up to 8 `bool`, default off (22.15.12) |
+| everything else | never: `raw`, `user_origin`, `shared`, `team`, more `memory`, `signals`, `actions`, `hid`, `publish`, `screen`, `frames`, `trusted`, another signal source |
 
 A new capability is refused until somebody adds it here: the function names every field.
 
@@ -3143,7 +3150,7 @@ commands refuse, and neither `private.toml` nor the keyring is read.
   its 5 s look, on a thread of its own, and tells a change once. `game_running` is absent when it is
   not known (no folder of the game is set).
 - **Its switches.** `start.options`: every bool setting of the row's stub (at most 16) and its
-  value now, never one a package declares by itself. A change ends the instance with `stop
+  value now, and since 22.15.12 those a private package declares. A change ends the instance with `stop
   settings_change` and a fresh one gets the new values. The private rows have one: **Sharing**,
   off at first. It tells the plugin what the user wants; what holds a plugin back is its grants
   and its own switch.
@@ -3159,7 +3166,7 @@ commands refuse, and neither `private.toml` nor the keyring is read.
 | A plugin starts a sign-in, or keeps something else as one | One press of Connect opens the browser once, within 2 minutes; `secret_set` takes only what stands in the answer of this sign-in |
 | Another program on the PC takes the way back from the browser | The port is random and closed after one answer; path and state must be right; the code is worth nothing without the verifier, which only the plugin has |
 | A private id, host or key name gets out | The alias of 22.15.1; no request for the official list names a slot |
-| A private plugin passes as StarOrg's | No word of the package is shown; third party; its id cannot begin with `tools.starorg.` |
+| A private plugin passes as StarOrg's | No word of the package is shown as the app's (content and options are under its place's name, 22.15.12); third party; its id cannot begin with `tools.starorg.` |
 | One private plugin reads another's data | Files, counts and secrets hang on the slot's id; a slot with kept data is not free |
 | A damaged list is used to get rid of the floor | Starting anew keeps the rows it can still read. A list that is truly gone takes its floors with it; its plugins are uninstalled then |
 
@@ -3259,6 +3266,7 @@ relay adapter (S9c) can use them with its own address.
 | `secret_set_only_from_the_exchange_answer`, `secrets_are_per_slot_and_host`, `no_secret_in_debug_or_audit` | |
 | `sign_out_works_with_the_plugin_stopped`, `disconnect_deletes_the_sign_in_whatever_the_plugin_does`, `uninstall_and_key_removal_delete_secrets` | with a keyring that refuses, too |
 | `a_sign_in_without_a_host_is_not_installed`, `a_named_sign_in_is_said_with_its_host` | the review |
+| `private_content_values_and_options`, `a_private_package_brings_content_values_and_options`, `a_private_package_of_content_alone`, `ids_of_private_content_and_values_are_the_plugins_own`, `options_of_a_private_plugin`, `overlay_templates_of_an_official_plugin`, `a_value_says_how_long_it_counts`, `age_goes_on_asleep_and_never_back`, `a_private_package_brings_content_values_and_options` (names a document may not have); `designerpackitems.test.ts`, `designerpluginvalues.test.ts`, `designerpicture.test.ts` | 22.15.12 |
 | `game_stop_is_told_once`, `start_says_whether_the_game_runs`, `an_option_change_restarts_with_the_new_value`, `options_hold_only_declared_keys` | 22.15.6 |
 
 #### 22.15.11 The page, the tools and the sample
@@ -3291,12 +3299,252 @@ takes. Packing and checking is `app/src-tauri/examples/private-plugin.rs`: the a
 no keyring and no settings.
 
 **The sample**, `examples/private-plugin`: WebAssembly text with `log = "events"` and 4 KiB of
-storage. It counts what happens in the game. It has **no cockpit panel and no live value**: the
-private maximum has neither `content` nor `values` (22.15.3). What shows is its state word on its
-row and the size of what it saved.
+storage. It counts what happens in the game and shows the count as a live value (`events`) in its own
+widget. It brings one theme, one widget, one screen, one overlay template and one option (22.15.12),
+takes two links and has one button (22.16).
 
 | Test | Shows |
 |---|---|
 | `the_sample_plugin_installs_and_counts` | key, review, install, switch, option, events of a real log reader, storage across a restart |
-| `the_packed_sample_installs_and_counts` (needs `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_PUB`) | the same for a zip of the packer, so for a signature of the Tauri CLI |
+| `the_packed_sample_installs_and_counts` (needs `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_NEWER`, `STARORG_SAMPLE_PUB`) | the same for a zip of the packer, so for a signature of the Tauri CLI |
 | `app/tests/pluginpackages.test.ts` | words for every state and grant, the groups, the mock |
+
+#### 22.15.12 Content, live values and options (amendment of 2026-12-30, second)
+
+The owner: a private plugin must be able to bring widgets, themes and templates for screens and
+overlays, and widgets that show the plugin's own data.
+
+- **Content** is 22.10 unchanged, with a fourth kind for every sandboxed plugin: `overlays`. The
+  document is an overlay's share file with its own panels and look inside. It is read by the same
+  importer with `keepDangerous: false`, listed in the overlay designer under "Plugin: <name>", and used
+  only as a copy. Nothing serves a plugin's document to a stream or the game overlay: both read the
+  player's own designs. A package of content alone has no code, for private plugins too.
+- **Ids of a private package** (documents, values) are made from its own id, not from its slot: they
+  are the same in the other slot and after a reinstall, and two plugins cannot have the same. The own
+  id itself is in none of them.
+- **Its values** have the slug `p` + 16 hex digits of SHA-256 over the own id. An author cannot know
+  that easily, so a document says `plugin.self.<name>`, and the host writes the real name while it
+  hands the document out. `self` is no slug. This holds for official packages as well.
+- **One text of a document.** The review and the designer read the same text, with the real names in
+  it (`ContentItem::text`, the only way from a package to a reader): a name that fits in one text and
+  is too long in the other would make a part drop out and a button under it show. The package reader
+  refuses a document in which any string, a key too, starts with `plugin.` and is not
+  `plugin.self.<name>` with a declared name, or is written with an escape (`content::check_values`).
+- **`stale_after`** (1 to 86400 s, optional, api `"1"`): older than that, a value is not in the
+  answer, and the window is told so. Time counts while the PC sleeps, and setting the clock back
+  makes no value younger; setting it forward makes one too old early.
+- **In words.** Off, stopped or held: "Plugin is off". Too old: "Value is too old". These two replace
+  the N/A of 22.11. The rest stays: "Not shown here", "Plugin not installed", no data yet.
+- **Options.** A private manifest may have up to 8 `[settings.<key>]` of type `bool`, default `false`,
+  with a label and a help text by the rule of a link's label (22.16.1). `enabled` and `sharing` are taken. They
+  are beside Sharing, marked as the plugin's own words; `start.options` has them; a change restarts
+  the plugin. An update keeps those with the same key, label and help. A new one, one whose words
+  changed and one that is gone are switched off before the new code is there; if that cannot be
+  written down, nothing is installed. An uninstall turns all off. A package without code has none. A private package's option is never "experimental"
+  or a choice.
+- **Mock:** `&plugins=private&private=content` with the sample's files put in by
+  `app/scripts/render-plugin-content.cjs`, which renders and checks the page, the review and the lists.
+- **The review** has a line for each: how many of each kind of content, how many values, how many
+  options. It lists every option in its maker's words, as new, changed, as before or going away, and
+  a row for every item, themes and those that go away too. Under a new or changed widget, screen or
+  template it says what every button does, what a part that is a key by itself does (emotes, alert
+  sounds, map, call for help, page keys: `PART_DOES` has a decision for every kind of part), the
+  app's own panels it places with their buttons, and how many parts only a newer app can read. "No
+  buttons." is there only when there is none of these.
+- **Pictures for an assistant** (`design_picture`) have no plugin's values and none of its words.
+
+| Threat | What stands against it |
+|---|---|
+| A template's button does something dangerous under a harmless label | Taken out by the importer, also in `press` of an indicator, on tap and on hold; the review lists what each button really does; the gate asks again at the press |
+| A document reads otherwise in the review than in the designer, and a button shows only later | One text for both; undeclared, foreign and escaped value names refuse the package. A part for a newer app is counted in the review. **Not covered:** what it does after an update of the app |
+| An update gives a switch that is on another meaning | It is off again, and the review says so |
+| A template goes on air by itself | Only the player's own designs are served; a template must be copied first |
+| A value carries a player's name to a stream, a phone or another program | A plugin's values are in one answer only, for this PC's own windows (`nothing_that_sends_names_the_plugin_values`, `plugin_values_are_on_no_bus_and_in_no_other_answer`). **Not covered:** the user captures the app's own window |
+| A value passes as a reading of the game, or acts | 22.11: its own names, "from Private plugin 1" on the panel, refused in every rule |
+| An old or missing number is taken as true | The four texts above; never 0 and never the last value |
+| A text value or a name hides or forges something | Cleaned and cut by the packs' rule, drawn as text; no markup |
+| An item takes the id of a built-in, a pack, another plugin or the player's | Ids are the host's; a taken one is left out there and refused again in the designer; the player's own wins |
+| An option's label talks the user into something, or looks like the app's words | The signs of a link's label only (22.16.1), in quotes and in a direction of its own in the review. Under "The plugin's own switches. The words are its maker's."; it gives the plugin no grant |
+| The own id leaks through a shared design | A shared design has the hash only. **Not covered:** who guesses the id can check the guess |
+
+### 22.16 Links into a plugin, and buttons on its page (2026-12-30)
+
+A website or another program can hand something to a plugin, and a plugin's page can lead
+somewhere. Both are declared in the manifest, and both do nothing without the user's press. For
+every sandboxed plugin, published or private; built behind the feature `sandbox`.
+
+#### 22.16.1 The manifest
+
+```toml
+[capabilities]
+links = true
+opens = true
+
+[links.show]
+label      = "Show the notes"
+opens_page = true
+
+[links.add_note]
+label = "Add a note"
+[links.add_note.params.note]
+type       = "text"        # text, number, bool, choice
+max_length = 80            # characters, 1 to 200
+required   = true
+[links.add_note.params.count]
+type = "number"
+min  = 0
+max  = 99
+
+[opens.manual]
+label = "Read the manual"
+url   = "https://docs.example.org/notes"
+
+[opens.mining]
+label  = "Where to mine"
+screen = "mining"          # one of the screens of an open link
+```
+
+- At most 8 links with 8 parameters each, and 8 buttons. A name is a letter and then `a-z`, `0-9`
+  and `_`, at most 24. A label is one line of at most 60 characters. It stands in quotes,
+  so it has only letters and digits of any script, spaces, and `. , ' ( ) - / & : ! ? + %`: no
+  quote or anything that looks like one (primes, modifier letters, `''`), no blank filler, no
+  separate accent, and at least one letter or digit.
+- The parameters keep the order they are written in. The question shows the values in it.
+- `number` needs `min` and `max`. `choice` has 1 to 16 `choices` of letters, digits, `-` and `_`.
+- A link with `opens_page = true` takes no parameter.
+- An address is `https`, with a host by the rules of `net` and a plain path: no port, user, query,
+  fragment or escape. No value of the plugin is ever put into it.
+- A capability without a table, or a table without its capability, is refused.
+- A package of cockpit content only (22.10) may have `opens`, which the app carries out itself, and no
+  `links`, `values` or options: nothing in it could take, set or read one.
+- **Ceiling.** A published plugin's row must have `links` or `opens` and name each address (or a
+  path above it). A private plugin may have both; an address on a host where anybody can have a
+  place needs a path.
+
+#### 22.16.2 The link
+
+```text
+starorg-codex://plugin/<plugin id>/<link name>[?<name>=<value>[&...]]
+```
+
+`app/src-tauri/src/pluginlink.rs` reads the text as it was sent, before any URL parser repairs it.
+One spelling is right: lower case, no port, user, fragment, trailing slash or escape in front of
+the `?`; at most 2048 characters; every name once. Values are percent-encoded UTF-8, a space is
+`+` or `%20`. Control, invisible and blank filler characters are refused, by the rules of the open
+and ship list links. Then the declaration: a name it does not have, a missing required one, a
+value of another type or outside its limits, and the link is dropped whole. A number is
+`-12.5`: no plus, exponent or leading zero.
+
+**The id is the package's own.** A published plugin's is its row's id. A private plugin is found by
+the id inside its package, in the signed list of 22.15.2; `tools.starorg.private1` is no plugin's
+id and finds nothing. An own id cannot begin with `tools.starorg.` or be one of the app's
+(22.15.2), and one id is in one row, so no link can reach a plugin under another's name. With
+Developer tools off, or no private plugin installed, the list is not read, so a link shows no
+prompt of the password store then.
+
+#### 22.16.3 What happens
+
+1. The link is counted: 6 a minute and 15 in 10 minutes, whoever they are for. One more does nothing
+   at all, and Activity says so once.
+2. A link that does not read (22.16.2, before the declaration) is dropped with a line in Activity.
+   Then the window comes forward. Both are before anything about a plugin is looked up.
+3. On another thread the plugin is looked for and the link checked. One question waits at a time,
+   10 minutes at most; a link that comes meanwhile is dropped and never takes its place.
+4. The window shows one of these:
+
+| Found | Shown |
+|---|---|
+| The plugin runs, was given `links`, and the link is right | the question: the app's name of the plugin, the label in quotes, how many values there are, and each as plain text in the manifest's order. For a private plugin its own id too, because the app calls it "Private plugin 1". **Cancel** has the focus |
+| The plugin is off or may not run | that it is, and that nothing was done. **Show it in Plugins** is a press of the user's |
+| Anything else | one quiet line, the same for all: "A plugin link was ignored" |
+
+   The box scrolls as a whole, from the first line on, with the buttons after the last value. The
+   button that says yes takes no press until the window was in front for 0.7 s: coming to the front,
+   showing again, and every press before that start the time anew.
+5. After a yes everything is checked once more: switched on, may run, still given `links`, and the
+   same file as when it was asked. While that goes on the question keeps its place: no other link
+   takes it, and it is not shown or answered again. It goes when the yes worked, and stays with the
+   reason when it did not. The window ties an answer and its error to the question's number. Then
+   the plugin gets one event:
+
+```json
+{"v":1,"t":"link","now_ms":0,"mono_ms":0,"name":"add_note","values":{"count":2.0,"note":"text"}}
+```
+
+Never the text of the link, and nothing of a refused or declined one. A parameter that was left out
+is absent.
+
+**`opens_page` links** show the plugin's page, and the plugin is not told. So "Always allow this
+link", which only these offer, can never make a plugin do something without a question. It is kept
+in `<data>/plugins/links.json` with the SHA-256 of the package the question was about, and refused when another one is
+installed by then: an update or an
+uninstall takes it back, and so does **Ask me again** on the plugin's page.
+
+A link never installs, updates, switches on or signs in a plugin, changes a setting, starts sharing
+or sends a game action.
+
+**Activity** has the app's name of the plugin and the link's name once that is a declared one,
+never a value, and nothing out of the text of a refused link. These lines begin with "Plugin link: "
+or "Plugin button: ", and the diagnostics report has only that beginning of each.
+
+**The plugin's queue** counts the text of a link's name and values like every other text.
+
+#### 22.16.4 Buttons
+
+A plugin's page shows a button for each `[opens]` table, with the address or the screen beside it.
+The press goes to the app with the names of the plugin and the button and the SHA-256 of the package
+the page was drawn from. When another package is installed by then, nothing is opened and the page
+shows the new buttons. Else the app takes the address from the checked package and opens it in the system's browser. A plugin has no action for this. A
+plugin that may not run has no buttons.
+
+**In widgets: not built.** A cockpit panel is drawn from a closed list of elements, none of which
+can be pressed to open something, so it needs a new kind. What that takes: an element `open` whose
+only own field is the name of an `[opens]` table of the same package; the host shown in the element
+by the app, not by the package; pressing it only in the app's own window, never on a LAN device,
+the stream overlay or the game overlay, where it is drawn as plain text; a check in the package
+reader that the name is declared; and the same command as the page's button.
+
+#### 22.16.5 Review
+
+One line for each link and button, in the app's words, with the label in quotes (in a text direction of its
+own, U+2068 to U+2069) and the address in full. A link's line has each parameter with its type,
+limits or choices, and whether it may be left out. In an update a line is marked as new when its link or button was not in the old package in
+exactly this form: a new name, another label, parameter, limit, host, path or screen.
+
+#### 22.16.6 Threats
+
+| Threat | What stands against it |
+|---|---|
+| A website makes a plugin do something | The question each time, with every value and their number, the buttons below the last one; Cancel has the focus; no "always" for a link the plugin hears of |
+| A website finds out whether a plugin is installed | The window comes forward for every counted link that reads, before the plugin is looked for, in every build. No answer goes back to the browser. **Not covered:** whether StarOrg Codex itself is installed, which any link of an app shows |
+| A flood of questions, or one that swaps under the pointer | One at a time, also while an answer is carried out; 6 links a minute and 15 in 10 minutes; no replacing; 0.7 s in front before a yes counts |
+| Long or many values push one out of sight | The manifest's order, not the link's; no list that scrolls by itself |
+| A link is read differently by two parsers | The text as sent is read by one strict reader; the URL parser's form is not used |
+| A value looks like the app's words, or hides something | Control, invisible and blank filler characters are refused; values stand apart from the text, as text only, each in its own direction |
+| A label says something false ("Update StarOrg Codex") | In quotes, after "The plugin calls this link"; only letters, digits and a few signs, isolated from the text around it. **Not covered:** a label can still lie, which is why the plugin is named first |
+| An id poses as another plugin's | 22.16.2 |
+| An update changes what a link or a button does | The question, "always" and a press on a button hold for one file; the review marks the change and says what the link takes |
+| A plugin sends the user to a bad site, or data out through an address | A fixed address from the signed package, shown in the review and beside the button; only a press opens it; no value goes into it |
+| The link's text ends up in a log | Only counts, the app's name and declared names are written; the diagnostics report leaves the names out |
+
+#### 22.16.7 Tests
+
+| Test | Shows |
+|---|---|
+| `links_and_what_they_carry`, `a_link_table_outside_the_rules_is_refused`, `an_open_is_a_fixed_https_address_or_a_screen`, `links_and_opens_have_a_ceiling`, `parameters_keep_the_order_they_are_written_in`, `a_label_is_made_of_letters_digits_and_a_few_signs` | the manifest and its ceilings |
+| `links_and_buttons_are_said_and_asked_again_when_they_change`, `an_update_marks_each_kind_by_itself` (beside values, content and options) | the review |
+| `only_one_spelling_is_a_plugin_link`, `a_link_is_held_to_its_declaration`, `a_link_gives_checked_values` | hostile links |
+| `nothing_goes_to_the_plugin_before_the_yes`, `one_question_at_a_time_for_ten_minutes`, `a_plugin_changed_since_the_question_gets_nothing`, `six_a_minute_are_looked_at`, `fifteen_in_ten_minutes_are_looked_at`, `an_answer_being_carried_out_keeps_its_place`, `always_is_not_saved_for_another_copy`, `the_diagnostics_report_has_no_name_of_a_link`, `the_lines_say_nothing_of_the_link` | the question |
+| `a_plugin_link_is_one_arrival_and_leaves_one_quiet_line`, `a_plugin_link_is_read_as_it_was_sent` | the way through the app, in a build without sandboxed plugins too |
+| `a_link_reaches_the_running_plugin_after_the_yes`, `no_link_finds_a_plugin_by_another_id`, `always_allow_ends_with_the_copy_it_was_said_for`, `a_button_opens_its_fixed_address_or_screen` | over the real store and engine |
+| `event_without_its_grant_is_never_sent`, `a_queue_of_big_heads_is_full_by_size`, the fixtures `link*.json` | the event |
+| `a_package_of_content_runs_nothing` | buttons without code |
+| `app/tests/pluginlinks.test.ts` | the example link, the watcher, the answer by number, the 0.7 s, the mock |
+| `app/scripts/render-private-plugins.cjs link` | the box with eight long values, and when a yes counts |
+
+#### 22.16.8 Open (recommended answer first)
+
+1. **A link the plugin hears of is asked about each time.** "Always" for one of those would need a
+   list of what it may carry; not before somebody needs it.
+2. **`opens_page` links take no parameter and are not told to the plugin.** A page that opens at a
+   place of its own would need both.

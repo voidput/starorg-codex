@@ -3,7 +3,7 @@
    * What a package would be allowed, before anything of it is installed (docs/plans/specs/plugin-sandbox.md
    * 22.5 and 22.15): where it comes from, the boxed line when it can read something and send it
    * away, one line per permission, what it may read of the game's log (nothing is picked for the
-   * user), and every button of its widgets with its real action. The yes here is not the last
+   * user), its own switches in its maker's words, and every item it brings with what each button really does. The yes here is not the last
    * word: the backend asks again in a system dialog. Closing it is a no.
    */
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -12,9 +12,8 @@
   import { Button } from '@/components/ui/button';
   import CodeText from './CodeText.svelte';
   import type { PluginLogPick } from '@/lib/contract/plugins';
-  import { switchLine } from '@/lib/designer/appSwitch';
-  import { reviewButtons } from '@/lib/designer/packItems';
-  import { LOG_WORDS, droppedText, shortHash } from '@/lib/pluginPackages';
+  import { noKeys, reviewItems, type ReviewKeys } from '@/lib/designer/pluginReview';
+  import { CONTENT_ONE, LOG_WORDS, changeWord, droppedText, shortHash } from '@/lib/pluginPackages';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
 
   const uid = $props.id();
@@ -30,8 +29,8 @@
   const levels = $derived(Array.isArray(r?.levels) ? r.levels : []);
   const level = $derived(levels.find((l) => l.pick === pick));
   const lines = $derived(Array.isArray(r?.lines) ? r.lines : []);
-  const buttons = $derived(r && Array.isArray(r.content) ? reviewButtons(r.content) : []);
-  const looks = $derived(r && Array.isArray(r.content) ? r.content.filter((c) => c.kind === 'looks' && c.change !== 'gone').length : 0);
+  const items = $derived(r && Array.isArray(r.content) ? reviewItems(r.content) : []);
+  const options = $derived(Array.isArray(r?.private?.options) ? r.private.options : []);
   /** The boxed lines, the most important first. */
   const boxed = $derived(r ? [r.standing_text, level?.louder ?? r.louder].filter((t): t is string => !!t) : []);
   const title = $derived(!r ? '' : r.previous ? `Update ${r.name}?` : `Install ${r.name}?`);
@@ -86,20 +85,45 @@
           {#if r.dropped.length}<p class="text-muted-foreground">It no longer asks for: {droppedText(r.dropped)}.</p>{/if}
         </div>
 
-        {#if buttons.length || looks}
+        {#if options.length}
+          <div class="grid gap-1.5" data-review-options>
+            <h3 class="font-medium">Its own switches</h3>
+            <p class="text-muted-foreground text-[12px]">The words are its maker's.</p>
+            <ul class="m-0 grid list-none gap-1.5 p-0">
+              {#each options as o, i (i)}
+                <li class="border-border border-l-2 pl-3">
+                  "<bdi>{o.label}</bdi>" {#if r.previous}<span class="text-muted-foreground text-[12px]">{o.change === 'changed' ? 'says something else than before: switched off' : changeWord(o.change)}</span>{/if}
+                  {#if o.help}<span class="text-muted-foreground block text-[12px]">"<bdi>{o.help}</bdi>"</span>{/if}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        {#if items.length}
           <div class="grid gap-1.5">
             <h3 class="font-medium">What it brings for your cockpit</h3>
-            {#if looks}<p class="text-muted-foreground">{looks === 1 ? '1 theme' : `${looks} themes`}.</p>{/if}
-            {#each buttons as it, i (i)}
-              <div class="grid gap-1">
-                <p><span class="font-medium">{it.name}</span> <span class="text-muted-foreground text-[12px]">{it.kind === 'mfds' ? 'layout' : 'widget'}, {it.change}</span></p>
+            {#snippet keys(k: ReviewKeys, name: string)}
+              {#if k.buttons.length || k.does.length}
+                <ul class="text-muted-foreground m-0 list-disc pl-5 text-[12px]" aria-label="Buttons of {name}">
+                  {#each k.buttons as b, j (j)}<li>"{b.label}" {b.removed ? 'is taken out: it would press' : 'presses'} {b.actionName}</li>{/each}
+                  {#each k.does as d (d)}<li>{d}</li>{/each}
+                </ul>
+              {/if}
+            {/snippet}
+            {#each items as it, i (i)}
+              <div class="grid gap-1" data-review-item="{it.kind}/{it.file}">
+                <p><span class="font-medium">{it.name}</span> <span class="text-muted-foreground text-[12px]">{CONTENT_ONE[it.kind] ?? it.kind}, {changeWord(it.change)}</span></p>
                 {#if it.error}<p class="text-warning text-[12px]">It cannot be shown: {it.error}</p>
-                {:else if it.buttons.length}
-                  <ul class="text-muted-foreground m-0 list-disc pl-5 text-[12px]" aria-label="Buttons of {it.name}">
-                    {#each it.buttons as b, j (j)}<li>"{b.label}" {b.removed ? 'is taken out: it would press' : 'presses'} {b.actionName}</li>{/each}
-                  </ul>
-                {:else if !it.switches.length}<p class="text-muted-foreground text-[12px]">No buttons.</p>{/if}
-                {#if it.switches.length}<p class="text-muted-foreground text-[12px]">{switchLine(it.switches)}</p>{/if}
+                {:else if it.read}
+                  {@render keys(it, it.name)}
+                  {#each it.builtins as b (b.name)}
+                    <p class="text-muted-foreground text-[12px]">Places the app's own panel "{b.name}"{b.buttons.length || b.does.length ? ':' : ', which has no buttons.'}</p>
+                    {@render keys(b, b.name)}
+                  {/each}
+                  {#if it.unread}<p class="text-warning text-[12px]">{it.unread === 1 ? '1 part of it needs' : `${it.unread} parts of it need`} a newer version of the app, which may draw {it.unread === 1 ? 'it' : 'them'} later. What {it.unread === 1 ? 'it does' : 'they do'} cannot be said here.</p>{/if}
+                  {#if noKeys(it)}<p class="text-muted-foreground text-[12px]">No buttons.</p>{/if}
+                {/if}
               </div>
             {/each}
           </div>

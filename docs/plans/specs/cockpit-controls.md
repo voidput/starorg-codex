@@ -67,6 +67,10 @@ session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and 
   empty most of the time today: it shows the ship's shields until there is a threat.
 - Missing today: a turret page with the guns large, the steps of a contract as a list, all active contracts, earlier
   sessions. First check which of them the game link and Game.log really give.
+  Built: panels *Guns by name, large*, *Threats, or the ship*, *On foot, one row*, and the `logbook` part (steps,
+  open contracts, cooldowns, earlier sessions, totals). Not given by the game: gun heat, ammunition, an
+  overheated state, the order of the steps to come, deaths and ships lost of earlier sessions, a slope for
+  ground vehicles, the daylight where you stand.
 
 ## Rules
 
