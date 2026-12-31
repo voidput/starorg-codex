@@ -23,6 +23,7 @@
 
 import { LOOK_FORMAT, LOOK_VERSION } from './builtins/_looks.ts';
 import { LOOK_FILES } from './builtins/looks.gen.ts';
+import { INSTRUMENTS } from './instrumentStyle.ts';
 import { cleanText } from './text.ts';
 
 export { LOOK_FORMAT, LOOK_VERSION };
@@ -52,6 +53,8 @@ export const MIN_ACCENTS = 2;
 export const MAX_ACCENTS = 5;
 
 export const VARIANTS = {
+  /** The form of every scale (./instrumentStyle.ts): gauges, dials, shield faces, rings, bars, tapes. */
+  instrument: INSTRUMENTS,
   bar: ['solid', 'segments'],
   gauge: ['arc', 'ring', 'segments'],
   readout: ['plain', 'boxed', 'row'],
@@ -59,7 +62,9 @@ export const VARIANTS = {
   button: ['flat', 'legend', 'pill', 'keycap'],
   tape: ['ticks', 'ladder'],
 } as const;
-export type Variants = { [K in keyof typeof VARIANTS]: (typeof VARIANTS)[K][number] };
+type AnyVariants = { [K in keyof typeof VARIANTS]: (typeof VARIANTS)[K][number] };
+/** `instrument` absent: `classic`, the drawing of looks saved before there were styles. */
+export type Variants = Omit<AnyVariants, 'instrument'> & Partial<Pick<AnyVariants, 'instrument'>>;
 
 /** Whole-number tokens and their ranges (CSS px). */
 export const RANGES = {
@@ -445,6 +450,8 @@ export function parseLook(v: unknown, opts: { textLength?: number } = {}): LookP
     button: take('variants', 'button', va, inList(VARIANTS.button), d.variants.button),
     tape: take('variants', 'tape', va, inList(VARIANTS.tape), d.variants.tape),
   };
+  const instrument = take<Variants['instrument']>('variants', 'instrument', va, inList(VARIANTS.instrument), undefined);
+  if (instrument !== undefined) look.variants = { ...look.variants, instrument };
   if (own(o, 'palette') !== undefined) {
     const pa = group('palette');
     const list = own(pa, 'accents');
@@ -521,7 +528,9 @@ export function lookToCssVars(input: Look, env: { reducedMotion?: boolean; perfo
   if (look.frame.rail_size !== undefined) v['--look-rail-size'] = `${look.frame.rail_size}px`;
   v['--look-rail-count'] = String(look.frame.rail_colors.length);
   look.frame.rail_colors.forEach((r, i) => (v[`--look-rail-${i + 1}`] = cssColour(r)));
-  for (const k of Object.keys(VARIANTS) as (keyof typeof VARIANTS)[]) v[`--look-${k}-variant`] = look.variants[k];
+  for (const k of Object.keys(VARIANTS) as (keyof typeof VARIANTS)[]) v[`--look-${k}-variant`] = look.variants[k] ?? 'classic';
+  // The ink on a tile filled with a tone (a lit lamp): black or white, whichever reads better.
+  for (const t of ['warn', 'danger'] as const) v[`--look-on-${t}`] = contrastRatio('#000000', c[t]) >= contrastRatio('#ffffff', c[t]) ? '#000000' : '#ffffff';
   if (look.palette) {
     v['--look-spread'] = look.palette.spread;
     v['--look-rows'] = look.palette.rows;

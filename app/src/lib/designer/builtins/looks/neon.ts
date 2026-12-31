@@ -16,5 +16,5 @@ export default themeLook('neon', 74, 'Neon Dusk', 'Cyan, magenta, lime and viole
   type: { face: 'jetbrains_mono', label_size: 11, value_size: 22, caps: true },
   effects: { glow: 0.5, glow_on: 'all', scan: 0, backdrop: 'grid', motion: 'fade' },
   frame: { frame: 'cut', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'flat', tape: 'ticks' },
+  variants: { instrument: 'wire', bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'flat', tape: 'ticks' },
 });

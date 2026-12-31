@@ -4,6 +4,7 @@
  * reads only the player's own items and the built-in ones), and which designs use an item. Pure;
  * node tests (tests/overlayuse.test.ts).
  */
+import { inInstrument } from './instrumentStyle.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import type { MockSignalStep } from '../contract/mock-signals.ts';
 import type { Card } from '../overlay/cards.ts';
@@ -49,7 +50,7 @@ export const sampleRules = (s: TelemetrySignals | null): RuleValues => toRuleVal
 /** The look a page is drawn in: its own, the maker's where the design follows it, the design's. */
 export function overlayLook(d: OverlayDesign, pi: number, looks: Readonly<Record<string, Look>>, maker: MakerSeen | null = null): Look {
   const own = d.pages[pi]?.look;
-  return own ? lookFor(own, looks) : ((d.follow_maker ? makerLook(maker) : null) ?? lookFor(d.look, looks));
+  return inInstrument(own ? lookFor(own, looks) : ((d.follow_maker ? makerLook(maker) : null) ?? lookFor(d.look, looks)), d.instrument);
 }
 
 /** What another one offers to copy: the panels and looks that are not the player's (content packs'), by id. */

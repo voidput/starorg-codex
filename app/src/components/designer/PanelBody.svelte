@@ -37,7 +37,7 @@
   import { BODY_SIGNALS } from '@/lib/designer/body';
   import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
   import { QT_FLOOR_PC } from '@/lib/designer/qtFloorPart';
-  import { FACE_STACK, lookToCssVars, sureColours, type Look } from '@/lib/designer/look';
+  import { FACE_STACK, lookToCssVars, parseColour, sureColours, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { defOf, originWords } from '@/lib/designer/pluginValues';
@@ -56,6 +56,7 @@
   import GaugeElement from './elements/GaugeElement.svelte';
   import TapeElement from './elements/TapeElement.svelte';
   import CompassElement from './elements/CompassElement.svelte';
+  import type { Instrument } from '@/lib/designer/instrumentStyle';
   import LampFace from './elements/LampFace.svelte';
   import LampsElement from './elements/LampsElement.svelte';
   import ShieldElement from './elements/ShieldElement.svelte';
@@ -88,6 +89,7 @@
   import { outsideOf, outsideWords, seatNow } from '@/lib/designer/seat';
   import './customPanel.css';
   import './instruments.css';
+  import './instrumentStyle.css';
   import './palette.css';
   import './jumpView.css';
 
@@ -100,7 +102,7 @@
     stale,
     input = 'pointer',
     context = null,
-    preview = false,
+    preview = false, overlay = false,
     performance = false,
     scale = 1,
     own = 1,
@@ -123,7 +125,7 @@
     stale: boolean;
     input?: InputKind;
     context?: FollowPage | null;
-    preview?: boolean;
+    /** Drawn as on a stream or over the game: nothing under a bare panel. */ overlay?: boolean; preview?: boolean;
     /** The overlay's performance mode: effects and backdrops off. */
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
@@ -183,6 +185,8 @@
   /** Names too long for a wide face in this panel: its body is set in the plain one. */
   const plain = $derived(namesTight(shown, w, wide, vars['--look-readout-variant']));
   const cellWide = $derived(plain ? 1 : wide);
+  /** The form of the look's scales (lib/designer/instrumentStyle.ts). */
+  const instrument = $derived((vars['--look-instrument-variant'] ?? 'classic') as Instrument);
   const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
   const title = $derived(panel.title ?? panel.name);
   /** Whose live values it shows, of every arrangement and whatever its rules show now; null: no plugin's. */
@@ -284,6 +288,7 @@
   data-glow-on={vars['--look-glow-on']}
   data-motion={vars['--look-motion']}
   data-bar={vars['--look-bar-variant']}
+  data-instrument={instrument}
   data-gauge={vars['--look-gauge-variant']}
   data-readout={vars['--look-readout-variant']}
   data-lamp={vars['--look-lamp-variant']}
@@ -295,6 +300,8 @@
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
+  data-ground={(bare && !overlay && game === null && !team.quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
+  data-black={/^#000000(ff)?$/i.test(look.colour.surface) || undefined}
   data-woke={woke || undefined}
   data-from={from ? '' : undefined}
 >
@@ -325,17 +332,17 @@
           {:else if e.kind === 'bar'}
             <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'gauge'}
-            <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} />
+            <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} />
           {:else if e.kind === 'tape'}
-            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} labelPx={typeOf(e).label} />
+            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} {instrument} flip={e.at[0] === 0 && e.at[2] < 24} labelPx={typeOf(e).label} />
           {:else if e.kind === 'compass'}
-            <CompassElement el={e} r={b.r} def={b.def} wrong={b.wrong} />
+            <CompassElement el={e} r={b.r} def={b.def} wrong={b.wrong} {instrument} />
           {:else if e.kind === 'lamp'}
             <LampFace label={e.label ?? e.signal.split('.').at(-1) ?? ''} icon={e.icon} map={e.map} r={b.r} def={b.def} tone={toneFor(b.r, undefined, b.def)} wrong={b.wrong} />
           {:else if e.kind === 'lamps'}
             <LampsElement el={e} {values} wide={cellWide} />
           {:else if e.kind === 'shield'}
-            <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} {values} />
+            <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} {values} {instrument} />
           {:else if e.kind === 'spark'}
             {#if spark}{@render spark(e, b.wrong || !b.def)}{:else}<MissingFace r={{ t: 'na' }} />{/if}
           {:else if e.kind === 'timer'}
@@ -365,9 +372,9 @@
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
-            <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} wide={cellWide} />
+            <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'dial'}
-            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {instrument} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'steps'}
             <StepsElement el={e} {values} {rule} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'progress'}
@@ -379,7 +386,7 @@
           {:else if e.kind === 'clock'}
             <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'ship'}
-            <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
+            <ShipElement el={e} {instrument} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'body'}
             <BodyElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'jump_view'}

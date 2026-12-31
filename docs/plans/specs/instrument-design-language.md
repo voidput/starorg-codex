@@ -2,7 +2,7 @@
 title: "StarOrg Instrument Design Language: overlays and MFD craft"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # StarOrg Instrument Design Language: overlays and MFD craft
@@ -76,7 +76,22 @@ Built directly on `local/2.2`'s look token system (`--look-*`), WCAG 2.2 AA cont
   - `ArrangeBar` / `ArrangeLayer` (Build on screen): inline Look / Ship maker switcher directly in
     the live toolbar with full undo/redo history.
 
-## 3. Next phase (future follow-up)
+## 3. Ten instrument styles (2.3)
+
+- `lib/designer/instrumentStyle.ts` draws a scale "from here to there" in a style: the track is 0..1, a
+  level 0..v, a caution zone the part it covers. Gauge, dial, shield, ship, rings and compass use it;
+  bars are cut to the same form in `instrumentStyle.css`. A level above empty always lights a mark.
+- `variants.instrument` on a look (absent: `classic`), `hints.instrument` on a design and `instrument` on
+  an overlay (over any look: `inInstrument`).
+- Speed and altitude walls: a tall `tape` stands up in every look, its marks on the outer edge (mirrored at
+  the left of a panel), its value the largest text. Panels `builtin-speed-wall`, `builtin-altitude-wall`,
+  `builtin-speed-altitude-walls`.
+- Quiet cruise: healthy shield faces in `--cp-calm`, switches that are on tinted, faultless lamps muted;
+  danger lamps solid with black or white ink, whichever reads better (`--look-on-danger`).
+- Open: caution against accent under colour blindness (Phosphor, MISC, Banu, Drake), and the maker frames
+  `maker-theme.md` describes but nothing draws yet.
+
+## 4. Next phase (future follow-up)
 
 - Live flight-input visualizer elements (`stick_pad` 2D XY grid, `strafe_pad`, `keycap_cluster`)
   once live HID/axis input streaming is exposed to the overlay bridge.

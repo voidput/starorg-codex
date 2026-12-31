@@ -16,6 +16,6 @@ export default makerLook(
     type: { face: 'jetbrains_mono', label_size: 13, value_size: 22, caps: true },
     effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },
     frame: { frame: 'elbow', title_at: 'bar', rail: 'right', rail_colors: [dim(0.55), C, dim(0.3), dim(0.75)], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'segments', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ticks' },
+    variants: { instrument: 'scope', bar: 'segments', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ticks' },
   },
 );

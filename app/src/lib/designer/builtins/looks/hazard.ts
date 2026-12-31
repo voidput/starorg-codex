@@ -16,5 +16,5 @@ export default themeLook('hazard', 73, 'Hazard Yard', 'Yellow, white and slate, 
   type: { face: 'barlow_condensed', label_size: 15, value_size: 28, caps: true },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
   frame: { frame: 'box', title_at: 'bar', rail: 'right', rail_colors: ['#ffd21f', '#2a3037', '#ffd21f', '#2a3037', '#ffd21f', '#2a3037'], rail_marks: 'off', frame_marks: 'off', edge_double: 'off', rail_size: 8 },
-  variants: { bar: 'segments', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ladder' },
+  variants: { instrument: 'blade', bar: 'segments', gauge: 'segments', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ladder' },
 });

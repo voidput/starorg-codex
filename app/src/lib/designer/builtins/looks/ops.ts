@@ -22,5 +22,5 @@ export default builtinLook('ops', 50, 'Operations', 'Operations board: cyan, ora
   type: { face: 'inter', label_size: 11, value_size: 20, caps: true },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'dots', motion: 'fade' },
   frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'segments', gauge: 'arc', readout: 'boxed', lamp: 'tile', button: 'flat', tape: 'ticks' },
+  variants: { instrument: 'tick', bar: 'segments', gauge: 'arc', readout: 'boxed', lamp: 'tile', button: 'flat', tape: 'ticks' },
 });

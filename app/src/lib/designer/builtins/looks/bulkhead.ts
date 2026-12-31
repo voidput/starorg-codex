@@ -22,5 +22,5 @@ export default builtinLook('bulkhead', 60, 'Bulkhead', 'Cut corners, double oran
   type: { face: 'orbitron', label_size: 12, value_size: 24, caps: true },
   effects: { glow: 0.6, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'slide' },
   frame: { frame: 'cut', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'on' },
-  variants: { bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ticks' },
+  variants: { instrument: 'slab', bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ticks' },
 });

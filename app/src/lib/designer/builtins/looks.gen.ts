@@ -30,6 +30,8 @@ import f_maker_origin from './looks/maker-origin.ts';
 import f_maker_rsi from './looks/maker-rsi.ts';
 import f_neon from './looks/neon.ts';
 import f_night from './looks/night.ts';
+import f_oled from './looks/oled.ts';
+import f_oled_colour from './looks/oled-colour.ts';
 import f_ops from './looks/ops.ts';
 import f_pennant from './looks/pennant.ts';
 import f_phosphor from './looks/phosphor.ts';
@@ -69,6 +71,8 @@ export const LOOK_FILES: readonly BuiltinLook[] = [
   f_maker_rsi,
   f_neon,
   f_night,
+  f_oled,
+  f_oled_colour,
   f_ops,
   f_pennant,
   f_phosphor,

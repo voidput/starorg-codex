@@ -80,8 +80,10 @@ The panel editor has three columns:
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
-  its 24 by 24 grid. Drag an element to move it, drag its corner to resize; a drop onto another
-  element snaps back. With the keyboard: Tab to an element, arrows move it one cell, Shift and
+  its 24 by 24 grid. Drag an element to move it, drag a side or corner to
+  resize: its neighbours make room, and it stops where they have no more to give; a move onto another
+  element snaps back. The bar under the canvas makes it taller or lower (double-click: fit the window),
+  **Wide canvas** gives it the whole width; both are kept, for the screen and overlay editors too. With the keyboard: Tab to an element, arrows move it one cell, Shift and
   arrows resize, Delete removes it, Escape lets go. Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and
   redo, 50 steps. Under the canvas: what drives the drawing (sample data for a chosen activity,
   or live data; the look; the screen; touch, pointer or view only), the element list (select and
@@ -229,6 +231,8 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 | Quarry | moss, terracotta and bone, titles on tabs |
 | Floe | ice blue, orange and white, wide header bands |
 | Forge | orange, steel and brass, brackets |
+| OLED Black | true black (those pixels are off), dimmed white only, thin outlines, nothing glows or moves |
+| OLED Colour | the same black with outlines in blue, violet and pink |
 | Night Watch | dim and calm, for a dark room |
 | Chart Room | the light one: navy, teal and plum on paper |
 | Beacon | the highest contrast and the largest type |
@@ -252,6 +256,33 @@ a see-through background keeps 60 % unless you turn that floor off. A failure is
 tokens that cause it, and **Save** waits until none is left. Effects are off under the system's
 reduced motion setting. Each accent needs 3:1 on the surface.
 
+### Instruments
+
+The form of a look's scales is a choice of its own, `instrument` among its variants: gauges, dials,
+shield faces, rings of levels, bars, the compass and the tapes of a look all share it.
+
+| Instruments | Form |
+|---|---|
+| Needle | a pointer over a fine rim |
+| Blade | slanted cuts, stacked shield plates |
+| Hairline | one thin line and a bead |
+| Tick | fine marks, close together |
+| Scope | rows of dots |
+| Petal | rounded seeds |
+| Slab | a few big blocks |
+| Orbit | two rails and a bead between them |
+| Claw | a wedge that grows |
+| Wire | outlines only |
+
+Every built-in look names one. A look saved before 2.3 has none and keeps
+the forms it had (`classic`); a tall, narrow tape stands up in every look.
+A screen design and an overlay can have their own under **Instruments**: it goes over whatever theme
+is on, whose colours, type and frames stay. So one design works in every theme, and one theme with
+every form of instrument.
+
+What is well is quiet: healthy shields are a calm grey, a switch that is on is tinted with a lit
+edge, and lamps without a fault step back. Colour starts at caution; a lamp in danger is a solid tile.
+
 ## Screens
 
 A screen design is a named set of pages (8 at most, 24 panels a page) for one screen. Each has the
@@ -263,7 +294,9 @@ The design editor puts panels (built-in, yours and your packs') on a page of 24 
 click one in the **Panels** column, or drag it onto the page. The column groups them by what they show,
 and has a search, an order and filters ([Finding a panel](#finding-a-panel)). Like
 panels, each screen shape has its own arrangement, automatic (reflowed from the nearest one)
-until you customise it; a panel may be left out of a shape and put back. **On each screen**
+until you customise it; a panel may be left out of a shape and put back. Drag a panel's side or corner
+to size it: the panels in its way give up size first and then move along, so a full page can be
+rearranged; it stops at the panel's own least and largest size. **On each screen**
 previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
 **Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
 

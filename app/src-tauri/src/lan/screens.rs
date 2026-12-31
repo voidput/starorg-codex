@@ -190,6 +190,7 @@ const FIELDS: &[&str] = &[
     "shape",
     "look",
     "follow_maker",
+    "instrument",
     "pages",
     "panels",
     "panel",
@@ -295,8 +296,19 @@ const NODES_MAX: usize = 60_000;
 /// Fields whose value is one of the page's own words or ids, never a text: anything else in one
 /// is left out here, before the page's parser looks the word up.
 const WORDS: &[&str] = &[
-    "kind", "format", "made_for", "shape", "look", "icon", "style", "tone", "align", "role", "dir",
+    "kind",
+    "format",
+    "made_for",
+    "shape",
+    "look",
+    "icon",
+    "style",
+    "tone",
+    "align",
+    "role",
+    "dir",
     "edge",
+    "instrument",
 ];
 /// The user's words on a panel. What the user called a log watch stays on the PC, as its values
 /// do, so these are left out where a watch is bound ([`names_watch`]).

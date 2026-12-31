@@ -19,6 +19,7 @@
  * throws when a field is dropped or changed, or when the parser asks for one a table lacks.
  * Erasable TypeScript only, so plain `node` runs it (type stripping).
  */
+import { INSTRUMENTS } from '../src/lib/designer/instrumentStyle.ts';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -209,7 +210,7 @@ export const DESIGN: Fields = {
   id: { t: 'id', about: 'Any; the app gives its own.', ex: 'd0' },
   name: req(text(MAX_NAME)),
   made_for: oneOf(INPUT_KINDS, 'A hint only.'),
-  hints: req(object({ shape: oneOf(SHAPES), look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' }, follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true } })),
+  hints: req(object({ shape: oneOf(SHAPES), look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' }, follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true } , instrument: oneOf(INSTRUMENTS.filter((x) => x !== 'classic'), 'The form of its scales (gauges, bars, shields, tapes) over any look. Left out: the look\'s own.') })),
   pages: req(list(MAX_PAGES, {
     id: { t: 'id', ex: 'page-1' },
     name: req(text(MAX_NAME)),
@@ -230,6 +231,7 @@ export const OVERLAY: Fields = {
   h: { ...int(CANVAS_H[0], CANVAS_H[1]), ex: 1080 },
   look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' },
   follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true },
+  instrument: oneOf(INSTRUMENTS.filter((x) => x !== 'classic'), 'The form of its scales, over any look.'),
   crime_stat: bool('Only the player turns this on; not in a shared file.'),
   sound: bool('Only the player turns this on; not in a shared file.'),
   pages: req(list(MAX_OVERLAY_PAGES, {
@@ -534,7 +536,7 @@ export function guide(): Record<string, unknown> {
         size: `A page cell of a panel's own size is about 50 px on a 1920 by 1080 canvas: a panel of 8 by 6 cells is ${[partSize({ w: 1920, h: 1080 }, [8, 6])].map((s) => `w ${s.w}, h ${s.h}`)[0]}.`,
         logic: `Page logic as for a design: the first rule that holds picks the page, else default. Pages and parts come and go in ${EFFECT_MS} ms, or at once where the PC asks for less motion.`,
         advice: [
-          'Leave the picture free: the middle and the lower middle belong to the game. Little and in the corners reads best.',
+          'Leave the middle and the lower middle free. Little and in the corners reads best.',
           `Keep ${safePx({ w: 1920, h: 1080 })} px (3 % of the shorter side) from every edge.`,
           'Everybody who watches reads it. Values that name the player are never sent; CrimeStat and sounds stay off until the player turns them on.',
           'Nothing presses on a stream: buttons are drawn as lamps, so take panels that show values.',
@@ -542,13 +544,13 @@ export function guide(): Record<string, unknown> {
         ],
         game_advice: [
           'The canvas is the monitor\'s pixels, so a part is where it is drawn: x 0.02 on a 5120 wide canvas is 102 px from the edge.',
-          'Keep the middle free (about the centre 30 % across and 40 % down): aim, landing and what is ahead are there. Keep clear of the game\'s own HUD: the visor and the ship\'s screens in the lower middle and the chat and notices at the left and the top. The sides between them are best.',
-          'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so on a 4K or ultrawide canvas parts read as on a 1080 p screen. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Make its box larger or smaller by the same factor.',
+          'Keep the middle free (about the centre 30 % across and 40 % down): aim, landing and what is ahead are there. Keep clear of the game\'s own HUD: the visor and the ship\'s screens in the lower middle and the chat and notices at the left and the top. The sides are best.',
+          'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so parts read the same on 4K. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Size its box by the same factor.',
           `Keep 3 % of the shorter side from every edge: ${safePx({ w: 1920, h: 1080 })} px on 1080, ${safePx({ w: 3840, h: 2160 })} px on 2160.`,
-          'Six parts a page or fewer, few and large; give the rest a show rule (in a ship, on foot, an alert, fuel low) or a page of its own with page logic.',
+          'Six parts a page or fewer, large; give the rest a show rule or a page of its own with page logic.',
           'Parts only over the game: the team panels (builtin-party, builtin-party-compact, builtin-party-strip, builtin-my-squad, builtin-fleet, builtin-called-target, builtin-need-help, or a panel with a party, squad, fleet, target or help element). On a stream and on the LAN view they are never drawn. They are empty until the player turns on "See my team" in a relay room, and the app offers them in its parts lists only while the player is in a relay room (the Navigation parts only while Navigation is on); a design may still hold them. hide_me on a party element leaves the player\'s own row out; squads, my_squad_first and my_squad_only group it by the room\'s squads.',
           'CrimeStat and alert sounds stay the player\'s switches, on the Game overlay page: leave crime_stat and sound out.',
-          'design_draft answers with advice for the game (a part over the centre or at the edge, text too small, too many parts): follow it unless the player wants otherwise. Then look at design_picture: a large canvas comes out smaller there, so judge the places, not the type.',
+          'design_draft answers with advice for the game: follow it unless the player wants otherwise. Then look at design_picture for the places, not the type size.',
           'Only the player saves it, shows it over the game and arranges it on the monitor: design_draft_status says how.',
         ],
         game_example: GAME_EXAMPLE,

@@ -14,6 +14,7 @@
  *
  * Pure; node tests (tests/designerdrafts.test.ts).
  */
+import { INSTRUMENT_WORDS, type Instrument } from './instrumentStyle.ts';
 import type { CockpitObject } from '../contract/cockpit';
 import type { DesignDraft, DesignDraftKind, DesignDraftPart } from '../contract/designDrafts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
@@ -467,11 +468,13 @@ function lookLines(a: Look, b: Look): string[] {
 }
 
 /** What a change of a stream overlay changes; its pages by name first, then by place. */
+const styleWord = (v?: Instrument): string => (v && v !== 'classic' ? INSTRUMENT_WORDS[v][0] : "the theme's");
 function overlayLines(cur: OverlayDesign, d: OverlayDesign, nameOf: (ref: string) => string, lookName: (ref: string) => string, panels: Readonly<Record<string, { panel: Panel }>>): string[] {
   const out: string[] = [];
   if (cur.name !== d.name) out.push(`Name: "${cur.name}" becomes "${d.name}"`);
   if (cur.w !== d.w || cur.h !== d.h) out.push(`Size: ${cur.w} x ${cur.h} becomes ${d.w} x ${d.h}`);
   if (cur.look !== d.look) out.push(`Look: ${lookName(cur.look)} becomes ${lookName(d.look)}`);
+  if (cur.instrument !== d.instrument) out.push(`Instruments: ${styleWord(cur.instrument)} become ${styleWord(d.instrument)}`);
   if (!!cur.follow_maker !== !!d.follow_maker) out.push(d.follow_maker ? 'Follows the colours of the ship you fly' : 'No longer follows the colours of the ship you fly');
   const left = [...cur.pages];
   for (const [i, p] of d.pages.entries()) {
@@ -516,6 +519,7 @@ export function draftChanges(res: ImportResult, l: LoadedLayouts, panels: Readon
     if (cur.name !== d.name) out.push(`Name: "${cur.name}" becomes "${d.name}"`);
     if (cur.hints.shape !== d.hints.shape) out.push(`Shape: ${SHAPE_LABEL[cur.hints.shape]} becomes ${SHAPE_LABEL[d.hints.shape]}`);
     if (cur.hints.look !== d.hints.look) out.push(`Look: ${lookName(cur.hints.look)} becomes ${lookName(d.hints.look)}`);
+    if (cur.hints.instrument !== d.hints.instrument) out.push(`Instruments: ${styleWord(cur.hints.instrument)} become ${styleWord(d.hints.instrument)}`);
     if (!!cur.hints.follow_maker !== !!d.hints.follow_maker) out.push(d.hints.follow_maker ? 'Follows the colours of the ship you fly' : 'No longer follows the colours of the ship you fly');
     // Pages by name first (a shared file numbers them again), then by place.
     const left = [...cur.pages];

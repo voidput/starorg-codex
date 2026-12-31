@@ -16,5 +16,5 @@ export default themeLook('reef', 72, 'Reef', 'Deep water: teal, coral, sand and 
   type: { face: 'inter', label_size: 12, value_size: 24, caps: false },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },
   frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'solid', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'pill', tape: 'ticks' },
+  variants: { instrument: 'petal', bar: 'solid', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'pill', tape: 'ticks' },
 });

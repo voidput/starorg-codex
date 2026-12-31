@@ -16,5 +16,5 @@ export default themeLook('night', 78, 'Night Watch', 'Low red, ochre and stone f
   type: { face: 'inter', label_size: 12, value_size: 22, caps: false },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
   frame: { frame: 'underline', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-  variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ticks' },
+  variants: { instrument: 'hairline', bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ticks' },
 });

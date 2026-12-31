@@ -314,7 +314,7 @@
       <section class="dz-box grid grid-cols-2 gap-2 p-3" aria-labelledby="{uid}-g-var">
         <h3 id="{uid}-g-var" class="col-span-full text-[13px] font-semibold">Variants</h3>
         {#each Object.keys(VARIANTS) as k (k)}
-          {@render choose(`${uid}-v-${k}`, k[0]!.toUpperCase() + k.slice(1), look.variants[k as keyof typeof VARIANTS], VARIANTS[k as keyof typeof VARIANTS], (v) => set('variants', k as keyof typeof VARIANTS, v))}
+          {@render choose(`${uid}-v-${k}`, k[0]!.toUpperCase() + k.slice(1), look.variants[k as keyof typeof VARIANTS] ?? 'classic', VARIANTS[k as keyof typeof VARIANTS], (v) => set('variants', k as keyof typeof VARIANTS, v))}
         {/each}
       </section>
     </div>

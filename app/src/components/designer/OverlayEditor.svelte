@@ -7,6 +7,8 @@
    * moment you pick. Undo and redo, 50 steps; Save goes through the designer store. A picture to
    * line things up with stays in this window's memory: never saved, never served.
    */
+  import StageGrip from './StageGrip.svelte';
+  import { stage } from '@/lib/designer/stageSize.svelte';
   import { onDestroy, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -28,6 +30,8 @@
   import CanvasSize from './CanvasSize.svelte';
   import CockpitPicker from './CockpitPicker.svelte';
   import LookOptions from './LookOptions.svelte';
+  import InstrumentOptions from './InstrumentOptions.svelte';
+  import { parseInstrument } from '@/lib/designer/instrumentStyle';
   import OverlayCanvas from './OverlayCanvas.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
   import OverlayPartsList from './OverlayPartsList.svelte';
@@ -106,6 +110,8 @@
   let status = $state.raw<OverlayStatus | null>(null);
   let canvas = $state<OverlayCanvas | null>(null);
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
+  /** What the canvas may take: the height the player dragged, or what fits the window. */
+  const stageH = $derived(stage.h ?? Math.max(260, Math.min(900, Math.round(winH * (stage.wide ? 0.68 : 0.58)))));
 
   const page = $derived(d.pages[Math.min(pi, d.pages.length - 1)]!);
   const at = $derived(d.pages.indexOf(page));
@@ -362,7 +368,7 @@
     <Button size="sm" variant="ghost" disabled={d.pages.length >= MAX_OVERLAY_PAGES} onclick={() => { commit(duplicateOverlayPage(d, at), 'Page duplicated.'); pi = at + 1; selected = null; }}><Copy aria-hidden="true" /> Duplicate page</Button>
   </div>
 
-  <div class="dz-shell">
+  <div class="dz-shell" data-wide={stage.wide || undefined}>
     <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
       <OverlayPartsList list={offered.offered} foot={offered.foot} place="overlay" headingId="{uid}-cat-h" hint="Click to add, or drag onto the canvas. A button draws as its lamp: nothing on a stream presses." ongrab={grab} onpick={(it) => (dragged ? (dragged = false) : add(it))} />
     </aside>
@@ -408,11 +414,12 @@
         {picture}
         {backdrop}
         {zones}
-        maxHeight={Math.max(260, Math.min(720, Math.round(winH * 0.58)))}
+        maxHeight={stageH}
         onselect={(s) => (selected = s)}
         onplace={place}
         onremove={takeOff}
       />
+      <StageGrip height={stageH} />
       {#if covering.length}<p class="text-muted-foreground text-[12px]" role="status" data-cockpit-covered>Over the cockpit's own instruments: {covering.join(', ')}.</p>{/if}
       <p class="sr-only" aria-live="polite">{say}</p>
       <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The backdrop is not part of the overlay: that area is see-through on stream and over the game.`}</p>
@@ -441,6 +448,11 @@
       <input type="checkbox" class="mt-0.5" checked={!!d.follow_maker} onchange={(e) => { const { follow_maker: _f, ...rest } = d; commit(e.currentTarget.checked ? { ...rest, follow_maker: true } : rest); }} />
       <span>Follow the ship's maker<span class="text-muted-foreground block text-[11.5px]">In a ship of a maker that has a look, the pages without a look of their own are drawn in it.</span></span>
     </label>
+    <label for="{uid}-inst" class="mt-1 text-[12px] font-medium">Instruments</label>
+    <select id="{uid}-inst" class={sel} value={d.instrument ?? ''} onchange={(e) => { const { instrument: _i, ...rest } = d; const instrument = parseInstrument(e.currentTarget.value); commit(instrument ? { ...rest, instrument } : rest); }}>
+      <InstrumentOptions />
+    </select>
+    <p class="text-muted-foreground text-[11.5px]">The shape of gauges, bars, shields and scales, drawn in the colours of whatever theme is on.</p>
   </div>
   <div class="grid gap-2 border-t pt-2">
     <label class="flex items-start gap-2 text-[12.5px]">
