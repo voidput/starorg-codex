@@ -391,6 +391,7 @@ fn samples() -> Value {
         .chain(super::design_draft_live::tests::live_samples())
         .chain(super::refinery::tests::refinery_samples())
         .chain(super::timers::tests::timers_samples())
+        .chain(super::app_switches::tests::app_switch_samples())
     {
         v[k] = x;
     }
@@ -2033,7 +2034,8 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::design_drafts::{name},"))
                 || src.contains(&format!("$crate::contract::design_draft_live::{name},"))
                 || src.contains(&format!("$crate::contract::refinery::{name},"))
-                || src.contains(&format!("$crate::contract::timers::{name},")),
+                || src.contains(&format!("$crate::contract::timers::{name},"))
+                || src.contains(&format!("$crate::contract::app_switches::{name},")),
             "{name} missing from contract_handler!"
         );
     }

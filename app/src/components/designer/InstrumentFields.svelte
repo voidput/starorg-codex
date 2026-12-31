@@ -17,6 +17,7 @@
   import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
   import { defOf } from '@/lib/designer/pluginValues';
   import { signalWords } from '@/lib/designer/catalog';
+  import { SWITCH_ABOUT, SWITCH_IDS, SWITCH_LABEL } from '@/lib/designer/appSwitch';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
@@ -270,6 +271,10 @@
 {:else if el.kind === 'sounds'}
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">On, Critical only or Off for the alert sounds of this PC. On and Critical only also turn on In app + sound. Alerts still show while it is off. A paired device shows it but cannot change it.</p>
+{:else if el.kind === 'app_switch'}
+  {@render choose(`${uid}-switch`, 'Turns on and off', el.switch, SWITCH_IDS, (v) => v && onpatch({ switch: v }), SWITCH_LABEL, 'Pick one')}
+  {@render choose(`${uid}-icon`, 'Icon', el.icon, ICONS, (v) => onpatch({ icon: v }), {}, 'Default')}
+  <p class="text-muted-foreground text-[11.5px]">{SWITCH_ABOUT[el.switch]} Its name and state come from the app. Nothing goes to the game. A paired device says "Set on the PC"; a stream and the game overlay leave it out.</p>
 {:else if el.kind === 'map'}
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">Opens the place of the contract you track on StarOrg Lab's map, in this PC's browser: up to three places, else its system. It never shows the place's name. Nothing goes to the game. A paired device shows it but opens nothing.</p>

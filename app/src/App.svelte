@@ -58,6 +58,9 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import '@/lib/stores/contractMap.svelte';
+  import { onSwitchAsk } from '@/lib/stores/appSwitches.svelte';
+  import { SWITCH_PLUGIN } from '@/lib/designer/appSwitch';
+  import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { keepFocus } from '@/lib/focusKeeper';
   import { whatsNew } from '@/lib/stores/whatsNew.svelte';
@@ -197,6 +200,22 @@
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
   onMount(() => drafts.start());
+  // A cockpit's app switch that asks first (Rust brought this window to the front): the same
+  // question as the app's own switch. Nothing was changed yet, and closing it changes nothing.
+  onMount(() =>
+    onSwitchAsk(({ id, on }) => {
+      if (id === 'relay') return void (on && relay.askStart());
+      const plugin = SWITCH_PLUGIN[id];
+      if (!plugin) return;
+      void plugins.ensure().then(() => {
+        const p = plugins.rows.find((x) => x.id === plugin);
+        if (!p) return;
+        app.go('settings');
+        settingsNav.openPlugin(plugin);
+        void pluginSwitch.set(p, on);
+      });
+    }),
+  );
   onMount(() => refinery.watch());
   // Alert sounds: speech voices warmed, and the audio kept running while a stream runs with
   // sound chosen (a tap or key, focus, visibility, a device change), as the display window does.

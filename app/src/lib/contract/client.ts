@@ -23,6 +23,7 @@ import type { SettingsBackupCommandMap } from './settingsbackup';
 import type { TradeLogCommandMap } from './tradelog';
 import type { RefineryCommandMap } from './refinery';
 import type { TimersCommandMap } from './timers';
+import type { AppSwitchAsk, AppSwitchCommandMap } from './appSwitches';
 import type { PacksCommandMap } from './packs';
 import type { DesignDraftCommandMap, DesignDraftCommentsEvent, DesignDraftDisplayEvent } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
@@ -54,7 +55,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, AppSwitchCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -560,6 +561,8 @@ export const COMMANDS = [
   'refinery_orders_save',
   'timers_get',
   'timers_change',
+  'app_switches_get',
+  'app_switch_set',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -617,6 +620,8 @@ export interface Transport {
   onHotkeys(cb: (s: HotkeysStatus) => void): Promise<() => void>;
   /** A global key was pressed whose action this window carries out. */
   onHotkey(cb: (a: HotkeyAction) => void): Promise<() => void>;
+  /** The main window: a cockpit's switch needs its question asked here. */
+  onAppSwitchAsk(cb: (a: AppSwitchAsk) => void): Promise<() => void>;
   /** Subscribe to "a timer changed in some window" (no payload; read them again). */
   onTimers(cb: () => void): Promise<() => void>;
   /** Subscribe to the hangar and zone timers' alerts as they come due (no stream needed). */
@@ -726,6 +731,10 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onHotkey(cb) {
       return listen<HotkeyAction>('hotkey', (ev) => cb(ev.payload));
+    },
+    async onAppSwitchAsk(cb) {
+      // appSwitches.ts `APP_SWITCH_ASK_EVENT` (not imported: appSwitches.ts imports this module).
+      return listen<AppSwitchAsk>('app-switch-ask', (ev) => cb(ev.payload));
     },
     async onGameOverlayPage(cb) {
       return listen<unknown>('game-overlay-page', (ev) => cb(ev.payload));

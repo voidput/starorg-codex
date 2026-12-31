@@ -79,7 +79,8 @@ const EVERY_KIND = [
   { kind: 'page', at: [20, 12, 4, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
   { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
-  { kind: 'map', at: [16, 16, 4, 4], label: 'Go there' },
+  { kind: 'map', at: [16, 16, 2, 4], label: 'Go there' },
+  { kind: 'app_switch', at: [18, 16, 2, 4], switch: 'alert_sounds', icon: 'bell', size: 'l' },
   { kind: 'emotes', at: [20, 16, 4, 4] },
   { kind: 'nav_strip', at: [0, 6, 2, 2], size: 'l' },
   { kind: 'nav_radar', at: [2, 6, 1, 2] },
@@ -96,8 +97,8 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 44 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 44);
+test('all 45 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 45);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

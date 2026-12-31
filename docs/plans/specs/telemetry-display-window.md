@@ -342,6 +342,19 @@ centred), so this stays simple:
   from Rust (`telemetry_display_mode`), never by a webview permission. `default.json` is unchanged (main keeps `core:default` only). A
   test pins both.
 - Zoom is set from Rust; the webview has no zoom permission.
+- App switches ([cockpit-controls.md](cockpit-controls.md)): a display may call `app_switches_get` and
+  `app_switch_set { id, on }` over a closed list, and still none of the commands behind them
+  (`set_relay_settings`, `plugin_set_enabled`, `game_overlay_set`, `overlay_configure`). The answer holds a name,
+  a state and a short reason: no address, password or account. Starting the relay, and a plugin that needs
+  a yes or setup, change nothing: Rust shows the main window and sends it `app-switch-ask`.
+
+## Header row
+
+`headers: { default?, by_window? }` in the cockpit layouts file: the id of the panel drawn above every page,
+for all displays, and per window (`display`, `display-2`..., `main`, `device`) another one or `null` for none.
+Absent: no header, as before. `DesignViewer.svelte` draws it under the page tabs (`HeaderRow.svelte`), never on the
+Live telemetry page; the display's own bar stays above it. A panel that is gone is no header
+(`lib/designer/headers.ts`).
 
 ## Tests and checks
 

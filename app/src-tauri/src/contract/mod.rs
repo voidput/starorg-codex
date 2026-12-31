@@ -11,6 +11,7 @@
 //! Command names are snake_case and take one argument named `req` (or none), so the TS client
 //! is a straight `invoke(name, { req })`.
 
+pub mod app_switches;
 pub mod assets;
 pub mod cockpit;
 pub mod design_draft_live;
@@ -1031,6 +1032,8 @@ macro_rules! contract_handler {
             $crate::contract::refinery::refinery_orders_save,
             $crate::contract::timers::timers_get,
             $crate::contract::timers::timers_change,
+            $crate::contract::app_switches::app_switches_get,
+            $crate::contract::app_switches::app_switch_set,
         ]
     };
 }
@@ -1410,6 +1413,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "refinery_orders_save",
     "timers_get",
     "timers_change",
+    "app_switches_get",
+    "app_switch_set",
 ];
 
 #[cfg(test)]

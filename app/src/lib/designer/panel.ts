@@ -48,6 +48,7 @@ import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
 import { MAX_TIMER_ROWS, TIMERS_SIGNALS } from './timersPart.ts';
 import { DAYLIGHT_SIGNALS } from './daylightPart.ts';
 import { QT_FLOOR_PC, QT_FLOOR_SIGNALS } from './qtFloorPart.ts';
+import { SWITCH_IDS, type SwitchId } from './switchIds.ts';
 import { cleanText } from './text.ts';
 
 export const PANEL_FORMAT = 'starorg-codex-panel';
@@ -75,7 +76,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -96,7 +97,7 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'app_switch'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -393,6 +394,13 @@ export interface SoundsEl extends Base {
   kind: 'sounds';
   label?: string;
 }
+/** One part of the app on or off (appSwitch.ts). Its name and state come from the app, never from here; it sends nothing to the game, and no rule presses it. */
+export interface AppSwitchEl extends Base {
+  kind: 'app_switch';
+  switch: SwitchId;
+  icon?: IconName;
+  size?: TextSize;
+}
 /** The tracked contract's place on StarOrg Lab's map, without its name (contractMap.ts). It sends nothing to the game. */
 export interface MapEl extends Base {
   kind: 'map';
@@ -417,7 +425,7 @@ export interface EmotesEl extends Base {
   kind: 'emotes';
 }
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | EmotesEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | EmotesEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -579,7 +587,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1033,7 +1041,9 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     return null;
   }
   const kindRaw = own(o, 'kind');
-  const kind = oneOf(kindRaw, ELEMENT_KINDS);
+  const known = oneOf(kindRaw, ELEMENT_KINDS);
+  // A switch of a later version is kept as a kind it does not know is, not lost with the next save.
+  const kind = known === 'app_switch' && !oneOf(own(o, 'switch'), SWITCH_IDS) ? null : known;
   if (!kind) {
     const wanted = typeof kindRaw === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(kindRaw) ? kindRaw : '?';
     note(ctx, 'newer', `kind:${wanted}@${path}`, () => ctx.newer.push({ path, what: 'kind', name: wanted }));
@@ -1246,6 +1256,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     }
     case 'sounds':
       return set({ kind, ...base } as SoundsEl, { label: label() });
+    case 'app_switch':
+      return set({ kind, ...base, switch: oneOf(own(o, 'switch'), SWITCH_IDS)! } as AppSwitchEl, { icon: icon(o, path, ctx) });
     case 'map':
       return set({ kind, ...base } as MapEl, { label: label() });
     case 'party':
@@ -1619,11 +1631,11 @@ function onlyPcWords(els: readonly Element[]): boolean {
 /**
  * Drawn without its title and plate: page keys alone, or a message line or team parts (they have their
  * own plates) given no title, or a line of this PC's own values one row high given none (the place
- * beside the warning line): a head would take the whole row.
+ * beside the warning line) or with app switches in it (a header row): a head would take the whole row.
  */
 export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel, 'size'>>): boolean {
   if (!p.elements.length) return false;
-  if (!p.title && p.size?.default[1] === 1 && onlyPcWords(p.elements)) return true;
+  if (!p.title && p.size?.default[1] === 1 && (onlyPcWords(p.elements) || p.elements.some((e) => e.kind === 'app_switch'))) return true;
   return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
 }
 
@@ -1666,6 +1678,7 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'page':
       case 'sounds':
+      case 'app_switch':
       case 'map':
       case 'emotes':
         break;

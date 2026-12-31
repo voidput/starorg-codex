@@ -29,6 +29,12 @@ const three = ([a, b, c]: readonly [Key, Key, Key], y: number): Element[] => [
 ];
 /** A key without its icon: in a phone's narrow cell the icon and a second line would push the name out. */
 const plain = ({ icon: _, ...k }: Key): Key => k;
+/** What the app does, one key each, then the time and the place. */
+const HEADER: Element[] = [
+  ...(['telemetry', 'alert_sounds', 'game_overlay', 'page_follow', 'relay'] as const).map((s, i): Element => ({ kind: 'app_switch', at: [i * 3, 0, 3, 24], switch: s })),
+  { kind: 'clock', at: [15, 0, 3, 24] },
+  { kind: 'readout', at: [18, 0, 6, 24], signal: 'pc.place', label: 'Place' },
+];
 const heading = (text: string, at: Rect): Element => ({ kind: 'text', at, text, role: 'title' });
 
 const gear = key('v_toggle_landing_system', 'arrow-down', 'control.gear');
@@ -79,6 +85,12 @@ export default panels({
   label: 'Controls',
   order: 90,
   panels: {
+    // The header row (lib/designer/headers.ts): listed most important first, the last go where a screen is narrow.
+    'builtin-header': {
+      name: 'Header row: app switches',
+      size: { default: [24, 1], min: [12, 1], max: [24, 2] },
+      elements: HEADER,
+    },
     'builtin-sounds': {
       name: 'Alert sounds',
       title: 'Alert sounds',

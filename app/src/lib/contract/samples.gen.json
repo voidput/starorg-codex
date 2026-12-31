@@ -135,6 +135,264 @@
     "state": "applies",
     "title": "Sample label fix"
   },
+  "app_switch_ask_event": {
+    "id": "relay",
+    "on": true
+  },
+  "app_switch_set": {
+    "outcome": "done",
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "reason": null
+      }
+    ]
+  },
+  "app_switch_set_asked": {
+    "outcome": "asked",
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "reason": null
+      }
+    ]
+  },
+  "app_switches_get": {
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "reason": null
+      }
+    ]
+  },
   "apply": {
     "backup": "20261114-213001-pre-existing",
     "backup_dir": "~/.local/share/starorg-codex/channels/inst-7f3a/LIVE/backups",

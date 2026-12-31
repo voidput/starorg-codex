@@ -32,6 +32,9 @@
   import OverlayPartsList from './OverlayPartsList.svelte';
   import PageCanvas from './PageCanvas.svelte';
   import DesignPage from './DesignPage.svelte';
+  import HeaderRow from './HeaderRow.svelte';
+  import HeaderSelect from './HeaderSelect.svelte';
+  import { defaultHeader } from '@/lib/designer/headers';
   import ShareDialog from './ShareDialog.svelte';
   import LookOptions from './LookOptions.svelte';
   import InstrumentOptions from './InstrumentOptions.svelte';
@@ -95,6 +98,11 @@
   let dupShape = $state<Shape>('tall');
   let previewInput = $state<InputKind>(untrack(() => start.made_for ?? 'pointer'));
   let canvas = $state<PageCanvas | null>(null);
+  /** The header row of all displays, over every page of the previews too. */
+  const header = $derived.by(() => {
+    const id = defaultHeader(designer.data.headers);
+    return id === null ? null : panelFor(id, designer.panels);
+  });
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
 
   const page = $derived(d.pages[Math.min(pi, d.pages.length - 1)]!);
@@ -351,6 +359,8 @@
       <section class="dz-box grid gap-2 p-2.5" aria-labelledby="{uid}-frames-h">
         <div class="flex flex-wrap items-center gap-2">
           <h3 id="{uid}-frames-h" class="flex-1 text-[13px] font-semibold">On each screen</h3>
+          <label class="text-[11.5px] font-medium" for="{uid}-header">Header row, all displays</label>
+          <HeaderSelect id="{uid}-header" class="w-52" />
           <span class="text-[11.5px] font-medium">Preview as</span>
           <Segmented ariaLabel="Preview input" size="sm" bind:value={previewInput} options={INPUT_KINDS.map((k) => ({ id: k, label: k === 'view' ? 'View' : k[0]!.toUpperCase() + k.slice(1) }))} />
         </div>
@@ -358,8 +368,9 @@
           {#each SCREEN_FRAMES as f (f.id)}
             <li class="grid gap-1">
               <div class="dz-frame" style:width="{(f.w / Math.max(f.w, f.h)) * 220}px" style:height="{(f.h / Math.max(f.w, f.h)) * 220}px">
-                <div class="origin-top-left" style:width="{f.w}px" style:height="{f.h}px" style:transform="scale({220 / Math.max(f.w, f.h)})" inert>
-                  <DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview {missing} />
+                <div class="flex origin-top-left flex-col" style:width="{f.w}px" style:height="{f.h}px" style:transform="scale({220 / Math.max(f.w, f.h)})" inert>
+                  {#if header}<HeaderRow panel={header} {look} input={previewInput} {sample} w={f.w} h={f.h} preview />{/if}
+                  <div class="min-h-0 flex-1"><DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview {missing} /></div>
                 </div>
               </div>
               <span class="text-muted-foreground text-[11px]">{f.label}</span>

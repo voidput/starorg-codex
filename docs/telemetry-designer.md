@@ -172,6 +172,17 @@ heading up (north up while it is not known). Figures worked out since your last 
 allow this PC's cockpit, or paired devices, in Settings > Add-ons > Plugins > Navigation. A stream overlay leaves
 the parts out and never gets the values.
 
+**App switch** turns one part of the app on or off, and says which it is: Live telemetry, alert sounds,
+the game overlay, the stream overlay, relay sharing, page follow, and the plugins Telemetry bridge,
+Joystick slots, Navigation, Trade log, Settings backup and Dumper's Repo. Nothing goes to the game.
+- Its name and its state come from the app. A press shows as on its way until the app has answered; if
+  it was refused the key goes back to what holds and says why.
+- Stopping is direct. Starting to share with a relay always asks in the app's main window first, and
+  so does a plugin that needs a yes or some setup.
+- **Page follow** is for that one window: off, its pages stay where they are until you turn it on again.
+- No rule and no alert can press one. A phone or tablet says *Set on the PC*; a stream and the overlay over the
+  game leave it out. A part your version does not have says *Not in this version*.
+
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
 
@@ -339,6 +350,19 @@ place, or give your copy its own look. Every ready-made design is laid out by ha
 **Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
 when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while
 you are on foot. A page with a look of its own keeps it.
+
+### The header row
+
+One panel can stand above every page of every cockpit: the **header row**. None is set at first. Choose it in
+**Cockpits > Display settings > What it shows > Header row**, or beside *On each screen* in the screen editor,
+whose previews show it.
+- **On all displays** is the one everybody gets, paired devices too. **On display 1** (2, 3...) can have the same, its own
+  or none.
+- The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow, relay sharing,
+  the time and the place. Any panel that may be one row high can be a header: make your own, or duplicate that one.
+- On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. The place is left out
+  on a device and in a window with *Place and destination* off.
+- The window's own bar (move, window mode, Close) always stays above it. If you delete the panel, there is no header.
 
 ## Notifications
 

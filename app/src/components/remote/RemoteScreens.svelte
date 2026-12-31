@@ -32,6 +32,7 @@
   import { SHAPE_LABEL, parseDesign, type Design } from '@/lib/designer/designs';
   import { emptyLayouts, loadLayouts } from '@/lib/designer/layouts';
   import { signalsForDesign } from '@/lib/designer/deviceSignals';
+  import { headerFor } from '@/lib/designer/headers';
   import { MAKER_NAME, readTheme, themeGroups, writeTheme } from '@/lib/designer/themes';
   import { THEME_MAKER } from '@/lib/designer/viewer';
   import { shapeOf } from '@/lib/designer/shapes';
@@ -103,9 +104,12 @@
   let error = $state<string | null>(null);
   let loads = 0;
   function show(d: Design) {
-    api.want(signalsForDesign(d, designer.panels, theme));
+    api.want(signalsForDesign(d, designer.panels, theme, headerFor(designer.data.headers, 'device', designer.panels)));
     design = d;
   }
+  /** What the PC sent, read as strictly as a file. */
+  const fromPc = (panels: unknown, looks: unknown, header: unknown) =>
+    loadLayouts({ state: 'ok', doc: { v: 1, rev: 0, panels, looks, layouts: [], overlays: {}, ...(typeof header === 'string' ? { headers: { default: header } } : {}) } } as unknown as CockpitLayoutsView);
   async function load(id: string | null) {
     const n = ++loads;
     design = null;
@@ -114,16 +118,20 @@
     if (id === null) return;
     const b = BUILTIN_DESIGNS.find((x) => x.design.id === id);
     if (b) {
-      designer.data = emptyLayouts();
+      // Its own panels are in the page; a header row the player set is on the PC. An older PC, or no answer: none.
+      const h = await api.header().catch(() => null) as { header?: unknown; panel?: unknown } | null;
+      if (n !== loads) return;
+      const id = typeof h?.header === 'string' ? h.header : null;
+      designer.data = id ? fromPc(h?.panel ? { [id]: h.panel } : {}, {}, id) : emptyLayouts();
       show(b.design);
       return;
     }
     try {
-      const v = (await api.one(id)) as { design?: unknown; panels?: unknown; looks?: unknown } | null;
+      const v = (await api.one(id)) as { design?: unknown; panels?: unknown; looks?: unknown; header?: unknown } | null;
       if (n !== loads) return;
       const d = parseDesign(v?.design);
       if (!d) throw new Error('This screen could not be read.');
-      designer.data = loadLayouts({ state: 'ok', doc: { v: 1, rev: 0, panels: v?.panels ?? {}, looks: v?.looks ?? {}, layouts: [], overlays: {} } } as unknown as CockpitLayoutsView);
+      designer.data = fromPc(v?.panels ?? {}, v?.looks ?? {}, v?.header);
       show(d.design);
     } catch (e) {
       if (n !== loads) return;

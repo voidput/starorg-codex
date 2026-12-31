@@ -3708,6 +3708,73 @@ fn a_screen_travels_with_what_it_uses_and_nothing_else_of_the_file() {
     assert_eq!(d.call("cockpit_screens", &json!([])).status, 400);
 }
 
+/// The header row goes with the screen, its switches as words only: a device never learns a state.
+#[test]
+fn a_device_gets_the_header_row_set_for_it_and_no_switch_state() {
+    use crate::contract::cockpit::CockpitDoc;
+    let doc = |headers: Value| -> CockpitDoc {
+        serde_json::from_value(json!({
+            "v": 1, "rev": 0,
+            "panels": {"head": {
+                "format": "starorg-codex-panel", "version": 1, "name": "Header",
+                "size": {"default": [24, 1]}, "path": FAKE_PATH,
+                "elements": [{"kind": "app_switch", "at": [0, 0, 6, 24], "switch": "relay", "address": FAKE_PATH}]
+            }},
+            "layouts": [{"kind": "design", "id": "mine", "name": "M", "pages": []}],
+            "headers": headers
+        }))
+        .unwrap()
+    };
+    let d = doc(json!({"default": "head"}));
+    let v = screens::one(&d, "mine").unwrap();
+    assert_eq!(v["header"], "head");
+    assert_eq!(v["panels"]["head"]["elements"][0]["switch"], "relay");
+    assert!(!v.to_string().contains(FAKE_PATH), "{v}");
+    assert_eq!(screens::header(&d)["panel"], v["panels"]["head"]);
+    for (headers, id) in [
+        (
+            json!({"default": "builtin-header"}),
+            json!("builtin-header"),
+        ),
+        (json!({"default": "gone"}), json!("gone")),
+        (
+            json!({"default": "head", "by_window": {"device": null}}),
+            json!(null),
+        ),
+        (
+            json!({"default": "head", "by_window": {"display": null}}),
+            json!("head"),
+        ),
+        (json!({"by_window": {"device": "head"}}), json!("head")),
+        (json!({"default": "../x"}), json!(null)),
+        (json!({"default": 4}), json!(null)),
+        (json!({}), json!(null)),
+    ] {
+        assert_eq!(
+            screens::header(&doc(headers.clone()))["header"],
+            id,
+            "{headers}"
+        );
+    }
+    let lan = Lan::new();
+    lan.save_layouts();
+    let mut d = lan.pair("Test phone");
+    assert_eq!(
+        d.call("cockpit_screens", &json!({"header": true})).status,
+        403
+    );
+    lan.screens(&d, true);
+    assert_eq!(
+        d.call("cockpit_screens", &json!({"header": true})).json(),
+        json!({"header": null, "panel": null})
+    );
+    // Neither the states nor the switch has a route.
+    for c in crate::contract::app_switches::APP_SWITCH_COMMAND_NAMES {
+        let r = d.call(c, &json!({"req": {"id": "telemetry", "on": true}}));
+        assert_eq!(r.status, 404, "{c}");
+    }
+}
+
 #[test]
 fn a_design_built_to_be_deep_or_long_ends_and_a_missing_file_is_an_empty_list() {
     use crate::contract::cockpit::CockpitDoc;

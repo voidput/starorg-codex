@@ -8,6 +8,7 @@
 import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } from '../contract/cockpit';
 import { parseLook, type Look } from './look.ts';
 import { parsePanel, toStored, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
+import { withHeader } from './headers.ts';
 import { layoutsFor, parseDesigns, type Design } from './designs.ts';
 import { freeOverlaySlot, parseOverlays, type OverlayDesign, type OverlaySlot } from './overlayDesigns.ts';
 import { parseOverlaySources, type OverlaySource, type PanelSlot } from './overlaySources.ts';
@@ -37,6 +38,8 @@ export interface LoadedLayouts {
   unread: { panels: Record<string, CockpitObject>; looks: Record<string, CockpitObject>; overlayDesigns: Record<string, CockpitObject> };
   /** What the last Replace of an assistant's draft wrote over, as saved (drafts.ts `parseBefore` reads it); null: nothing. */
   before: CockpitObject | null;
+  /** The header row's choice as it is in the file (headers.ts); null: none anywhere. */
+  headers: CockpitObject | null;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -46,7 +49,7 @@ function entries(v: unknown): [string, unknown][] {
 }
 
 export function emptyLayouts(): LoadedLayouts {
-  return { rev: 0, state: 'none', panels: Object.create(null), looks: Object.create(null), layouts: [], overlays: {}, overlayDesigns: {}, dropped: [], unread: { panels: Object.create(null), looks: Object.create(null), overlayDesigns: {} }, before: null };
+  return { rev: 0, state: 'none', panels: Object.create(null), looks: Object.create(null), layouts: [], overlays: {}, overlayDesigns: {}, dropped: [], unread: { panels: Object.create(null), looks: Object.create(null), overlayDesigns: {} }, before: null, headers: null };
 }
 
 /** A layouts answer read into parsed panels and looks. */
@@ -77,6 +80,8 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
   out.unread.overlayDesigns = od.unread as Record<string, CockpitObject>;
   const b = view.doc.before;
   out.before = b && typeof b === 'object' && !Array.isArray(b) ? b : null;
+  const h = view.doc.headers;
+  out.headers = h && typeof h === 'object' && !Array.isArray(h) ? h : null;
   out.layouts = Array.isArray(view.doc.layouts) ? view.doc.layouts.filter((l) => !!l && typeof l === 'object' && !Array.isArray(l)).slice(0, 16) : [];
   return out;
 }
@@ -86,7 +91,7 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
  * (an element this build does not know goes back under its own kind with its own fields), and
  * every item this build could not read written back as it came, so no save loses one.
  */
-export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays']; overlayDesigns?: LoadedLayouts['overlayDesigns']; before?: LoadedLayouts['before'] }): CockpitDoc {
+export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays']; overlayDesigns?: LoadedLayouts['overlayDesigns']; before?: LoadedLayouts['before']; headers?: LoadedLayouts['headers'] }): CockpitDoc {
   const panels: Record<string, CockpitObject> = {};
   for (const [id, raw] of Object.entries(l.unread?.panels ?? {})) if (ID.test(id)) panels[id] = raw;
   for (const [id, p] of Object.entries(l.panels)) if (ID.test(id)) panels[id] = JSON.parse(JSON.stringify(toStored(p.panel))) as CockpitObject;
@@ -97,7 +102,7 @@ export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | '
   for (const [k, v] of Object.entries(l.overlays ?? {})) if (v) overlays[k] = { ...v } as unknown as CockpitObject;
   const designs: Record<string, CockpitObject> = { ...l.unread?.overlayDesigns };
   for (const [k, v] of Object.entries(l.overlayDesigns ?? {})) if (v) designs[k] = JSON.parse(JSON.stringify(v)) as CockpitObject;
-  return { v: 1, rev: l.rev, panels, looks, layouts: l.layouts.map((x) => JSON.parse(JSON.stringify(x)) as CockpitObject), overlays, ...(Object.keys(designs).length ? { overlay_designs: designs } : {}), ...(l.before ? { before: l.before } : {}) };
+  return { v: 1, rev: l.rev, panels, looks, layouts: l.layouts.map((x) => JSON.parse(JSON.stringify(x)) as CockpitObject), overlays, ...(Object.keys(designs).length ? { overlay_designs: designs } : {}), ...(l.before ? { before: l.before } : {}), ...(l.headers ? { headers: l.headers } : {}) };
 }
 
 /** How many user-made panels there are (the Live screen's preview card shows with one or more). */
@@ -108,9 +113,14 @@ export function userPanelCount(l: LoadedLayouts): number {
 // ---- Item edits (the designer's saves) ----------------------------------------------------------
 
 /** The parts of the document a save replaces. */
-export type LayoutsParts = Pick<LoadedLayouts, 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays']; overlayDesigns?: LoadedLayouts['overlayDesigns']; /** Absent: as it is in the file; null: none any more. */ before?: LoadedLayouts['before'] };
+export type LayoutsParts = Pick<LoadedLayouts, 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays']; overlayDesigns?: LoadedLayouts['overlayDesigns']; /** Absent: as it is in the file; null: none any more. */ before?: LoadedLayouts['before']; /** The same. */ headers?: LoadedLayouts['headers'] };
 
-const partsOf = (l: LayoutsParts): LayoutsParts => ({ panels: { ...l.panels }, looks: { ...l.looks }, layouts: [...l.layouts], ...(l.unread ? { unread: l.unread } : {}), ...(l.overlays ? { overlays: { ...l.overlays } } : {}), ...(l.overlayDesigns ? { overlayDesigns: { ...l.overlayDesigns } } : {}), ...(l.before !== undefined ? { before: l.before } : {}) });
+const partsOf = (l: LayoutsParts): LayoutsParts => ({ panels: { ...l.panels }, looks: { ...l.looks }, layouts: [...l.layouts], ...(l.unread ? { unread: l.unread } : {}), ...(l.overlays ? { overlays: { ...l.overlays } } : {}), ...(l.overlayDesigns ? { overlayDesigns: { ...l.overlayDesigns } } : {}), ...(l.before !== undefined ? { before: l.before } : {}), ...(l.headers !== undefined ? { headers: l.headers } : {}) });
+
+/** The document with a header row chosen (headers.ts `withHeader`). */
+export function putHeader(l: LayoutsParts, win: string | null, to: string | null | undefined): LayoutsParts {
+  return { ...partsOf(l), headers: withHeader(l.headers ?? null, win, to) };
+}
 
 /** The document with a user panel put in (added or replaced) under `id`. */
 export function putPanel(l: LayoutsParts, id: string, panel: Panel): LayoutsParts {

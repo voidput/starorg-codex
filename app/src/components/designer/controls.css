@@ -10,6 +10,7 @@
 .cp-el[data-kind='stepper'],
 .cp-el[data-kind='page'],
 .cp-el[data-kind='sounds'],
+.cp-el[data-kind='app_switch'],
 .cp-el[data-kind='map'] {
   /* 8 px between two keys with the usual gap: a finger lands on one. */
   padding: calc(var(--look-gap) / 2);
@@ -206,13 +207,13 @@
  * calm dashboard; a tint, a strong edge and a lit strip say it. The one chosen mode of a selector
  * and the page you are on stay a full tile.
  */
-.cp-el:is([data-kind='button'], [data-kind='toggle']) .cp-key[data-look='on']:not([data-dim]) {
+.cp-el:is([data-kind='button'], [data-kind='toggle'], [data-kind='app_switch']) .cp-key[data-look='on']:not([data-dim]) {
   --key-fill: color-mix(in srgb, var(--look-accent) 24%, var(--look-surface));
   --key-ink: var(--look-text);
   --key-name: var(--look-text);
   --key-icon: var(--look-accent);
 }
-.cp-el:is([data-kind='button'], [data-kind='toggle']) .cp-key[data-look='on']:not([data-dim]) .ab-btn {
+.cp-el:is([data-kind='button'], [data-kind='toggle'], [data-kind='app_switch']) .cp-key[data-look='on']:not([data-dim]) .ab-btn {
   border-width: max(2px, var(--look-edge-width));
   box-shadow: inset 0 max(4px, 5cqmin) 0 var(--key-line), 0 0 min(14px, 9cqmin) color-mix(in srgb, var(--look-accent) min(30%, calc(var(--look-glow) * 100%)), transparent);
 }
@@ -222,7 +223,7 @@
 .cp[data-button='legend'] .cp-key[data-look='on'] .ab-btn::before {
   background: var(--look-on-accent);
 }
-.cp[data-button='legend'] .cp-el:is([data-kind='button'], [data-kind='toggle']) .cp-key[data-look='on']:not([data-dim]) .ab-btn::before {
+.cp[data-button='legend'] .cp-el:is([data-kind='button'], [data-kind='toggle'], [data-kind='app_switch']) .cp-key[data-look='on']:not([data-dim]) .ab-btn::before {
   background: var(--key-line);
   width: min(12px, 10cqmin);
 }
@@ -895,6 +896,6 @@
 .cp[data-black] .cp-key:not([data-look='on'], [data-look='unknown'], [data-tone], [data-ask]) {
   --key-fill: var(--look-surface);
 }
-.cp[data-black] .cp-el:is([data-kind='button'], [data-kind='toggle']) .cp-key[data-look='on']:not([data-dim]) {
+.cp[data-black] .cp-el:is([data-kind='button'], [data-kind='toggle'], [data-kind='app_switch']) .cp-key[data-look='on']:not([data-dim]) {
   --key-fill: color-mix(in srgb, var(--look-accent) 9%, var(--look-surface));
 }

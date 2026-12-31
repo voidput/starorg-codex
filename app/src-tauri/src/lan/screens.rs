@@ -11,7 +11,9 @@
 //!   bus's own sequence number moves with held-back values, so it is not sent either. An id that
 //!   is not served is left out, without a word why.
 //! - `cockpit_screens`: with `{}` the user's own screen designs (id, name, shapes, page count);
-//!   with `{"id"}` that one design with the user's panels and looks it names, each rebuilt from
+//!   with `{"id"}` that one design with the user's panels and looks it names, and the header row
+//!   set for devices ([`header`]); with `{"header": true}` the header row alone, for a ready-made
+//!   screen. Panels and looks are rebuilt from
 //!   the field names in [`FIELDS`] and [`crate::designer::panel_overlay::project_look`]. The
 //!   ready-made screens are in the page itself; a content pack's screen is not offered (the user
 //!   duplicates it to have it on a device). Fields of the file this build does not know, the
@@ -22,7 +24,7 @@
 //! device sends and never looks at a design. Each route has a rate per device ([`Rate`], `429`).
 
 use super::{Core, body_json, lock, unauthorized};
-use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS};
+use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS, header_ref};
 use crate::designer::panel_overlay::{
     CRIME_STAT_SIGNALS, PanelPrivacy, TEAM_KINDS, clean_text, project_look, served_values,
 };
@@ -287,6 +289,8 @@ const FIELDS: &[&str] = &[
     "plain",
     // timers: only the timers the player started
     "started",
+    // app_switch: which one, a word. Its state is never sent: it is set on the PC
+    "switch",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;
@@ -309,6 +313,7 @@ const WORDS: &[&str] = &[
     "dir",
     "edge",
     "instrument",
+    "switch",
 ];
 /// The user's words on a panel. What the user called a log watch stays on the PC, as its values
 /// do, so these are left out where a watch is bound ([`names_watch`]).
@@ -477,7 +482,21 @@ pub fn list(doc: &CockpitDoc) -> Value {
     json!({ "screens": screens })
 }
 
-/// One of the user's screens with the user's panels and looks it names.
+/// The name of a paired device in the layouts file's `headers.by_window` (viewer.ts `win`).
+pub(super) const DEVICE_WINDOW: &str = "device";
+
+/// The header row of a device: the panel's id, and the panel when it is one of the user's. A
+/// ready-made one is in the page itself; one of a pack or one that was deleted is no header.
+pub fn header(doc: &CockpitDoc) -> Value {
+    let mut left = NODES_MAX;
+    let id = header_ref(doc, DEVICE_WINDOW).filter(|id| valid_ref(id));
+    let panel = id
+        .and_then(|id| doc.panels.get(id))
+        .and_then(|p| rebuild(p, 0, &mut left, false));
+    json!({ "header": id, "panel": panel })
+}
+
+/// One of the user's screens with the user's panels and looks it names, and the header row.
 pub fn one(doc: &CockpitDoc, id: &str) -> Option<Value> {
     let (_, d) = designs(doc).into_iter().find(|(i, _)| *i == id)?;
     let mut left = NODES_MAX;
@@ -508,7 +527,11 @@ pub fn one(doc: &CockpitDoc, id: &str) -> Option<Value> {
             looks.insert(r, l);
         }
     }
-    Some(json!({ "design": design, "panels": panels, "looks": looks }))
+    let head = header(doc);
+    if let (Some(id), true) = (head["header"].as_str(), head["panel"].is_object()) {
+        panels.insert(id.to_owned(), head["panel"].clone());
+    }
+    Some(json!({ "design": design, "panels": panels, "looks": looks, "header": head["header"] }))
 }
 
 /// `403 screens_off`, unless "Screens on this device" is on for it now.
@@ -565,6 +588,7 @@ pub(super) fn screens(core: &Core, req: &Request) -> Reply {
     };
     let doc = b.telemetry_cockpit_doc().unwrap_or_else(CockpitDoc::empty);
     match id {
+        None if args.get("header") == Some(&Value::Bool(true)) => Reply::json(200, &header(&doc)),
         None => Reply::json(200, &list(&doc)),
         Some(id) => match one(&doc, id) {
             Some(v) => Reply::json(200, &v),

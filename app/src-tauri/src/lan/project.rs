@@ -74,6 +74,9 @@ pub const REMOTE_NEVER: &[&str] = &[
     "lan_device_screen",
     "lan_device_remove",
     "lan_devices_clear",
+    // The app's own switches in a cockpit: on the PC only, not even their states.
+    "app_switches_get",
+    "app_switch_set",
 ];
 
 /// Every command name that is not served (the router has no route for it: `404`): all but

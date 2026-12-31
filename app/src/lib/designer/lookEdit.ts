@@ -191,9 +191,10 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
     at: [0, 13, 24, 2],
     panel: panel('Controls', [24, 2], [
       { kind: 'toggle', at: [0, 0, 5, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights' },
-      { kind: 'selector', at: [5, 0, 8, 24], items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' } }, { label: 'NAV', action: 'v_master_mode_set_nav', when: { signal: 'control.master_mode', is: 'NAV' } }] },
-      { kind: 'stepper', at: [13, 0, 4, 24], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', label: 'Focus' },
-      { kind: 'sounds', at: [17, 0, 2, 24] },
+      { kind: 'selector', at: [5, 0, 6, 24], items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' } }, { label: 'NAV', action: 'v_master_mode_set_nav', when: { signal: 'control.master_mode', is: 'NAV' } }] },
+      { kind: 'stepper', at: [11, 0, 4, 24], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', label: 'Focus' },
+      { kind: 'sounds', at: [15, 0, 2, 24] },
+      { kind: 'app_switch', at: [17, 0, 2, 24], switch: 'telemetry' },
       { kind: 'map', at: [19, 0, 1, 14] },
       { kind: 'emotes', at: [19, 14, 1, 10] },
       { kind: 'page', at: [20, 0, 2, 24], go: 'next' },

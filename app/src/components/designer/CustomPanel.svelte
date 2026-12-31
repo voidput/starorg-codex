@@ -26,6 +26,7 @@
   import ControlsElement from './elements/ControlsElement.svelte';
   import EmotesElement from './elements/EmotesElement.svelte';
   import SoundsElement from './elements/SoundsElement.svelte';
+  import AppSwitchElement from './elements/AppSwitchElement.svelte';
   import MapElement from './elements/MapElement.svelte';
   import SparkElement from './elements/SparkElement.svelte';
 
@@ -117,6 +118,8 @@
     <ButtonElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'sounds'}
     <SoundsElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'app_switch'}
+    <AppSwitchElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'emotes'}
     <EmotesElement pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'map'}

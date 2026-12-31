@@ -28,6 +28,7 @@ export function envelopeProblem(d: C.CockpitDoc): string | null {
   for (const [k, v] of Object.entries(d.overlays ?? {})) if (!/^panel-[1-8]$/.test(k) || !isObj(v)) return `Not a panel overlay slot: ${k.slice(0, 24)}`;
   for (const [k, v] of Object.entries(d.overlay_designs ?? {})) if (!/^overlay-[1-8]$/.test(k) || !isObj(v)) return `Not an overlay design slot: ${k.slice(0, 24)}`;
   if (d.before !== undefined && !isObj(d.before)) return 'before is not an object.';
+  if (d.headers !== undefined && !isObj(d.headers)) return 'headers is not an object.';
   return null;
 }
 
@@ -64,6 +65,9 @@ export function demoCockpitDoc(): C.CockpitDoc {
   return { v: 1, rev: 1, panels: { 'panel-demo0001': landing as never }, looks: { 'look-demo0001': night }, layouts: [JSON.parse(JSON.stringify(d))] };
 }
 
+/** A seed with a header row for all displays (`&header=`). */
+export const withHeaderRow = (seed: C.CockpitDoc | null, id: string | null): C.CockpitDoc | null => (id ? { ...(seed ?? { v: 1, rev: 1, panels: {}, looks: {}, layouts: [], overlays: {} }), headers: { default: id } } : seed);
+
 /** `fileState`: how the file reads before the first save (`damaged`, `newer`: renders of the notices). */
 export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null, fileState: 'damaged' | 'newer' | null = null) {
   let stored: C.CockpitDoc | null = seed;
@@ -81,7 +85,7 @@ export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null, 
       if (req.base_rev !== rev) fail('stale', `The cockpit layouts changed in another window (now revision ${rev}, this edit started from ${req.base_rev}).`);
       const p = envelopeProblem(req.doc);
       if (p) fail('invalid', p);
-      const doc: C.CockpitDoc = { v: 1, rev: rev + 1, panels: structuredClone(req.doc.panels), looks: structuredClone(req.doc.looks), layouts: structuredClone(req.doc.layouts), overlays: structuredClone(req.doc.overlays ?? {}), ...(Object.keys(req.doc.overlay_designs ?? {}).length ? { overlay_designs: structuredClone(req.doc.overlay_designs) } : {}), ...(req.doc.before ? { before: structuredClone(req.doc.before) } : {}) };
+      const doc: C.CockpitDoc = { v: 1, rev: rev + 1, panels: structuredClone(req.doc.panels), looks: structuredClone(req.doc.looks), layouts: structuredClone(req.doc.layouts), overlays: structuredClone(req.doc.overlays ?? {}), ...(Object.keys(req.doc.overlay_designs ?? {}).length ? { overlay_designs: structuredClone(req.doc.overlay_designs) } : {}), ...(req.doc.before ? { before: structuredClone(req.doc.before) } : {}), ...(req.doc.headers ? { headers: structuredClone(req.doc.headers) } : {}) };
       if (JSON.stringify(doc, null, 2).length > 1048576) fail('invalid', 'The cockpit layouts are over the 1 MiB cap.');
       stored = doc;
       return { doc: structuredClone(doc), state: 'ok' };
