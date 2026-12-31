@@ -1815,6 +1815,26 @@ mod tests {
     }
 
     #[test]
+    fn an_indicators_press_is_never_served() {
+        let press = json!({"tap": "v_lights", "hold": "v_starmap", "enabled": {"when": {"signal": "game.running", "is": true}, "reason": "Not now"}});
+        let p = project_panel(&panel(json!([
+            {"kind": "lamp", "at": [0, 0, 12, 12], "signal": "control.lights", "label": "Lights", "press": press},
+            {"kind": "gauge", "at": [12, 0, 12, 12], "signal": "ship.hull", "press": press},
+            {"kind": "lamps", "at": [0, 12, 24, 12], "items": [{"signal": "control.gear", "label": "Gear", "press": press}]},
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        for word in ["press", "v_lights", "v_starmap", "Not now"] {
+            assert!(!text.contains(word), "{word}: {text}");
+        }
+        // The indicators are drawn as ever.
+        let kinds: Vec<_> = (0..3)
+            .map(|i| p.panel["elements"][i]["kind"].clone())
+            .collect();
+        assert_eq!(kinds, ["lamp", "gauge", "lamps"]);
+    }
+
+    #[test]
     fn identity_bindings_keep_their_place_and_are_never_served() {
         let p = project_panel(&panel(json!([
             {"kind": "readout", "at": [0, 0, 12, 12], "signal": "identity.balance"},

@@ -3809,6 +3809,19 @@ fn a_panels_seats_reach_a_device() {
     assert_eq!(v["needs"], needs);
 }
 
+/// An indicator's press reaches a device whole, on the element and on a lamp of a grid; the press
+/// itself still goes through the device's own gate.
+#[test]
+fn an_indicators_press_reaches_a_device() {
+    let press = json!({"tap": "v_lights", "hold": "v_starmap", "enabled": {"when": {"signal": "game.running", "is": true}, "reason": "Not now"}});
+    let e = json!([
+        {"kind": "gauge", "signal": "ship.hull", "press": press},
+        {"kind": "lamps", "items": [{"signal": "control.gear", "press": press}]},
+    ]);
+    let v = screens::rebuild(&json!({ "elements": e }), 0, &mut 1000, false).unwrap();
+    assert_eq!(v["elements"], e);
+}
+
 /// panel.ts's element fields are all in the rebuild's list: a field added there and not here would
 /// silently be missing on a device.
 #[test]
@@ -3875,6 +3888,7 @@ fn the_words_around_a_log_watch_stay_on_the_pc() {
         elements.push(json!({"kind": "banner", "items": [{"when": {"any": [{"signal": id, "is": true}]}, "text": w, "note": w}]}));
         elements.push(json!({"kind": "button", "action": "v_lights", "label": w, "states": [{"when": {"signal": id, "is": true}, "label": w}]}));
         elements.push(json!({"kind": "button", "action": "v_lights", "label": w, "enabled": {"when": {"signal": id, "is": true}, "reason": w}}));
+        elements.push(json!({"kind": "lamp", "signal": "ship.speed", "label": w, "press": {"tap": "v_lights", "enabled": {"when": {"signal": id, "is": true}, "reason": w}}}));
         elements.push(json!({"kind": "stack", "label": w, "text": w,
             "cases": [{"when": {"signal": id, "is": true}, "elements": [{"kind": "text", "text": w}]}],
             "else": [{"kind": "readout", "signal": "ship.speed", "label": w}]}));

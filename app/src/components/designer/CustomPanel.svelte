@@ -4,11 +4,11 @@
    * shared drawing (PanelBody.svelte) over the window's one signal store
    * (lib/stores/signals.svelte.ts), held while this panel is mounted; `sample` (a fixed answer,
    * the designer's sample data) replaces it and polls nothing. Buttons are the app's ActionButton
-   * behind its gate (ButtonElement), history lines the graphs' ring (SparkElement).
+   * behind its gate (ButtonElement), the press of an indicator the same gate laid over it (PressKey), history lines the graphs' ring (SparkElement).
    */
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { SPARK_SERIES, TEAM_KINDS, walk, type ControlEl, type LogbookEl, type Panel } from '@/lib/designer/panel';
+  import { SPARK_SERIES, TEAM_KINDS, walk, type ControlEl, type DrawElement, type LampItem, type LogbookEl, type Panel } from '@/lib/designer/panel';
   import { CHART_SCALE, sampleHistory, type ChartHistory } from '@/lib/designer/instruments';
   import type { RuleValues } from '@/lib/designer/rules';
   import type { TelemetrySeriesKey } from '@/lib/contract/telemetry';
@@ -24,6 +24,7 @@
   import PanelBody from './PanelBody.svelte';
   import ButtonElement from './elements/ButtonElement.svelte';
   import ControlsElement from './elements/ControlsElement.svelte';
+  import PressKey from './elements/PressKey.svelte';
   import EmotesElement from './elements/EmotesElement.svelte';
   import SoundsElement from './elements/SoundsElement.svelte';
   import LogbookElement from './elements/LogbookElement.svelte';
@@ -129,8 +130,12 @@
   {/if}
 {/snippet}
 
+{#snippet press(e: DrawElement | LampItem, x: { rule: RuleValues; now: number; pressable: boolean; preview: boolean })}
+  <PressKey el={e} {values} rule={x.rule} now={x.now} pressable={x.pressable} />
+{/snippet}
+
 {#snippet spark(e: import('@/lib/designer/panel').SparkEl, wrong: boolean)}
   <SparkElement el={e} {wrong} sampled={live ? undefined : history} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {button} {spark} {history} team={live ? team.feed : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {button} {press} {spark} {history} team={live ? team.feed : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />

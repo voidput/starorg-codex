@@ -789,6 +789,46 @@ fn dangerous_actions_identity_signals_and_unknown_parts_are_told_by_place() {
         .unwrap();
     assert_eq!(stored.document, d);
 
+    // An indicator's press: one of its two actions at least, and a hold is never a dangerous one.
+    d["panels"][0]["elements"] = json!([
+        {"kind": "lamp", "at": [0, 0, 4, 4], "signal": "control.gear", "press": {}},
+        {"kind": "lamps", "at": [4, 0, 4, 4], "items": [
+            {"signal": "control.gear", "press": {"tap": "v_lights", "hold": "v_self_destruct"}},
+            {"signal": "control.gear", "press": {"tap": "v_self_destruct"}},
+            {"signal": "control.gear", "press": {"hold": "v_lights"}},
+        ]},
+    ]);
+    let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+    let press: Vec<(&str, &str, bool)> = a["found"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["path"].as_str().unwrap().contains(".press"))
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap(),
+                f["what"].as_str().unwrap(),
+                f["detail"].as_str().unwrap().contains("dropped"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        press,
+        [
+            ("panels.0.elements.0.press", "missing", true),
+            (
+                "panels.0.elements.1.items.0.press.hold",
+                "dangerous_action",
+                true
+            ),
+            (
+                "panels.0.elements.1.items.1.press.tap",
+                "dangerous_action",
+                false
+            ),
+        ]
+    );
+
     // A flood of faults stays a short answer.
     d["panels"][0]["elements"] = (0..2000).map(|_| json!({"kind": "x"})).collect();
     let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();

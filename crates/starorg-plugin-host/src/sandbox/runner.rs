@@ -1,12 +1,13 @@
 //! One plugin's life: instances one after another, one event at a time.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use starorg_plugin_api::API_MAJOR;
-use starorg_plugin_api::wasm::{Action, Event, EventKind, Opaque, StopReason, WasmError};
+use starorg_plugin_api::wasm::{Action, Event, EventKind, Opaque, Secrets, StopReason, WasmError};
 
 use super::gate;
 use super::grants::{GrantError, Granted};
@@ -125,6 +126,8 @@ pub struct RunnerParts {
     /// Told every refusal by fixed names (`"action"`, `"ws_open"`), from any thread. Must not
     /// wait.
     pub on_denied: Arc<dyn Fn(&'static str, &'static str) + Send + Sync>,
+    /// The plugin's switches and their values, for `start`.
+    pub options: BTreeMap<String, bool>,
 }
 
 /// What a [`Runner::step`] did.
@@ -149,6 +152,7 @@ pub struct Runner {
     clock: Arc<dyn Clock>,
     random: Box<dyn Fn() -> Option<String> + Send>,
     app_version: String,
+    options: BTreeMap<String, bool>,
     /// The start of the rising clock the plugin sees.
     origin: Instant,
     /// The running instance.
@@ -192,6 +196,7 @@ impl Runner {
             clock: parts.clock,
             random: parts.random,
             app_version: parts.app_version,
+            options: parts.options,
             origin,
             instance: None,
             seen: 0,
@@ -202,13 +207,24 @@ impl Runner {
     /// One command, one start or one event. After [`Step::Ended`] the runner is only dropped.
     pub fn step(&mut self) -> Step {
         self.seen = self.inbox.changes();
+        let options = self.inbox.take_options();
+        // Of both, the sign-in is what the instance is told; the fresh one has both changes.
+        let restart = self.inbox.take_restart();
+        let changed = restart.or(options.is_some().then_some(StopReason::SettingsChange));
+        if let Some(options) = options {
+            self.options = options;
+        }
         match self.inbox.take_command() {
             Some(Command::Stop(reason)) => return Step::Ended(self.finish(reason)),
             Some(Command::Regrant(granted)) => {
                 self.end_instance(StopCause::Regranted);
                 self.granted = Arc::new(granted);
             }
-            None => {}
+            None => {
+                if let Some(reason) = changed {
+                    self.end_told(reason);
+                }
+            }
         }
         let done = if self.instance.is_none() {
             self.begin()
@@ -235,17 +251,26 @@ impl Runner {
         };
         self.instance = Some(instance);
         self.tally.add(|c| c.starts += 1);
-        let mut data = None;
+        let (mut data, mut game_running, mut token) = (None, None, None);
         self.each_service(|s, cx| {
             s.on_start(cx);
             data = data.or_else(|| s.start_data());
+            game_running = game_running.or_else(|| s.start_game());
+            token = token.take().or_else(|| s.start_token());
         });
+        let token = token.filter(|_| self.granted.has_value("secrets", "token"));
         self.call(EventKind::Start {
             mode: None,
             settings: None,
-            secrets: None,
+            secrets: token.map(|t| Secrets {
+                token: Some(t),
+                pass: None,
+                invite: None,
+            }),
             grants: self.granted.to_strings().into_iter().map(Opaque).collect(),
             data,
+            game_running,
+            options: self.options.clone(),
             random: Opaque(random),
             app_version: self.app_version.clone(),
             api: API_MAJOR.to_string(),
@@ -255,7 +280,7 @@ impl Runner {
 
     fn serve(&mut self) -> Result<Step, Failure> {
         let now = self.clock.now();
-        self.wake_services(now);
+        self.wake_services();
         if let Some(instance) = self.instance {
             let inbox = &self.inbox;
             self.timers.due(now, TIMER_RETRY, |slot| {
@@ -391,9 +416,11 @@ impl Runner {
         }
     }
 
-    fn wake_services(&mut self, now: Instant) {
+    fn wake_services(&mut self) {
+        let clock = self.clock.clone();
         self.each_service(|s, cx| {
-            if s.wake().is_some_and(|t| t <= now) {
+            // The clock is read after the service answered: "now" from a service is due.
+            if s.wake().is_some_and(|t| t <= clock.now()) {
                 s.on_wake(cx);
             }
         });
@@ -425,6 +452,11 @@ impl Runner {
     /// The services close first, so nothing is open while the plugin gets its `stop`. What it
     /// answers is not carried out.
     fn finish(&mut self, reason: StopReason) -> Ended {
+        self.end_told(reason);
+        Ended::Stopped(reason)
+    }
+
+    fn end_told(&mut self, reason: StopReason) {
         if self.instance.is_some() {
             self.close(StopCause::Stopped(reason));
             if let Ok(Ok(actions)) = self.deliver(EventKind::Stop { reason }) {
@@ -435,7 +467,6 @@ impl Runner {
             }
         }
         self.guest.end();
-        Ended::Stopped(reason)
     }
 }
 

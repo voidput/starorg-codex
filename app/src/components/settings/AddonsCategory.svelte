@@ -7,9 +7,11 @@
   import PluginsSection from '@/components/settings/PluginsSection.svelte';
   import PluginPage from '@/components/settings/plugins/PluginPage.svelte';
   import PluginConfirms from '@/components/settings/plugins/PluginConfirms.svelte';
+  import PluginReviewDialog from '@/components/settings/plugins/PluginReviewDialog.svelte';
   import PacksSection from '@/components/settings/packs/PacksSection.svelte';
   import PackExportCard from '@/components/settings/packs/PackExportCard.svelte';
   import { settingsNav } from '@/lib/settingsNav.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
   // Another plugin, or back to the list: a setup that was started and not finished is over, and
@@ -20,6 +22,7 @@
     if (now === last) return;
     last = now;
     pluginSwitch.error = null;
+    pluginPackages.error = null;
     if (pluginSwitch.settingUp !== now) pluginSwitch.settingUp = null;
   });
 </script>
@@ -32,3 +35,4 @@
   <PackExportCard />
 {/if}
 <PluginConfirms />
+<PluginReviewDialog />

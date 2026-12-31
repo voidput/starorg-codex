@@ -99,10 +99,13 @@ pub enum Rule {
     Content,
     /// `memory` is no size of at most [`MAX_PLUGIN_MEMORY`].
     Memory,
+    /// A `[sign_in]` table without the capability, beside `user_origin`, to a host or path that
+    /// `net` does not hold, or with a value outside its grammar.
+    SignIn,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 34] = [
+    pub const ALL: [Rule; 35] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -137,6 +140,7 @@ impl Rule {
         Rule::Values,
         Rule::Content,
         Rule::Memory,
+        Rule::SignIn,
     ];
 }
 
@@ -501,6 +505,48 @@ pub struct Depends {
     pub holds: bool,
 }
 
+/// The path the browser comes back to on this PC when `[sign_in]` names none.
+pub const DEFAULT_CALLBACK: &str = "/cb";
+/// The longest one, with its '/'.
+pub const MAX_CALLBACK: usize = 64;
+
+/// How the code is sent for the token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenBody {
+    /// `application/x-www-form-urlencoded`.
+    Form,
+    Json,
+}
+
+impl TokenBody {
+    pub const ALL: [TokenBody; 2] = [TokenBody::Form, TokenBody::Json];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            TokenBody::Form => "form",
+            TokenBody::Json => "json",
+        }
+    }
+
+    fn parse(text: &str) -> Option<TokenBody> {
+        TokenBody::ALL.into_iter().find(|b| b.as_str() == text)
+    }
+}
+
+/// `[sign_in]`: where a plugin without `user_origin` signs in (plugin-sandbox spec 22.15.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignIn {
+    /// One of the hosts in `capabilities.net`.
+    pub host: String,
+    /// Opened in the browser. Under a `net` entry of the host, as is `token`.
+    pub login: String,
+    /// Where the code is traded.
+    pub token: String,
+    /// The path on this PC the browser comes back to.
+    pub callback: String,
+    pub token_body: TokenBody,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capabilities {
     /// Signal patterns to read, as written (`control.*`, `identity.shard`).
@@ -529,7 +575,8 @@ pub struct Capabilities {
     pub shared: Vec<SharedGrant>,
     /// Uses of the address the user typed in the host's field. First-party only; empty: none.
     pub user_origin: Vec<UserOriginGrant>,
-    /// May open the browser sign-in with its loopback callback, on a click. First-party only.
+    /// May open the browser sign-in with its loopback callback, on a click: at the address the
+    /// user typed, or at the named host of the manifest's `[sign_in]` table.
     pub sign_in: bool,
     /// Secrets the host keeps for it. First-party only; empty: none.
     pub secrets: Vec<SecretGrant>,
@@ -676,6 +723,9 @@ pub struct Manifest {
     /// The live values it declares, in name order. Empty in the app's own manifest, whose
     /// `capabilities.values` is a ceiling.
     pub values: Vec<ValueDecl>,
+    /// Where it signs in, when that is a host it names. `None`: the address the user typed, or
+    /// nowhere.
+    pub sign_in: Option<SignIn>,
 }
 
 impl Manifest {
@@ -695,6 +745,7 @@ impl Manifest {
                 "settings",
                 "provides",
                 "values",
+                "sign_in",
             ],
         )?;
 
@@ -775,6 +826,8 @@ impl Manifest {
         let settings = parse_settings(table(&doc, "", "settings")?)?;
         let values = values::parse(table(&doc, "", "values")?, capabilities.values)?;
 
+        let sign_in = parse_sign_in(table(&doc, "", "sign_in")?, &capabilities)?;
+
         if let Some(provides) = table(&doc, "", "provides")?
             && let Some(key) = provides.keys().next()
         {
@@ -800,6 +853,7 @@ impl Manifest {
             capabilities,
             settings,
             values,
+            sign_in,
         })
     }
 
@@ -1376,6 +1430,88 @@ fn check_net(entry: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Is `path` on `host` within one of the `net` entries?
+fn net_holds(net: &[String], host: &str, path: &str) -> bool {
+    net.iter().any(|entry| {
+        let (h, prefix) = split_net(entry);
+        h == host && prefix.is_none_or(|p| path.starts_with(p))
+    })
+}
+
+/// A path that means the same to every server and is written into a URL as it stands: visible
+/// ASCII without a query, an escape, an empty part or a step up or down.
+fn is_plain_path(path: &str) -> bool {
+    path.len() <= MAX_NET_PREFIX
+        && path.starts_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'%' | b'?' | b'#' | b'\\' | b'"' | b';'))
+        && !path.contains("//")
+        && !path.split('/').any(|part| matches!(part, "." | ".."))
+}
+
+/// The `[sign_in]` table: a sign-in at a host the package names itself.
+fn parse_sign_in(t: Option<&Table>, caps: &Capabilities) -> Result<Option<SignIn>, ManifestError> {
+    const AT: &str = "sign_in";
+    let Some(t) = t else { return Ok(None) };
+    allow_keys(t, AT, &["host", "login", "token", "callback", "token_body"])?;
+    let bad = |key: &str, why: &str| Err(err(path(AT, key), Rule::SignIn, why));
+    if !caps.sign_in {
+        return Err(err(AT, Rule::SignIn, "needs capabilities.sign_in = true"));
+    }
+    if !caps.user_origin.is_empty() {
+        return Err(err(
+            AT,
+            Rule::SignIn,
+            "a plugin with user_origin signs in at the address the user enters",
+        ));
+    }
+    let host = required_str(t, AT, "host")?;
+    if !caps.net.iter().any(|entry| split_net(entry).0 == host) {
+        return bad("host", "is none of the hosts in capabilities.net");
+    }
+    for key in ["login", "token"] {
+        let at = required_str(t, AT, key)?;
+        if !is_plain_path(at) {
+            return bad(
+                key,
+                "give a path: '/' first, visible ASCII, no '%', '?', '#', ';', '\\', '\"', '//' or '..'",
+            );
+        }
+        if !net_holds(&caps.net, host, at) {
+            return bad(
+                key,
+                "is not under the path capabilities.net has for the host",
+            );
+        }
+    }
+    let callback = opt_str(t, AT, "callback")?.unwrap_or(DEFAULT_CALLBACK);
+    if !is_callback(callback) {
+        return bad(
+            "callback",
+            "give '/' and at most 63 characters of visible ASCII without '?' or '#'",
+        );
+    }
+    let Some(token_body) = TokenBody::parse(required_str(t, AT, "token_body")?) else {
+        return bad("token_body", "give \"form\" or \"json\"");
+    };
+    Ok(Some(SignIn {
+        host: host.to_string(),
+        login: required_str(t, AT, "login")?.to_string(),
+        token: required_str(t, AT, "token")?.to_string(),
+        callback: callback.to_string(),
+        token_body,
+    }))
+}
+
+fn is_callback(path: &str) -> bool {
+    path.len() <= MAX_CALLBACK
+        && path.starts_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'?' | b'#'))
 }
 
 /// Is `asked` the same `net` entry as `allowed`, or a longer prefix on the same host? Never the

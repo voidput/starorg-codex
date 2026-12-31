@@ -4022,6 +4022,33 @@ when the plugin they need is back on. Turning Live telemetry off removes its lin
 setup, because it needs a game channel. Turning on a plugin whose provider is off saves its
 switch and offers that setup.
 
+**Private plugins** (not in any released build yet: only in one you build yourself with the
+feature `sandbox`, and never in the Microsoft Store version). A plugin you, and nobody else, signed
+with a key of your own. [Private plugins](private-plugins.md) shows how to make a key, sign a file
+and try the sample.
+
+- With [Developer tools](#developer-tools) on, the list has a third part, **Private plugins**.
+  **Add a key** takes the text of your `.pub` file and your name for it; your system asks once
+  more. Up to four keys. Only add a key you made yourself.
+- **Install from a file** opens your system's file dialog, then a review: who signed it, each thing
+  it asks for, and what it may read of the game's log, which you pick. Your system asks before
+  anything is installed. Two private plugins fit. A new one is off until you switch it on.
+- They are called Private plugin 1 and 2, with your name for the key. No text of the plugin's own is
+  shown but its id.
+- Each has a page, also while it is off: its state and what to do about it, **Connect** and
+  **Disconnect** when it signs in somewhere, its options, what it may read of the log, what it has
+  saved and the most its database may take, what it was allowed, **Update from a file** and
+  **Uninstall**. Uninstall asks whether to keep or delete what it saved; what was kept is listed
+  under **Data of removed plugins**.
+- **Sharing**, an option that is off at first, tells the plugin whether you want it to send
+  anything. What holds a plugin back is its own switch and what you allowed.
+- **Remove** at a key also uninstalls what it signed. Turning Developer tools off stops private
+  plugins and deletes nothing; your keys and saved data still show, so that you can remove them.
+- They need your system's password store (GNOME Keyring, KWallet, Windows Credential Manager). While
+  it is locked they wait, and nothing else does. Closed its question? **Try again** asks it once more.
+- **The list of installed plugins does not read** stops every such plugin; **Remove all sandboxed
+  plugins** beside it is the way out.
+
 **Show activity** lists what plugins did in this run of the app (started, stopped, a refused
 request, a key press), by plugin id with counts. It is kept in memory only, and the diagnostics
 report adds the states and counts.

@@ -101,6 +101,8 @@ pub(crate) struct Shared {
     pub(crate) error: Option<String>,
     pub(crate) view: Mutex<View>,
     pub(crate) sink: Mutex<Option<Sink>>,
+    /// The next pass gives the list to the sink, whether or not it changed.
+    pub(crate) republish: std::sync::atomic::AtomicBool,
     pub(crate) logs: Mutex<VecDeque<LogLine>>,
     pub(crate) audit: Mutex<Audit>,
     pub(crate) thread: Mutex<Option<ThreadId>>,
@@ -217,6 +219,11 @@ pub(crate) enum Msg {
         on: bool,
         confirm: bool,
         reply: Sender<SetResult>,
+    },
+    /// A pass, after the plugin was told.
+    OptionChanged {
+        idx: usize,
+        reply: Sender<()>,
     },
     Retry {
         id: String,
@@ -370,6 +377,7 @@ impl Host {
                 live: vec![None; n],
             }),
             sink: Mutex::new(None),
+            republish: std::sync::atomic::AtomicBool::new(false),
             logs: Mutex::new(VecDeque::new()),
             audit: Mutex::new(Audit::default()),
             thread: Mutex::new(None),
@@ -445,8 +453,9 @@ impl Host {
     }
 
     /// The user changes one of a plugin's options. Refused for an unknown plugin or key, and
-    /// when the host has no store. Never starts or stops anything; runs a pass so the list
-    /// shows the new value.
+    /// when the host has no store. The plugin is told ([`Plugin::option_changed`]) and stays
+    /// started; a sandboxed one gets a fresh instance. Runs a pass so the list shows the new
+    /// value.
     pub fn set_option(&self, id: &str, key: &str, on: bool) -> Result<PluginList, String> {
         let pid = PluginId::parse(id).map_err(|_| format!("{id} is not a plugin"))?;
         let idx = *self
@@ -463,7 +472,7 @@ impl Host {
             .clone()
             .ok_or_else(|| "this app keeps no plugin options".to_string())?;
         store.set(id, key, on)?;
-        self.refresh();
+        self.ask(|reply| Msg::OptionChanged { idx, reply });
         Ok(self.list())
     }
 
@@ -543,12 +552,23 @@ impl Host {
         })
     }
 
+    /// [`Self::nudger`], after something that the app shows beside the host's own list changed:
+    /// the pass gives the list to the sink also when it reads the same.
+    pub fn republisher(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let (shared, nudge) = (self.shared.clone(), self.nudger());
+        Arc::new(move || {
+            (shared.republish).store(true, std::sync::atomic::Ordering::SeqCst);
+            nudge();
+        })
+    }
+
     /// Waits until every message sent before this call is handled.
     pub fn sync(&self) {
         self.ask(|reply| Msg::Sync { reply });
     }
 
-    /// Where the list goes after a pass that changed something.
+    /// Where the list goes after a pass that changed something, or that was asked to give it
+    /// ([`Self::republisher`], [`starorg_plugin_api::Report::PageChanged`]).
     pub fn set_sink(&self, sink: Sink) {
         *lock(&self.shared.sink) = Some(sink);
     }

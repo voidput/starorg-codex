@@ -155,6 +155,10 @@ pub enum Report {
     /// The host calls `readiness()` again.
     ReadinessChanged,
     ActivityChanged,
+    /// Something the app shows of the plugin beside its row in the host's list has changed (a
+    /// sign-in it keeps, its first saved bytes): the list goes to the windows again, also when
+    /// it reads the same.
+    PageChanged,
     /// A plugin thread died or gave up.
     Failed(String),
 }

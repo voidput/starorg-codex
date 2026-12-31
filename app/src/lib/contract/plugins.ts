@@ -142,7 +142,8 @@ export interface PluginAudit {
 // Nothing sent from here is a yes: what needs one is asked by a system dialog the backend opens
 // inside the command, and a "no" there fails with the code `cancelled`. No command takes a path.
 
-export type PluginPackageOrigin = 'index' | 'file';
+/** `private`: signed with a key the user added on this PC. */
+export type PluginPackageOrigin = 'index' | 'file' | 'private';
 
 /** What a plugin may read of Game.log. */
 export type PluginLogPick = 'off' | 'events' | 'redacted' | 'raw';
@@ -204,14 +205,21 @@ export interface PluginInstalled {
   saved_bytes: number;
 }
 
+/** How far the browser sign-in is that the user last began with Connect. `waiting`: for the browser, or for what the plugin makes of it. `refused`: the site said no. `failed`: it took too long, the browser did not open, or it could not be kept. */
+export type PluginSignInPhase = 'none' | 'waiting' | 'refused' | 'failed';
+
 export interface PluginPackage {
-  /** `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`, `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`, `installed_list_unreadable`, `installed_list_not_opened`. */
+  /** `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`, `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`, `installed_list_unreadable`, `installed_list_not_opened`. A private plugin also: `needs_developer_tools`, `needs_keyring`, `private_keys_unreadable`, `private_keys_not_opened`, `private_key_gone`, `not_the_installed`. */
   state: string;
   /** Shown as is; empty when ready. */
   text: string;
   /** Bytes sent to its named hosts today (UTC). */
   sent_today: number;
   sent_per_day: number;
+  /** A browser sign-in is kept for it in the system's password store: `plugin_sign_out` deletes it, whatever state the plugin is in. */
+  signed_in: boolean;
+  /** A new list comes when it changes, except that `waiting` turns into `failed` by itself when a step takes over 150 seconds. */
+  sign_in_phase: PluginSignInPhase;
   installed: PluginInstalled | null;
 }
 
@@ -258,7 +266,7 @@ export interface PluginReview {
   sha256: string;
   key_id: string;
   origin: PluginPackageOrigin;
-  /** `published`, `not_published`, `not_checked`. */
+  /** `published`, `not_published`, `not_checked`, `private`. */
   standing: string;
   standing_text: string;
   /** The version it replaces: an update. */
@@ -272,6 +280,50 @@ export interface PluginReview {
   levels: PluginReviewLevel[];
   /** The boxed line above all others. */
   louder: string | null;
+  /** Exactly with the standing `private`; `standing_text` is then a boxed line too. */
+  private?: PrivateReviewInfo;
+}
+
+/** What a review says of a private plugin beside its rows. `id` and `name` of the review are the row's own. */
+export interface PrivateReviewInfo {
+  /** The id inside the package. */
+  own_id: string;
+  /** The user's name for the key. */
+  label: string;
+  /** It replaces another file with the same version. */
+  same_version: boolean;
+}
+
+/** `unreadable`: changed by something else, or damaged; `private_keys_start_anew` is offered. */
+export type PrivateKeysState = 'ok' | 'unreadable' | 'not_opened' | 'no_keyring';
+
+export interface PrivateKeyInfo {
+  key_id: string;
+  label: string;
+  /** UTC, seconds. */
+  added_at: string;
+}
+
+/** A private plugin that is installed, or was. */
+export interface PrivatePluginInfo {
+  /** The id of its row in `plugins_list`; empty when it has none any more. */
+  slot: string;
+  /** The id inside its package. */
+  own_id: string;
+  key_id: string;
+  installed: boolean;
+}
+
+/** `private_keys`: the one answer, beside a review, that names the user's keys and the ids of what they signed. For the main window only. */
+export interface PrivateKeys {
+  state: PrivateKeysState;
+  /** Shown as is; empty when `state` is `ok`. */
+  text: string;
+  /** With `unreadable`: nothing says any more which private plugin some saved data is from, so no plugin gets that back after `private_keys_start_anew`. */
+  nobodys_data: boolean;
+  max_keys: number;
+  keys: PrivateKeyInfo[];
+  plugins: PrivatePluginInfo[];
 }
 
 export interface PluginInstallRequest {
@@ -329,12 +381,19 @@ export interface PluginCommandMap {
   plugin_set_data_limit: [{ req: { id: string; bytes: number } }, PluginList];
   plugin_delete_data: [{ req: { id: string } }, PluginList];
   plugin_start_empty: [{ req: { id: string } }, PluginList];
+  plugin_sign_in: [{ req: { id: string } }, PluginList];
+  plugin_sign_out: [{ req: { id: string } }, PluginList];
   plugin_uninstall: [{ req: { id: string; saved: PluginSavedAnswer } }, PluginList];
   plugins_remove_all: [Record<string, never>, PluginList];
   plugins_repair_stop_list: [Record<string, never>, PluginList];
   plugins_kept_data: [Record<string, never>, PluginKeptData];
   plugin_delete_kept: [{ req: { id: string } }, PluginKeptData];
   plugin_values: [Record<string, never>, PluginValueSource[]];
+  private_keys: [Record<string, never>, PrivateKeys];
+  private_keys_retry: [Record<string, never>, PluginList];
+  private_key_add: [{ req: { key: string; label: string } }, PluginList];
+  private_key_remove: [{ req: { key_id: string; saved: PluginSavedAnswer } }, PluginList];
+  private_keys_start_anew: [{ req: { saved: PluginSavedAnswer } }, PluginList];
 }
 
 /** Same order as `PLUGIN_COMMAND_NAMES` in contract/plugins.rs (a Rust test compares them). */
@@ -352,12 +411,19 @@ export const PLUGIN_COMMANDS = [
   'plugin_set_data_limit',
   'plugin_delete_data',
   'plugin_start_empty',
+  'plugin_sign_in',
+  'plugin_sign_out',
   'plugin_uninstall',
   'plugins_remove_all',
   'plugins_repair_stop_list',
   'plugins_kept_data',
   'plugin_delete_kept',
   'plugin_values',
+  'private_keys',
+  'private_keys_retry',
+  'private_key_add',
+  'private_key_remove',
+  'private_keys_start_anew',
 ] as const satisfies readonly (keyof PluginCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -381,6 +447,10 @@ export const pluginsApi = {
   setDataLimit: (id: string, bytes: number) => call('plugin_set_data_limit', { req: { id, bytes } }),
   deleteData: (id: string) => call('plugin_delete_data', { req: { id } }),
   startEmpty: (id: string) => call('plugin_start_empty', { req: { id } }),
+  /** The user's press on Connect, and nothing else: the running plugin may open the browser once. `signed_in` changes when it is done. */
+  signIn: (id: string) => call('plugin_sign_in', { req: { id } }),
+  /** Disconnect: deletes the kept sign-in, also of a plugin that is off, blocked or failed. */
+  signOut: (id: string) => call('plugin_sign_out', { req: { id } }),
   uninstall: (id: string, saved: PluginSavedAnswer) => call('plugin_uninstall', { req: { id, saved } }),
   removeAll: () => call('plugins_remove_all', none),
   /** Only while `stop_list_damaged`: asks in a system dialog, then reads a fresh official list. */
@@ -389,4 +459,14 @@ export const pluginsApi = {
   deleteKept: (id: string) => call('plugin_delete_kept', { req: { id } }),
   /** Whose live values there can be; empty in a build without sandboxed plugins. */
   values: () => call('plugin_values', none),
+  /** The user's own signing keys and what they signed. */
+  privateKeys: () => call('private_keys', none),
+  /** "Try again" while the list of keys is `no_keyring` or `not_opened`: the password store is asked once more, and may ask the user to unlock it. */
+  retryPrivateKeys: () => call('private_keys_retry', none),
+  /** `key`: the text of a minisign `.pub` file, or its key line. Asks in a system dialog; only with Developer tools on. */
+  addPrivateKey: (key: string, label: string) => call('private_key_add', { req: { key, label } }),
+  /** Asks in a system dialog, then uninstalls what the key signed. */
+  removePrivateKey: (key_id: string, saved: PluginSavedAnswer) => call('private_key_remove', { req: { key_id, saved } }),
+  /** Only while the list of keys is `unreadable`: asks in a system dialog. */
+  startPrivateKeysAnew: (saved: PluginSavedAnswer) => call('private_keys_start_anew', { req: { saved } }),
 };

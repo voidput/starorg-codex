@@ -5,7 +5,7 @@
    * code. Nothing is saved until the preview is read and Import pressed. The preview lists what
    * it holds: every button as its label beside its real action (relabelled ones marked),
    * identity bindings by name, what needs a newer version, dangerous buttons removed (kept only
-   * by hand: they still ask every time), contrast failures of a look. Import adds new items with
+   * by hand: a button still asks every time, an indicator is held for 1 second first), contrast failures of a look. Import adds new items with
    * fresh ids and names no existing item has; it never writes over one and never turns on a gate.
    */
   import FileUp from '@lucide/svelte/icons/file-up';
@@ -152,7 +152,7 @@
       {#if removedCount || dangerKept}
         <label class="flex items-start gap-2 text-[12.5px]">
           <input type="checkbox" class="mt-0.5 size-4" bind:checked={keep} />
-          <span>Keep the dangerous buttons (they still ask every time, naming the real action).</span>
+          <span>Keep the dangerous ones (a button asks every time, naming the real action; an indicator has to be held for 1 second first).</span>
         </label>
       {/if}
     {/if}

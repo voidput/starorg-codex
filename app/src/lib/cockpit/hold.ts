@@ -61,8 +61,9 @@ export type HoldEvent =
   | { kind: 'down'; by: 'pointer' | 'key'; now: number }
   | { kind: 'up'; by: 'pointer' | 'key'; now: number }
   /** A pointer move, with the control's rect then. `travel`: how far the finger went from where
-   *  the press began (touch events only: no `pointercancel` tells a pan apart there). */
-  | { kind: 'move'; x: number; y: number; rect: Rect; travel?: number; now: number }
+   *  the press began (touch events: no `pointercancel` tells a pan apart there). `still`: a hold is
+   *  held in place as well, until it is ready or armed (the control lies on a page that swipes). */
+  | { kind: 'move'; x: number; y: number; rect: Rect; travel?: number; still?: boolean; now: number }
   | { kind: 'cancel'; reason: CancelReason; now: number }
   /** A press the control ignored (it was inert then): it owes its click all the same. */
   | { kind: 'touch'; by: 'pointer' | 'key'; now: number }
@@ -235,7 +236,8 @@ export function holdStep(s0: HoldState, ev: HoldEvent): HoldResult {
       if (s.phase === 'idle' || s.by !== 'pointer') return keep({});
       // A tap whose finger travelled (a scroll or a page swipe taking over, which touch events
       // do not report): cancelled even inside the control.
-      const travelled = s.mode === 'tap' && ev.travel !== undefined && ev.travel > SLOP_PX;
+      const waits = s.mode === 'tap' || (ev.still === true && !s.ready && s.phase !== 'armed');
+      const travelled = waits && ev.travel !== undefined && ev.travel > SLOP_PX;
       if (!travelled && !beyondSlop(ev.x, ev.y, ev.rect)) return keep({});
       return keep({ state: end(s), note: 'cancelled' });
     }

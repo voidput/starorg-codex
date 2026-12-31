@@ -68,7 +68,7 @@ impl NetService {
 }
 
 /// The `net` grants that are on.
-fn hosts(granted: &Granted) -> Vec<NamedHost> {
+pub(super) fn hosts(granted: &Granted) -> Vec<NamedHost> {
     granted
         .net()
         .map(|g| NamedHost {
@@ -78,7 +78,7 @@ fn hosts(granted: &Granted) -> Vec<NamedHost> {
         .collect()
 }
 
-fn failed(id: u32, e: PostFailure) -> EventKind {
+pub(super) fn failed(id: u32, e: PostFailure) -> EventKind {
     use HttpFailClass as C;
     let class = match e {
         PostFailure::Refused => C::Refused,

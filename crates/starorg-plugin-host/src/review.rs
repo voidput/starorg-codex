@@ -16,7 +16,8 @@ use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, Version};
 
 use crate::content::ContentItem;
 use crate::installed::{Given, Installed, InstalledEntry, InstalledError, Origin};
-use crate::package::{Package, PackageError, Signer, hex};
+use crate::package::{KeyId, Package, PackageError, Signer, hex};
+use crate::private::PrivateError;
 use crate::sandbox::{Granted, Unfit};
 use crate::saved::DEFAULT_DATA_LIMIT;
 
@@ -32,6 +33,8 @@ pub enum Refusal {
     File(#[from] crate::bundle::FileError),
     #[error("{0}")]
     Installed(#[from] InstalledError),
+    #[error("{0}")]
+    Private(#[from] PrivateError),
     #[error("Already installed.")]
     AlreadyInstalled,
     #[error("{}", .0.line())]
@@ -112,6 +115,8 @@ pub enum Standing {
     NotPublished,
     /// No read of the list now, and no stored one names it: installed and held.
     NotChecked,
+    /// Signed with the user's own key. The official list is not asked (spec 22.15).
+    Private,
 }
 
 impl Standing {
@@ -120,6 +125,7 @@ impl Standing {
             Standing::Published => "published",
             Standing::NotPublished => "not_published",
             Standing::NotChecked => "not_checked",
+            Standing::Private => "private",
         }
     }
 
@@ -135,6 +141,7 @@ impl Standing {
                 "Not checked yet: no connection to the official list. It will not start before \
                  that."
             }
+            Standing::Private => "Private plugin. StarOrg has not seen or checked this file.",
         }
     }
 }
@@ -203,6 +210,27 @@ pub struct LevelChoice {
     pub louder: Option<String>,
 }
 
+/// What the review of a private plugin says beside the rest (spec 22.15). The only place where a
+/// review has a word of the package (its id) and one of the user's (the key's label), so `Debug`
+/// leaves both out.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PrivateReview {
+    /// The id inside the package.
+    pub own_id: PluginId,
+    pub key_id: KeyId,
+    pub label: String,
+    /// It takes the place of another file with the same version.
+    pub same_version: bool,
+    /// What an old key list, which did not read, said of this id would refuse this file.
+    pub over_old_list: bool,
+}
+
+impl std::fmt::Debug for PrivateReview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PrivateReview({})", self.key_id)
+    }
+}
+
 /// What the window shows. Nothing in it is a yes: the dialogs of [`asks`] are the backend's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Review {
@@ -228,6 +256,50 @@ pub struct Review {
     pub louder: Option<String>,
     /// The limit its database gets, in bytes; `None`: it asks for none.
     pub data_limit: Option<u64>,
+    /// Exactly for a private plugin.
+    pub private: Option<PrivateReview>,
+}
+
+impl Review {
+    /// The first line.
+    pub fn standing_text(&self) -> String {
+        let text = self.standing.text();
+        let Some(p) = &self.private else {
+            return text.into();
+        };
+        let over = match p.over_old_list {
+            true => {
+                " Your old key list, which did not read, says that this id belongs to another key \
+                 or that a newer version was installed before. Go on only if you know why."
+            }
+            false => "",
+        };
+        format!(
+            "{text} It is signed with your key \"{}\" ({}).{over}",
+            p.label, p.key_id
+        )
+    }
+
+    /// The dialog before every install or update of a private plugin, whatever it asks for.
+    pub fn private_ask(&self) -> Option<Ask> {
+        let p = self.private.as_ref()?;
+        let what = match (self.previous, p.same_version) {
+            (None, _) => String::new(),
+            (Some(_), true) => "\n\nReplaces another file with the same version.".into(),
+            (Some(v), false) => format!("\n\nReplaces version {v}."),
+        };
+        Some(Ask {
+            title: "Install this private plugin?".into(),
+            text: format!(
+                "{}\n\nId {}\nVersion {}\nFile {}{what}",
+                self.standing_text(),
+                p.own_id,
+                self.version,
+                short_hash(&self.sha256),
+            ),
+            yes: "Install",
+        })
+    }
 }
 
 /// What decides about a package beside the package itself.
@@ -249,6 +321,8 @@ pub struct Facts<'a> {
     pub old: Option<&'a Package>,
     /// Bytes of the database this PC has for the id, installed or not.
     pub data_used: u64,
+    /// Exactly for a package one of the user's keys signed: the key list lets it in here.
+    pub private: Option<PrivateReview>,
 }
 
 fn version(v: IndexVersion) -> Version {
@@ -264,6 +338,15 @@ fn standing(p: &Package, origin: Origin, f: &Facts<'_>) -> Result<Standing, Refu
     if f.installed.get(p.id()).is_some_and(same) {
         return Err(Refusal::AlreadyInstalled);
     }
+    if p.signer.is_private() != f.private.is_some()
+        || f.private.is_some() != (origin == Origin::Private)
+    {
+        return Err(PackageError::UnknownKey.into());
+    }
+    if f.private.is_some() {
+        needs_app(p, f)?;
+        return Ok(Standing::Private);
+    }
     // With every block this PC has seen, also one of a version the list never had.
     let state = f
         .index
@@ -275,11 +358,7 @@ fn standing(p: &Package, origin: Origin, f: &Facts<'_>) -> Result<Standing, Refu
         return Err(Refusal::BelowMinimum);
     }
     // The package's own word is signed; the list's, further down, is not.
-    if let Some(min) = p.manifest.min_app
-        && !p.manifest.fits_app(version(f.app))
-    {
-        return Err(Refusal::NeedsApp(min));
-    }
+    needs_app(p, f)?;
     let listing = f.index.listing(&id);
     let entry = listing.and_then(|l| l.entry(at));
     let equal =
@@ -287,7 +366,7 @@ fn standing(p: &Package, origin: Origin, f: &Facts<'_>) -> Result<Standing, Refu
     f.installed.check_floor(p.id(), v, &p.sha256, equal)?;
     let (Some(listing), Some(entry)) = (listing, entry) else {
         return match (origin, f.read_now, f.developer) {
-            (Origin::Index, ..) => Err(Refusal::NoList),
+            (Origin::Index | Origin::Private, ..) => Err(Refusal::NoList),
             (Origin::File, _, true) => Ok(Standing::NotPublished),
             (Origin::File, true, false) => Err(Refusal::NotPublished),
             (Origin::File, false, false) => Ok(Standing::NotChecked),
@@ -299,6 +378,13 @@ fn standing(p: &Package, origin: Origin, f: &Facts<'_>) -> Result<Standing, Refu
     match Unfit::of(entry, listing, f.app) {
         Some(why) => Err(why.into()),
         None => Ok(Standing::Published),
+    }
+}
+
+fn needs_app(p: &Package, f: &Facts<'_>) -> Result<(), Refusal> {
+    match p.manifest.min_app {
+        Some(min) if !p.manifest.fits_app(version(f.app)) => Err(Refusal::NeedsApp(min)),
+        _ => Ok(()),
     }
 }
 
@@ -353,12 +439,13 @@ pub fn review(package: &Package, origin: Origin, f: &Facts<'_>) -> Result<Review
         replaces_unpublished: (f.installed.seen(package.id())).is_some_and(|s| {
             s.version == package.version() && s.sha256.is_some_and(|h| h != package.sha256)
         }),
-        lines: lines(package, &asked, &given, f.sent_per_day, data_limit),
+        lines: lines(package, f.old, &asked, &given, f.sent_per_day, data_limit),
         dropped,
         content: content_changes(package.content(), f.old.map_or(&[][..], Package::content)),
         levels,
         louder,
         data_limit,
+        private: f.private.clone(),
     })
 }
 
@@ -621,6 +708,7 @@ const STOP_LIST: &str = " While it is installed, StarOrg Codex reads the list of
 /// One line for each grant, in the order the user should read them.
 fn lines(
     package: &Package,
+    old: Option<&Package>,
     asked: &Granted,
     given: &Granted,
     per_day: u64,
@@ -661,7 +749,12 @@ fn lines(
              day.{}",
             n.host,
             size_text(per_day),
-            if at == 0 { STOP_LIST } else { "" },
+            // No list has a private plugin.
+            if at == 0 && !package.signer.is_private() {
+                STOP_LIST
+            } else {
+                ""
+            },
         );
         let covered = given
             .net()
@@ -677,9 +770,20 @@ fn lines(
         add("user_origin", text.into(), more);
     }
     if asked.has("sign_in") {
-        let text = "Sign-in: this plugin can open your browser for a sign-in, when you click for \
-                    it.";
-        add("sign_in", text.into(), !given.has("sign_in"));
+        let at = &package.manifest.sign_in;
+        let text = match at {
+            Some(at) => format!(
+                "Sign-in: this plugin can open your browser at `{}` when you press Connect, and \
+                 keep the sign-in it gets on this PC.",
+                at.host
+            ),
+            None => "Sign-in: this plugin can open your browser for a sign-in, when you click \
+                     for it."
+                .into(),
+        };
+        // Another place to sign in at is news, also with nothing new granted.
+        let moved = old.is_some_and(|o| o.manifest.sign_in != *at);
+        add("sign_in", text, moved || !given.has("sign_in"));
     }
     if asked.has("secrets") {
         let text = "Sign-in data: StarOrg Codex keeps this plugin's sign-in in your system's \

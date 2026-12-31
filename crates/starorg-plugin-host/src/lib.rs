@@ -8,7 +8,7 @@
 //! `sandbox` only: [`sandbox`] is their generic runner, and [`installer`] installs, updates and
 //! removes them, from the official list and from a file. Under it are [`bundle`] and [`package`]
 //! (reading a file nobody has checked), [`content`], [`review`] (what the user is shown and
-//! asked), [`statement`] (the signed statement of the plugin index), [`installed`]
+//! asked), [`private`] (the user's own signing keys), [`statement`] (the signed statement of the plugin index), [`installed`]
 //! (`installed.toml` and the package folders) and [`saved`] (what plugins saved): these write
 //! below the data folder they are given. Nothing calls [`team_input`] yet (a plugin's `team`
 //! action rebuilt into the team the window reads).
@@ -31,6 +31,7 @@ pub mod installer;
 mod link;
 mod options;
 pub mod package;
+pub mod private;
 mod reconcile;
 mod registry;
 pub mod review;
@@ -40,6 +41,8 @@ pub mod statement;
 mod status;
 mod storage;
 pub mod team_input;
+#[cfg(any(test, feature = "test-packages"))]
+pub mod testkeys;
 pub mod text;
 
 pub use actions::{
