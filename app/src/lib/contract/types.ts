@@ -2567,7 +2567,7 @@ export interface PaletteSearch {
 
 // What changed this patch (docs/plans/specs/patch-news.md) -------------------------------
 
-export type PatchNewsState = 'not-read' | 'no-earlier' | 'ready';
+export type PatchNewsState = 'not-read' | 'not-kept' | 'no-earlier' | 'ready';
 export type PatchWhat = 'ship' | 'blueprint';
 export type PatchRowState = 'changed' | 'added' | 'removed';
 export type PatchPart = 'name' | 'stats' | 'loadout' | 'recipe' | 'sources' | 'price';

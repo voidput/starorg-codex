@@ -75,7 +75,7 @@ fn full() -> TeamInput {
     let squads: Vec<Value> = (0..16)
         .map(|i| {
             json!({"id": sid(i), "name": wide(40), "type": "logistics",
-                "parent": sid((i + 1) % 16)})
+                "parent": sid((i + 1) % 16), "members": 64, "lead": name})
         })
         .collect();
     input(json!({
@@ -88,7 +88,7 @@ fn full() -> TeamInput {
 }
 
 /// What spec section 7 states as the measured size of a full team.
-const FULL_TEAM_BYTES: usize = 29_185;
+const FULL_TEAM_BYTES: usize = 30_577;
 
 #[test]
 fn a_full_team_is_measured_and_fits() {
@@ -266,10 +266,34 @@ fn stuffed_team() {
                 name: "Q".into(),
                 kind: wasm::SquadType::Flight,
                 parent: None,
+                members: None,
+                lead: None,
             })
             .collect();
         assert_eq!(rebuild(&t), Err(Refused::Squads), "{n}");
     }
+
+    // A squad's number is kept between the rows shown of it and the room's count; its lead is a
+    // name like any other. A plugin that sends neither is read as before.
+    let mut v = base();
+    v["squads"] = json!([{"id": "a", "name": "A", "type": "flight"}]);
+    v["members"][0]["squad"] = json!("a");
+    let count = v["count"].as_u64().unwrap();
+    let q = rebuild(&input(v.clone())).unwrap().team.squads.remove(0);
+    assert_eq!((q.members, q.lead), (None, None));
+    let mut told = |members: Value| {
+        v["squads"][0]["members"] = members;
+        rebuild(&input(v.clone())).unwrap().team.squads[0].members
+    };
+    assert_eq!(told(json!(1)), Some(1));
+    assert_eq!(told(json!(count)), Some(count as u32));
+    assert_eq!(told(json!(0)), None);
+    assert_eq!(told(json!(count + 1)), None);
+    v["squads"][0]["lead"] = json!("Mara\u{202E}");
+    let t = rebuild(&input(v.clone())).unwrap().team;
+    assert!(!t.squads[0].lead.as_ref().unwrap().contains('\u{202E}'));
+    v["squads"][0]["lead"] = json!("");
+    assert_eq!(rebuild(&input(v)), Err(Refused::Name));
 
     // A sent depth is an unknown field.
     let mut v = base();

@@ -261,6 +261,10 @@ export interface RelayTeamSquad {
   /** The id of the squad it reports to; null at the top. */
   parent: string | null;
   depth: number;
+  /** Its members in the room, also those beyond the rows handed on; null: not known. */
+  members?: number | null;
+  /** Its lead, when in the room. */
+  lead?: string | null;
 }
 
 /** The room's priority target. */

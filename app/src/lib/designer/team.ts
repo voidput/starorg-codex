@@ -221,9 +221,24 @@ export function teamRow(m: RelayTeamMember, i: number, aged = 0, squads: readonl
 const members = (t: RelayTeam | null): RelayTeamMember[] => (t && Array.isArray(t.members) ? t.members.filter((m) => !!m && typeof m === 'object') : []);
 /**
  * The room has more than the client hands on (12 at most, the urgent first): a number per squad
- * counted from those rows would be wrong, so it is left out.
+ * counted from those rows would be wrong, so it comes from the client (`squadSize`), or is left out.
  */
 export const cutShort = (t: RelayTeam | null): boolean => !!t && num(t.count) && t.count > members(t).length;
+/** What the relay client adds to a squad: its members in the whole room, and its lead's name. */
+type CountedSquad = RelayTeamSquad & { members?: number | null; lead?: string | null };
+const counted = (t: RelayTeam | null): CountedSquad[] => (Array.isArray(t?.squads) ? t.squads.filter((q) => !!q && typeof q === 'object') : []);
+/** Members of squad `id` in a room cut short (null: those in none); null when the client did not count. */
+function squadSize(t: RelayTeam | null, id: string | null): number | null {
+  const all = counted(t);
+  if (id !== null) {
+    const n = all.find((q) => q.id === id)?.members;
+    return num(n) ? n : null;
+  }
+  if (!num(t?.count) || !all.every((q) => num(q.members))) return null;
+  return Math.max(0, t.count - all.reduce((n, q) => n + q.members!, 0));
+}
+/** The down and dead come first: the rows hold every one of them unless there is no other row. */
+const allDownListed = (t: RelayTeam | null): boolean => !cutShort(t) || members(t).some((m) => !m.life);
 const capOf = (max: number | undefined) => Math.min(MAX_TEAM_ROWS, Math.max(1, max ?? MAX_TEAM_ROWS));
 
 /** Everyone, in the order given. */
@@ -250,11 +265,11 @@ export interface PartyGroup {
   /** null: "No squad". */
   squad: SquadView | null;
   mine: boolean;
-  /** Members of it in the room (you too); null when the room has more than are handed on (`cutShort`). */
+  /** Members of it in the room (you too); null when the room has more than are handed on and the client did not count. */
   count: number | null;
   /** Its rows as listed (without you with `hide_me`). */
   rows: TeamRow[];
-  /** Down, downed and dead among them; null as `count`. */
+  /** Down, downed and dead among them; null as `count`, and when more may be down than are handed on. */
   down: number | null;
   dead: number | null;
 }
@@ -274,8 +289,9 @@ export function partyGroups(all: TeamRow[], t: RelayTeam | null, o: SquadOpts): 
   const groups = [...squads, null].map((q) => {
     const of = all.filter((r) => (r.squad?.id ?? null) === (q?.id ?? null));
     const rows = o.hide_me ? of.filter((r) => !r.me) : of;
-    const n = (k: number) => (cut ? null : k);
-    const g: PartyGroup = { key: q?.id ?? '-', squad: q, mine: !!q && q.id === mine, count: n(of.length), rows, down: n(of.filter((r) => r.life?.state === 'down' || r.life?.state === 'downed').length), dead: n(of.filter((r) => r.life?.state === 'dead').length) };
+    const count = cut ? squadSize(t, q?.id ?? null) : of.length;
+    const n = (k: number) => (count !== null && allDownListed(t) ? k : null);
+    const g: PartyGroup = { key: q?.id ?? '-', squad: q, mine: !!q && q.id === mine, count, rows, down: n(of.filter((r) => r.life?.state === 'down' || r.life?.state === 'downed').length), dead: n(of.filter((r) => r.life?.state === 'dead').length) };
     return { g, listed: of.length };
   });
   let out = groups.filter((x) => x.listed > 0 || x.g.mine).map((x) => x.g);
@@ -346,10 +362,11 @@ export function stripRows(all: TeamRow[], t: RelayTeam | null, o: SquadOpts): Te
   return partyGroups(all, t, o)?.flatMap((g) => g.rows) ?? listedRows({ kind: 'party', hide_me: o.hide_me }, all);
 }
 
-/** The head's count: "9", and "9 · ALPHA 4" with your squad (not when the room has more than are handed on). */
+/** The head's count: "9", and "9 · ALPHA 4" with your squad (not when its number is not known). */
 export function squadCount(count: string, t: RelayTeam | null, all: TeamRow[]): string {
   const q = mySquadOf(t);
-  return q && count && !cutShort(t) ? `${count} · ${q.name.toUpperCase()} ${all.filter((r) => r.squad?.id === q.id).length}` : count;
+  const n = !q ? null : cutShort(t) ? squadSize(t, q.id) : all.filter((r) => r.squad?.id === q.id).length;
+  return q && count && n !== null ? `${count} · ${q.name.toUpperCase()} ${n}` : count;
 }
 
 /** The rows a party or fleet part lists: a party with `hide_me` leaves your own row out. */
@@ -368,11 +385,11 @@ export function fleetRows(t: RelayTeam | null, aged = 0, size: TeamSize = 'compa
 
 export interface SquadPartView {
   squad: SquadView;
-  /** Its lead, when among the members handed on. */
+  /** Its lead, when in the room (from an older client: among the members handed on). */
   lead: string | null;
   /**
    * In the room, without a life state, and down, downed or dead; null when the room has more than
-   * are handed on (`cutShort`): counted from those, they would be wrong.
+   * are handed on (`cutShort`) and they are not known for all of it.
    */
   up: number | null;
   down: number | null;
@@ -384,9 +401,10 @@ export function mySquadView(t: RelayTeam | null): SquadPartView | null {
   if (!q) return null;
   const of = members(t).filter((m) => m.squad === q.id && m.row !== 'left');
   const down = of.filter((m) => m.life === 'down' || m.life === 'downed' || m.life === 'dead').length;
-  const lead = words(of.find((m) => m.lead === true)?.name) || null;
-  if (cutShort(t)) return { squad: q, lead, up: null, down: null, members: null };
-  return { squad: q, lead, up: of.length - down, down, members: of.length };
+  const lead = words(of.find((m) => m.lead === true)?.name) || words(counted(t).find((x) => x.id === q.id)?.lead) || null;
+  const n = cutShort(t) ? squadSize(t, q.id) : of.length;
+  if (n === null || !allDownListed(t)) return { squad: q, lead, up: null, down: null, members: n };
+  return { squad: q, lead, up: Math.max(0, n - down), down, members: n };
 }
 
 export interface HelpRow {

@@ -93,7 +93,7 @@ pub fn rebuild(input: &TeamInput) -> Result<Rebuilt, Refused> {
     if serde_json::to_vec(input).map_or(true, |v| v.len() > MAX_TEAM) {
         return Err(Refused::TooLarge);
     }
-    let squads = squads(&input.squads)?;
+    let mut squads = squads(&input.squads)?;
     let listed = |id: &Option<String>| -> Option<String> {
         id.as_ref()
             .filter(|id| squads.iter().any(|q| &q.id == *id))
@@ -131,6 +131,17 @@ pub fn rebuild(input: &TeamInput) -> Result<Rebuilt, Refused> {
             age_s: t.age_s.min(AGE_MAX_S),
         }),
     };
+    let my_squad = listed(&input.my_squad);
+    // A number below the rows shown, or above the room's count, is wrong: none is better.
+    for q in &mut squads {
+        let shown = members
+            .iter()
+            .filter(|m| m.row != Row::Left && m.squad.as_ref() == Some(&q.id))
+            .count();
+        q.members = q
+            .members
+            .filter(|n| (shown..=input.count as usize).contains(&(*n as usize)));
+    }
     let team = Team {
         link: link(input.link),
         me: input.me.as_deref().map(name).transpose()?,
@@ -138,7 +149,7 @@ pub fn rebuild(input: &TeamInput) -> Result<Rebuilt, Refused> {
         members,
         fleet,
         target,
-        my_squad: listed(&input.my_squad),
+        my_squad,
         squads,
     };
     let p = input.pulses;
@@ -270,6 +281,9 @@ fn squads(input: &[wasm::Squad]) -> Result<Vec<Squad>, Refused> {
                 kind: squad_type(q.kind),
                 parent: parent.get(q.id.as_str()).map(|p| (*p).to_string()),
                 depth: depth(&q.id),
+                // Checked by the caller, against the rows and the room's count.
+                members: q.members,
+                lead: q.lead.as_deref().map(name).transpose()?,
             })
         })
         .collect()

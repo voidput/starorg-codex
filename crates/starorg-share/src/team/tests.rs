@@ -38,6 +38,8 @@ fn team() -> Team {
             kind: SquadType::Flight,
             parent: None,
             depth: 0,
+            members: Some(4),
+            lead: Some("Ava".into()),
         }],
         my_squad: Some("alpha".into()),
     }
@@ -58,7 +60,7 @@ fn the_shape_the_window_reads() {
     let q = serde_json::to_string(&team().squads[0]).unwrap();
     assert_eq!(
         q,
-        r#"{"id":"alpha","name":"Alpha Wing","type":"flight","parent":null,"depth":0}"#
+        r#"{"id":"alpha","name":"Alpha Wing","type":"flight","parent":null,"depth":0,"members":4,"lead":"Ava"}"#
     );
 }
 

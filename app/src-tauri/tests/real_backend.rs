@@ -5480,19 +5480,18 @@ fn patch_news_at_start_reads_only_its_file_and_a_failed_note_is_not_retried() {
     assert_eq!(b.patch_news(f.live()).unwrap(), first);
     assert_eq!(used(), long_ago, "the cached game data was read");
 
-    // The summary cannot be written: said as not read, and not tried again this run.
+    // The summary cannot be written: said as that (reading again would not help), and not tried again this run.
     let kept = f.dirs.data.join("patch-news");
     std::fs::remove_dir_all(&kept).unwrap();
     std::fs::write(&kept, b"in the way").unwrap();
     let b = restarted(&f);
-    assert_eq!(
-        b.patch_news(f.live()).unwrap().state,
-        PatchNewsState::NotRead
-    );
+    let said = b.patch_news(f.live()).unwrap();
+    assert_eq!(said.state, PatchNewsState::NotKept);
+    assert_eq!(said.build, first.build);
     std::fs::remove_file(&kept).unwrap();
     assert_eq!(
         b.patch_news(f.live()).unwrap().state,
-        PatchNewsState::NotRead
+        PatchNewsState::NotKept
     );
     assert!(!kept.exists());
     // The next run tries again.

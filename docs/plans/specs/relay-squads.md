@@ -100,7 +100,7 @@ goes into an alert (section 6.3 there). The Need help part names the caller, and
 
 - Headings: the squad's name, its type as a word and as a tick in the type's colour (command
   `--look-warn`, flight `--look-accent`, ground `--look-ok`, support `--look-heading`, logistics
-  `--look-muted`: the word is always there, so colour is never the only cue), and the count.
+  `--look-muted`: the word is always there, so colour is never the only cue), and the count (made by the client over the whole room, not the 12 rows).
   Members without a squad come last under "No squad".
 - Fit (`fitGroups`): a heading is as high as the "+N more" line. When the part is short, the other
   squads collapse to one line `Bravo · flight 5: 1 down`, the last first; a member who is down, downed

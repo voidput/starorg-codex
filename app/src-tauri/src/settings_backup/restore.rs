@@ -161,9 +161,10 @@ pub enum Refusal {
     Stale,
     /// A write failed; everything written before it was put back.
     Write(Option<&'static str>),
-    /// A write failed and not everything could be put back: `before` has the files.
+    /// A write failed and not everything could be put back: `before` has the files as they were;
+    /// `None`: there were none, and files of the copy are left in place.
     Half {
-        before: String,
+        before: Option<String>,
     },
 }
 
@@ -275,12 +276,12 @@ pub struct Restore<'a> {
     pub running: &'a dyn Fn() -> bool,
 }
 
-struct Step {
-    real: PathBuf,
-    spelled: String,
-    path: String,
-    bytes: Vec<u8>,
-    now: Option<Vec<u8>>,
+pub(super) struct Step {
+    pub(super) real: PathBuf,
+    pub(super) spelled: String,
+    pub(super) path: String,
+    pub(super) bytes: Vec<u8>,
+    pub(super) now: Option<Vec<u8>>,
 }
 
 impl Restore<'_> {
@@ -345,13 +346,7 @@ impl Restore<'_> {
         }
         for (i, s) in steps.iter().enumerate() {
             if fsutil::write_atomic(&s.real, &s.bytes).is_err() {
-                let undone = steps[..i].iter().filter(|s| !put_back(s)).count() == 0;
-                return Err(match (&before, undone) {
-                    (Some(b), false) => Refusal::Half {
-                        before: b.id.clone(),
-                    },
-                    _ => Refusal::Write(known_name(&s.path)),
-                });
+                return Err(undo(&steps[..i], s, before.as_ref()));
             }
         }
         Ok(Restored {
@@ -392,10 +387,23 @@ impl Restore<'_> {
     }
 }
 
+/// Takes back what was `written` before the step `failed`, and says how that went.
+pub(super) fn undo(written: &[Step], failed: &Step, before: Option<&Copy>) -> Refusal {
+    if written.iter().filter(|s| !put_back(s)).count() == 0 {
+        return Refusal::Write(known_name(&failed.path));
+    }
+    Refusal::Half {
+        before: before.map(|b| b.id.clone()),
+    }
+}
+
 /// Undoes one written step: the file as it was, or no file again.
 fn put_back(s: &Step) -> bool {
     match &s.now {
         Some(bytes) => fsutil::write_atomic(&s.real, bytes).is_ok(),
-        None => fsutil::remove_retry(&s.real).is_ok(),
+        None => match fsutil::remove_retry(&s.real) {
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            Ok(()) => true,
+        },
     }
 }

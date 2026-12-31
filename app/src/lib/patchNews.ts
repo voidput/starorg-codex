@@ -89,6 +89,7 @@ export function priceFigure(r: PatchRow): string | null {
 /** The card's one-line heading under the title. */
 export function newsHeadline(n: PatchNews): string {
   if (n.state === 'not-read') return 'The game data of this build is not read yet. Read it to see what changed for your ships and blueprints.';
+  if (n.state === 'not-kept') return `The game data of ${n.build ?? 'this build'} is read, but the app could not save what it needs to compare builds. Check that its data folder can be written and has room.`;
   if (n.state === 'no-earlier') return `This is the first build of this channel the app has read (${n.build ?? 'unknown build'}). The next game update is compared with it.`;
   const looked = `your ${n.ships} ${n.ships === 1 ? 'ship' : 'ships'} and ${n.blueprints} ${n.blueprints === 1 ? 'blueprint' : 'blueprints'}`;
   if (!n.rows.length) return `${n.build} compared with ${n.from}: nothing changed for ${looked}.`;

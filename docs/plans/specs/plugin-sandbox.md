@@ -356,7 +356,7 @@ values are rebuilt and capped by S6 (section 10).
 | member | `name`, `me`, `host`, `row`, `life?`, `life_age_s?`, `stale_s?`, `shared`, `ship_class?`, `ship?`, `hull?`, `shield?`, `fuel_h?`, `fuel_q?`, `health?`, `oxygen?`, `place?`, `system?`, `armistice?`, `help?`, `squad?`, `lead` |
 | shared | `ship`, `pilot`, `flight`, `location` (all bool) |
 | help | `age_s`, `left_s`, `place?`, `system?` |
-| squad | `id`, `name`, `type`, `parent?`; no `depth` (the host works it out; one sent is an unknown field) |
+| squad | `id`, `name`, `type`, `parent?`, `members?` (in the whole room, also those with no row), `lead?` (a name); no `depth` (the host works it out; one sent is an unknown field) |
 | target | `id`, `status?`, `by?`, `age_s` |
 | pulses | `downs`, `deads`, `helps` |
 
@@ -517,7 +517,7 @@ All in the host. "p" marks a proposal to be confirmed by measurement in task S2 
 | `http_post` | 20 s, 64 KiB answer, no redirect, at most 6 a minute (p); the request holds only what section 4 lists |
 | Secret | the token at most 4096 bytes; 6 writes or deletes a minute (p) |
 | `sign_in_open` | one per `sign_in` event |
-| `status`, `team` | 4 a second each; a `team` message at most 32 KiB (`wasm::MAX_TEAM`). **Measured in S6 (12-28):** the largest team the rebuild keeps unchanged (12 members of 64, 16 squads with a parent each, every optional present, names and the class of `"` that JSON escapes to two bytes, other text of four-byte characters at its cap, every number at its longest) is 29 185 bytes of canonical JSON (`team_input_tests.rs`, `a_full_team_is_measured_and_fits`), so 32 KiB stands with about 3.5 KiB to spare |
+| `status`, `team` | 4 a second each; a `team` message at most 32 KiB (`wasm::MAX_TEAM`). **Measured in S6 (12-28):** the largest team the rebuild keeps unchanged (12 members of 64, 16 squads with a parent, a number and a lead each, every optional present, names and the class of `"` that JSON escapes to two bytes, other text of four-byte characters at its cap, every number at its longest) is 30 577 bytes of canonical JSON (`team_input_tests.rs`, `a_full_team_is_measured_and_fits`), so 32 KiB stands with about 2 KiB to spare |
 | Timers | 8 slots, 50 ms to 15 min |
 
 **Measured in S13 (12-30)**, the relay plugin 2.0.0 (`plugin.wasm` 367 525 bytes) in a release
@@ -715,7 +715,8 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
   characters, cleaned by `squad_name` (which moves to `starorg-share`); its type one of command,
   flight, ground, support, logistics, anything else read as the fallback type as today; its
   parent absent or the id of another squad in the list, a loop cut at the squad that closes it;
-  depth worked out by the host, never read. A member's `squad` is absent or an id in the list,
+  depth worked out by the host, never read. Its `members` is kept from the rows shown of it up to
+  the room's count, otherwise cleared; its `lead` follows the rule for names. A member's `squad` is absent or an id in the list,
   otherwise cleared; `lead` is kept for the first member of a squad that claims it and cleared
   for the rest; `my_squad` is absent or an id in the list.
 - Squad data (squads, `my_squad`, a member's squad and lead, a squad name in a help call) never

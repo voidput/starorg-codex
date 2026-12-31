@@ -7,7 +7,8 @@
 //!
 //! - When it starts: a copy of every set that has none; with the option on, of those whose
 //!   newest copy is over a day old.
-//! - `game.running` turns true (Live telemetry sees the game): a copy.
+//! - `game.running` turns true (Live telemetry sees the game): a copy, unless the game ran already
+//!   when this began.
 //! - The game closes: a copy, once its process is gone. `game.running` also turns false when only
 //!   the stream ends, so after a start the process is what counts. The game writes its settings
 //!   while it closes. A process the scan has not seen once since the start is unknown, not
@@ -66,22 +67,33 @@ pub(crate) struct Game {
     on: bool,
     /// The process scan has seen the game since it started: only then is "not there" a close.
     seen: bool,
+    /// The game ran already when the watch began, and `game.running` was not true since: the next
+    /// time it turns true is no start.
+    already: bool,
     channel: Option<String>,
 }
 
 impl Game {
+    /// The watch begins, with the game's process there or not.
+    pub(crate) fn watch(runs: bool) -> Self {
+        Self {
+            already: runs,
+            ..Self::default()
+        }
+    }
+
     /// `game.running` or `game.channel` changed. True: the game has just started.
     pub(crate) fn signal(&mut self, running: Option<bool>, channel: Option<String>) -> bool {
         if channel.is_some() {
             self.channel = channel;
         }
         // False alone is not the end of the game: the stream ends with its last viewer.
-        let started = running == Some(true) && !self.on;
-        if started {
-            self.on = true;
-            self.seen = false;
+        if running != Some(true) || self.on {
+            return false;
         }
-        started
+        self.on = true;
+        self.seen = false;
+        !std::mem::take(&mut self.already)
     }
 
     /// The process was looked for (`ended`: because `game.running` turned false). True: the
@@ -92,6 +104,7 @@ impl Game {
             self.seen |= self.on;
             return false;
         }
+        self.already = false;
         let closed = self.on && self.seen;
         if closed || ended {
             self.on = false;
@@ -123,7 +136,13 @@ impl Worker {
         }
     }
 
+    fn game_runs(&self, channel: Option<&str>) -> bool {
+        backend(&self.link).is_some_and(|b| b.settings_backup_game_runs(channel))
+    }
+
     fn run(&self) {
+        // Before the copy, which takes a moment: a game that starts meanwhile is a start.
+        let mut game = Game::watch(self.game_runs(None));
         // One that has no copy at all gets one at once, whatever the options say.
         let age = if self.ctx.option(AT_APP_START) {
             DAY
@@ -133,7 +152,6 @@ impl Worker {
         self.copy(Reason::App, None, Some(age));
         let sub = self.ctx.subscribe("game.running").ok();
         let on = self.ctx.subscribe("game.channel").ok();
-        let mut game = Game::default();
         let mut looked = Instant::now();
         while !self.stop.load(Ordering::Relaxed) {
             let running = match &sub {
@@ -154,10 +172,9 @@ impl Worker {
                 }
                 continue;
             }
-            if game.on && (running == Some(false) || looked.elapsed() >= LOOK) {
+            if (game.on || game.already) && (running == Some(false) || looked.elapsed() >= LOOK) {
                 looked = Instant::now();
-                let runs = backend(&self.link)
-                    .is_some_and(|b| b.settings_backup_game_runs(game.channel.as_deref()));
+                let runs = self.game_runs(game.channel.as_deref());
                 if game.process(runs, running == Some(false)) && self.ctx.option(AT_GAME_EXIT) {
                     self.copy(Reason::Exit, game.channel.as_deref(), None);
                 }
@@ -289,6 +306,24 @@ mod tests {
             "the next session"
         );
         assert_eq!(g.channel.as_deref(), Some("LIVE"));
+    }
+
+    /// The app or the plugin started in the middle of a game: no copy named "Game started", and
+    /// one when that game closes. The next game is a start again.
+    #[test]
+    fn a_game_that_ran_already_is_no_start() {
+        let mut g = Game::watch(true);
+        assert!(!g.signal(Some(false), None), "not connected yet");
+        assert!(!g.process(true, true));
+        assert!(!g.signal(Some(true), Some("LIVE".into())));
+        assert!(!g.process(true, false));
+        assert!(g.process(false, true), "its exit");
+        assert!(g.signal(Some(true), None), "the next game");
+        // Gone before Live telemetry saw it: no exit copy, and the next one is a start.
+        let mut g = Game::watch(true);
+        assert!(!g.process(false, false));
+        assert!(g.signal(Some(true), None));
+        assert!(Game::watch(false).signal(Some(true), None));
     }
 
     /// A scan that never matched the game since the start is unknown, not closed: no exit copy

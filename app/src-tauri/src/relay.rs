@@ -1074,8 +1074,8 @@ fn with_life(frame: Arc<Value>, life: &LifeTracker, now: f64, team: bool) -> Arc
 const WANTED_FOR: Duration = Duration::from_secs(2);
 
 /// Why Need help cannot call now; `None`: it can. `wanted`: sharing is switched on (read only
-/// when nothing shares).
-fn help_off(run: Option<&Run>, wanted: impl FnOnce() -> bool) -> Option<HelpOff> {
+/// when nothing shares). `renewal`: the app renews the sign-in by itself now, or is about to.
+fn help_off(run: Option<&Run>, renewal: bool, wanted: impl FnOnce() -> bool) -> Option<HelpOff> {
     let Some(r) = run.filter(|r| r.key.mode.sends()) else {
         return Some(if wanted() {
             HelpOff::Blocked
@@ -1088,7 +1088,8 @@ fn help_off(run: Option<&Run>, wanted: impl FnOnce() -> bool) -> Option<HelpOff>
     }
     Some(match r.port.status() {
         Status::Connected { .. } => HelpOff::Unsupported,
-        Status::NeedsSignIn => HelpOff::SignIn,
+        // The player is asked only once that has failed.
+        Status::NeedsSignIn if !renewal => HelpOff::SignIn,
         Status::Replaced => HelpOff::Replaced,
         Status::Refused { .. } => HelpOff::Refused,
         _ => HelpOff::NotConnected,
@@ -2875,6 +2876,12 @@ impl RelayHost {
         Ok(self.team())
     }
 
+    /// A renewal of the sign-in is on its way, or the one try for this token is still to come
+    /// ([`Self::watch_once`]).
+    fn renewal_due(&self, s: &State) -> bool {
+        s.renewing || s.renew_asked || (!s.refresh_tried && self.deps().auth.renews())
+    }
+
     /// `relay_team`: the teammates now and the state of the Need help key. Read from the
     /// connection at each call and kept nowhere; empty without one that receives.
     pub fn team(&self) -> RelayTeam {
@@ -2887,6 +2894,7 @@ impl RelayHost {
         }
         let s = self.state();
         let run = s.run.as_ref();
+        let renewal = self.renewal_due(&s);
         let left = s
             .help_until
             .map(|t| t.saturating_duration_since(Instant::now()).as_secs())
@@ -2902,7 +2910,7 @@ impl RelayHost {
                 left_s: left,
                 place: call.place().map(str::to_string),
                 system: call.system().map(str::to_string),
-                why_off: help_off(run, || self.wanted_lately()),
+                why_off: help_off(run, renewal, || self.wanted_lately()),
             },
         }
     }
@@ -2916,7 +2924,8 @@ impl RelayHost {
             let mut s = self.state();
             let now = Instant::now();
             if on {
-                if let Some(off) = help_off(s.run.as_ref(), || self.load_prefs().enabled) {
+                let renewal = self.renewal_due(&s);
+                if let Some(off) = help_off(s.run.as_ref(), renewal, || self.load_prefs().enabled) {
                     return Err(err(ErrorCode::Invalid, off.words()));
                 }
                 if s.called_at.is_some_and(|t| now - t < HELP_EVERY) {

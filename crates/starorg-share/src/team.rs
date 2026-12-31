@@ -170,6 +170,10 @@ pub struct Squad {
     pub parent: Option<String>,
     /// 0 at the top.
     pub depth: u8,
+    /// Its members in the room, also those beyond the [`SHOWN_MAX`] rows; `None`: not known.
+    pub members: Option<u32>,
+    /// Its lead, when in the room.
+    pub lead: Option<String>,
 }
 
 /// The room's priority target.

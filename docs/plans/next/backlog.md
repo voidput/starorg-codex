@@ -26,48 +26,12 @@ info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGE
 - 2.3 (draft specs 2026-12-25, owner questions open): [ops calendar](../specs/ops-calendar.md) (needs a StarOrg ops API, perhaps through the Discord bot, and sign-in #18), [mining auto-read](../specs/mining-auto-read.md) (spec only; new `screen` permission in the threat model first)
 - 2.3, from Stay On Target (AdobeWan AVS, MIT; owner 2026-12-29): the kind of place a jump ends at in the Jump view and the measured colours of seven maker looks are built on `feat/sot-ports`; being built: flight bindings read from the game's controls file, cockpit keep-clear zones with the player's field of view in the overlay editor. Owner: a jump to a station, a moon and a place on the ground in the game. **Later** (owner): live stick, throttle and pedal display (needs a safe-Rust axis reader on Windows and Linux), then the speed wall warning, which needs it
 
-## 2.2 review findings left for 2.3
+## 2.2 review findings: what is left
 
-From the review of the first four fixes (2026-12-27), small:
-
-- A window that first asks for the overlay's status after its thread stopped by a fault gets no status and never shows "Stopped"; only windows already listening do. `app/src-tauri/src/contract/game_overlay.rs:381`, `app/src-tauri/src/game_overlay/host.rs:255`. S
-- The Need help key can say "Sign in to the relay again" for a moment while a token refresh is still running. `app/src-tauri/src/relay.rs` (`help_off`). S
-- Copies taken before a restore by 2.2 name one channel only, so against the next copy they still list the whole shared `user/` as changed. Display only. `app/src-tauri/src/settings_backup/store.rs:384`. S
-
-The 2.2 code review (2026-12-27) made 69 claims. Each was checked again against `local/2.3`
-(`074d0690`) on 2026-12-27: 26 are fixed, 28 were still there (those left are below), 10 wait for the owner's word,
-4 could not be settled from the code, 1 was wrong. The id in brackets is the claim's number in the
-review; sizes are S (an hour or two), M (half a day to a day), L (more).
-
-Not in `local/2.3` yet: `7b1aa7c3` on `local/2.2` (patch news: game data cached in another
-schema is not taken as the build before). Merge `local/2.2` first.
-
-### Timers
-
-- The timers module says the alert texts in `data/timer-alerts.json` are also read by `scripts/voice_packs.py`, but the script never opens that file, so voice packs have no timer lines and the computer's voice speaks them. Wire the seven lines into the script (a dry run that prints the clips and the cost; no generation without the owner's OK), or correct the comment. `crates/starorg-core/src/timers.rs:17`, `scripts/voice_packs.py`. S [59-11]
-
-### Patch news
-
-- The kept build summaries are thrown away whenever the app's game data schema number changes. The rebuild from an older cache entry covers it only for schemas listed as summarising the same (`EARLIER_SCHEMA_FROM`, 11 to 13 today): after a schema bump that changes a value a summary reads, plus a game patch before the old build was read again, Home says "This is the first build of this channel the app has read" instead of what changed. Keep the summaries by their own version number only (a summary holds its own worked-out values), or convert them. `crates/starorg-core/src/patch_news.rs:503`, `crates/starorg-core/src/cache.rs` (`earlier_entry`). M [59-1]
-- When the summary file cannot be written (too big, folder not writable) or the install has no id, the card says "The game data of this build is not read yet" and offers Read game data, which reads again and ends at the same card with no reason. Give this case its own text. `app/src-tauri/src/contract/real/patch_news.rs:308` and `:374`. S [59-5]
-
-### Settings backup
-
-- A copy is labelled "Game started" when the app, or the plugin, is started in the middle of a game session with Live telemetry streaming: the first reading of "game is running" counts as a start. Treat a first reading of "running" as already running. `app/src-tauri/src/plugins/settingsbackup/mod.rs:150` (`Game::signal`, `:79`). S [124-5]
-- When a restore fails part way, taking it back fails too, and there was no copy from before, the app says "Everything is as it was" while a restored file is left in the game folder. Say that files were left behind. `app/src-tauri/src/settings_backup/restore.rs:351`. S [124-6]
-
-### Overlay and Designer
-
-- The tray's "Game overlay" item is ticked and can be clicked in states where the click does nothing (no overlay chosen, Live telemetry off, a missing library, a desktop that cannot). Grey it out with a short reason for each. `app/src-tauri/src/tray.rs:85`. S [91-5]
-- An overlay that shows only alerts: after a short hide (alt-tab, the hide key) during an alert card's time, the window comes back empty for the rest of that time, with status "Showing". Forget the card's end time when the page is told to drop its cards. `app/src-tauri/src/game_overlay/host.rs:1342` (`rest`). S [91-6]
-
-### Relay and team
-
-- In a room of more than 12 members the squad headings, "ALPHA n", and My squad's UP and DOWN now show no numbers at all (`120530b2` took out the wrong ones), and a squad lead beyond the 12 rows handed on is not named. Count per squad in the relay client before the list is cut to 12 and hand the counts on. `crates/starorg-relay/src/team.rs` (`Book::team`), `app/src/lib/designer/team.ts:215` (`cutShort`). M [204-3]
-
-### Other
-
-- A player whose old folders from before 0.3 were already moved, with the old copy left behind, is still told to start version 2.0 "while the new folders are not there", which does not fit folders that are in use. (The never-moved case now stops the app before it creates anything, `f6ba42ce`.) For this case say only that the old folders can be deleted. `crates/starorg-core/src/old_folders.rs:140` (`notice`). S [0-5]
+The 2.2 code review (2026-12-27) made 69 claims, and the review of its first four fixes a few more.
+All that were bugs are fixed in `local/2.3` (the last ones on 2026-12-31); what waits for the
+owner's word and what the code could not settle is below. The id in brackets is the claim's number
+in the review; sizes are S (an hour or two), M (half a day to a day), L (more).
 
 ### Owner decisions
 

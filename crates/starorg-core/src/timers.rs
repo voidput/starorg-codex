@@ -14,7 +14,8 @@
 //! - [`Timers`]: what the player set (the app's `timers.json`). A correction names the built-in
 //!   values it was made against: with other values it no longer means anything and is dropped.
 //! - [`due`] and [`next_due`]: which alerts fall between two moments. The alert words and ids are in
-//!   `data/timer-alerts.json`, also read by `scripts/voice_packs.py`.
+//!   `data/timer-alerts.json`. No voice pack has clips of them (`scripts/voice_packs.py` does not
+//!   read that file): the computer's voice speaks them.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

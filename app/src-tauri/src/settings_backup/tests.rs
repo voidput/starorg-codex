@@ -314,6 +314,12 @@ fn a_shared_user_folder_is_copied_once_under_its_own_name() {
     let next = g.save("PTU");
     assert_eq!(next.manifest.files.len(), 1);
     assert!(store::changed(Some(&before), &next).is_empty());
+    // One taken by 2.2 names PTU alone.
+    let mut old = before.clone();
+    old.manifest.channels = vec!["PTU".into()];
+    old.manifest.app_version = "2.2.0".into();
+    assert!(store::changed(Some(&old), &next).is_empty());
+    assert!(store::changed(Some(&next), &old).is_empty());
     // The link is still a link.
     assert!(g.root.join("PTU/user").is_symlink());
 }
@@ -737,6 +743,29 @@ fn a_write_that_fails_puts_the_others_back() {
     assert_eq!(r, Err(Refusal::Write(Some("actionmaps.xml"))));
     assert_eq!(text(&g.root.join("LIVE/USER.cfg")), "new cfg");
     assert_eq!(text(&g.maps("LIVE")), "new");
+}
+
+/// Nothing was in place before, so there is no copy to point to: a file that cannot be taken away
+/// again is said to be left.
+#[test]
+fn a_file_left_behind_without_a_copy_before_is_said() {
+    let t = tempfile::tempdir().unwrap();
+    let step = |name: &str| restore::Step {
+        real: t.path().join(name),
+        spelled: name.into(),
+        path: name.into(),
+        bytes: b"new".to_vec(),
+        now: None,
+    };
+    // A folder with something in it cannot be removed as a file.
+    put(&t.path().join("USER.cfg/x"), "x");
+    let failed = step(MAPS);
+    let left = restore::undo(&[step("USER.cfg")], &failed, None);
+    assert_eq!(left, Refusal::Half { before: None });
+    put(&t.path().join("a"), "new");
+    let undone = restore::undo(&[step("a"), step("absent")], &failed, None);
+    assert_eq!(undone, Refusal::Write(Some("actionmaps.xml")));
+    assert!(!t.path().join("a").exists());
 }
 
 // --- words ----------------------------------------------------------------------------------

@@ -150,6 +150,12 @@ pub struct Squad {
     /// The squad it reports to; absent: top level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// Its members in the room, also those with no row; absent: not counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<u32>,
+    /// The name of its lead, when in the room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
 }
 
 /// The room's priority target.

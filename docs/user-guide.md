@@ -3939,7 +3939,8 @@ says how many it hides). Changes save as you make them.
   hides the overlay over the game, like the command on its page; it is ticked while the overlay
   is not hidden by you, greyed as *Game overlay (waiting for the game)* while the game is not
   running, and as *Game overlay (off in the app)* when its switch is off: the tray never turns
-  it on. Starting the app with `--minimized` (for example from a shortcut of your own)
+  it on. It is greyed with the reason too while a click could show nothing: no overlay chosen, Live
+  telemetry off, a missing library, a desktop that cannot show it, or an overlay that failed. Starting the app with `--minimized` (for example from a shortcut of your own)
   starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
   (`close_to_tray`, `minimize_to_tray`, `start_minimized`, `start_to_taskbar`). Linux needs
   `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on

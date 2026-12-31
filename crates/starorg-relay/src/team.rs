@@ -1045,6 +1045,8 @@ impl Book {
                 kind: q.kind,
                 parent: parents[q.id.as_str()].clone(),
                 depth,
+                members: None,
+                lead: None,
             });
             let next = depth.saturating_add(1);
             stack.extend(
@@ -1094,7 +1096,14 @@ impl Book {
             };
         };
         let now = clock.now(at);
-        let (squads, seats) = self.squads_at(now);
+        let (mut squads, seats) = self.squads_at(now);
+        // Before the rows are cut to [`SHOWN_MAX`].
+        for q in &mut squads {
+            let of = |h: &&Held| seats.get(&h.label).filter(|(id, _)| *id == q.id);
+            q.members = Some(self.members.iter().filter(|h| of(h).is_some()).count() as u32);
+            let lead = self.members.iter().find(|h| of(h).is_some_and(|x| x.1));
+            q.lead = lead.map(|h| shown_name(&h.label));
+        }
         let seat = |label: &str, m: &mut Member| {
             if let Some((squad, lead)) = seats.get(label) {
                 m.squad = Some(squad.clone());

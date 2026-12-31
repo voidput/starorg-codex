@@ -1670,6 +1670,7 @@ fn ts_unions_list_every_variant() {
             "PatchNewsState",
             names(&[
                 PatchNewsState::NotRead,
+                PatchNewsState::NotKept,
                 PatchNewsState::NoEarlier,
                 PatchNewsState::Ready,
             ]),

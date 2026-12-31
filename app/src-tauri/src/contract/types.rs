@@ -3246,6 +3246,9 @@ pub use starorg_core::patch_news::{
 pub enum PatchNewsState {
     /// The channel's current build has not been read ("Read game data"), or it is not set up.
     NotRead,
+    /// It is read, but what it holds could not be kept (the app's folder cannot be written, or the
+    /// file would be too large): reading it again changes nothing.
+    NotKept,
     /// This is the first build of the channel the app has read: nothing to compare with.
     NoEarlier,
     Ready,
@@ -3279,6 +3282,15 @@ impl PatchNews {
             ships: 0,
             blueprints: 0,
             not_compared: Vec::new(),
+        }
+    }
+
+    /// `build` is read and its summary could not be kept.
+    pub fn not_kept(build: &str) -> Self {
+        Self {
+            state: PatchNewsState::NotKept,
+            build: Some(build.to_string()),
+            ..Self::not_read()
         }
     }
 

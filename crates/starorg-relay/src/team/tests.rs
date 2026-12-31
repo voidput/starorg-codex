@@ -724,6 +724,47 @@ fn squads_in_the_fleet_views_order_with_their_members() {
     assert!(format!("{t:?}").contains("5 squads"));
 }
 
+/// 20 in the room, 12 rows: a squad's number and its lead come from the whole room.
+#[test]
+fn a_squad_is_counted_before_the_rows_are_cut() {
+    let mut r = Rig::new();
+    let mut members = json!({"Zed": kinds(&on_foot(80.0))});
+    let mut topic = vec![
+        squad("alpha", "Alpha", "flight", ""),
+        squad("bravo", "Bravo", "flight", ""),
+        squad("empty", "Empty", "flight", ""),
+        seat("Zed", "alpha", false),
+        seat("Nobody here", "alpha", false),
+    ];
+    for i in 0..19 {
+        let name = format!("Pilot {i:02}");
+        members[&name] = kinds(&on_foot(80.0));
+        let to = if i < 5 { "alpha" } else { "bravo" };
+        topic.push(seat(&name, to, i == 18));
+    }
+    r.say(
+        0.0,
+        &json!({"op":"snap","now":T0,"room":{"owner":"9"},"members":members,
+            "topics":{"squads": topic}}),
+    );
+    let t = r.team(1.0);
+    assert_eq!((t.count, t.members.len()), (20, SHOWN_MAX));
+    assert!(t.members.iter().all(|m| m.name != "Pilot 18"));
+    let told: Vec<(&str, Option<u32>, Option<&str>)> = t
+        .squads
+        .iter()
+        .map(|q| (q.id.as_str(), q.members, q.lead.as_deref()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("alpha", Some(6), None),
+            ("bravo", Some(14), Some("Pilot 18")),
+            ("empty", Some(0), None),
+        ]
+    );
+}
+
 #[test]
 fn broken_squad_data_puts_a_member_in_no_squad() {
     let big = "x".repeat(SQUAD_ENTRY_MAX);

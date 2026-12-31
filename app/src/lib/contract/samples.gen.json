@@ -45688,6 +45688,8 @@
       {
         "depth": 0,
         "id": "alpha",
+        "lead": "Juno",
+        "members": 2,
         "name": "Alpha",
         "parent": null,
         "type": "command"
@@ -45695,6 +45697,8 @@
       {
         "depth": 1,
         "id": "bravo",
+        "lead": "Mara",
+        "members": 2,
         "name": "Bravo",
         "parent": "alpha",
         "type": "flight"
@@ -47417,6 +47421,8 @@
       {
         "depth": 0,
         "id": "alpha",
+        "lead": "Juno",
+        "members": 2,
         "name": "Alpha",
         "parent": null,
         "type": "command"
@@ -47424,6 +47430,8 @@
       {
         "depth": 1,
         "id": "bravo",
+        "lead": "Mara",
+        "members": 2,
         "name": "Bravo",
         "parent": "alpha",
         "type": "flight"

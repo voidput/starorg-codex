@@ -301,6 +301,27 @@ test('squads: the relay\'s order, a type word and a look colour each, who you re
   assert.match(mara.say, /^Mara, Bravo flight lead, called for help:/);
 });
 
+test('a room bigger than the rows handed on, counted by the relay client: every number and the lead', () => {
+  const filler = Array.from({ length: 3 }, (_, i) => ({ ...SAMPLE_TEAM.members[5]!, name: `Extra ${i}` }));
+  const size: Record<string, [members: number, lead: string | null]> = { alpha: [9, 'Juno'], bravo: [6, 'Mara'], charlie: [2, 'Wren'] };
+  const squads = SAMPLE_TEAM.squads!.map((q) => ({ ...q, members: size[q.id]![0], lead: size[q.id]![1] }));
+  const big: RelayTeam = { ...SAMPLE_TEAM, count: 20, squads, members: [...SAMPLE_TEAM.members, ...filler] };
+  const all = partyRows(big);
+  const g = partyGroups(all, big, {})!;
+  assert.deepEqual(g.map((x) => [x.key, x.count, x.down, x.dead]), [['alpha', 9, 0, 0], ['bravo', 6, 2, 1], ['charlie', 2, 0, 0], ['-', 3, 0, 0]]);
+  assert.equal(groupLine(g[1]!), 'Bravo · flight 6: 2 down, 1 dead');
+  assert.equal(squadCount(countText(big, all.length), big, all), '12 of 20 · ALPHA 9');
+  const mine = mySquadView(big)!;
+  assert.deepEqual([mine.lead, mine.up, mine.down, mine.members], ['Juno', 9, 0, 9]);
+  // A lead with no row is named all the same.
+  const charlie = { ...big, my_squad: 'charlie', members: big.members.filter((m) => m.name !== 'Sable') };
+  assert.equal(mySquadView(charlie)!.lead, 'Wren');
+  // Every row is down: more may be down without a row, so UP and DOWN are not said.
+  const bad = { ...big, members: big.members.map((m) => ({ ...m, life: 'down' as const, life_age_s: 5 })) };
+  assert.deepEqual([mySquadView(bad)!.up, mySquadView(bad)!.down], [null, null]);
+  assert.deepEqual(partyGroups(partyRows(bad), bad, {})!.map((x) => [x.count, x.down]), [[9, null], [6, null], [2, null], [3, null]]);
+});
+
 test('the party by squad: yours first, "No squad" last, counts with you in them', () => {
   const all = partyRows(SAMPLE_TEAM);
   const g = partyGroups(all, SAMPLE_TEAM, {})!;
