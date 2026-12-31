@@ -415,7 +415,6 @@ fn need_help_says_why_it_cannot_call() {
     for (status, off) in [
         (Status::Connecting, HelpOff::NotConnected),
         (Status::Waiting, HelpOff::NotConnected),
-        (Status::NeedsSignIn, HelpOff::SignIn),
         (Status::Replaced, HelpOff::Replaced),
         (
             Status::Refused {
@@ -441,6 +440,37 @@ fn need_help_says_why_it_cannot_call() {
     assert_eq!(h.team().help.why_off, Some(HelpOff::Blocked));
     // The plugin off: the empty answer says not sharing, as the field's doc does.
     assert_eq!(RelayTeam::default().help.why_off, Some(HelpOff::NotSharing));
+}
+
+/// While the app renews the sign-in by itself the player is not asked to sign in.
+#[test]
+#[cfg(not(feature = "relay-plugin"))]
+fn need_help_asks_for_a_sign_in_only_once_the_renewal_failed() {
+    let relay = FakeRelay::default();
+    let auth = Arc::new(GatedAuth {
+        inner: FakeAuth {
+            refresh_ok: false,
+            ..FakeAuth::default()
+        },
+        ..GatedAuth::default()
+    });
+    let h = on(RelayDeps {
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::default())
+    });
+    ready(&h);
+    h.reconcile();
+    until("connected", || h.team().help.ready);
+    let (entered, release) = auth.gate.arm();
+    relay.set_status(Status::NeedsSignIn);
+    // Before the watcher has looked, and with the renewal on its way.
+    assert_eq!(h.team().help.why_off, Some(HelpOff::NotConnected));
+    entered.recv().unwrap();
+    assert_eq!(h.team().help.why_off, Some(HelpOff::NotConnected));
+    release.send(()).unwrap();
+    until("asked", || h.team().help.why_off == Some(HelpOff::SignIn));
+    let e = h.need_help(true).unwrap_err();
+    assert_eq!(e.message, HelpOff::SignIn.words());
 }
 
 #[test]
