@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MENU_DEPTH, MENU_SLICES, SAMPLE_PAGES, addSlice, countSlices, isGroup, menuLayout, menuName, moveSlice, placedAt, putInto, removeSlice, ringAt, setSlice, sliceAt, takeOut, walkSlices, withPages, wrapSlice } from '../src/lib/designer/wheelMenu.ts';
+import { MENU_DEPTH, MENU_SLICES, SAMPLE_PAGES, addSlice, countSlices, isGroup, menuLayout, menuName, moveSlice, patchSlice, placedAt, putInto, removeSlice, ringAt, setSlice, sliceAt, takeOut, walkSlices, withPages, wrapSlice } from '../src/lib/designer/wheelMenu.ts';
 import { wheelHook } from '../src/lib/designer/wheelHook.ts';
 import { PANEL_FORMAT, buttonsOf, parsePanel, signalsOf, type Panel, type PanelParse, type Slice, type WheelMenuEl } from '../src/lib/designer/panel.ts';
+import { canSave, editorIssues } from '../src/lib/designer/editor.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
 import { wheelTouch } from '../src/lib/designer/wheel.ts';
 import { OFF_HOLD_ACTIONS } from '../src/lib/cockpit/offHold.ts';
@@ -120,8 +121,8 @@ test("the editor's changes keep the limits and never lose a slice", () => {
   assert.equal(wrapSlice(list, [2, 1, 0], 'Too deep'), null);
   assert.equal(labels(moveSlice(list, [1], 1)!), 'Lights Ship(Gear Tools(Ping Back)) Main All');
   assert.equal(moveSlice(list, [0], -1), null);
-  assert.equal(labels(removeSlice(list, [2, 1])), 'Lights Main Ship(Gear) All');
-  assert.equal(labels(removeSlice(removeSlice(list, [2, 1]), [2, 0])), 'Lights Main All', 'an empty group goes');
+  assert.equal(labels(removeSlice(list, [2, 1])!), 'Lights Main Ship(Gear) All');
+  assert.equal(labels(removeSlice(removeSlice(list, [2, 1])!, [2, 0])!), 'Lights Main All', 'an empty group goes');
   assert.equal(labels(setSlice(list, [2, 0], act('X'))!), 'Lights Main Ship(X Tools(Ping Back)) All');
   let full: Slice[] = [...list];
   for (let i = 0; i < 20; i++) full = addSlice(full, [], act(`N${i}`)) ?? full;
@@ -163,6 +164,52 @@ test('no slice under 44 px while "More" can help, and More goes through all of t
   const rows = menuLayout(names.slice(0, 4), 600, 60, { inside: true });
   assert.notEqual(rows.form.form, 'ring');
   assert.equal(rows.cells[0]!.t, 'back');
+});
+
+test('the first ring keeps two slices, whichever way one would leave it', () => {
+  const two = read([act('A'), group('G', act('B'))]).el!.items;
+  assert.equal(removeSlice(two, [0]), null);
+  assert.equal(putInto(two, [0], 1), null);
+  assert.equal(removeSlice(two, [1, 0]), null, 'the group would go with its last slice');
+  assert.equal(labels(takeOut(two, [1, 0])!), 'A B');
+});
+
+test("go: 'pages' written again and again is spread out once", () => {
+  const pages = Array.from({ length: 24 }, (_, i) => ({ id: `p${i}`, name: `Page ${i}` }));
+  const again = Array.from({ length: 12 }, () => ({ label: 'Pages', go: 'pages' }) as Slice);
+  assert.equal(withPages(again, pages).length, 24 + 11);
+  assert.equal(countSlices(withPages([group('A', ...again), group('B', ...again)] as Slice[], pages)), 2 + 24 + 23);
+});
+
+test('the search lays out a few screenfuls, however many slices, and finds the page of each', () => {
+  for (const n of [12, 24, 35, 288]) {
+    const names = Array.from({ length: n }, (_, i) => menuName({ label: `Page ${i}`, page: `Page ${i}` }));
+    for (const [w, h] of [[150, 150], [60, 60], [200, 160], [390, 180], [420, 420], [900, 70]] as const)
+      for (const inside of [false, true])
+        for (const wide of [1, 1.35]) {
+          const o = { inside, wide, label: true };
+          const l = menuLayout(names, w, h, o);
+          const what = `${n} in ${w}x${h}${inside ? ' inside' : ''}`;
+          assert.ok(l.laid <= 4, `${what}: ${l.laid} laid out`);
+          const last = menuLayout(names, w, h, { ...o, page: l.pages - 1 });
+          assert.ok(last.laid <= 5, what);
+          assert.ok(last.cells.some((c) => c.t === 'slice' && c.i === n - 1), what);
+          assert.equal(last.page, Math.floor((n - 1) / l.per), what);
+        }
+  }
+});
+
+test('a slice without its words holds Save back: read, it would go with all it holds', () => {
+  const p = ok(parsePanel(menu([act('A'), act('B'), group('G', act('C'))]), { source: 'stored' })).panel;
+  assert.ok(canSave(editorIssues(p)));
+  const el = p.elements[0] as WheelMenuEl;
+  for (const path of [[2], [2, 0]]) {
+    const q = { ...p, elements: [{ ...el, items: patchSlice(el.items, path, { label: ' ' }) }] };
+    const rows = editorIssues(q);
+    assert.equal(canSave(rows), false, path.join());
+    assert.ok(rows.some((r) => r.blocking && /Type its words/.test(r.text)), JSON.stringify(rows));
+  }
+  assert.ok(editorIssues({ ...p, elements: [{ ...el, items: el.items.slice(0, 1) }] }).some((r) => /at least two/.test(r.text)));
 });
 
 test('the editor warns of small slices in a ring below too', () => {

@@ -13,7 +13,7 @@ import { MAX_LABEL, MAX_NAME, MAX_SLICES, MIN_SLICES, SLICE_GOES, actionEntry, a
 import { aboutAction, sliceName } from './keys.ts';
 import { humanName } from '../telemetry.ts';
 import type { Rule } from './rules.ts';
-import { KEY_TOUCH, wheelFace, wheelForm, wheelTouch, wheelUnrolled, type WheelForm, type WheelName } from './wheel.ts';
+import { KEY_TOUCH, flatTouch, ringHub, ringTouch, wheelFace, wheelForm, wheelTouch, wheelUnrolled, type WheelForm, type WheelName } from './wheel.ts';
 import { wheelHook } from './wheelHook.ts';
 
 /** Rings below the first, and slices of all rings together. */
@@ -149,12 +149,20 @@ function pageSlices(pages: readonly MenuPage[], deeper: boolean): Slice[] {
     return deeper ? [{ label: pages[i]!.name, items: [one(i), ...under.map(one)] }] : [one(i), ...under.map(one)];
   });
 }
-/** The slices as shown: `go: 'pages'` gives way to a slice for every page. */
-export function withPages(list: readonly Slice[], pages: readonly MenuPage[], depth = 0): readonly Slice[] {
-  return list.flatMap((s): readonly Slice[] => {
-    if (isGroup(s)) return [{ ...s, items: [...withPages(s.items, pages, depth + 1)] }];
-    return 'go' in s && s.go === 'pages' && pages.length ? pageSlices(pages, depth < MENU_DEPTH) : [s];
-  });
+/**
+ * The slices as shown: `go: 'pages'` gives way to a slice for every page. Once in a wheel, so a ring
+ * holds a design's pages and 11 more at the most; a further one stays a slice, for the overview.
+ */
+export function withPages(list: readonly Slice[], pages: readonly MenuPage[]): readonly Slice[] {
+  let left = pages.length > 0;
+  const ring = (l: readonly Slice[], depth: number): Slice[] =>
+    l.flatMap((s): Slice[] => {
+      if (isGroup(s)) return [{ ...s, items: ring(s.items, depth + 1) }];
+      if (!left || !('go' in s) || s.go !== 'pages') return [s];
+      left = false;
+      return pageSlices(pages, depth < MENU_DEPTH);
+    });
+  return ring(list, 0);
 }
 
 // ---- What a ring shows --------------------------------------------------------------------------------
@@ -182,6 +190,10 @@ export interface MenuLayout {
   cells: MenuCell[];
   page: number;
   pages: number;
+  /** Slices a screenful: slice `i` stands on page `floor(i / per)`. */
+  per: number;
+  /** How many screenfuls were laid out to find this one (a search by geometry: a few, however many slices). */
+  laid: number;
   /** The width of the face its names are set in (wheel.ts `wheelFace`). */
   wide: number;
 }
@@ -204,23 +216,41 @@ function lay(names: readonly WheelName[], cells: readonly MenuCell[], w: number,
  */
 export function menuLayout(names: readonly WheelName[], w: number, h: number, o: { wide?: number; label?: boolean; inside?: boolean; page?: number } = {}): MenuLayout {
   const { wide = 1, label = false, inside = false, page = 0 } = o;
-  const slices = (from: number, to: number): MenuCell[] => Array.from({ length: Math.max(0, to - from) }, (_, k) => ({ t: 'slice', i: from + k }));
-  const all = lay(names, slices(0, names.length), w, h, wide, label, inside);
-  let best = { ...all, page: 0, pages: 1 };
-  let size = wheelTouch(all.form);
-  for (let k = names.length - 1; k >= 1 && size < KEY_TOUCH; k--) {
-    // Every screenful is measured as a full one: the keys stay the size they have.
-    const full = lay(names, [...slices(0, k), { t: 'more' }], w, h, wide, label, inside);
-    const t = wheelTouch(full.form);
-    if (t <= size + 0.5) continue;
-    size = t;
-    const pages = Math.ceil(names.length / k);
-    const at = ((page % pages) + pages) % pages;
-    // The last screenful is a full one too (it repeats a few): the keys keep their size and place.
-    const from = Math.min(at * k, names.length - k);
-    best = { ...(at ? lay(names, [...slices(from, from + k), { t: 'more' }], w, h, wide, label, inside) : full), page: at, pages };
+  const n = names.length;
+  const slices = (from: number, to: number): MenuCell[] => Array.from({ length: to - from }, (_, k) => ({ t: 'slice', i: from + k }));
+  // A screenful of `k`, measured as a full one: the keys stay the size they have.
+  const cells = (k: number, from = 0): MenuCell[] => (k === n ? slices(0, n) : [...slices(from, from + k), { t: 'more' }]);
+  let laid = 0;
+  const draw = (k: number, from = 0) => (laid++, lay(names, cells(k, from), w, h, wide, label, inside));
+  // The search goes by geometry alone: only a screenful whose keys can have their room is laid out.
+  let pick: { k: number; at: ReturnType<typeof lay>; size: number } | null = null;
+  let most = { k: n, size: -Infinity };
+  for (let k = n; k >= 1; k--) {
+    const size = mostTouch(k === n ? n : k + 1, w, h, label, inside);
+    if (size > most.size + 0.5) most = { k, size };
+    if (size < KEY_TOUCH) continue;
+    const at = draw(k);
+    const real = wheelTouch(at.form);
+    if (!pick || real > pick.size + 0.5) pick = { k, at, size: real };
+    if (real >= KEY_TOUCH) break;
   }
-  return best;
+  if (!pick || pick.size < Math.min(KEY_TOUCH, most.size)) {
+    const at = draw(most.k);
+    const real = wheelTouch(at.form);
+    if (!pick || real > pick.size) pick = { k: most.k, at, size: real };
+  }
+  const per = Math.max(1, pick.k);
+  const pages = Math.max(1, Math.ceil(n / per));
+  const p = ((page % pages) + pages) % pages;
+  // The last screenful is a full one too (it repeats a few): the keys keep their size and place.
+  const shown = p ? draw(per, Math.min(p * per, n - per)) : pick.at;
+  return { ...shown, page: p, pages, per, laid };
+}
+
+/** The most a key can have in a screenful of `n` cells, whatever the names: the ring's, or the rows' with Back among them. */
+function mostTouch(n: number, w: number, h: number, label: boolean, inside: boolean): number {
+  const ring = inside && ringHub(n, w, h) < KEY_TOUCH ? 0 : ringTouch(n, w, h);
+  return Math.max(ring, flatTouch(inside ? n + 1 : n, w, h, label));
 }
 
 function touch(e: WheelMenuEl, w: number, h: number): number {
@@ -268,7 +298,8 @@ export function withinLimits(list: readonly Slice[]): boolean {
   });
   return good;
 }
-const kept = (list: Slice[]): Slice[] | null => (withinLimits(list) ? list : null);
+/** The first ring keeps its two: a wheel of one slice is dropped when read. */
+const kept = (list: Slice[]): Slice[] | null => (withinLimits(list) && list.length >= MIN_SLICES ? list : null);
 const split = (path: Path): [Path, number] => [path.slice(0, -1), path[path.length - 1]!];
 
 export const sliceAt = (list: readonly Slice[], path: Path): Slice | undefined => {
@@ -286,9 +317,9 @@ export const setSlice = (list: readonly Slice[], path: Path, s: Slice): Slice[] 
 };
 /** After the last of the ring at `ring`. */
 export const addSlice = (list: readonly Slice[], ring: Path, s: Slice): Slice[] | null => kept(inRing(list, ring, (r) => [...r, s]));
-export function removeSlice(list: readonly Slice[], path: Path): Slice[] {
+export function removeSlice(list: readonly Slice[], path: Path): Slice[] | null {
   const [ring, i] = split(path);
-  return inRing(list, ring, (r) => r.filter((_, k) => k !== i));
+  return kept(inRing(list, ring, (r) => r.filter((_, k) => k !== i)));
 }
 export function moveSlice(list: readonly Slice[], path: Path, by: 1 | -1): Slice[] | null {
   const [ring, i] = split(path);
