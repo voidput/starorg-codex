@@ -10,7 +10,7 @@ import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
 import type { OnlyId } from '@/components/wizard/features';
-import { setupDone } from '@/lib/setupDone';
+import { setupDone, setupOpensItself } from '@/lib/setupDone';
 import { screenOf } from '@/lib/palette';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
@@ -158,8 +158,9 @@ class AppState {
       this.job = p.phase === 'running' ? p : null;
     });
     await Promise.all([this.refresh(), this.loadSettings()]);
-    // Someone who set up without the game text has no channel set up, and is done all the same.
-    if (this.overview?.first_run && !setupDone()) this.openWizard();
+    // Someone who set up without the game text has no channel set up, and is done all the same;
+    // "Set up later" is an answer too.
+    if (setupOpensItself(!!this.overview?.first_run)) this.openWizard();
     else this.stepQueue();
   }
 

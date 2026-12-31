@@ -38,7 +38,7 @@
   import { applyChanges, type Place, type ResultLine } from './setupApply';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import { settingsNav } from '@/lib/settingsNav.svelte';
-  import { markSetupDone, setupDone } from '@/lib/setupDone';
+  import { markSetupDone, markSetupLater, setupDone } from '@/lib/setupDone';
   import type { ApplyReport, InstallSummary, JobProgress, SetupPlan, Settings } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -332,6 +332,7 @@
   }
   function finish() {
     guard = false;
+    if (!only && !again && !setupDone()) markSetupLater();
     onclose();
   }
   /** Review had nothing to do: the choices are what is there already. */

@@ -18,7 +18,8 @@ to `USER.cfg`, and [Settings backup](#settings-backup) writes your own files bac
 
 ## First run
 
-Setup opens on the first start. It asks what you want to use, and only the steps for that follow.
+Setup opens on the first start. With **Set up later** it stays closed from then on; Home and
+**Settings > Game > Open setup** open it again. It asks what you want to use, and only the steps for that follow.
 Nothing is changed before the last step, **Review**.
 
 1. **What do you want to use?** Tick what you want:

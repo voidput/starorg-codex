@@ -42,7 +42,8 @@ Your settings, blueprints, ships, cockpits and backups stay as they are. New plu
 ### Fixed
 
 - Swiping to another page no longer presses a button, a hold or the Need help key.
-- Setup switches off only what you untick.
+- Setup switches off only what you untick, and Set up later keeps it closed.
+- A screen reader's first press on a choice such as Off or Metrics counts.
 - The list of ships in Match ships by hand offers every ship.
 - A hold sends nothing once All pages opens over its button.
 - An overlay that shows only alerts no longer comes back empty after alt-tab.
