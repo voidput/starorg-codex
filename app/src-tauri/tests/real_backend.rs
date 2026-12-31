@@ -5063,8 +5063,10 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
     let relay =
         || starorg_core::config::relay_prefs(&starorg_core::config::Config::load(&f.dirs).unwrap());
     assert!(!relay().plugin && !relay().sharing());
-    // A build without the relay leaves the switch alone (and cannot share).
-    assert_eq!(relay().was_on, cfg!(feature = "relay"), "asked once");
+    // A build without the relay leaves the switch alone (and cannot share); the sandboxed one
+    // settles it too, for a way back to 2.2.
+    let settles = cfg!(any(feature = "relay", feature = "relay-plugin"));
+    assert_eq!(relay().was_on, settles, "asked once");
     // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
     // complaint: docs/release.md), and the copied log has another time than the one scanned.
     // The Game.log scan read the profile's logs with blueprint line parser 1: a newer parser

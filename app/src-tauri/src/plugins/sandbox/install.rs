@@ -171,11 +171,22 @@ impl Side for AppSide {
     }
 
     /// Called while `installed.toml` is held: never the plugin host from here.
-    fn consent_ended(&self, id: &PluginId) {
-        if let Some(p) = self.plugin(id) {
-            match p.slot().adapter {
-                // It has nothing beyond its grants.
-                Adapter::None => {}
+    fn consent_ended(&self, id: &PluginId) -> Result<(), String> {
+        let Some(p) = self.plugin(id) else {
+            return Ok(());
+        };
+        match p.slot().adapter {
+            // It has nothing beyond its grants.
+            Adapter::None => Ok(()),
+            #[cfg(feature = "relay-plugin")]
+            Adapter::Relay => {
+                let relay = p.relay().ok_or("The app is still starting. Try again.")?;
+                // The reason is in the log: it can name a folder.
+                relay.plugin_consent_ended().map_err(|_| {
+                    "The settings (config.toml) could not be saved, so sharing would have stayed \
+                     on for the new version. Nothing was installed."
+                        .into()
+                })
             }
         }
     }
@@ -204,9 +215,17 @@ impl Side for AppSide {
             }
             _ => Ok(()),
         };
+        // The relay's secrets are the relay host's, with the room id. What the user entered stays
+        // for another install.
+        #[cfg(feature = "relay-plugin")]
+        let relay = plugin
+            .and_then(|p| p.relay())
+            .map_or(Ok(()), |relay| relay.plugin_removed());
+        #[cfg(not(feature = "relay-plugin"))]
+        let relay = Ok(());
         let links = self.always.forget(id.as_str());
         let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
-        let steps = [signed_out, switches, off, links];
+        let steps = [signed_out, switches, off, relay, links];
         let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
         match failed.is_empty() {
             true => Ok(()),

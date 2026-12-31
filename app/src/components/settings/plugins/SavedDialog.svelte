@@ -3,6 +3,7 @@
    * Something is uninstalled: is what it saved kept or deleted? Neither is picked for the user.
    * With nothing saved (`ask` false) there is nothing to pick.
    */
+  import type { Snippet } from 'svelte';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@
     keepHint,
     error = null,
     onconfirm,
+    children,
   }: {
     open: boolean;
     title: string;
@@ -30,6 +32,8 @@
     /** Why it did not work; the dialog then stays open. */
     error?: string | null;
     onconfirm: (saved: PluginSavedAnswer) => Promise<Ran>;
+    /** What goes or can go whatever is answered. */
+    children?: Snippet;
   } = $props();
 
   const uid = $props.id();
@@ -72,6 +76,7 @@
         {/each}
       </fieldset>
     {/if}
+    {@render children?.()}
     {#if tried && error}<p class="text-destructive text-[12.5px]" role="alert">{error}</p>{/if}
     <Dialog.Footer>
       <Button variant="ghost" disabled={busy} onclick={() => (open = false)}>Cancel</Button>

@@ -10,10 +10,14 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import CodeText from './CodeText.svelte';
   import type { PluginLogPick } from '@/lib/contract/plugins';
   import { noKeys, reviewItems, type ReviewKeys } from '@/lib/designer/pluginReview';
-  import { CONTENT_ONE, LOG_WORDS, changeWord, droppedText, shortHash } from '@/lib/pluginPackages';
+  import { ASKS_GITHUB, CONTENT_ONE, LOG_WORDS, changeWord, droppedText, shortHash } from '@/lib/pluginPackages';
+  import { openLink } from '@/lib/links';
+  import { RELAY_PLUGIN } from '@/lib/plugins';
+  import { UPDATE_ENDS } from '@/lib/relayslot';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
 
   const uid = $props.id();
@@ -31,8 +35,12 @@
   const lines = $derived(Array.isArray(r?.lines) ? r.lines : []);
   const items = $derived(r && Array.isArray(r.content) ? reviewItems(r.content) : []);
   const options = $derived(Array.isArray(r?.private?.options) ? r.private.options : []);
+  /** Nothing to warn of: said in a plain line. */
+  const published = $derived(r?.standing === 'published');
   /** The boxed lines, the most important first. */
-  const boxed = $derived(r ? [r.standing_text, level?.louder ?? r.louder].filter((t): t is string => !!t) : []);
+  const boxed = $derived(r ? [published ? null : r.standing_text, level?.louder ?? r.louder].filter((t): t is string => !!t) : []);
+  /** An official one that can send: the app then follows the stop list. */
+  const follows = $derived(!!r && !r.private && lines.some((l) => l.kind === 'net' || l.kind === 'user_origin'));
   const title = $derived(!r ? '' : r.previous ? `Update ${r.name}?` : `Install ${r.name}?`);
   const about = $derived(
     !r ? '' : !r.previous ? `Version ${r.version}. This is what it asks for.` : r.private?.same_version ? `Another file with the same version, ${r.version}. This is what it asks for.` : `Version ${r.previous} is replaced by ${r.version}. This is what it asks for.`,
@@ -54,6 +62,7 @@
             <TriangleAlert class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" /><span class="min-w-0"><CodeText text={t} /></span>
           </p>
         {/each}
+        {#if published}<p>{r.standing_text}.</p>{/if}
         {#if r.replaces_unpublished}<p>It replaces a copy that was not published.</p>{/if}
 
         {#if levels.length}
@@ -128,6 +137,10 @@
             {/each}
           </div>
         {/if}
+
+        {#if follows}<p>{ASKS_GITHUB}</p>{/if}
+        {#if r.id === RELAY_PLUGIN && r.previous}<p class="text-warning" role="note">{UPDATE_ENDS}</p>{/if}
+        {#if r.id === RELAY_PLUGIN && r.origin === 'index'}<div><Button size="sm" variant="link" class="h-auto px-0 pointer-coarse:min-h-11" onclick={() => void openLink('relay-releases')}>Release notes <ExternalLink aria-hidden="true" /></Button></div>{/if}
 
         <dl class="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-t pt-2.5 text-[12px]">
           {#if r.private}<dt>Its own id</dt><dd class="mono break-all">{r.private.own_id}</dd>{/if}

@@ -35,6 +35,9 @@ struct Seen {
     index: Result<IndexState, StateError>,
 }
 
+/// The files are not the ones the user installed.
+pub const CHANGED_FILE: Failure = Failure::Load("its files changed after it was installed");
+
 /// Is the plugin Developer tools on? Asked at every look.
 pub type Developer = Arc<dyn Fn() -> bool + Send + Sync>;
 
@@ -174,7 +177,7 @@ impl Packages {
             return PackageState::InstalledListUnreadable;
         };
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        package_state(
+        let state = package_state(
             id,
             &PackageFacts {
                 installed: s.installed.as_ref(),
@@ -186,7 +189,14 @@ impl Packages {
                 developer,
                 private: private.as_ref().map(|p| p.as_ref().map_err(|e| *e)),
             },
-        )
+        );
+        // There is no official list yet for a package made on this PC. Every other rule, a block
+        // among them, was asked before the age of the list.
+        #[cfg(feature = "local-package")]
+        if developer && state == PackageState::ListTooOld {
+            return PackageState::Ready;
+        }
+        state
     }
 
     /// The stop list is damaged, so that a repair would take it. Not one that a newer app wrote,
@@ -251,8 +261,8 @@ impl Packages {
         };
         let package = installed::load(data, &list, &stub.id).map_err(|e| {
             Failure::Load(match e {
+                InstalledError::ChangedFile => return CHANGED_FILE,
                 InstalledError::NotInstalled => "it is not installed",
-                InstalledError::ChangedFile => "its files changed after it was installed",
                 InstalledError::NotUnderData => "a link is in the way in the plugins folder",
                 _ => "its files do not read",
             })

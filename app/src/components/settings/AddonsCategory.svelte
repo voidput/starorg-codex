@@ -7,7 +7,6 @@
   import PluginsSection from '@/components/settings/PluginsSection.svelte';
   import PluginPage from '@/components/settings/plugins/PluginPage.svelte';
   import PluginConfirms from '@/components/settings/plugins/PluginConfirms.svelte';
-  import PluginReviewDialog from '@/components/settings/plugins/PluginReviewDialog.svelte';
   import PacksSection from '@/components/settings/packs/PacksSection.svelte';
   import PackExportCard from '@/components/settings/packs/PackExportCard.svelte';
   import { settingsNav } from '@/lib/settingsNav.svelte';
@@ -35,4 +34,3 @@
   <PackExportCard />
 {/if}
 <PluginConfirms />
-<PluginReviewDialog />

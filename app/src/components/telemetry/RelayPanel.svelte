@@ -35,7 +35,12 @@
   import RelayAskNotice from '@/components/telemetry/RelayAskNotice.svelte';
   import { BLOCK_TEXT, LEAVE_HINT, ON_START_HINT, ON_START_OPTIONS, RELAY_SECTION, RELAY_WARNING, TEAM_LIFE_NOTE, TEAM_NOTE, WAS_ON_OFF, expiryText, fieldParts, groupRows, keyringChecking, leaveOptions, leaveView, needsText, previewBlocks, setupBlock, signInNeeded, statusSentence, teamStatus, wasOnText } from '@/lib/relay';
   import { entryLabel } from '@/lib/relaywizard';
-  import { RELAY_PLUGIN, sentence } from '@/lib/plugins';
+  import { RELAY_PLUGIN, pluginAnchor, sentence } from '@/lib/plugins';
+  import { heldChip, packageReady } from '@/lib/pluginPackages';
+  import { RELAY_NOT_INSTALLED } from '@/lib/relayslot';
+  import { revealSetting } from '@/lib/settingsNav.svelte';
+  import { app } from '@/lib/stores/app.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -46,10 +51,23 @@
   let { notice = true }: { notice?: boolean } = $props();
 
   $effect(() => untrack(() => relay.watch()));
+  $effect(() => {
+    relay.panels++;
+    return () => void relay.panels--;
+  });
 
   void plugins.ensure();
+  function openPluginPage() {
+    app.go('settings');
+    void revealSetting('addons', pluginAnchor(RELAY_PLUGIN));
+  }
   const phase = $derived(plugins.phase(RELAY_PLUGIN));
   const st = $derived(relay.status);
+  /** The relay's row while its package is not there or may not run: that shows in place of the page. */
+  const row = $derived(plugins.rows.find((p) => p.id === RELAY_PLUGIN));
+  const held = $derived(row?.package && !packageReady(row) ? row : null);
+  const chip = $derived(held ? heldChip(held) : null);
+  const reading = $derived(pluginPackages.busy.has(RELAY_PLUGIN));
   const uid = $props.id();
 
   // The fields show what is saved until the user edits them; keyed on the saved primitives.
@@ -118,6 +136,15 @@
     if (await save({}, 'password', '')) toast('success', 'Room password removed');
   }
 
+  async function setTeam(on: boolean) {
+    errors = { ...errors, team: undefined };
+    try {
+      await relay.setTeam(on);
+    } catch (e) {
+      errors = { ...errors, team: toContractError(e).message };
+    }
+  }
+
   function setGroup(g: RelayGroup, on: boolean) {
     void save({ groups: { [g]: on } }, 'other');
   }
@@ -128,8 +155,7 @@
     if (!t.trim()) return;
     errors = { ...errors, token: undefined };
     try {
-      await relay.pasteToken(t);
-      toast('success', 'Signed in to the relay', 'The token is kept in your system keyring.');
+      if (await relay.pasteToken(t)) toast('success', 'Signed in to the relay', 'The token is kept in your system keyring.');
     } catch (e) {
       errors = { ...errors, token: toContractError(e).message };
     }
@@ -173,6 +199,22 @@
     untrack(() => (opened = { join: n === 'join', sign_in: n === 'sign_in', data: n === 'data' }));
   });
 
+  // Asked for from elsewhere ("Choose what is sent", a join link, what is missing): that part opens
+  // and its first field takes the keyboard. Waits for the status, which says what is missing.
+  $effect(() => {
+    const at = relay.reveal;
+    if (!known || held || at.n === relay.revealed) return;
+    relay.revealed = at.n;
+    const part = at.part ?? untrack(() => need);
+    if (!part) return;
+    untrack(() => (opened = { ...opened, [part]: true }));
+    void tick().then(() => {
+      const box = root?.querySelector<HTMLElement>(`#relay-part-${part === 'sign_in' ? 'sign-in' : part}`);
+      box?.scrollIntoView({ block: 'start' });
+      box?.querySelector<HTMLElement>(':scope > div input:not([disabled]), :scope > div button:not([disabled])')?.focus({ preventScroll: true });
+    });
+  });
+
   // A save greys out or removes the control that was used (Stop becomes Start, a finished part
   // closes): the keyboard goes on in the same place, or in the part that opened.
   let last: HTMLElement | null = null;
@@ -200,6 +242,21 @@
     <!-- Not known yet: nothing, rather than a form that goes away. -->
   {:else if !st.available}
     <p class="text-muted-foreground">Sharing with a relay is not in this version.</p>
+  {:else if held}
+    <section class="grid gap-1" aria-labelledby="{uid}-held" data-relay-held>
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 id="{uid}-held" class="text-[13px] font-semibold">Telemetry relay</h3>
+        <ToneBadge tone={chip?.tone ?? 'muted'} label={chip?.label ?? 'Not installed'} />
+      </div>
+      <p class="text-muted-foreground">{RELAY_NOT_INSTALLED}</p>
+      {#if held.package && held.package.state !== 'not_installed'}<p class={chip?.tone === 'destructive' ? 'text-destructive' : 'text-warning'} role="status">{sentence(held.package.text)}</p>{/if}
+      {#if pluginPackages.errorOf(RELAY_PLUGIN)}<p class="text-destructive" role="alert">{pluginPackages.errorOf(RELAY_PLUGIN)}</p>{/if}
+      <!-- What to do about a stopped or held one, and what an old version left, is on its page. -->
+      <div class="flex flex-wrap items-center gap-2">
+        {#if held.package?.state === 'not_installed'}<Button size="sm" class="pointer-coarse:min-h-11" disabled={reading} onclick={() => void pluginPackages.fromIndex(RELAY_PLUGIN)}>{reading ? 'Reading the official list…' : 'Install…'}</Button>{/if}
+        <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" onclick={openPluginPage}>Open its plugin page</Button>
+      </div>
+    </section>
   {:else if phase === 'off' || !st.plugin}
     <PluginOff plugin={RELAY_PLUGIN} name="Telemetry relay" text={st.was_on ? WAS_ON_OFF(st.host) : 'Nothing is sent.'} />
   {:else}
@@ -236,7 +293,7 @@
           <Button variant={startBlock ? 'secondary' : 'default'} disabled={relay.busy || !!startBlock} aria-describedby="{uid}-start-why" onclick={() => void relay.askStart()}><Play aria-hidden="true" /> Start sharing</Button>
         {/if}
         {#if status?.view.retry}<Button variant="outline" onclick={() => void relay.retry()}><RotateCw aria-hidden="true" /> Try again</Button>{/if}
-        {#if startBlock}<Button variant="outline" onclick={() => relay.openWizard('missing')}><Wand aria-hidden="true" /> Set up step by step</Button>{/if}
+        {#if startBlock}<Button variant="outline" onclick={() => relay.openWizard('missing')}>{#if relay.slotBuild}Go to what is missing{:else}<Wand aria-hidden="true" /> Set up step by step{/if}</Button>{/if}
       </div>
       <p class="text-warning flex items-start gap-2" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {RELAY_WARNING}</p>
     </section>
@@ -244,7 +301,7 @@
     <!-- See my team: its own switch, apart from sharing. -->
     <section class="grid gap-1.5 border-t pt-2.5" aria-labelledby="{uid}-team-h" data-relay-team>
       <h3 id="{uid}-team-h" class="text-[13px] font-semibold">Your team</h3>
-      <SwitchRow id="{uid}-team" size="sm" class="[&_label]:text-[12.5px]" label="See my team" hint={TEAM_NOTE} checked={st.settings.team} disabled={relay.busy} onchange={(v) => void save({ team: v }, 'team')} />
+      <SwitchRow id="{uid}-team" size="sm" class="[&_label]:text-[12.5px]" label="See my team" hint={TEAM_NOTE} checked={st.settings.team} disabled={relay.busy} onchange={(v) => void setTeam(v)} />
       <div class={cn(SWITCH_INDENT_SM, 'grid gap-1.5')}>
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="status">
           {#if team}
@@ -375,7 +432,7 @@
           <span id="{uid}-member-hint" class="text-muted-foreground">Leave it empty to use the name from your sign-in.</span>
           {#if errors.member}<span class="text-destructive" role="alert">{errors.member}</span>{/if}
         </div>
-        <Button size="sm" variant="link" class="h-auto w-fit px-0" onclick={() => relay.openWizard('missing')}><Wand aria-hidden="true" /> {entryLabel(st)}</Button>
+        {#if !relay.slotBuild}<Button size="sm" variant="link" class="h-auto w-fit px-0" onclick={() => relay.openWizard('missing')}><Wand aria-hidden="true" /> {entryLabel(st)}</Button>{/if}
       </div>
     </PluginSection>
 

@@ -629,6 +629,21 @@ fn the_row_follows_the_connection_and_every_state_has_a_next_step() {
         a.until(code);
         a.agree(true);
     }
+    // A room that is over is said in the app's own words.
+    for reason in [
+        "The room has ended.",
+        "The relay needs a new permission for this room. Ask who runs it.",
+    ] {
+        relay.set_status(S::Refused {
+            reason: reason.into(),
+        });
+        a.until("error_refused");
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !format!("{:?}", a.row()).contains(reason) {
+            assert!(std::time::Instant::now() < end, "{reason}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
     // And back: a row that said "error" while data goes out again would be wrong.
     relay.set_status(S::Connected {
         room: ROOM.into(),

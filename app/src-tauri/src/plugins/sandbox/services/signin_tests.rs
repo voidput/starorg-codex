@@ -261,7 +261,7 @@ impl World {
     }
 
     fn kept_for(&self, slot: &str, host: &str) -> Option<String> {
-        let id = tokens::plugin_secret(slot, "token", host);
+        let id = tokens::plugin_secret(&[slot, "token", host]);
         lock(&self.keyring.entries).get(&id).cloned()
     }
 }
@@ -576,10 +576,10 @@ fn secrets_are_per_slot_and_host() {
     rig.stop();
 
     let ids = [
-        tokens::plugin_secret(ID, "token", HOST),
-        tokens::plugin_secret(OTHER_SLOT, "token", HOST),
-        tokens::plugin_secret(ID, "token", other),
-        tokens::plugin_secret(ID, "other", HOST),
+        tokens::plugin_secret(&[ID, "token", HOST]),
+        tokens::plugin_secret(&[OTHER_SLOT, "token", HOST]),
+        tokens::plugin_secret(&[ID, "token", other]),
+        tokens::plugin_secret(&[ID, "other", HOST]),
     ];
     let all: std::collections::BTreeSet<u128> = ids.into();
     assert_eq!(all.len(), ids.len());

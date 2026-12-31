@@ -12,7 +12,7 @@ use starorg_plugin_api::wasm::{Action, Event, EventKind, Opaque, Secrets, StopRe
 use super::gate;
 use super::grants::{GrantError, Granted};
 use super::inbox::{Command, Control, EventSink, Inbox, Pushed, served};
-use super::service::{Cx, Outcome, Service, StopCause, Tally};
+use super::service::{Cx, Outcome, Service, StartProfile, StopCause, Tally};
 use super::status::{StatusBoard, StatusService};
 use super::timers::Timers;
 use super::totals::{Seat, Totals};
@@ -147,7 +147,7 @@ pub struct Runner {
     seat: Seat,
     granted: Arc<Granted>,
     guest: Box<dyn Guest>,
-    services: Vec<Box<dyn Service>>,
+    pub(super) services: Vec<Box<dyn Service>>,
     timers: Timers,
     clock: Arc<dyn Clock>,
     random: Box<dyn Fn() -> Option<String> + Send>,
@@ -208,7 +208,7 @@ impl Runner {
     pub fn step(&mut self) -> Step {
         self.seen = self.inbox.changes();
         let options = self.inbox.take_options();
-        // Of both, the sign-in is what the instance is told; the fresh one has both changes.
+        // Of both, the restart's reason is what the instance is told; the fresh one has both changes.
         let restart = self.inbox.take_restart();
         let changed = restart.or(options.is_some().then_some(StopReason::SettingsChange));
         if let Some(options) = options {
@@ -222,7 +222,7 @@ impl Runner {
             }
             None => {
                 if let Some(reason) = changed {
-                    self.end_told(reason);
+                    self.say_goodbye(StopCause::Restarted(reason), reason);
                 }
             }
         }
@@ -247,26 +247,41 @@ impl Runner {
         let random = (self.random)().ok_or(Failure::Random)?;
         let interrupt = self.guest.arm(&self.granted)?;
         let Some(instance) = self.inbox.open(interrupt) else {
-            return Ok(Step::Busy); // a command came first
+            return Ok(Step::Busy); // a command or a change came first
         };
         self.instance = Some(instance);
         self.tally.add(|c| c.starts += 1);
         let (mut data, mut game_running, mut token) = (None, None, None);
+        let mut profile = None;
         self.each_service(|s, cx| {
             s.on_start(cx);
             data = data.or_else(|| s.start_data());
+            profile = profile.take().or_else(|| s.start_profile());
             game_running = game_running.or_else(|| s.start_game());
             token = token.take().or_else(|| s.start_token());
         });
         let token = token.filter(|_| self.granted.has_value("secrets", "token"));
+        // The adapter that has a profile says all of it; else there is only a kept sign-in.
+        let (mode, settings, secrets) = match profile {
+            Some(StartProfile {
+                mode,
+                settings,
+                secrets,
+            }) => (Some(mode), settings.map(Box::new), secrets),
+            None => (
+                None,
+                None,
+                token.map(|t| Secrets {
+                    token: Some(t),
+                    pass: None,
+                    invite: None,
+                }),
+            ),
+        };
         self.call(EventKind::Start {
-            mode: None,
-            settings: None,
-            secrets: token.map(|t| Secrets {
-                token: Some(t),
-                pass: None,
-                invite: None,
-            }),
+            mode,
+            settings,
+            secrets,
             grants: self.granted.to_strings().into_iter().map(Opaque).collect(),
             data,
             game_running,
@@ -449,16 +464,16 @@ impl Runner {
         self.seat.leave();
     }
 
-    /// The services close first, so nothing is open while the plugin gets its `stop`. What it
-    /// answers is not carried out.
     fn finish(&mut self, reason: StopReason) -> Ended {
-        self.end_told(reason);
+        self.say_goodbye(StopCause::Stopped(reason), reason);
         Ended::Stopped(reason)
     }
 
-    fn end_told(&mut self, reason: StopReason) {
+    /// Ends the instance, if there is one. The services close first, so nothing is open while
+    /// the plugin gets its `stop`. What it answers is not carried out.
+    fn say_goodbye(&mut self, cause: StopCause, reason: StopReason) {
         if self.instance.is_some() {
-            self.close(StopCause::Stopped(reason));
+            self.close(cause);
             if let Ok(Ok(actions)) = self.deliver(EventKind::Stop { reason }) {
                 self.tally.add(|c| {
                     c.events += 1;

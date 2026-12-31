@@ -64,7 +64,7 @@ export function signInText(s: Pick<RelayStatus, 'sign_in'> & Partial<Pick<RelayS
  * own words for a refusal, and the connection when Live telemetry's state hides it.
  */
 export function rowNote(s: RowStatus, hidden: boolean): string | null {
-  if (s.publisher.state === 'refused') return `The relay said: ${s.publisher.reason}.`;
+  if (s.publisher.state === 'refused') return `The relay says: ${s.publisher.reason}.`;
   if (!s.settings.enabled) {
     // The row's own line tells about See my team; here only when it is hidden.
     if (s.settings.team) return hidden ? (teamStatus(s)?.sentence ?? null) : null;

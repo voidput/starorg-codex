@@ -14,4 +14,17 @@ impl RelayBackend for RealBackend {
     fn relay_telemetry_on(&self) -> bool {
         starorg_core::telemetry::settings(&self.config()).enabled
     }
+
+    #[cfg(feature = "relay-plugin")]
+    fn relay_turn_plugin_on(&self) -> crate::contract::types::CmdResult<()> {
+        crate::plugins::sandbox::relay::turn_on(
+            &self.relay,
+            crate::contract::plugins::PluginBackend::plugins_host(self),
+        )
+    }
+
+    #[cfg(feature = "relay-plugin")]
+    fn relay_slot_changed(&self) {
+        crate::contract::plugins::PluginBackend::plugins_host(self).refresh();
+    }
 }

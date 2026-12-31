@@ -315,6 +315,8 @@ pub fn run() {
             }));
             // Before anything may start: a room left on when the app closed is switched off
             // and asked about (or, with "Reconnect by myself", switched on again).
+            // With the sandboxed plugin that is done when its gate opens (`relay::slot`).
+            #[cfg(not(feature = "relay-plugin"))]
             b.relay_host().settle_launch();
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
             // Sharing left on in 1.x: off, and the window asks (reads config.toml only).

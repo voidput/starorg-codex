@@ -320,14 +320,32 @@ fn stream_overlay(b: &dyn Backend) -> Option<AppSwitchState> {
     })
 }
 
-fn relay(b: &dyn Backend) -> Option<AppSwitchState> {
+/// Why sharing cannot be started while the relay's plugin is not at work. `p`: its row.
+fn relay_plugin_off(p: Option<&PluginInfo>) -> &'static str {
+    match p {
+        Some(p) if p.package.as_ref().is_some_and(|k| k.installed.is_none()) => {
+            "Install its plugin in the app first"
+        }
+        // On, and held, blocked, failed or not started yet.
+        Some(p) if p.enabled => "Its plugin cannot run now",
+        _ => "Turn on its plugin in the app first",
+    }
+}
+
+fn relay<'a>(
+    b: &dyn Backend,
+    plugins: impl FnOnce() -> Option<&'a [PluginInfo]>,
+) -> Option<AppSwitchState> {
     let Ok(st) = b.relay_status() else {
         return Some(state(AppSwitch::Relay, None, None));
     };
     if !st.available {
         return None;
     }
-    let reason = (!st.plugin).then_some("Turn on its plugin in the app first");
+    let reason = (!st.plugin).then(|| {
+        let row = plugins().and_then(|l| l.iter().find(|p| p.id == ids::RELAY_ID));
+        relay_plugin_off(row)
+    });
     let phase = match st.publisher {
         RelayPublisher::Connected { .. } if st.blocked_by.is_empty() => None,
         RelayPublisher::Connected { .. } | RelayPublisher::Off | RelayPublisher::Waiting => {
@@ -399,7 +417,7 @@ fn ran(b: &dyn Backend, id: AppSwitch) -> bool {
     })
 }
 
-/// Reads the part behind `id` only; `plugins` gives the rows when it is a plugin.
+/// Reads the part behind `id` only; `plugins` gives the rows when a plugin is behind it.
 fn read_one<'a>(
     b: &dyn Backend,
     id: AppSwitch,
@@ -410,7 +428,7 @@ fn read_one<'a>(
         AppSwitch::AlertSounds => alert_sounds(b),
         AppSwitch::GameOverlay => game_overlay(b),
         AppSwitch::StreamOverlay => stream_overlay(b)?,
-        AppSwitch::Relay => relay(b)?,
+        AppSwitch::Relay => relay(b, plugins)?,
         AppSwitch::PluginBridge
         | AppSwitch::PluginJoysticks
         | AppSwitch::PluginNav
@@ -469,7 +487,8 @@ pub fn set(
             .map(|()| AppSwitchOutcome::Done)
             .map_err(|_| refused(id.name()));
     }
-    let plugins = id.plugin().and_then(|_| rows(b));
+    let by_plugin = id.plugin().is_some() || id == AppSwitch::Relay;
+    let plugins = by_plugin.then(|| rows(b)).flatten();
     let now = read_one(b, id, || plugins.as_deref())
         .ok_or_else(|| invalid("This version of the app does not have that switch."))?;
     if now.on == Some(on) {

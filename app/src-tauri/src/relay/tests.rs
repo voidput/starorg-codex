@@ -6,9 +6,9 @@ use crate::contract::types::{ChannelRef, TokenStoreKind};
 use crate::telemetry::{Sink, TelemetryHost};
 use starorg_telemetry::live::{LinkStatus, LiveEvent};
 
-const RELAY: &str = "wss://relay.example.org";
+pub(super) const RELAY: &str = "wss://relay.example.org";
 const ORIGIN: &str = "https://relay.example.org";
-const PASSWORD: &str = "synthetic-room-pass-4711";
+pub(super) const PASSWORD: &str = "synthetic-room-pass-4711";
 const INVITE: &str = "0123456789abcdef0123456789abcdef";
 
 fn join_link(relay: &str, room: &str) -> String {
@@ -18,22 +18,35 @@ fn join_link(relay: &str, room: &str) -> String {
     )
 }
 
-/// A host with the relay available, whatever the build (the `relay` feature).
-fn on(deps: RelayDeps) -> RelayHost {
-    RelayHost::with_availability(deps, true)
+/// A host with the relay available, whatever the build (the `relay` feature): the one in the slot
+/// in a `relay-plugin` build.
+pub(super) fn on(deps: RelayDeps) -> RelayHost {
+    made(deps, true)
 }
 
-fn host() -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
+pub(super) fn made(deps: RelayDeps, available: bool) -> RelayHost {
+    #[cfg(feature = "relay-plugin")]
+    return RelayHost::in_slot(deps, available);
+    #[cfg(not(feature = "relay-plugin"))]
+    RelayHost::with_availability(deps, available)
+}
+
+pub(super) fn host() -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
     let relay = FakeRelay::default();
     let auth = Arc::new(FakeAuth::default());
     (on(fake::deps(&relay, auth.clone())), relay, auth)
 }
 
-fn ship() -> Selection {
+pub(super) fn ship() -> Selection {
     Selection::none().with(Group::Ship)
 }
 
-fn settings(enabled: bool, address: &str, room: &str, groups: Selection) -> RelaySettings {
+pub(super) fn settings(
+    enabled: bool,
+    address: &str,
+    room: &str,
+    groups: Selection,
+) -> RelaySettings {
     RelaySettings {
         enabled,
         address: address.into(),
@@ -45,7 +58,7 @@ fn settings(enabled: bool, address: &str, room: &str, groups: Selection) -> Rela
     }
 }
 
-fn save(h: &RelayHost, s: RelaySettings, password: Option<&str>) -> RelayStatus {
+pub(super) fn save(h: &RelayHost, s: RelaySettings, password: Option<&str>) -> RelayStatus {
     h.set_settings(RelaySettingsRequest {
         settings: s,
         password: password.map(str::to_string),
@@ -54,7 +67,7 @@ fn save(h: &RelayHost, s: RelaySettings, password: Option<&str>) -> RelayStatus 
 }
 
 /// Every condition of a share, then the given step undone.
-fn ready(h: &RelayHost) {
+pub(super) fn ready(h: &RelayHost) {
     h.note_telemetry_on(true);
     h.feed(RelayFeed::Link(true));
     // Its start thread is done before anything else happens (it reads every condition and
@@ -71,7 +84,7 @@ fn settle() {
     std::thread::sleep(Duration::from_millis(80));
 }
 
-fn until(what: &str, mut f: impl FnMut() -> bool) {
+pub(super) fn until(what: &str, mut f: impl FnMut() -> bool) {
     let end = Instant::now() + Duration::from_secs(5);
     while !f() {
         assert!(Instant::now() < end, "timed out waiting for {what}");
@@ -1678,9 +1691,13 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
         auth: Arc::new(FakeAuth::default()),
         browser: Arc::new(|_| Ok(())),
     });
-    // A new config.toml: the plugin is off until the user turns it on.
-    assert!(!h.on());
-    h.set_plugin(true).unwrap();
+    // A new config.toml: the plugin is off until the user turns it on. In the slot the switch is
+    // the package's (`the_relay_follows_its_slot`).
+    #[cfg(not(feature = "relay-plugin"))]
+    {
+        assert!(!h.on());
+        h.set_plugin(true).unwrap();
+    }
     ready(&h);
     h.reconcile();
     assert!(h.is_running());
@@ -1879,6 +1896,7 @@ fn gated_auth_host() -> (
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_in_flight_never_undoes_a_sign_out() {
     let (h, relay, auth, tokens) = gated_auth_host();
     ready(&h);
@@ -1938,6 +1956,7 @@ fn a_sign_in_exchange_in_flight_never_undoes_a_sign_out() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn needs_sign_in_tries_one_renewal_then_asks() {
     // Renewal works: the new token goes to the running publisher.
     let (h, relay, auth) = host();
@@ -1982,6 +2001,7 @@ fn needs_sign_in_tries_one_renewal_then_asks() {
 
 /// A [`FakeAuth`] whose renewal notes whether a publisher of `host` still ran after the link's
 /// grace time was over.
+#[cfg(not(feature = "relay-plugin"))]
 #[derive(Default)]
 struct WatchingAuth {
     inner: FakeAuth,
@@ -1989,6 +2009,7 @@ struct WatchingAuth {
     past_grace: AtomicBool,
 }
 
+#[cfg(not(feature = "relay-plugin"))]
 impl RelayAuth for WatchingAuth {
     fn sign_in(
         &self,
@@ -2011,6 +2032,7 @@ impl RelayAuth for WatchingAuth {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
     let relay = FakeRelay::default();
     let auth = Arc::new(WatchingAuth::default());
@@ -2042,6 +2064,7 @@ fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_that_hangs_never_keeps_the_publisher_past_the_grace_time() {
     let (h, relay, auth, _) = gated_auth_host();
     ready(&h);
@@ -2265,7 +2288,7 @@ fn gamelog_feed_carries_only_what_the_filter_reads() {
 // Sign out's marks, its messages, and the renewal thread
 // ---------------------------------------------------------------------------------------
 
-const OTHER: &str = "https://other.example.org";
+pub(super) const OTHER: &str = "https://other.example.org";
 
 /// The keyring record of [`TOKEN`] for the relay at `address`.
 fn token_record_for(address: &str) -> String {
@@ -2277,7 +2300,7 @@ fn token_record_for(address: &str) -> String {
     .unwrap()
 }
 
-fn origin_of(address: &str) -> String {
+pub(super) fn origin_of(address: &str) -> String {
     RelayAddress::parse_setting(address)
         .unwrap()
         .origin()
@@ -2704,9 +2727,9 @@ fn sign_out_marks_the_relay_of_the_kept_token_and_the_one_in_settings() {
 
 /// Signed-out marks that count their saves.
 #[derive(Default)]
-struct CountingMarks {
-    inner: MemorySignedOut,
-    saves: std::sync::atomic::AtomicU32,
+pub(super) struct CountingMarks {
+    pub(super) inner: MemorySignedOut,
+    pub(super) saves: std::sync::atomic::AtomicU32,
 }
 
 impl SignedOutStore for CountingMarks {
@@ -2720,6 +2743,7 @@ impl SignedOutStore for CountingMarks {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_leaves_the_signed_out_marks_as_they_are() {
     let relay = FakeRelay::default();
     let marks = Arc::new(CountingMarks::default());
@@ -2884,16 +2908,18 @@ fn a_failing_removal_is_tried_again_at_retry_not_at_each_status_poll() {
 }
 
 /// The same account as [`TOKEN`], another signature: a renewed token.
-const RENEWED: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDEiLCJuYW1lIjoiVGVzdCBQaWxvdCIsImlhdCI6MSwiZXhwIjo0MTAyNDQ0ODAwLCJhdXRoIjoxLCJ0eXAiOiJjbGllbnQifQ.c3ludGhldGljLXJlbmV3ZWQ";
+pub(super) const RENEWED: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDEiLCJuYW1lIjoiVGVzdCBQaWxvdCIsImlhdCI6MSwiZXhwIjo0MTAyNDQ0ODAwLCJhdXRoIjoxLCJ0eXAiOiJjbGllbnQifQ.c3ludGhldGljLXJlbmV3ZWQ";
 
 /// A renewal that returns [`RENEWED`] (or fails, `ok: false`) and then waits at a [`Gate`]
 /// (once armed): its answer is on the way.
+#[cfg(not(feature = "relay-plugin"))]
 struct RenewAuth {
     gate: Gate,
     ok: bool,
     refreshed: std::sync::atomic::AtomicU32,
 }
 
+#[cfg(not(feature = "relay-plugin"))]
 impl RenewAuth {
     fn new(ok: bool) -> Arc<Self> {
         Arc::new(Self {
@@ -2904,6 +2930,7 @@ impl RenewAuth {
     }
 }
 
+#[cfg(not(feature = "relay-plugin"))]
 impl RelayAuth for RenewAuth {
     fn sign_in(
         &self,
@@ -2930,6 +2957,7 @@ impl RelayAuth for RenewAuth {
     }
 }
 
+#[cfg(not(feature = "relay-plugin"))]
 fn renew_host(
     ok: bool,
 ) -> (
@@ -2952,13 +2980,14 @@ fn renew_host(
     (h, relay, auth, tokens)
 }
 
-fn running(h: &RelayHost) -> (u64, RelayAddress, ClientToken) {
+pub(super) fn running(h: &RelayHost) -> (u64, RelayAddress, ClientToken) {
     let s = h.state();
     let r = s.run.as_ref().expect("a publisher");
     (r.epoch, r.relay.clone(), r.token.clone())
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_that_outlives_its_publisher_reaches_the_next_one() {
     let (h, relay, auth, tokens) = renew_host(true);
     let (epoch, addr, token) = running(&h);
@@ -2982,6 +3011,7 @@ fn a_renewal_that_outlives_its_publisher_reaches_the_next_one() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_sends_nothing_once_its_publisher_is_gone() {
     let (h, _relay, auth, _) = renew_host(true);
     let (epoch, addr, token) = running(&h);
@@ -3005,6 +3035,7 @@ fn a_renewal_sends_nothing_once_its_publisher_is_gone() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_failing_after_sign_out_leaves_the_card_signed_out() {
     let (h, _relay, auth, _) = renew_host(false);
     let (epoch, addr, token) = running(&h);
@@ -3028,6 +3059,7 @@ fn a_renewal_failing_after_sign_out_leaves_the_card_signed_out() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn never_two_renewals_at_once() {
     let (h, relay, auth, _) = renew_host(true);
     until("connected", || {
@@ -3048,6 +3080,7 @@ fn never_two_renewals_at_once() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_renewal_kept_during_a_reconcile_reaches_the_publisher_it_starts() {
     let (h, _relay, auth, tokens) = renew_host(true);
     let (epoch, addr, token) = running(&h);
@@ -3077,6 +3110,7 @@ fn a_renewal_kept_during_a_reconcile_reaches_the_publisher_it_starts() {
 }
 
 #[test]
+#[cfg(not(feature = "relay-plugin"))]
 fn a_sign_in_ask_during_another_renewal_is_renewed_once_that_one_is_done() {
     let (h, relay, auth, _) = renew_host(true);
     until("connected", || {
@@ -3155,7 +3189,7 @@ fn a_publisher_whose_watcher_cannot_start_is_never_made() {
 }
 
 /// A client token of another account than [`TOKEN`] (synthetic, expires in 2100).
-const OTHER_ACCOUNT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDAwMDAwMDAwMDAwMDAwMDIiLCJuYW1lIjoiT3RoZXIgUGlsb3QiLCJpYXQiOjEsImV4cCI6NDEwMjQ0NDgwMCwiYXV0aCI6MSwidHlwIjoiY2xpZW50In0.c3ludGhldGljLW90aGVyLWFjY291bnQ";
+pub(super) const OTHER_ACCOUNT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDAwMDAwMDAwMDAwMDAwMDIiLCJuYW1lIjoiT3RoZXIgUGlsb3QiLCJpYXQiOjEsImV4cCI6NDEwMjQ0NDgwMCwiYXV0aCI6MSwidHlwIjoiY2xpZW50In0.c3ludGhldGljLW90aGVyLWFjY291bnQ";
 
 #[test]
 fn a_token_of_another_account_never_waits_behind_a_keyring_prompt_with_the_old_one_sending() {

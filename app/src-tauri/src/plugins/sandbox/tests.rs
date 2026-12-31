@@ -93,6 +93,24 @@ fn updater_key() -> String {
 
 #[test]
 fn slot_table_fits_the_totals() {
+    assert_eq!(check_charges(SANDBOX_SLOTS), Ok(()));
+    // The relay's row has no key yet (`local-package` brings one of this PC): nothing can be installed for it, and the table is not
+    // one to release.
+    #[cfg(feature = "relay-plugin")]
+    {
+        #[cfg(not(feature = "local-package"))]
+        assert_eq!(
+            check_table(SANDBOX_SLOTS, &updater_key()),
+            Err((0, "a key"))
+        );
+        assert_eq!(SANDBOX_SLOTS[0].charge(), 116 << 20);
+        let with_key = SlotDef {
+            keys: TEST_SLOTS[0].keys,
+            ..SANDBOX_SLOTS[0]
+        };
+        assert_eq!(check_table(&[with_key], &updater_key()), Ok(()));
+    }
+    #[cfg(not(feature = "relay-plugin"))]
     assert_eq!(check_table(SANDBOX_SLOTS, &updater_key()), Ok(()));
     assert_eq!(check_table(TEST_SLOTS, TEST_UPDATER_KEY), Ok(()));
     assert_eq!((MAX_SLOTS, MAX_CHARGES), (8, 256 << 20));
@@ -322,7 +340,8 @@ fn no_key_in_two_rows() {
     );
 }
 
-/// The built-ins; the relay is one only in a build with its feature.
+/// The built-ins; the relay is one only in a build with the feature `relay`, and a row of the table
+/// with `relay-plugin`.
 const BUILT_INS: usize = 10 + cfg!(feature = "relay") as usize;
 
 /// The built-ins and one entry per row, in the row's order, whatever the table holds.

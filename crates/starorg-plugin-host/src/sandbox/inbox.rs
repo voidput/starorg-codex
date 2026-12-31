@@ -50,6 +50,11 @@ struct State {
 }
 
 impl State {
+    /// Is the instance to end, for whatever reason?
+    fn ending(&self) -> bool {
+        self.command.is_some() || self.options.is_some() || self.restart.is_some()
+    }
+
     fn close(&mut self) {
         self.open = None;
         self.queue.clear();
@@ -180,10 +185,10 @@ impl Inbox {
         out
     }
 
-    /// Opens the queue, empty, for a new instance. `None`: a command came first.
+    /// Opens the queue, empty, for a new instance. `None`: a command or a change came first.
     pub fn open(&self, interrupt: Arc<dyn Interrupt>) -> Option<u64> {
         let mut s = lock(&self.state);
-        if s.command.is_some() {
+        if s.ending() {
             return None;
         }
         s.close();
@@ -282,8 +287,7 @@ impl Inbox {
 
     /// Is the instance to end, for whatever reason?
     pub fn has_command(&self) -> bool {
-        let s = lock(&self.state);
-        s.command.is_some() || s.options.is_some() || s.restart.is_some()
+        lock(&self.state).ending()
     }
 
     pub fn changes(&self) -> u64 {
@@ -443,14 +447,21 @@ impl Control {
         });
     }
 
-    /// The sign-in the host kept is gone or another: what is queued is dropped and no action
-    /// carried out any more, the instance gets its `stop` with `sign_in_change`, and a fresh one
-    /// starts with what is stored then.
-    pub fn sign_in_changed(&self) {
+    /// A fresh instance with the same grants: from now on nothing of the running one is carried
+    /// out and what is queued for it is dropped. It gets a `stop` with `reason` once its
+    /// services are closed; a running call ends by itself first, within its deadline. The first
+    /// reason stands, and a stop or other grants that wait already end the instance too.
+    pub fn restart(&self, reason: StopReason) {
         self.inbox.change(|s| {
             s.close();
-            s.restart = Some(StopReason::SignInChange);
+            s.restart.get_or_insert(reason);
         });
+    }
+
+    /// The sign-in the host kept is gone or another: the instance is told `sign_in_change`, and a
+    /// fresh one starts with what is stored then.
+    pub fn sign_in_changed(&self) {
+        self.restart(StopReason::SignInChange);
     }
 
     /// After [`Control::stop`]: ends a running call at the engine's next look at its stop flag.

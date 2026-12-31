@@ -148,7 +148,7 @@ fn value_sources() -> Vec<PluginValueSource> {
 /// Sandboxed plugins as a build with some slots serves them: one that runs with an update
 /// waiting, one that is blocked, a file the official list does not have, and an empty slot.
 /// Made up: no shipped build has one, and the real rows are tested in `plugins/sandbox/`.
-fn packages_list(from: &PluginList) -> PluginList {
+pub(super) fn packages_list(from: &PluginList) -> PluginList {
     let waiting = |code: &str, text: &str| PluginStateInfo::Waiting {
         cause: PluginWaitCause::Own {
             reason: PluginReason {
@@ -972,8 +972,12 @@ fn old_and_new_paths_agree() {
         "tools.starorg.devtools",
         "tools.starorg.dumpers",
     ];
-    // No row for the relay in a build without it.
-    want.retain(|id| *id != "tools.starorg.relay" || crate::relay::RELAY_AVAILABLE);
+    // No row for the relay in a build without it; with `relay-plugin` it is a slot, after the
+    // built-ins.
+    want.retain(|id| *id != "tools.starorg.relay" || cfg!(feature = "relay"));
+    if cfg!(feature = "relay-plugin") {
+        want.push("tools.starorg.relay");
+    }
     assert_eq!(ids, want);
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
     // default is off (tests/real_plugins.rs).

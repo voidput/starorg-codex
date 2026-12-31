@@ -127,7 +127,7 @@ fn off_over_a_ready_setup() -> Off {
     let kept_config = Arc::new(MemoryConfig::default());
     let kept_marks = Arc::new(MemorySignedOut::default());
     let relay = FakeRelay::default();
-    let with = RelayHost::with_availability(
+    let with = super::tests::made(
         RelayDeps {
             config: kept_config.clone(),
             tokens: kept_tokens.clone(),
@@ -177,7 +177,7 @@ fn off_over_a_ready_setup() -> Off {
     let auth = Arc::new(CountingAuth::default());
     let opened = Arc::new(AtomicU32::new(0));
     let o = opened.clone();
-    let host = RelayHost::with_availability(
+    let host = super::tests::made(
         RelayDeps {
             config: config.clone(),
             tokens: tokens.clone(),

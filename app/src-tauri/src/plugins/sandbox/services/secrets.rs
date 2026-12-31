@@ -85,7 +85,7 @@ impl Vault {
     }
 
     fn entry(&self, host: &str) -> u128 {
-        tokens::plugin_secret(self.slot, TOKEN, host)
+        tokens::plugin_secret(&[self.slot, TOKEN, host])
     }
 
     fn read_list(&self) -> List {

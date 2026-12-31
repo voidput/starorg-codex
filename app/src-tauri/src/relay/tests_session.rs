@@ -44,7 +44,7 @@ impl Pc {
             auth: auth.clone(),
             browser: Arc::new(|_| Ok(())),
         };
-        (RelayHost::with_availability(deps, true), relay, auth)
+        (super::tests::on(deps), relay, auth)
     }
 
     pub(super) fn prefs(&self) -> RelayPrefs {
@@ -536,4 +536,21 @@ fn a_launch_that_cannot_save_the_switch_off_still_joins_nothing() {
     assert_eq!(relay.seen().spawned, 0);
     let s = h.settled_status();
     assert!(!s.settings.enabled && !s.settings.team);
+}
+
+/// The watcher keeps the room's id between a save's look at the file and its write.
+#[test]
+fn a_save_keeps_a_room_id_stored_meanwhile() {
+    let pc = Pc::new();
+    let (h, ..) = sharing(&pc, false);
+    let seen = pc.prefs();
+    assert_eq!(seen.room_id, None);
+    pc.set(|p| p.room_id = Some("made-up-id".into()));
+    h.save_settings(&seen, None, None, None).unwrap();
+    assert_eq!(pc.prefs().room_id.as_deref(), Some("made-up-id"));
+
+    let mut other = seen;
+    other.room = "another".into();
+    h.save_settings(&other, None, None, None).unwrap();
+    assert_eq!(pc.prefs().room_id, None, "the id is the old room's");
 }

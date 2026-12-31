@@ -26,6 +26,26 @@ pub const HELLO_FIELD: &str = "room_id";
 pub const OTHER_ROOM: u16 = 4409;
 /// The status text for [`OTHER_ROOM`] (the relay's own close text is not shown for it).
 pub const OTHER_ROOM_REASON: &str = "another room has this name now";
+/// Close code: the managed room has ended.
+pub const ROOM_ENDED: u16 = 4410;
+/// The status text for [`ROOM_ENDED`].
+pub const ROOM_ENDED_REASON: &str = "The room has ended.";
+/// Close code: the relay wants a new grant for this managed room, which the app cannot ask for.
+pub const NEW_GRANT: u16 = 4402;
+/// The status text for [`NEW_GRANT`].
+pub const NEW_GRANT_REASON: &str =
+    "The relay needs a new permission for this room. Ask who runs it.";
+
+/// The app's own words for a close that is about the room: a final stop, never tried again by
+/// itself, and the relay's own close text is not shown. `None`: any other code.
+pub fn final_reason(code: u16) -> Option<&'static str> {
+    match code {
+        OTHER_ROOM => Some(OTHER_ROOM_REASON),
+        ROOM_ENDED => Some(ROOM_ENDED_REASON),
+        NEW_GRANT => Some(NEW_GRANT_REASON),
+        _ => None,
+    }
+}
 /// `GET /rooms` gives up after this long.
 pub const ROOMS_TIMEOUT: Duration = Duration::from_secs(8);
 /// A `Retry-After` is followed up to this long.

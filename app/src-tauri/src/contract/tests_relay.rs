@@ -126,6 +126,19 @@ fn left() -> RelayStatus {
     b.relay_status().unwrap()
 }
 
+fn slot_with(note: bool, room: Option<&str>) -> RelaySlot {
+    RelaySlot {
+        slot: true,
+        note,
+        import: room.map(|room| RelayImport {
+            relay: "relay.example.org".into(),
+            room: room.into(),
+        }),
+        saved_sign_in: true,
+        left_in_keyring: false,
+    }
+}
+
 /// The relay's samples, merged into samples.gen.json by `tests::samples`.
 pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
     let b = MockBackend::default().with_relay_available(true);
@@ -204,6 +217,27 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         ("relay_status_ask", json!(asked().0)),
         ("relay_answer", json!(asked().1)),
         ("relay_status_left", json!(left())),
+        // What 2.0 to 2.2 left: the mock has nothing of it, so these are written out.
+        ("relay_slot", json!(d.relay_slot().unwrap())),
+        ("relay_slot_note", json!(slot_with(true, None))),
+        ("relay_slot_import", json!(slot_with(false, Some("alpha")))),
+        ("relay_slot_answer", json!(slot_with(false, None))),
+        (
+            "relay_forget_saved",
+            json!(RelaySlot {
+                left_in_keyring: true,
+                ..slot_with(false, None)
+            }),
+        ),
+        (
+            "relay_check_address",
+            json!(RelayAddressNeed {
+                origin: "http://localhost:8787".into(),
+                private: false,
+                loopback: true,
+            }),
+        ),
+        ("relay_confirm_address", json!(d.relay_status().unwrap())),
         (
             "relay_event_unreachable",
             json!(RelayEvent {
@@ -418,12 +452,23 @@ fn ts_mirror_lists_every_variant_and_command() {
         "bad_room",
         "bad_invite",
         "not_available",
+        "needs_plugin",
+        "plugin_not_ready",
     ] {
         assert!(
             ts_union(&ts, "RelayLinkRefusalReason").contains(&reason.to_string()),
             "{reason}"
         );
     }
+    assert_eq!(
+        ts_union(&ts, "RelaySlotAnswer"),
+        names(&[
+            RelaySlotAnswer::NoteSeen,
+            RelaySlotAnswer::UseSaved,
+            RelaySlotAnswer::StartFresh,
+            RelaySlotAnswer::ForgetAddress,
+        ])
+    );
     let start = ts
         .find("export const RELAY_COMMANDS = [")
         .expect("relay.ts has RELAY_COMMANDS");

@@ -60,6 +60,8 @@ starorg-plugin-virpil = { workspace = true, optional = true }
 starorg-plugin-wasm = { workspace = true, optional = true }
 # Their requests to named hosts; same feature.
 starorg-plugin-net = { workspace = true, optional = true }
+# The team's ages and alert baseline, for the sandboxed relay only.
+starorg-share = { workspace = true, optional = true }
 # Their databases (src/plugins/sandbox/services/data.rs alone uses it); same feature.
 rusqlite = { workspace = true, optional = true }
 # The random bytes a sandboxed plugin gets at its start; same feature.
@@ -223,11 +225,16 @@ overlay = []
 # owner measures the byte layout in (`Layout::MEASURED`), Virpil lights do nothing.
 virpil = ["dep:starorg-plugin-virpil", "starorg-devices/hid"]
 # Sandboxed plugins (src/plugins/sandbox/, docs/plans/specs/plugin-sandbox.md section 22): the
-# engine, the runner's threads and the slot table. In no shipped build; the table has no row yet.
+# engine, the runner's threads and the slot table. In no shipped build; the one row is `relay-plugin`'s.
 sandbox = ["dep:starorg-plugin-wasm", "dep:starorg-plugin-net", "dep:rusqlite", "dep:getrandom"]
 # The telemetry relay as a sandboxed plugin instead of the built-in one. Never together with
 # `relay` (src/plugins/mod.rs refuses the build). No shipped build has it.
-relay-plugin = ["sandbox"]
+relay-plugin = ["sandbox", "dep:starorg-share"]
+# For trying a relay package made on this PC before the official key and list exist: the slot takes
+# the public key in STARORG_LOCAL_PACKAGE_KEY (at build time), and with Developer tools on such a
+# package runs without an official list. A release cannot have it: src/plugins/sandbox/mod.rs
+# refuses the build without debug assertions, and the Store build.
+local-package = ["relay-plugin"]
 
 [dev-dependencies]
 # Packages made in a test, which nobody signed (`Package::unsigned`); never in a build.
@@ -248,6 +255,8 @@ starorg-data = { workspace = true, features = ["synthetic-dcb"] }
 # file for starorg-plugin-wasm's tests).
 wat = "1"
 tempfile.workspace = true
+# The synthetic frame full of what must never leave the PC, for the relay plugin's tests.
+starorg-share = { workspace = true, features = ["test-support"] }
 
 # examples/game-overlay-host-proof.rs asks a page for its picture. The same crate wry links.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

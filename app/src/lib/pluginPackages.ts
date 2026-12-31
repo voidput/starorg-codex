@@ -5,6 +5,7 @@
  * come; nothing here is a text of a package. Pure: no store, no DOM, so node tests read it.
  */
 import type { PluginData, PluginInfo, PluginInstalled, PluginList, PluginLogPick, PluginSavedAnswer, PluginSignInPhase, PrivateKeys } from './contract/plugins';
+import type { StatusTone } from './format';
 import { isPrivateSlot } from './plugins.ts';
 
 /**
@@ -26,6 +27,19 @@ export function rowName(rows: readonly PluginInfo[], id: string): string {
   const slot = /^tools\.starorg\.private(\d+)$/.exec(id);
   return rows.find((p) => p.id === id)?.name ?? (slot ? `Private plugin ${slot[1]}` : id);
 }
+
+/** Its package may run: always for a built-in plugin. */
+export const packageReady = (p: Pick<PluginInfo, 'package'>): boolean => !p.package || p.package.state === 'ready';
+
+/** What the row says of an installed package that may not run, whatever its switch says; null for any other. */
+export function heldChip(p: Pick<PluginInfo, 'package'>): { label: string; tone: StatusTone } | null {
+  if (!p.package?.installed || packageReady(p)) return null;
+  if (p.package.state === 'blocked_by_starorg') return { label: 'Stopped by StarOrg', tone: 'destructive' };
+  return p.package.state === 'changing' ? { label: 'Changing', tone: 'info' } : { label: 'Not running', tone: 'warning' };
+}
+
+/** What the app asks for as long as an official plugin that can send is installed; it has no switch of its own. */
+export const ASKS_GITHUB = 'While it is installed, StarOrg Codex asks GitHub at each start and every 6 hours whether StarOrg has stopped the plugin. This cannot be switched off on its own, whatever "Check for updates" says; uninstalling the plugin ends it.';
 
 /** The longest name of a key, as the host cuts it (MAX_LABEL in starorg-plugin-host). */
 export const MAX_KEY_LABEL = 40;
@@ -162,7 +176,8 @@ export function givenText(grant: string, size: Size): string | null {
 
 /** What an installed plugin was given and has on. */
 export function givenTexts(i: PluginInstalled, size: Size): string[] {
-  return (Array.isArray(i.grants) ? i.grants : []).flatMap((g) => givenText(g, size) ?? []);
+  // Two secrets or two ways to one address are one line.
+  return [...new Set((Array.isArray(i.grants) ? i.grants : []).flatMap((g) => givenText(g, size) ?? []))];
 }
 
 /** "From the official list", ...: where the copy came from. */

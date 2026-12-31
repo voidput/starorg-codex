@@ -11,8 +11,12 @@ import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginKeptItem, type PluginList, type PluginLogPick, type PluginReview, type PrivateKeys } from '@/lib/contract/plugins';
 import { packagesHere, privateHere, privateOf } from '@/lib/pluginPackages';
+import { relaySlotBuild } from '@/lib/relayslot';
 import { settingsNav } from '@/lib/settingsNav.svelte';
+import { app } from './app.svelte';
 import { plugins } from './plugins.svelte';
+import { relay } from './relay.svelte';
+import { relaySlot } from './relaySlot.svelte';
 import { toast } from './toast.svelte';
 
 export type Ran = 'done' | 'cancelled' | 'failed';
@@ -62,7 +66,7 @@ class PluginPackages {
     this.error = null;
     try {
       const list = await ask();
-      if (list) plugins.take(list);
+      if (list) await this.take(list);
       return 'done';
     } catch (e) {
       const { code, message } = toContractError(e);
@@ -79,6 +83,15 @@ class PluginPackages {
     }
   }
 
+  /** The new list. The relay's page and a join link that waited for its plugin follow it. */
+  private async take(list: PluginList): Promise<void> {
+    plugins.take(list);
+    if (!relaySlotBuild(list)) return;
+    await relay.load(true);
+    await relaySlot.load();
+    await relay.linkAgain();
+  }
+
   /** A button is off while its command runs, which drops the keyboard's place: back to it. */
   private async keepFocus(from: Element | null): Promise<void> {
     await tick();
@@ -93,11 +106,13 @@ class PluginPackages {
     });
   }
 
-  /** The official list's newest version, then the review. */
-  fromIndex(id: string): Promise<Ran> {
-    return this.run(id, async () => {
+  /** The official list's newest version, then the review. `say`: asked where a refusal has no place to show. */
+  async fromIndex(id: string, say = false): Promise<Ran> {
+    const ran = await this.run(id, async () => {
       this.review = await pluginsApi.reviewIndex(id);
     });
+    if (say && ran === 'failed') toast('error', 'The plugin was not installed', this.errorOf(id));
+    return ran;
   }
 
   /** The review was closed without a yes. */
@@ -115,7 +130,8 @@ class PluginPackages {
     if (ran === 'cancelled') this.review = null;
     if (ran !== 'done') return ran;
     this.review = null;
-    settingsNav.openPlugin(r.id);
+    // It can be asked for on the relay's page too: the user stays there.
+    if (app.screen === 'settings') settingsNav.openPlugin(r.id);
     const on = plugins.rows.find((p) => p.id === r.id)?.enabled;
     toast('success', r.previous ? `${r.name} is updated to version ${r.version}` : `${r.name} is installed`, on ? null : 'It is off. Turn it on with its switch.');
     return ran;

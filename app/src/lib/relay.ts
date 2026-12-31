@@ -59,6 +59,11 @@ export const BLOCK_TEXT: Record<RelayBlock, string> = {
   signed_out: 'Sign in to this relay.',
 };
 
+/** The app's own reason (starorg_relay `OTHER_ROOM_REASON`), not words of the relay. */
+const OTHER_ROOM = 'another room has this name now';
+/** Closes 4410 and 4402, in the app's own words (starorg_share `final_reason`): whole sentences, and a retry seldom helps. */
+const OVER: readonly string[] = ['The room has ended.', 'The relay needs a new permission for this room. Ask who runs it.'];
+
 export interface PublisherView {
   tone: StatusTone;
   /** A few words, for a badge. */
@@ -87,7 +92,7 @@ export function publisherView(p: RelayPublisher): PublisherView {
     case 'replaced':
       return { tone: 'warning', label: 'Replaced', sentence: 'Another connection with your account and name took over. Nothing is sent from here until you retry.', retry: true, signIn: false };
     case 'refused':
-      return { tone: 'destructive', label: 'Refused', sentence: `The relay refused the connection: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
+      return { tone: 'destructive', label: 'Refused', sentence: OVER.includes(p.reason) ? p.reason : p.reason === OTHER_ROOM ? 'The relay refused the connection: another room has this name now. Check the room, then retry.' : `The relay refused the connection. The relay says: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
     case 'unreachable':
       return { tone: 'warning', label: 'Cannot reach the relay', sentence: `Cannot reach the relay: ${p.reason}. Trying again in ${p.retry_in_s} s.`, retry: true, signIn: false };
   }

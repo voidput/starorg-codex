@@ -89,6 +89,7 @@ import lootData from './mock-loot.gen.json';
 import { fullActionList } from './mock-actions';
 import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, SEAT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo, type SeatDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
+import { relayPluginDemo, relayReviews, withRelayPackage } from './mock-relay-slot';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import type { PackagesSamples } from './mock-plugin-packages';
@@ -1251,6 +1252,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&relay=on`: on, nothing set up.
   // `&relay=unavailable`: a build without the relay, as every shipped one since 2.3 (no row in the
   // Plugins list, no relay control anywhere).
+  // `&relayplugin=<state>`: the relay as a plugin to install (mock-relay-slot.ts RELAY_PLUGIN_STATES),
+  // beside any of the above once it is installed.
+  const relayPlugin = relayPluginDemo(params.get('relayplugin'));
   const relay = createRelayMock(
     { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
@@ -1258,6 +1262,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       log: (m) => addLog('info', null, null, m),
       telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
       changed: () => pluginsMock.changed(),
+      ...(relayPlugin ? { slot: { demo: relayPlugin, state: () => pluginsMock.relayPackage() } } : {}),
     },
   );
 
@@ -1296,7 +1301,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       ? { list: SAMPLES.plugins_list_packages, review: SAMPLES.plugin_review, update: SAMPLES.plugin_review_update, kept: SAMPLES.plugins_kept_data, values: SAMPLES.plugin_values, keys: SAMPLES.private_keys }
       : undefined;
   const tradeLogMock = createTradeLogMock(SAMPLES, params.get('tradelog'), (c, m) => fail(c, m));
-  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+  const pluginsMock = createPluginsMock(relayPlugin ? withRelayPackage(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), relayPlugin) : pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+    ...(relayPlugin && SAMPLES.plugins_kept_data ? { relaySlot: { demo: relayPlugin, samples: { list: { api: '1', error: null, plugins: [] }, ...relayReviews(), kept: { items: [] } } } } : {}),
     packages: ownPlugins === 'packages' ? packagesSamples : ownPlugins === 'private' && packagesSamples ? privateScenario(packagesSamples, SAMPLES.plugin_review_private, params.get('private') ?? 'on') : undefined,
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
@@ -2421,7 +2427,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No system browser in the mock: the activity log records the click.
     open_link: ({ link }) => {
-      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs' };
+      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs', 'plugin-blocks': 'Stopped plugins', 'relay-releases': 'Telemetry relay versions' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },

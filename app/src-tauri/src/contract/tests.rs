@@ -4052,6 +4052,8 @@ fn open_link_takes_only_allowlisted_links() {
         ExternalLink::Patreon,
         ExternalLink::Uex,
         ExternalLink::StoreUpdates,
+        ExternalLink::PluginBlocks,
+        ExternalLink::RelayReleases,
     ] {
         assert!(
             l.url().starts_with("https://") || l == ExternalLink::StoreUpdates,

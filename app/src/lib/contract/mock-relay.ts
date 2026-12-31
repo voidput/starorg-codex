@@ -17,6 +17,7 @@
 import type * as T from './types';
 import type * as R from './relay';
 import { HELP_OFF } from '../designer/team.ts';
+import { relaySlotHandlers, type RelayPluginDemo } from './mock-relay-slot.ts';
 
 export interface RelayMockData {
   /** The Rust mock's status with everything off (the groups and their fields). */
@@ -173,6 +174,8 @@ export interface RelayMockCtx {
   log(message: string): void;
   /** Live telemetry's switch. */
   telemetryOn(): boolean;
+  /** The relay is a plugin the user installs (`?relayplugin=`): which demo, and its package's state now. */
+  slot?: { demo: RelayPluginDemo; state(): string };
   /** Something changed: the Plugins row follows. */
   changed?(): void;
 }
@@ -193,6 +196,11 @@ export interface RelayHandlers {
   relay_team: H<Record<string, never>, R.RelayTeam>;
   relay_need_help: H<{ req: { on: boolean } }, R.RelayTeam>;
   relay_answer: H<{ req: { answer: R.RelayAnswer } }, R.RelayStatus>;
+  relay_slot: H<Record<string, never>, R.RelaySlot>;
+  relay_slot_answer: H<{ req: { answer: R.RelaySlotAnswer } }, R.RelaySlot>;
+  relay_forget_saved: H<Record<string, never>, R.RelaySlot>;
+  relay_check_address: H<Record<string, never>, R.RelayAddressNeed>;
+  relay_confirm_address: H<{ req: R.RelayAddressNeed }, R.RelayStatus>;
 }
 
 const GROUPS: R.RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
@@ -319,7 +327,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
 
   /** As the app: every command but an accepted link is refused while the plugin is off. */
   function needPlugin(): void {
-    if (!plugin) ctx.fail('invalid', 'The Telemetry relay is off. Turn it on in Settings > Add-ons > Plugins.');
+    if (!plugin || !ready()) ctx.fail('invalid', 'The Telemetry relay is off. Turn it on in Settings > Add-ons > Plugins.');
   }
 
   function setPlugin(on: boolean): void {
@@ -329,8 +337,11 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     emit();
   }
 
+  /** The plugin's package may run (always, where the relay is built in). */
+  const ready = (): boolean => !ctx.slot || ctx.slot.state() === 'ready';
+
   function status(): R.RelayStatus {
-    if (!plugin) return hidden();
+    if (!plugin || !ready()) return hidden();
     const a = addr();
     const room = label(settings.room);
     const telemetryOn = ctx.telemetryOn();
@@ -417,7 +428,8 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   /** See my team on: the made-up teammates; off: nobody. */
   function team(): R.RelayTeam {
     const on = plugin && (demo ? demo.settings.team : settings.team);
-    if (!on || !data.team) return emptyTeam();
+    if (ctx.slot?.state() === 'not_installed') return { ...emptyTeam(), help: { ...emptyTeam().help, why_off: 'no_plugin' } };
+    if (!on || !ready() || !data.team) return emptyTeam();
     const left = Math.ceil((helpUntil - Date.now()) / 1000);
     const t = structuredClone(data.team);
     return { ...t, help: { ...t.help, left_s: left > 0 ? left : null } };
@@ -444,8 +456,40 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     return a!;
   }
 
+  const slotHandlers = relaySlotHandlers(
+    ctx.slot
+      ? {
+          demo: ctx.slot.demo,
+          state: ctx.slot.state,
+          address: () => (demo ?? { settings }).settings.address,
+          fill: (address, room) => {
+            leaveDemo();
+            settings = { ...settings, address, room, enabled: false, team: false, groups: { ...settings.groups, ship: true, flight: true } };
+            door = { origin: address, room, kind: 'password' };
+            token = { origin: address, name: 'Test Pilot', expires: 4102444800 };
+            emit();
+          },
+          forget: () => {
+            leaveDemo();
+            settings = { ...settings, enabled: false, team: false };
+            door = null;
+            token = null;
+            emit();
+          },
+          clearAddress: () => {
+            leaveDemo();
+            settings = { ...settings, address: '', room: '' };
+            emit();
+          },
+          status: () => handlers.relay_status({}) as R.RelayStatus,
+          fail: (c, m) => ctx.fail(c, m),
+        }
+      : null,
+  );
+
   const handlers: RelayHandlers = {
-    relay_status: () => (demo && plugin ? structuredClone(demo) : status()),
+    ...slotHandlers,
+    relay_status: () => (demo && plugin && ready() ? structuredClone(demo) : status()),
     set_relay_settings: ({ req }) => {
       needPlugin();
       leaveDemo();
@@ -544,6 +588,11 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     relay_parse_link: ({ req }) => {
       const j = parseJoinLink(req.link);
       if ('refused' in j) return j;
+      if (ctx.slot && !ready()) {
+        return ctx.slot.state() === 'not_installed'
+          ? refusal('needs_plugin', 'This link needs the Telemetry relay plugin. Install it in Settings > Add-ons > Plugins, then open the link again.')
+          : refusal('plugin_not_ready', 'The Telemetry relay plugin cannot run now: Stopped by StarOrg: a security problem was found in this version.');
+      }
       const a = addr();
       return {
         join: {
@@ -581,6 +630,8 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     },
     relay_pending_link: () => {
       const link = pending;
+      // As the app: it stays pending while the plugin is missing.
+      if (link !== null && ctx.slot && !ready()) return { link, check: handlers.relay_parse_link({ req: { link } }) as R.RelayLinkCheck };
       pending = null;
       if (link === null) return null;
       return { link, check: handlers.relay_parse_link({ req: { link } }) as R.RelayLinkCheck };
@@ -672,6 +723,7 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
   const st = (): R.RelayStatus => structuredClone(unavailable);
   const refuse = (): never => ctx.fail('not-implemented', RELAY_NOT_AVAILABLE);
   const handlers: RelayHandlers = {
+    ...relaySlotHandlers(null),
     relay_status: st,
     set_relay_settings: refuse,
     relay_sign_in: refuse,

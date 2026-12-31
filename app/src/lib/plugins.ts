@@ -217,6 +217,7 @@ const BY_ITSELF = new Set(['connecting', 'waiting_for_game', 'in_lobby']);
 export function pluginMark(p: PluginInfo, rows: readonly PluginInfo[]): PluginMark {
   if (p.state.state === 'unavailable') return { mark: 'off', words: 'not in this version' };
   if (!isInstalled(p)) return { mark: 'off', words: 'not installed' };
+  if (p.package && !['ready', 'changing'].includes(p.package.state)) return { mark: 'attention', words: 'needs attention' };
   if (!p.enabled) return { mark: 'off', words: 'off' };
   const needs = missingProvider(p, rows);
   if (needs) return { mark: 'off', words: `on, but needs ${needs.name}` };

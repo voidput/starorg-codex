@@ -38,6 +38,9 @@ pub const SWITCH: &str = "enabled";
 pub enum Adapter {
     /// None: the generic services are all it has.
     None,
+    /// The Telemetry relay's (`super::relay`).
+    #[cfg(feature = "relay-plugin")]
+    Relay,
 }
 
 /// One sandboxed plugin the app has a slot for.
@@ -80,8 +83,31 @@ impl SlotDef {
     }
 }
 
+/// The first release brings them (docs/plans/specs/relay-plugin.md): until then no package can be
+/// installed.
+#[cfg(all(feature = "relay-plugin", not(feature = "local-package")))]
+const RELAY_KEYS: &[&str] = &[];
+/// The key line of a minisign public key made for tests on this PC.
+#[cfg(feature = "local-package")]
+const RELAY_KEYS: &[&str] = &[env!("STARORG_LOCAL_PACKAGE_KEY")];
+
 /// Every slot. An earlier row goes first when run time is short.
-pub const SANDBOX_SLOTS: &[SlotDef] = &[];
+pub const SANDBOX_SLOTS: &[SlotDef] = &[
+    #[cfg(feature = "relay-plugin")]
+    SlotDef {
+        id: crate::plugins::RELAY_ID,
+        stub: include_str!("relay/plugin.toml"),
+        source: Some(starorg_core::source::plugin_index::RELAY_SOURCE),
+        keys: RELAY_KEYS,
+        adapter: Adapter::Relay,
+        // A full room and its team take less than half of it. With more, the two private rows
+        // would not fit beside it in [`MAX_CHARGES`].
+        memory: 32 << 20,
+        wasm: 4 << 20,
+        // It sends nothing to a named host.
+        sent_per_day: DEFAULT_SENT_PER_DAY,
+    },
+];
 
 /// The caps of each row, and the charges of all of them together.
 pub fn check_charges<'a>(

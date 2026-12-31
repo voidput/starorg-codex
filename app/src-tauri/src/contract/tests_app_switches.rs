@@ -339,6 +339,34 @@ fn only_the_plugin_with_its_own_party_is_the_switch() {
     }
 }
 
+/// The relay as a plugin the user installs: what is missing, by its own row.
+#[test]
+fn a_relay_plugin_that_is_not_at_work_says_why() {
+    let b = attached();
+    let all = crate::contract::tests_plugins::packages_list(&b.plugins_list().unwrap()).plugins;
+    let row = |state: &str| {
+        let of = |p: &&PluginInfo| p.package.as_ref().is_some_and(|k| k.state == state);
+        all.iter().find(of).cloned().unwrap()
+    };
+    let (ready, held) = (row("ready"), row("blocked_by_starorg"));
+    let off = |p: &PluginInfo| PluginInfo {
+        enabled: false,
+        ..p.clone()
+    };
+    for (p, want) in [
+        (&row("not_installed"), "Install its plugin in the app first"),
+        (&held, "Its plugin cannot run now"),
+        (&off(&ready), "Turn on its plugin in the app first"),
+        (&off(&held), "Turn on its plugin in the app first"),
+    ] {
+        assert_eq!(relay_plugin_off(Some(p)), want);
+    }
+    assert_eq!(
+        relay_plugin_off(None),
+        "Turn on its plugin in the app first"
+    );
+}
+
 #[test]
 fn the_answer_tells_nothing_but_the_switches() {
     let b = with_relay(true).with_overlay_available(true);

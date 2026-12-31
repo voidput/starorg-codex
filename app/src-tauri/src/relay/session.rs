@@ -221,6 +221,7 @@ impl RelayHost {
         if !self.on() {
             return;
         }
+        self.about_to(Why::Session, false);
         let ask = self.change(|| {
             let p = self.load_prefs();
             let on = RelayResume {
@@ -463,6 +464,7 @@ impl RelayHost {
                 let Some((resume, other)) = resume else {
                     return Err(err(ErrorCode::Invalid, "There is nothing to reconnect to."));
                 };
+                self.about_to(Why::Session, true);
                 self.change(|| {
                     let p = self.load_prefs();
                     let mut next = restored(&RelayPrefs { resume, ..p });
@@ -497,6 +499,7 @@ impl RelayHost {
                         .map(|a| a.check)
                 };
                 if let Some(check) = closed {
+                    self.about_to(Why::Session, false);
                     // As Stop sharing: the sign-in and the room name stay.
                     self.change_stopping(RelayBlock::RelayOff.describe(), || {
                         let p = self.load_prefs();
@@ -614,6 +617,7 @@ impl RelayHost {
         match p.on_start {
             RelayOnStart::Ask => self.open_ask(p.resume, RelayAskWhy::GameBack),
             RelayOnStart::Reconnect => {
+                self.about_to(Why::Session, false);
                 self.change(|| {
                     let p = self.load_prefs();
                     if p.resume.any() && self.deps().config.save(&restored(&p)).is_ok() {
@@ -699,6 +703,16 @@ impl RelayHost {
                 self.tell_ask();
             }
         }
+    }
+
+    /// The plugin may not run: no question, no clock, no check that still counts.
+    #[cfg(feature = "relay-plugin")]
+    pub(super) fn session_closed(&self, s: &mut State) {
+        s.asking.switched_on();
+        s.asking.watch_refusal = false;
+        s.asking.ask_gen += 1;
+        s.asking.switches_on = false;
+        s.asking.leave.cancel();
     }
 
     /// Sign out or a join link: nothing to ask about any more.
@@ -823,6 +837,7 @@ impl RelayHost {
     /// off (the publisher dropped at once), what was on kept as `resume`, the sign-in kept.
     fn leave_room(&self, mins: u32) {
         let why = left_why(mins);
+        self.about_to(Why::Session, false);
         let left = self.change_stopping(&why, || {
             // The game came back meanwhile: nothing to leave.
             if self.state().live {

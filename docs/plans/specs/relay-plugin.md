@@ -2,7 +2,7 @@
 title: "Relay plugin (2.3): the telemetry relay leaves the app"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Relay plugin (2.3): the telemetry relay leaves the app
@@ -11,7 +11,9 @@ The telemetry relay stops being a built-in plugin in 2.3 (owner, 2026-12-25). It
 WebAssembly plugin in its own repository, installed from GitHub, running in
 [the plugin sandbox](plugin-sandbox.md). The five team parts (party, fleet, my squad, called
 target, need help; [party and fleet](relay-party-fleet.md), [squads](relay-squads.md)) stay in
-the app and stay empty until the plugin is installed. Nothing here is built and nothing exists on GitHub yet.
+the app and stay empty until the plugin is installed. Both sides are built (2026-12-30) and tested
+together ([as built](plugin-sandbox.md#2215-as-built-the-relay-in-its-slot-s9c-s10r-s11-to-s14-s18-s19-2026-12-30));
+no shipped build has it and nothing exists on GitHub yet.
 
 "Checked" and "research" are used as in the sandbox spec: file and line means read in this
 worktree on 2026-12-25; everything about GitHub, the Store, versions and licences of other
@@ -45,7 +47,7 @@ Cut at the data and consent boundary.
 | The Need help press, its rate limit and why the key cannot call | Resending a call after a reconnect |
 | The session: "Reconnect to the last room?", "Reconnect by myself", the leave clock after the game closed | - |
 | The room check (`GET /rooms`, `GET /healthz`) and what its answer means | - |
-| Reading the room id off the socket and storing it; the lock after a final close (1008, 4401, 4403, 4409) | Sending the room id it was given in `hello`; not reopening after a final close (the host refuses anyway) |
+| Reading the room id off the socket and storing it; the lock after a final close (1008, 4401, 4402, 4403, 4409, 4410) | Sending the room id it was given in `hello`; not reopening after a final close (the host refuses anyway) |
 | The validated team with its squads, and the five parts | - |
 
 **What stays compiled into the app.** The owner's decision says all relay networking, sign-in and
@@ -214,6 +216,11 @@ Public side
 repository. Test it on a throwaway repository first. Fallback: the owner starts the release
 workflow by hand.
 
+**As built (2026-12-31).** `export.allow` names single files, no folders and no patterns, so a new
+file stays private until it is added there; the app's fixtures go by their `SHA256SUMS`.
+`export_test.sh` plants files that nobody listed and runs before every export. The log names what
+was not exported.
+
 ## 5. Build and signing
 
 In the public repository, `release.yml`, on a `v*` tag:
@@ -236,6 +243,12 @@ In the public repository, `release.yml`, on a `v*` tag:
 Why on the public side: anyone can match the binary to public source; the private repository
 never holds the signing key; no token that can write releases in another repository exists. It
 is also how the app itself is released (`docs/updates.md`, "Signing setup").
+
+**As built (2026-12-31).** `release.yml` checks each signature (package and statement) with
+`verify.mjs` against `.github/signer/plugin-keys.pub`, before anything is published: the file, the
+key, the trusted comment and, for the package, the version. That file is empty until R5 makes the
+main key and the spare, and the release stops until it has them. They must be the same two the
+app has compiled in.
 
 **Residual.** The key and the index both sit behind the owner's one GitHub account. A takeover of
 it gives a signed package and its index entry (sandbox spec, section 12 and Open 7). The account
@@ -401,7 +414,7 @@ Local work only until the owner creates the repositories.
 | Id | Size | Depends on | What | How it is checked |
 |---|---|---|---|---|
 | R1 | M | sandbox S2, S3 | Workspace, `relay-guest` with the four exports, `relay-mock-host`, the fixtures copy and its drift test. First step: the pure files with squads and `rooms.rs` pass `cargo check` for the target | Local tests here; a do-nothing plugin loads in the app's ignored engine test, by hand, through `STARORG_PLUGIN_WASM` |
-| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal; `room_id` from `start` in `hello`, the cap from `welcome`, the final stop on 4409 | The publisher's timing and stop cases, ported to the mock host one by one (33 unit and 13 socket tests today, five of them room-id cases), with the crate's PKCE, protocol and welcome tests (from signin 15, protocol 7) |
+| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal; `room_id` from `start` in `hello`, the cap from `welcome`, the final stop on 4402, 4409 and 4410 | The publisher's timing and stop cases, ported to the mock host one by one (33 unit and 13 socket tests today, five of them room-id cases), with the crate's PKCE, protocol and welcome tests (from signin 15, protocol 7) |
 | R3 | L | R2 | The room picture with squads and the `team` action with its counters | The 21 team tests; a stuffed snapshot with a full squads topic gives a team inside the host's caps and message size; the deadline for large bodies is measured in the app's engine test, not here (sandbox spec, section 7) |
 | R4 | S | R1, sandbox S4 | `xtask pack`, the limits, notices generation | The app's reader (S4) accepts the package, by hand, through `STARORG_RELAY_PLUGIN` |
 | R5 | S | owner | Hardware-key two-factor sign-in on the account; repositories, rules, deploy key, the `release` environment, the key pair and the offline spare | A release from a test tag on a throwaway repository |

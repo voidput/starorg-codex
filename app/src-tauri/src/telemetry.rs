@@ -1289,7 +1289,8 @@ fn threshold(t: &Trigger) -> (Option<f64>, Option<f64>) {
 /// Settings -> Add-ons -> Live telemetry -> Notifications and the screen's Alerts panel: the rules as
 /// the user has them next to their defaults, and the recent alerts.
 pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
-    alerts_view_with(host, a, crate::relay::RELAY_AVAILABLE)
+    let relay = crate::relay::RELAY_AVAILABLE || cfg!(feature = "relay-plugin");
+    alerts_view_with(host, a, relay)
 }
 
 /// [`alerts_view`], with the rules about teammates (`relay`: this build has it) or without.

@@ -23,6 +23,7 @@
 //!   command that would change something fails with `not-implemented`, and a join link is
 //!   refused (`not_available`). The window then shows no relay control.
 
+pub use super::relay_slot::*;
 use super::types::*;
 use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
@@ -515,6 +516,9 @@ pub enum HelpOff {
     Refused,
     /// In the room, on a relay that does not carry calls for help.
     Unsupported,
+    /// The relay is a plugin the user installs, and it is not on this PC. The team parts of
+    /// every window say it: this answer is all they may ask for.
+    NoPlugin,
 }
 
 impl HelpOff {
@@ -530,6 +534,7 @@ impl HelpOff {
             }
             HelpOff::Refused => "The relay refused the connection. The relay settings say why.",
             HelpOff::Unsupported => "This relay does not carry calls for help.",
+            HelpOff::NoPlugin => "Needs the Telemetry relay plugin.",
         }
     }
 }
@@ -638,6 +643,26 @@ impl RelayLinkRefusal {
         }
     }
 
+    /// The sandboxed plugin is not installed: which one the link needs.
+    #[cfg(feature = "relay-plugin")]
+    pub fn needs_plugin() -> Self {
+        Self {
+            reason: "needs_plugin".into(),
+            message: "This link needs the Telemetry relay plugin. Install it in Settings > \
+                      Add-ons > Plugins, then open the link again."
+                .into(),
+        }
+    }
+
+    /// It is installed and may not run now: `why`, in the app's words.
+    #[cfg(feature = "relay-plugin")]
+    pub fn plugin_not_ready(why: &str) -> Self {
+        Self {
+            reason: "plugin_not_ready".into(),
+            message: format!("The Telemetry relay plugin cannot run now: {why}"),
+        }
+    }
+
     pub fn of(e: &starorg_relay::LinkError) -> Self {
         use starorg_relay::LinkError as E;
         let reason = match e {
@@ -682,6 +707,12 @@ pub trait RelayBackend {
     /// host learns every later change from the telemetry settings command).
     fn relay_telemetry_on(&self) -> bool;
 
+    /// The user confirmed a join link, and its room is saved: the plugin's switch goes on if it is
+    /// off, never sharing.
+    #[cfg(feature = "relay-plugin")]
+    fn relay_turn_plugin_on(&self) -> CmdResult<()> {
+        Ok(())
+    }
     /// The host. A relay command never writes the Live telemetry switch into it: a value read
     /// here could be older than a switch-off the telemetry settings command just gave the
     /// host (`RelayHost::sync_telemetry_on`, the only writer besides the start).
@@ -729,6 +760,11 @@ pub trait RelayBackend {
     /// After the user confirmed: the link again, its address and room saved and its invite
     /// kept. Turns nothing on.
     fn relay_accept_join(&self, req: RelayLinkRequest) -> CmdResult<RelayStatus> {
+        #[cfg(feature = "relay-plugin")]
+        if !self.relay().on() {
+            self.relay().join_before_on(&req.link)?;
+            self.relay_turn_plugin_on()?;
+        }
         self.relay().accept_join(&req.link)
     }
     /// The join link that opened the app (`crate::deeplink`), cleared; `null` when none is
@@ -757,6 +793,32 @@ pub trait RelayBackend {
     /// connected while the game is closed.
     fn relay_answer(&self, req: RelayAnswerRequest) -> CmdResult<RelayStatus> {
         self.relay().answer(req.answer)
+    }
+
+    /// Another pass of the plugin host, after the relay host closed its gate by itself.
+    fn relay_slot_changed(&self) {}
+    /// What the window asks or offers about the relay settings of 2.0 to 2.2; all `false` where
+    /// the relay is not a plugin the user installs.
+    fn relay_slot(&self) -> CmdResult<RelaySlot> {
+        Ok(self.relay().slot_facts())
+    }
+    fn relay_slot_answer(&self, req: RelaySlotAnswerRequest) -> CmdResult<RelaySlot> {
+        self.relay().slot_answer(req.answer)
+    }
+    /// "Remove saved relay sign-in". Needs no plugin.
+    fn relay_forget_saved(&self) -> CmdResult<RelaySlot> {
+        let done = self.relay().forget_saved();
+        self.relay_slot_changed();
+        done
+    }
+    /// Is the saved relay at an address on the user's own network that they have not allowed yet?
+    /// Looks its name up; connects to nothing.
+    fn relay_check_address(&self) -> CmdResult<RelayAddressNeed> {
+        self.relay().check_address()
+    }
+    /// The user allowed what [`Self::relay_check_address`] named, for that address alone.
+    fn relay_confirm_address(&self, req: RelayAddressNeed) -> CmdResult<RelayStatus> {
+        self.relay().allow_address(&req)
     }
 }
 
@@ -789,6 +851,11 @@ relay_commands! {
     relay_team() -> RelayTeam;
     relay_need_help(req: RelayNeedHelp) -> RelayTeam;
     relay_answer(req: RelayAnswerRequest) -> RelayStatus;
+    relay_slot() -> RelaySlot;
+    relay_slot_answer(req: RelaySlotAnswerRequest) -> RelaySlot;
+    relay_forget_saved() -> RelaySlot;
+    relay_check_address() -> RelayAddressNeed;
+    relay_confirm_address(req: RelayAddressNeed) -> RelayStatus;
 }
 
 /// Command names, in handler order (the TS client's `RELAY_COMMANDS` matches).
@@ -807,4 +874,9 @@ pub const RELAY_COMMAND_NAMES: &[&str] = &[
     "relay_team",
     "relay_need_help",
     "relay_answer",
+    "relay_slot",
+    "relay_slot_answer",
+    "relay_forget_saved",
+    "relay_check_address",
+    "relay_confirm_address",
 ];

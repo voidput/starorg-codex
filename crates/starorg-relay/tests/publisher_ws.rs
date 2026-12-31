@@ -513,6 +513,36 @@ async fn a_new_relay_gives_the_room_id() {
     p.stop().await;
 }
 
+/// A managed room that ended, and one that needs a new grant: the app's words, no other try.
+#[tokio::test]
+async fn no_reconnect_after_4410_and_4402() {
+    for (code, want) in [
+        (4410, "The room has ended."),
+        (
+            4402,
+            "The relay needs a new permission for this room. Ask who runs it.",
+        ),
+    ] {
+        let srv = server(Behaviour::CloseAfterHello(code, "words of the relay")).await;
+        let p = Publisher::spawn(
+            config(srv.port),
+            token_for(srv.port, 2_000_000_000),
+            Selection::none().with(Group::Pilot),
+        );
+        let st = wait_for(&p, |s| matches!(s, Status::Refused { .. })).await;
+        assert_eq!(
+            st,
+            Status::Refused {
+                reason: want.into()
+            }
+        );
+        assert_eq!(p.close_code(), Some(code));
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        assert_eq!(srv.conns.load(Ordering::SeqCst), 1, "after {code}");
+        p.stop().await;
+    }
+}
+
 #[tokio::test]
 async fn no_reconnect_after_4409() {
     let srv = server(Behaviour::CloseAfterHello(

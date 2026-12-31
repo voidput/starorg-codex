@@ -71,9 +71,11 @@ pub trait Side: Confirm {
     fn hold(&self, id: &PluginId) -> bool;
     /// The plugin may start again, if its package may run.
     fn resume(&self, id: &PluginId);
-    /// What the user allowed this plugin's code beyond its grants is over: an update, a block or
-    /// a removal. For the relay that ends sharing. Called again for as long as a block stands.
-    fn consent_ended(&self, id: &PluginId);
+    /// What the user allowed this plugin's code beyond its grants is over: before every install,
+    /// and at a block or a removal. For the relay that ends sharing; a private plugin has nothing
+    /// like it. Called again for as long as a block stands. An error, a text for the window: it is
+    /// not over on disk, and nothing is installed.
+    fn consent_ended(&self, id: &PluginId) -> Result<(), String>;
     /// The plugin is gone: its switch goes off and its secrets are deleted. An error is a text
     /// for the window.
     fn removed(&self, id: &PluginId) -> Result<(), String>;
@@ -417,7 +419,8 @@ impl Installer {
                     | PackageState::Unfit(_)
                     | PackageState::KeyNotKnown
             ) {
-                self.side.consent_ended(id);
+                // It may not run, and this is said again at the next read.
+                let _ = self.side.consent_ended(id);
             }
         }
     }
@@ -715,9 +718,9 @@ impl Installer {
             if what(&installed, &review)? != (approved.clone(), asks) || review.options != options {
                 return Err(Refusal::TicketOver);
             }
-            if installed.get(&id).is_some() {
-                self.side.consent_ended(&id);
-            }
+            // Every way to new code comes past here, so no consent goes over to it. Not only when
+            // the list knows the plugin: a removal or a damaged list may not have been able to end it.
+            self.side.consent_ended(&id).map_err(Refusal::Other)?;
             if let Some(private) = &review.private {
                 let keep = review.kept_switches();
                 return self.install_private(&mut installed, &p.package, private, &keep, approved);
@@ -909,7 +912,8 @@ impl Installer {
                 if installed.get(id).is_none() {
                     return Err(InstalledError::NotInstalled.into());
                 }
-                self.side.consent_ended(id);
+                // `removed` ends it again below and tells an error; the code goes either way.
+                let _ = self.side.consent_ended(id);
                 let files = installed::uninstall(&self.data, &mut installed, id);
                 if installed.get(id).is_some() {
                     return Ok(files?);
@@ -977,7 +981,8 @@ impl Installer {
             // The dialog can stand open for a long time: the file is judged again.
             self.list_is_damaged().and_then(|()| {
                 for id in &ids {
-                    self.side.consent_ended(id);
+                    // As in `uninstall`.
+                    let _ = self.side.consent_ended(id);
                 }
                 Ok(installed::start_anew(&self.data, new.insert(list))?)
             })

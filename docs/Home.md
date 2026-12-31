@@ -23,6 +23,7 @@ updated: 2026-12-30
 - [[telemetry-missions|Live telemetry missions: contracts, cooldowns, earnings, server health and stats]] ([plain](telemetry-missions.md))
 - [[content-packs|Content packs: sounds, looks and panels you add, the checks, export]] ([plain](content-packs.md))
 - [[telemetry-designer|Designer: your own panels, looks and screen designs, Cockpit view, sharing]] ([plain](telemetry-designer.md))
+- [[plugin-blocks|Stopped plugins: why StarOrg stops a plugin, what it does on your PC, what you can do]] ([plain](plugin-blocks.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 
 ## Maintainers

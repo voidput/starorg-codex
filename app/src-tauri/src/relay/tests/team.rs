@@ -446,7 +446,7 @@ fn need_help_says_why_it_cannot_call() {
 #[test]
 fn a_build_without_the_relay_has_no_team() {
     let relay = FakeRelay::default();
-    let h = RelayHost::with_availability(fake::deps(&relay, Arc::default()), false);
+    let h = made(fake::deps(&relay, Arc::default()), false);
     relay.seen().team = planted();
     h.note_telemetry_on(true);
     h.feed(RelayFeed::Link(true));

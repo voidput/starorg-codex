@@ -168,8 +168,12 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
         "tools.starorg.devtools",
         "tools.starorg.dumpers",
     ];
-    // The relay is in the list only in a build with its feature (not the default one).
+    // No row for the relay in a build without it; with `relay-plugin` it is a slot, after the
+    // built-ins.
     want.retain(|id| *id != "tools.starorg.relay" || cfg!(feature = "relay"));
+    if cfg!(feature = "relay-plugin") {
+        want.push("tools.starorg.relay");
+    }
     assert_eq!(ids, want);
     // Nothing on in a new config: no grant, nothing started.
     assert!(l.plugins.iter().all(|p| !p.enabled && p.grants.is_empty()));
@@ -419,7 +423,7 @@ fn a_new_user_turns_developer_tools_on_with_both_exports_off() {
 /// sharing on and consented to: the app starts, streams and saves other settings, and the relay
 /// is neither asked nor read. `[relay]`, the signed-out marks and the kept secrets stay as they
 /// were, byte for byte, for 2.2 or the plugin to come.
-#[cfg(not(feature = "relay"))]
+#[cfg(not(any(feature = "relay", feature = "relay-plugin")))]
 mod without_the_relay {
     use super::*;
     use starorg_codex_app::contract::relay::RelayBackend;

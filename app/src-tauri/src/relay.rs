@@ -284,6 +284,11 @@ pub trait RelayAuth: Send + Sync {
     ) -> Result<TokenGrant, SignInFail>;
     /// A fresh token for `token` (bound to `relay`); a token-free message on failure.
     fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String>;
+    /// Whether the app itself renews a token that runs out ([`Self::refresh`]). With the
+    /// sandboxed plugin the plugin does, and hands the new one over.
+    fn renews(&self) -> bool {
+        true
+    }
     /// Whether the relay server answers at all ([`starorg_relay::signin::answers`]): no
     /// token, no room, nothing about the player. A message on failure. A stand-in that does not
     /// say asks nothing and fails.
@@ -343,6 +348,10 @@ impl RelayAuth for NetAuth {
 pub trait RelayConfigStore: Send + Sync {
     fn load(&self) -> Result<RelayPrefs, String>;
     fn save(&self, prefs: &RelayPrefs) -> Result<(), String>;
+    /// The secrets are kept per address and room, so a save of another one brings others.
+    fn secrets_by_address(&self) -> bool {
+        false
+    }
 }
 
 /// `config.toml` (the real backend).
@@ -832,6 +841,9 @@ struct Inner {
     /// A `starorg-codex://relay/join` link waiting for the user's confirm dialog
     /// ([`crate::deeplink`]). Held only; nothing here acts on it.
     links: crate::deeplink::PendingLinks,
+    /// The sandboxed plugin that does the connection's work ([`slot`]).
+    #[cfg(feature = "relay-plugin")]
+    slot: Option<slot::Side>,
     /// The relay keyring entries, read once ([`SecretCache`]).
     secrets: Mutex<SecretCache>,
     /// Told that the reconnect question or the leave clock changed
@@ -970,6 +982,30 @@ const SETTINGS_CHANGED: &str = "the relay settings changed";
 /// Why a publisher stopped for a sign-in of another account.
 const ACCOUNT_CHANGED: &str = "the relay sign-in changed to another account";
 
+/// What a connection is about to change for: the words the sandboxed plugin's `stop` gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// Start sharing or See my team.
+    Switch,
+    /// The address, the room, the name in it or its password.
+    Settings,
+    /// A group turned off while others stay on.
+    Groups,
+    SignIn,
+    TryAgain,
+    /// The app's own doing between runs and while the game is closed, and the answer to its
+    /// question.
+    Session,
+}
+
+/// Saving `after` over `before` changes the address, the room, the name in it or its password.
+fn moves_room(before: &RelayPrefs, after: &RelayPrefs, password: Option<&str>) -> bool {
+    before.address != after.address
+        || before.room != after.room
+        || before.member_name != after.member_name
+        || password.is_some()
+}
+
 /// Whether `a` and `b` are the same relay account (the `sub` claim of both, read; never a
 /// decision about access, only whether a running publisher may keep sending meanwhile).
 fn same_account(a: &ClientToken, b: &ClientToken) -> bool {
@@ -1093,8 +1129,25 @@ impl RelayHost {
     pub fn with_availability(deps: RelayDeps, available: bool) -> Self {
         // Without the relay config.toml is not read for it at all.
         let plugin = available && deps.config.load().is_ok_and(|p| p.plugin);
+        Self::made(
+            deps,
+            available,
+            plugin,
+            #[cfg(feature = "relay-plugin")]
+            None,
+        )
+    }
+
+    fn made(
+        deps: RelayDeps,
+        available: bool,
+        plugin: bool,
+        #[cfg(feature = "relay-plugin")] slot: Option<slot::Side>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
+                #[cfg(feature = "relay-plugin")]
+                slot,
                 available,
                 plugin: AtomicBool::new(plugin),
                 deps,
@@ -1230,6 +1283,11 @@ impl RelayHost {
     fn deps(&self) -> &RelayDeps {
         &self.inner.deps
     }
+
+    /// Said before a change that may start, stop or replace the connection. `by_user`: a click.
+    /// Only the sandboxed plugin needs to know ([`slot`]).
+    #[cfg(not(feature = "relay-plugin"))]
+    fn about_to(&self, _why: Why, _by_user: bool) {}
 
     /// What `crate::telemetry` hands over (set with `TelemetryHost::set_relay_tap`).
     pub fn tap(&self) -> RelayTap {
@@ -2408,7 +2466,7 @@ impl RelayHost {
                 None => s.renew_asked,
             };
             s.renew_asked = false;
-            if (asks || expiring) && !s.refresh_tried {
+            if (asks || expiring) && !s.refresh_tried && self.deps().auth.renews() {
                 if s.renewing {
                     // One is on its way (an earlier publisher's): this ask waits for it.
                     s.renew_asked = asks;
@@ -2821,7 +2879,11 @@ impl RelayHost {
     /// connection at each call and kept nowhere; empty without one that receives.
     pub fn team(&self) -> RelayTeam {
         if !self.on() {
-            return RelayTeam::default();
+            let mut none = RelayTeam::default();
+            if self.no_package() {
+                none.help.why_off = Some(crate::contract::relay::HelpOff::NoPlugin);
+            }
+            return none;
         }
         let s = self.state();
         let run = s.run.as_ref();
@@ -2980,6 +3042,14 @@ impl RelayHost {
         } else {
             None
         };
+        let turned_on = (prefs.enabled && !before.enabled) || (prefs.team && !before.team);
+        let moves = moves_room(&before, &prefs, password.as_deref());
+        if moves || turned_on {
+            self.about_to(if moves { Why::Settings } else { Why::Switch }, true);
+        } else if shares(&prefs) && prefs.team == before.team && stops == Some(SETTINGS_CHANGED) {
+            // What is left of `moves_or_narrows`.
+            self.about_to(Why::Groups, false);
+        }
         match stops {
             Some(why) => self.change_stopping(why, write)?,
             None => self.change(write)?,
@@ -2989,9 +3059,12 @@ impl RelayHost {
 
     /// Sharing off, and nothing else: the address, the room, the groups and See my team stay as
     /// they are in the file, also an address that cannot be read. Not a write of settings that
-    /// were read earlier: what another window saved meanwhile is kept.
+    /// were read earlier: what another window saved meanwhile is kept. With a sandboxed plugin that
+    /// may not run now it is switched off all the same, so that nothing is shared when it may again.
     pub fn stop_sharing(&self) -> CmdResult<()> {
-        self.need_on()?;
+        if !self.on() {
+            return self.stop_closed();
+        }
         if !self.load_prefs().enabled {
             return Ok(());
         }
@@ -2999,6 +3072,14 @@ impl RelayHost {
             let prefs = self.load_prefs().switched(false);
             self.save_settings(&prefs, None, None, None)
         })
+    }
+
+    /// The next look at a secret reads the store again.
+    fn forget_cached(&self) {
+        let mut c = lock(&self.inner.secrets);
+        c.token = None;
+        c.token_in_file = false;
+        c.door = None;
     }
 
     /// The write of [`Self::set_settings`], under [`Self::change`]: what it replaces is read
@@ -3011,6 +3092,13 @@ impl RelayHost {
         password: Option<&str>,
     ) -> CmdResult<()> {
         let before = self.load_prefs();
+        let mut prefs = prefs.clone();
+        if before.address == prefs.address && before.room == prefs.room {
+            // The watcher may have kept the room's id after the caller read the file: without it
+            // the connection would start again for nothing.
+            prefs.room_id = before.room_id.clone();
+        }
+        let prefs = &prefs;
         let saved = (|| {
             match password {
                 Some("") => {
@@ -3037,6 +3125,20 @@ impl RelayHost {
         // On a failure the keyring may have changed before it: the reconcile of
         // [`Self::change`] has the publisher follow it (a removed password stops it).
         saved?;
+        if self.deps().config.secrets_by_address()
+            && (before.address != prefs.address || before.room != prefs.room)
+        {
+            self.forget_cached();
+            if password == Some("") {
+                // The one above was of the address before.
+                self.delete_slot(Slot::RelayDoor).map_err(|_| {
+                    err(
+                        ErrorCode::Internal,
+                        "the room password could not be removed",
+                    )
+                })?;
+            }
+        }
         // The file says what the user saw now: a launch's mask is over.
         self.inner.masked.store(false, Ordering::SeqCst);
         let mut lines = Vec::new();
@@ -3149,7 +3251,7 @@ impl RelayHost {
         };
         let out = match res {
             // Kept and acted on in one step ([`Self::change`]).
-            Ok(grant) => self.change_for(&grant.token.clone(), || {
+            Ok(grant) => self.signed_in_for(&grant.token.clone(), || {
                 let out = match self
                     .store_token_if(&grant.token, &relay, true, |c, _| c.token_writes == writes)
                 {
@@ -3208,7 +3310,7 @@ impl RelayHost {
             ));
         }
         let token = token.for_relay(&relay);
-        self.change_for(&token, || {
+        self.signed_in_for(&token, || {
             self.store_token(&token, &relay)?;
             let mut s = self.state();
             s.signin_error = None;
@@ -3221,6 +3323,12 @@ impl RelayHost {
         })?;
         self.try_after_sign_in();
         Ok(self.command_status())
+    }
+
+    /// [`Self::change_for`] after the user's own sign-in or pasted token.
+    fn signed_in_for<T>(&self, token: &ClientToken, write: impl FnOnce() -> T) -> T {
+        self.about_to(Why::SignIn, true);
+        self.change_for(token, write)
     }
 
     /// The user signed in: a publisher that waits for a sign-in tries again. A new token wakes
@@ -3242,6 +3350,7 @@ impl RelayHost {
         self.need_on()?;
         self.state().cancel.store(true, Ordering::Relaxed);
         self.session_forget();
+        self.about_to(Why::SignIn, false);
         self.change_stopping(RelayBlock::SignedOut.describe(), || {
             let prefs = self.load_prefs();
             // Off too: a sign-in later is a sign-in, not a start.
@@ -3305,13 +3414,18 @@ impl RelayHost {
                     ))
                 }
                 Ok(Forgot::KeptUnmarked(place)) => {
+                    let by_hand = if self.deps().config.secrets_by_address() {
+                        "the plugin-secret entries of starorg-codex in the keyring, the \
+                         plugin-secret files in the app's config folder"
+                    } else {
+                        "the relay-token entry of starorg-codex in the keyring, relay.token in \
+                         the app's config folder"
+                    };
                     let msg = format!(
                         "Signed out and sharing stopped, but the relay sign-in could not be \
                          removed from {place}, and the sign-out could not be saved in the app's \
                          data folder nor in its config folder. After the app restarts the \
-                         sign-in may be used again: remove it by hand (the relay-token entry \
-                         of starorg-codex in the keyring, relay.token in the app's config \
-                         folder)."
+                         sign-in may be used again: remove it by hand ({by_hand})."
                     );
                     s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
                     Err(err(ErrorCode::Internal, msg))
@@ -3327,13 +3441,9 @@ impl RelayHost {
         if !self.on() {
             return self.status();
         }
+        self.about_to(Why::TryAgain, true);
         self.change(|| {
-            {
-                let mut c = lock(&self.inner.secrets);
-                c.token = None;
-                c.token_in_file = false;
-                c.door = None;
-            }
+            self.forget_cached();
             let s = self.state();
             if let Some(r) = &s.run {
                 r.port.retry();
@@ -3348,6 +3458,13 @@ impl RelayHost {
             return RelayLinkCheck {
                 join: None,
                 refused: Some(RelayLinkRefusal::not_available()),
+            };
+        }
+        #[cfg(feature = "relay-plugin")]
+        if let Some(refused) = self.missing_plugin() {
+            return RelayLinkCheck {
+                join: None,
+                refused: Some(refused),
             };
         }
         let j = match starorg_relay::parse_join_link(link) {
@@ -3390,6 +3507,11 @@ impl RelayHost {
         if !self.available() {
             return Err(not_available());
         }
+        // Its switch is the plugin host's, and the caller's to turn on.
+        #[cfg(feature = "relay-plugin")]
+        if self.inner.slot.is_some() {
+            self.need_on()?;
+        }
         let j = starorg_relay::parse_join_link(link)
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
         // The settings are read, changed and saved in one step ([`Self::change`]): a Stop
@@ -3407,6 +3529,7 @@ impl RelayHost {
             }
             saved
         };
+        self.about_to(Why::Settings, true);
         if prefs.enabled || prefs.team {
             let why = if turns_sharing_off(&prefs, &j) {
                 RelayBlock::RelayOff.describe()
@@ -3446,6 +3569,9 @@ impl RelayHost {
             .config
             .save(&prefs)
             .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
+        if self.deps().config.secrets_by_address() {
+            self.forget_cached();
+        }
         self.session_forget();
         self.state().note(
             LogLevel::Info,
@@ -3750,7 +3876,13 @@ pub mod fake {
     }
 }
 
+#[cfg(feature = "relay-plugin")]
+pub mod old;
 mod session;
+#[cfg(feature = "relay-plugin")]
+pub mod slot;
+#[cfg(not(feature = "relay-plugin"))]
+mod slot_off;
 pub use session::LeaveClock;
 
 #[cfg(test)]

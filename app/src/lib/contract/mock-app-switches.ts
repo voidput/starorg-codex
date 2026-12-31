@@ -6,6 +6,7 @@
 import type { AppSwitchAsk, AppSwitchCommandMap, AppSwitchId, AppSwitchPhase, AppSwitchState } from './appSwitches';
 import type { CommandMap } from './client';
 import type { RelayStatus } from './relay';
+import { RELAY_PLUGIN } from '../plugins.ts';
 import { SWITCH_LABEL, SWITCH_PLUGIN } from '../designer/appSwitch.ts';
 
 type Need = 'telemetry_status' | 'telemetry_start' | 'telemetry_stop' | 'telemetry_alerts' | 'telemetry_alerts_mute' | 'game_overlay_status' | 'game_overlay_set' | 'overlay_status' | 'overlay_configure' | 'relay_status' | 'set_relay_settings' | 'plugins_list' | 'plugin_set_enabled';
@@ -37,6 +38,13 @@ const read1 = async <T>(p: () => T | Promise<T>): Promise<T | null> => {
   }
 };
 
+/** Why nothing is shared from here (Rust: `relay_plugin_off`). */
+function relayPluginOff(l: CommandMap['plugins_list'][1] | null): string {
+  const p = l?.plugins.find((x) => x.id === RELAY_PLUGIN);
+  if (p?.package && !p.package.installed) return 'Install its plugin in the app first';
+  return p?.enabled ? 'Its plugin cannot run now' : 'Turn on its plugin in the app first';
+}
+
 export function createAppSwitchesMock(h: SwitchParts, fail: (code: 'invalid', message: string) => never) {
   const asks = new Set<(a: AppSwitchAsk) => void>();
   /** The plugins that ran since the page opened. */
@@ -52,9 +60,9 @@ export function createAppSwitchesMock(h: SwitchParts, fail: (code: 'invalid', me
     out.push(state('game_overlay', 'Game overlay', g ? g.prefs.enabled : null, !g || g.prefs.design ? null : 'Choose an overlay in the app first', !g?.reason ? null : GAME_OVERLAY_FAILED.includes(g.reason) ? 'failed' : 'waiting'));
     const o = await read1(() => h.overlay_status({}));
     if (!o || o.available) out.push(state('stream_overlay', 'Stream overlay', o ? o.enabled : null, null, !o || (o.state === 'listening' && !o.no_channel) ? null : o.state === 'port_in_use' || o.state === 'failed' ? 'failed' : 'waiting'));
-    const r = await read1(() => h.relay_status({}));
-    if (!r || r.available) out.push(state('relay', 'Relay sharing', r ? r.plugin && r.settings.enabled : null, !r || r.plugin ? null : 'Turn on its plugin in the app first', r && relayPhase(r)));
     const l = await read1(() => h.plugins_list({}));
+    const r = await read1(() => h.relay_status({}));
+    if (!r || r.available) out.push(state('relay', 'Relay sharing', r ? r.plugin && r.settings.enabled : null, !r || r.plugin ? null : relayPluginOff(l), r && relayPhase(r)));
     for (const [id, plugin] of Object.entries(PLUGIN) as [AppSwitchId, string][]) {
       if (!l || l.error) {
         out.push(state(id, SWITCH_LABEL[id], null));

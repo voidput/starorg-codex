@@ -23,6 +23,7 @@
   import DumpersPluginPage from './DumpersPluginPage.svelte';
   import SettingsBackupPluginPage from './SettingsBackupPluginPage.svelte';
   import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import { packageReady } from '@/lib/pluginPackages';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -31,7 +32,7 @@
   const p = $derived(plugins.rows.find((x) => x.id === id));
   /** Until it is on: its Connection section turns it on, not the switch. */
   const settingUp = $derived(pluginSwitch.settingUp === id && !p?.enabled);
-  const on = $derived(!!p && p.enabled && p.state.state !== 'unavailable');
+  const on = $derived(!!p && p.enabled && p.state.state !== 'unavailable' && packageReady(p));
   const refs = $derived(p ? [refsText('Needs', p.requires), refsText('Used by', p.used_by)].filter(Boolean).join(' · ') : '');
   const holds = $derived(p && plugins.list ? holdsText(p, plugins.list) : null);
 </script>

@@ -47,17 +47,19 @@ pub enum Slot {
     PrivatePluginKeys,
     /// The access token of one private patch repository ([`Slot::patch_repo`]).
     PatchRepo(u128),
-    /// What a sandboxed plugin signed in with ([`plugin_secret`]): in the keyring only, never in
-    /// a file.
+    /// What the app keeps of a sandboxed plugin's sign-in ([`plugin_secret`]). A plugin that signs
+    /// in at a host it names has it in the keyring only, never in a file; the relay's plugin, whose
+    /// sign-in is the app's own as before, also in a file where there is no keyring, except on
+    /// Windows.
     PluginSecret(u128),
 }
 
-/// The [`Slot::PluginSecret`] of a plugin's row, a secret's name and the host it is for: 128
-/// bits of their SHA-256, so the entry's name says nothing of the host.
+/// The [`Slot::PluginSecret`] of a plugin's row, a secret's name and what it is for (a host, an
+/// address and a room): 128 bits of their SHA-256, so the entry's name says nothing of them.
 #[cfg(feature = "sandbox")]
-pub(crate) fn plugin_secret(slot: &str, name: &str, host: &str) -> u128 {
+pub(crate) fn plugin_secret(parts: &[&str]) -> u128 {
     // No part has a line break, so no two lists of parts read the same.
-    let hash = starorg_core::fsutil::sha256_hex([slot, name, host].join("\n").as_bytes());
+    let hash = starorg_core::fsutil::sha256_hex(parts.join("\n").as_bytes());
     u128::from_str_radix(&hash[..32], 16).expect("32 hex digits")
 }
 
@@ -119,6 +121,11 @@ impl Slot {
             Self::PrivatePluginKeys => "private-plugin-keys".into(),
             Self::PatchRepo(_) | Self::PluginSecret(_) => self.name().into_owned(),
         }
+    }
+
+    /// Never written to a file on Windows, where a folder's rights are the user's to change.
+    fn keyring_only_on_windows(self) -> bool {
+        matches!(self, Self::PatchRepo(_) | Self::PluginSecret(_))
     }
 }
 
@@ -438,7 +445,7 @@ impl TokenStore for KeyringOrFile {
                     .into(),
             );
         }
-        if self.windows && matches!(slot, Slot::PatchRepo(_)) {
+        if self.windows && slot.keyring_only_on_windows() {
             return Err(
                 "Windows Credential Manager did not take the access token, and on Windows it \
                  is not written to a file instead; nothing was saved"
@@ -709,7 +716,7 @@ mod tests {
     #[cfg(feature = "sandbox")]
     #[test]
     fn a_plugin_secrets_entry_names_neither_plugin_nor_host() {
-        let of = |slot, host| Slot::PluginSecret(plugin_secret(slot, "token", host));
+        let of = |slot, host| Slot::PluginSecret(plugin_secret(&[slot, "token", host]));
         let a = of("tools.starorg.one", "api.example.org");
         assert_ne!(a, of("tools.starorg.two", "api.example.org"));
         assert_ne!(a, of("tools.starorg.one", "other.example.org"));

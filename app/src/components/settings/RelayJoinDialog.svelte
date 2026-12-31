@@ -14,12 +14,17 @@
   import { Button } from '@/components/ui/button';
   import { toContractError } from '@/lib/contract/client';
   import { JOIN_ONLY_FILLS, joinModel } from '@/lib/relay';
+  import { linkNeeds } from '@/lib/relayslot';
+  import { RELAY_PLUGIN } from '@/lib/plugins';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
   const model = $derived(relay.join ? joinModel(relay.join.check) : null);
+  /** The link is fine; the plugin it needs is not there, or may not run now. */
+  const needs = $derived(linkNeeds(relay.join?.check.refused?.reason, relay.join?.check.refused?.message));
   let busy = $state(false);
   let error = $state<string | null>(null);
   let cancelRef = $state<HTMLElement | null>(null);
@@ -31,6 +36,12 @@
 
   function setOpen(v: boolean) {
     if (!v && !busy) relay.closeJoin();
+  }
+
+  function install() {
+    if (relay.join) relay.keepLink(relay.join.link);
+    relay.closeJoin();
+    void pluginPackages.fromIndex(RELAY_PLUGIN, true);
   }
 
   async function accept() {
@@ -77,7 +88,16 @@
       cancelRef?.focus();
     }}
   >
-    {#if model?.kind === 'refused'}
+    {#if needs}
+      <Dialog.Header>
+        <Dialog.Title>{needs.title}</Dialog.Title>
+        <Dialog.Description>{needs.text}</Dialog.Description>
+      </Dialog.Header>
+      <Dialog.Footer>
+        <Button variant="ghost" bind:ref={cancelRef} onclick={() => relay.closeJoin()}>{needs.install ? 'Cancel' : 'Close'}</Button>
+        {#if needs.install}<Button onclick={install}>Install</Button>{/if}
+      </Dialog.Footer>
+    {:else if model?.kind === 'refused'}
       <Dialog.Header>
         <Dialog.Title>This link cannot be used</Dialog.Title>
         <Dialog.Description>{model.message} Nothing was changed.</Dialog.Description>
