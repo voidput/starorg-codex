@@ -439,6 +439,13 @@ Best first:
   noise left, heading. No keys, and no speed, G or landed (the game's advanced HUD shows them).
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
+- **Everywhere**: one cockpit for all you do. Its main page follows you: flying, a turret, on foot, a ground
+  vehicle, mining or salvage, a passenger seat. Each has its own pages under it, and Missions, Stats, Team,
+  Timers and Session are one press away from every page; one you open stays until you go **Back**. On the
+  Pilot and Turret pages the indicators are buttons: tap Gear, Lights, Flight or ESP to switch it, tap Shields or
+  Weapons for on and hold for off, tap Mode for SCM and hold for NAV. No other ready-made screen has
+  indicators that press. The game does not tell a passenger from a crew station: both show the Passenger
+  page. A mining or salvage turret shows the tool's keys. It has 24 pages, the most a screen design holds: to add one to your copy, remove one first.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.
 - **Navigation**: the way to a place on a planet and what is around you. Needs the plugin and its switch.
 - **Landing**: height over the ground, vertical speed, gear and speed.

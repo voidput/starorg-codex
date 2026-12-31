@@ -3,6 +3,7 @@ import type { PanelGroup } from './_panels.ts';
 import f_combat from './panels/combat.ts';
 import f_controls from './panels/controls.ts';
 import f_dash from './panels/dash.ts';
+import f_everywhere from './panels/everywhere.ts';
 import f_flight from './panels/flight.ts';
 import f_foot from './panels/foot.ts';
 import f_gamelog from './panels/gamelog.ts';
@@ -23,6 +24,7 @@ export const PANEL_FILES: readonly PanelGroup[] = [
   f_combat,
   f_controls,
   f_dash,
+  f_everywhere,
   f_flight,
   f_foot,
   f_gamelog,

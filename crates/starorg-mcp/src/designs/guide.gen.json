@@ -560,6 +560,7 @@
   "v_toggle_qdrive_engagement": "Quantum drive",
   "v_unlock_all_doors": "Unlock doors",
   "v_weapon_gimbals_state_toggle": "Gimbals lock / unlock",
+  "v_weapon_pip_toggle_lead_lag": "Pip lead / lag",
   "v_weapon_staggered_fire_toggle": "Stagger on / off",
   "visor_wipe": "Visor wipe"
  },

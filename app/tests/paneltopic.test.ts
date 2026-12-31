@@ -17,7 +17,7 @@ test('the built-in panels taken as a player’s own: their own group or an hones
   let own = 0;
   let all = 0;
   for (const g of PANEL_GROUPS) {
-    // Dashboard rows and New instruments say how a panel is made: nothing a player makes lands there.
+    // Dashboard rows, New instruments and Everywhere say how a panel is made: nothing a player makes lands there.
     if (FORM_GROUPS.includes(g.id)) continue;
     for (const [id, p] of Object.entries(g.panels)) {
       all++;

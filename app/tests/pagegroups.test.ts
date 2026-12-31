@@ -39,7 +39,8 @@ test('designs without groups are read back byte for byte', () => {
     const read = parseDesign(b.design)!.design;
     assert.deepEqual(read, b.design, b.design.id);
     assert.equal(JSON.stringify(parseDesign(read)!.design), JSON.stringify(read), b.design.id);
-    assert.ok(!/"(parent|shared|tabs)"/.test(JSON.stringify(read)));
+    // Everywhere is the one ready-made design with groups (tests/everywhere.test.ts).
+    assert.equal(/"(parent|shared|tabs)"/.test(JSON.stringify(read)), b.design.id === 'builtin-design-everywhere', b.design.id);
   }
 });
 

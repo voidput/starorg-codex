@@ -158,7 +158,10 @@ test('team parts: gated with the reason, never with "while you are in a relay ro
 test('the ready-made cockpits made of team parts are known, and no ready-made overlay is', () => {
   const panelOf = (r: string) => BUILTIN_PANELS[r];
   const team = BUILTIN_DESIGNS.filter((b) => designNeeds(b.design, panelOf).includes('relay')).map((b) => b.design.id);
-  assert.deepEqual(team, ['builtin-design-team']);
+  assert.deepEqual(team.sort(), ['builtin-design-everywhere', 'builtin-design-team']);
+  // Everywhere: the Team page, and one place and one tab on Targets. The other pages have none.
+  const every = BUILTIN_DESIGNS.find((b) => b.design.id === 'builtin-design-everywhere')!.design;
+  assert.deepEqual(every.pages.filter((p) => designNeeds({ pages: [p] }, panelOf).includes('relay')).map((p) => p.id), ['targets', 'team']);
   assert.ok(!BUILTIN_OVERLAYS.some((b) => overlayNeeds(b.design, panelOf).includes('relay')));
 });
 

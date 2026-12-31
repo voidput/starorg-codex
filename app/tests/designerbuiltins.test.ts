@@ -45,7 +45,7 @@ const SERVER_PANELS: Readonly<Record<string, readonly string[]>> = {
   'builtin-server-info': ['pc.region', 'pc.shard.number', 'pc.server.time', 'pc.channel', 'pc.queue.eta'],
 };
 /** The designs made for this PC's screens, the only ones that may hold them. */
-const PC_DESIGNS = ['builtin-design-dashboard', 'builtin-design-quantum', 'builtin-design-missions'];
+const PC_DESIGNS = ['builtin-design-dashboard', 'builtin-design-quantum', 'builtin-design-missions', 'builtin-design-everywhere'];
 const KEPT = ['builtin-speed', 'builtin-heading', 'builtin-altitude', 'builtin-g', 'builtin-fuel', 'builtin-hull', 'builtin-shields', 'builtin-quantum', 'builtin-countermeasures', 'builtin-power', 'builtin-lamps', 'builtin-gear-lights', 'builtin-assists', 'builtin-vitals', 'builtin-alerts', 'builtin-tracker'];
 
 test('the generated lists are the files in the folders', () => {
