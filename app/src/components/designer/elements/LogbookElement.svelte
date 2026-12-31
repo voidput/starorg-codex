@@ -5,7 +5,7 @@
    * what it reads; anywhere else it says so. Each state has a sign and a word, colour only beside them.
    */
   import type { LogbookEl } from '@/lib/designer/panel';
-  import { NO_LOG_HOST, logFit, logHost, logView, sampleLog, spokenLog } from '@/lib/designer/logbookPart';
+  import { NO_LOG_HOST, logFit, logHost, logTime, logView, sampleLog, spokenLog } from '@/lib/designer/logbookPart';
   import '../logbook.css';
 
   /** `sampled`: the designer's made-up data; false: none, as with no answer yet. `names`: off on a window that hides places. */
@@ -18,16 +18,21 @@
   $effect(() => {
     if (sampled === undefined) return host?.hold(of);
   });
-  const log = $derived(sampled === undefined ? (host?.read(of) ?? null) : sampled ? sampleLog(now) : null);
-  const v = $derived(sampled === undefined && !host ? { t: 'words' as const, text: NO_LOG_HOST } : logView(of, log, now, names));
+  const at = $derived(logTime(of, now));
+  const log = $derived(sampled === undefined ? (host?.read(of) ?? null) : sampled ? sampleLog(at) : null);
+  const v = $derived(sampled === undefined && !host ? { t: 'words' as const, text: NO_LOG_HOST } : logView(of, log, at, names));
+  const spoken = $derived(v.t === 'list' ? spokenLog(v) : null);
   const fit = $derived(v.t === 'list' && w > 0 ? logFit(v, { w, h, px, wide, max: el.rows }) : null);
 </script>
 
 <div class="cp-log" data-of={of} bind:clientWidth={w} bind:clientHeight={h}>
   {#if v.t === 'words'}
     <span class="cp-list-empty">{v.text}</span>
-  {:else if fit}
-    <span class="cp-sr">{spokenLog(v)}</span>
+  {:else if fit && spoken}
+    <div class="cp-sr">
+      {#if spoken.title}<p>{spoken.title}</p>{/if}
+      <ul>{#each spoken.rows as r, i (i)}<li>{r}</li>{/each}</ul>
+    </div>
     <div class="cp-log-rows" style:font-size="{fit.px}px" style:--cols={fit.cols} style:--spread="{fit.spread}em" data-marks={v.rows.some((r) => r.mark) || undefined} aria-hidden="true">
       {#if v.title || v.sum}
         <p class="cp-log-title" style:--lines={fit.title}><span>{v.title}</span>{#if v.sum}<b>{v.sum}</b>{/if}</p>

@@ -132,15 +132,18 @@ asked whether to write yours over it or keep theirs.
 - **Ship diagram**: the ship seen from above with its shield faces, its hull as the fill and up to six
   warnings.
 
-- **Logbook**: one list from your own log. *Steps of the followed contract* (done, now, open, failed or
-  withdrawn, each with a sign and a word), *Open contracts*, *Cooldowns*, *Earlier sessions* or *Totals*.
+- **Logbook**: one list from your own log. *Steps of the followed contract* (done, now, in progress, open,
+  failed or withdrawn, each with a sign and a word), *Open contracts*, *Cooldowns*, *Earlier sessions* or *Totals*.
   Ready-made panels: **Contract steps**, **Open contracts**, **Cooldowns by contract**, **Earlier sessions**
   and **Totals**, under Missions. A list grows with its panel, a long name takes two lines before it is cut,
-  and the cooldowns say on top when the next one is ready.
+  and the cooldowns say on top when the next one is ready: "about" for an estimate, "within" for the latest time.
 
 The logbook needs "Read Game.log events" with "Missions" or "Shard history", and says which one is off.
 What it cannot know it does not guess: the game names a step only once it comes up and never says which
-is next, a time left exists for the followed contract only, and deaths and ships lost are counted for the
+is next, so "1 of 3 done" is shown only with the game's own total from the live link, and otherwise "1 done so
+far". A time left exists for the followed contract only. An earlier session shows a dash for its contracts when
+they were not counted (before the oldest contract kept, before a Clear, or with Missions off), and Totals gives a
+counter its own date when it began on another day. Deaths and ships lost are counted for the
 running session only. No list shows money. It names contracts, so it is drawn in this PC's windows only: a
 paired device leaves such a panel out (the others take its room), a stream and the game overlay leave out
 the part, and a window with **Place and destination** off shows "Contract 1" and "Step 2" in place of the names.

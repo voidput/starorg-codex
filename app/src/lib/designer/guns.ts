@@ -68,7 +68,7 @@ const GAP_EM = 1.4;
 const MIN_PX = 11;
 /** Room to spare draws the rows larger, up to this much. */
 const GROW = 1.6;
-/** `size` xl is a list to read from afar: the rows fill the box, up to this much. */
+/** `fill` is a list to read from afar: the rows fill the box, up to this much. */
 const GROW_LARGE = 3;
 /** How wide an entry is in its own type size (estimated, as fit.ts does): number, name, state. */
 const rowEm = (r: GunRow): number => ((r.n > 1 ? 4 : 0) + r.name.length) * 0.6 + 0.6 + r.word.length * 0.6;

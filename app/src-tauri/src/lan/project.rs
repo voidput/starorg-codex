@@ -354,8 +354,9 @@ pub fn remote_status(s: &TelemetryStatus) -> Value {
 }
 
 /// `telemetry_missions`: [`scrub`], and no `map` of an open contract (its star map place or
-/// system): places stay on the PC, whose own windows open the map. So do its `steps`, whose texts
-/// name places: a cockpit's logbook part lists them on the PC only.
+/// system): the PC's own windows open the map. Nor its `steps`: a cockpit's logbook part lists them on
+/// the PC only. The title and the current objective are served, in the game's own words, which can
+/// name a place.
 pub fn missions(v: Value) -> Value {
     let mut v = scrub(v);
     if let Some(a) = v.get_mut("active").and_then(Value::as_array_mut) {

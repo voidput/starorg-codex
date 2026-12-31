@@ -301,10 +301,12 @@ export interface ListEl extends Base {
   signal: string;
   rows?: number;
 }
-/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap is the file's. */
+/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap and the filling are the file's. */
 export interface GunsEl extends Base {
   kind: 'guns';
   rows?: number;
+  /** The rows fill the box, evenly spread. */
+  fill?: boolean;
 }
 /** The body figure (body.ts): the parts Game.log last reported injured, a fixed source with no fields of its own. */
 export interface BodyEl extends Base {
@@ -1223,7 +1225,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base, signal: s } as ListEl, { rows: bounded(o, 'rows', 1, 12, true, path, ctx) });
     }
     case 'guns':
-      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx) });
+      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx), fill: flag(o, 'fill', path, ctx) });
     case 'nav_strip':
       return set({ kind, ...base } as NavStripEl, { plain: flag(o, 'plain', path, ctx) });
     case 'nav_radar':

@@ -117,7 +117,7 @@ function gunCount(at: Rect, style: 'ring' | 'bar'): StackEl {
     else: [el([{ is: 0, tone: 'danger' }])],
   };
 }
-const gunNames = (at: Rect): Element => ({ kind: 'guns', size: 'xl', at });
+const gunNames = (at: Rect): Element => ({ kind: 'guns', size: 'xl', fill: true, at });
 type Setting = Omit<ReadoutEl, 'at'>;
 const WEAPONS: Setting = { kind: 'readout', signal: 'control.power.weapons', label: 'Weapons', map: { ON: 'On', OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] };
 const GIMBALS: Setting = { kind: 'readout', signal: 'control.weapons.gimbals', label: 'Gimbals', map: { FREE: 'Free', LOCKED: 'Locked' } };

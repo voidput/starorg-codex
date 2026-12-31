@@ -11,8 +11,8 @@
  * nor their order, and deaths and ships lost are counted for the running session only.
  * Pure; tests/designerlogbook.test.ts.
  */
-import type { MissionCooldowns, MissionStep, MissionsView, MissionRun, TelemetryStint, TelemetryUsageTotals } from '../contract/telemetry.ts';
-import { missionStats, readyStage } from '../missions.ts';
+import type { GameLogSession, MissionCooldowns, MissionStep, MissionsView, MissionRun, TelemetryMissionHistory, TelemetrySessions, TelemetryStint, TelemetryUsage, TelemetryUsageTotals } from '../contract/telemetry.ts';
+import { readyStage } from '../missions.ts';
 import { durationText } from '../telemetry.ts';
 import { clockLeft } from '../timers.ts';
 import { connections } from '../usage.ts';
@@ -26,9 +26,14 @@ export interface LogContract {
   shared: boolean;
   /** Null: the game follows one and does not say which. */
   followed: boolean | null;
+  /** The latest objective Game.log named: not said to be the one of now. */
   objective: string | null;
+  /** The objective the game shows now, by the live link; null without it. */
+  current: string | null;
   done: number | null;
   total: number | null;
+  /** `total` is the game's own, by the live link. Else it counts what Game.log named so far and is no total. */
+  whole: boolean;
   /** When it ends (Unix ms), where the game says it: the followed one only. */
   ends: number | null;
   steps: readonly MissionStep[];
@@ -39,40 +44,64 @@ export interface LogCooldown {
   latest: number | null;
 }
 export interface Logbook {
+  /** The last read went wrong: nothing below is known. */
+  failed: boolean;
   /** Null: missions are not read now. */
   contracts: LogContract[] | null;
-  /** When the game that runs (or ran last) was started. */
-  started: number | null;
+  /** The start of the game that runs or ran last (`startKey`), by the log's own words. */
+  present: string | null;
   cooldowns: LogCooldown[] | null;
   /** Null: not read. */
   stints: readonly TelemetryStint[] | null;
+  /** Null: none, not readable, or older logs are still being read in: no count is known. */
   runs: readonly MissionRun[] | null;
+  /** The last Clear of the contracts kept. */
+  cleared: number | null;
+  /** Older logs still to read in. */
+  reading: number;
   usage: TelemetryUsageTotals | null;
   /** The setting that is off and has to be on, by the name it has in Settings. */
   off: { missions: string | null; sessions: string | null };
 }
 const list = <T>(v: readonly T[] | null | undefined): readonly T[] => (Array.isArray(v) ? v : []);
 
-/** Only what the part shows, out of the app's answers. */
-export function logbookOf(o: {
-  missions: Pick<MissionsView, 'active' | 'session'> | null;
+/** One start of the game: its channel and the log's `Log started on` words, as a stint keeps them. */
+const startKey = (s: { channel: string | null; log_started: string | null } | null | undefined): string | null => (s?.log_started ? `${s.channel ?? ''} ${s.log_started}` : null);
+
+/** The app's answers a list is made of; null: not asked, or not there. */
+export interface LogAnswers {
+  missions: Pick<MissionsView, 'active' | 'tracked_contract' | 'backfill_pending'> | null;
   cooldowns: Pick<MissionCooldowns, 'items'> | null;
-  stints: readonly TelemetryStint[] | null;
-  runs: readonly MissionRun[] | null;
-  usage: TelemetryUsageTotals | null;
+  sessions: Pick<TelemetrySessions, 'items' | 'backfill_pending' | 'error'> | null;
+  history: Pick<TelemetryMissionHistory, 'items' | 'cleared_ms' | 'error'> | null;
+  usage: Pick<TelemetryUsage, 'usage' | 'error'> | null;
+  game: { session: Pick<GameLogSession, 'channel' | 'log_started'> } | null;
+}
+export const NO_ANSWERS: LogAnswers = { missions: null, cooldowns: null, sessions: null, history: null, usage: null, game: null };
+
+/** Only what the part shows, out of the app's answers. */
+export function logbookOf(o: LogAnswers & {
+  failed?: boolean;
   settings: { gamelog: boolean; missions: boolean; sessions: boolean } | null;
 }): Logbook {
   const s = o.settings;
+  const link = o.missions?.tracked_contract;
+  const reading = (o.missions?.backfill_pending ?? 0) + (o.sessions?.backfill_pending ?? 0);
+  const runs = o.history && !o.history.error && !o.missions?.backfill_pending ? list(o.history.items) : null;
+  const stints = o.sessions ? list(o.sessions.items) : null;
   const need = (on: boolean | undefined, name: string) => (s && !s.gamelog ? 'Read Game.log events' : s && !on ? name : null);
   return {
+    failed: o.failed ?? false,
     contracts: o.missions
-      ? list(o.missions.active).map((m) => ({ title: m.title, shared: m.shared, followed: m.tracked, objective: m.objective, done: m.objectives_done, total: m.objectives_total, ends: m.expires_ms, steps: list(m.steps) }))
+      ? list(o.missions.active).map((m) => ({ title: m.title, shared: m.shared, followed: m.tracked, objective: m.objective, current: m.tracked === true ? (link?.objective ?? null) : null, done: m.objectives_done, total: m.objectives_total, whole: m.tracked === true && (link?.objectives_total ?? null) !== null, ends: m.expires_ms, steps: list(m.steps) }))
       : null,
-    started: o.missions?.session?.game_start_ms ?? null,
+    present: startKey(o.game?.session),
     cooldowns: o.cooldowns ? list(o.cooldowns.items).map((c) => ({ title: c.title, earliest: c.earliest_ms, latest: c.latest_ms })) : null,
-    stints: o.stints,
-    runs: o.runs,
-    usage: o.usage,
+    stints: stints && (stints.length || !o.sessions?.error) ? stints : null,
+    runs: runs?.length ? runs : null,
+    cleared: o.history?.cleared_ms ?? null,
+    reading,
+    usage: o.usage && !o.usage.error ? o.usage.usage : null,
     off: { missions: need(s?.missions, 'Missions'), sessions: need(s?.sessions, 'Shard history') },
   };
 }
@@ -108,10 +137,12 @@ export const LOG_READING = 'Reading';
 const words = (text: string): LogView => ({ t: 'words', text });
 const turnOn = (name: string): LogView => words(`Turn on "${name}" in Settings > Add-ons > Live telemetry`);
 export const NO_READER = 'Game.log is not read now';
+export const LOG_FAILED = 'This could not be read. The app tries again';
 
-/** The words of a step's state. `named`: the game named it and logged no more of it, so it is neither to do for certain nor done. */
+/** The words of a step's state. "Now" is only the objective the live link shows (`NOW`). `named`: the game named it and logged no more of it, so it is neither to do for certain nor done. */
+const NOW = { mark: 'now', word: 'Now', keep: 0 } as const;
 export const STEP_WORD: Readonly<Record<MissionStep['state'], { word: string; mark: LogMark; tone?: Tone; keep: number }>> = {
-  now: { word: 'Now', mark: 'now', keep: 0 },
+  now: { word: 'In progress', mark: 'open', keep: 1 },
   named: { word: 'Open', mark: 'open', keep: 1 },
   failed: { word: 'Failed', mark: 'failed', tone: 'danger', keep: 1 },
   done: { word: 'Done', mark: 'done', tone: 'dim', keep: 2 },
@@ -127,6 +158,24 @@ const same = (a: string, b: string): boolean => {
   return n(a) === n(b);
 };
 
+/** The step of these words: one that is not done before one that is, since a game can ask the same twice. -1: none. */
+function stepAt(c: LogContract, text: string): number {
+  const hit = (done: boolean) => c.steps.findIndex((s) => (s.state === 'done') === done && s.text !== null && same(s.text, text));
+  const open = hit(false);
+  return open >= 0 ? open : hit(true);
+}
+/**
+ * How many steps are done: of the game's own total where the live link gave it and the steps listed
+ * do not say otherwise, else only how many Game.log has shown done so far. Null: none.
+ */
+export function stepCount(c: LogContract): { done: number; of: number | null } | null {
+  const done = c.steps.filter((s) => s.state === 'done').length;
+  const known = c.steps.filter((s) => s.state !== 'withdrawn').length + (c.current !== null && stepAt(c, c.current) < 0 ? 1 : 0);
+  if (c.whole && c.done !== null && c.total !== null && c.total > 0 && known <= c.total && done <= c.done && c.done <= done + c.total - known) return { done: c.done, of: c.total };
+  const n = c.steps.length ? done : c.whole ? 0 : (c.done ?? 0);
+  return n > 0 ? { done: n, of: null } : null;
+}
+
 function stepsOf(log: Logbook, names: boolean): LogView {
   const all = log.contracts ?? [];
   const c = all.find((x) => x.followed === true);
@@ -136,14 +185,18 @@ function stepsOf(log: Logbook, names: boolean): LogView {
     const text = names && s.text ? stepText(s.text) : null;
     return { mark: w.mark, name: text ?? `${s.kind ? KIND_WORD[s.kind] : 'Step'} ${i + 1}`, cells: [w.word], tone: w.tone, keep: w.keep };
   });
-  // The objective the game shows now: the link's own words, newer than the log's.
-  if (c.objective) {
-    const at = c.steps.findIndex((s) => s.text !== null && same(s.text, c.objective!));
-    if (at < 0) rows.push({ mark: 'now', name: names ? stepText(c.objective) : `Step ${rows.length + 1}`, cells: ['Now'], keep: 0 });
-    else if (names) rows[at]!.name = stepText(c.objective);
+  // The objective the game shows now: the link's own words, newer than the log's. Without the link
+  // the log's latest one is a step like the others.
+  const text = c.current ?? c.objective;
+  if (text) {
+    const at = stepAt(c, text);
+    const w = c.current !== null ? NOW : STEP_WORD.named;
+    if (at < 0) rows.push({ mark: w.mark, name: names ? stepText(text) : `Step ${rows.length + 1}`, cells: [w.word], keep: w.keep });
+    else if (c.current !== null && c.steps[at]!.state !== 'done') rows[at] = { mark: NOW.mark, name: names ? stepText(text) : rows[at]!.name, cells: [NOW.word], keep: NOW.keep };
   }
+  const n = stepCount(c);
   if (!rows.length) return words('This contract lists no steps');
-  return { t: 'list', title: names ? c.title : 'Contract', sum: c.total !== null && c.total > 0 && c.done !== null ? `${c.done} of ${c.total} done` : null, head: null, rows };
+  return { t: 'list', title: names ? c.title : 'Contract', sum: !n ? null : n.of !== null ? `${n.done} of ${n.of} done` : `${n.done} done so far`, head: null, rows };
 }
 
 function contractsOf(log: Logbook, now: number, names: boolean): LogView {
@@ -155,7 +208,8 @@ function contractsOf(log: Logbook, now: number, names: boolean): LogView {
     .map((c, i): LogRow => {
       const over = c.ends !== null && c.ends <= now;
       const left = c.ends === null ? null : over ? 'Over' : clockLeft(c.ends - now);
-      const steps = c.total !== null && c.total > 0 && c.done !== null ? `${c.done} of ${c.total}` : null;
+      const n = stepCount(c);
+      const steps = !n ? null : n.of !== null ? `${n.done} of ${n.of}` : `${n.done} done`;
       return { mark: c.followed === true ? 'now' : null, name: `${names ? c.title : `Contract ${i + 1}`}${c.shared ? ' (shared)' : ''}`, cells: timed ? [left, steps] : [steps], keep: c.followed === true ? 0 : 1 };
     });
   return { t: 'list', title: null, sum: null, head: timed ? ['Contract', 'Time left', 'Steps'] : ['Contract', 'Steps'], rows };
@@ -174,15 +228,23 @@ export function cooldownWord(c: Pick<LogCooldown, 'earliest' | 'latest'>, now: n
   if (from === null || from >= to) return { word: span(to), mark: 'open' };
   return { word: to < 60 ? `${from} to ${to} min` : `${span(from)} to ${span(to)}`, mark: 'open' };
 }
+/** The next contract to come back, by the soonest time any of them has: an estimate says "about", a latest time "within". */
+function nextReady(all: readonly LogCooldown[], now: number): string | null {
+  let soonest: { at: number; firm: boolean } | null = null;
+  for (const c of all) for (const [at, firm] of [[c.latest, true], [c.earliest, false]] as const) {
+    // An estimate at or after the latest time says nothing more.
+    if (at === null || at <= now || (!firm && c.latest !== null && at >= c.latest)) continue;
+    if (!soonest || at < soonest.at) soonest = { at, firm };
+  }
+  if (!soonest) return null;
+  return soonest.firm ? `Next ready within ${clockLeft(soonest.at - now)}` : `Next ready in about ${span(minutes(soonest.at - now))}`;
+}
 function cooldownsOf(log: Logbook, now: number, names: boolean): LogView {
   const all = log.cooldowns ?? [];
   if (!all.length) return words('No cooldown running');
-  // The next one: by its firm time where one is known, else by the estimate, which says so.
-  const firm = all.map((c) => c.latest).filter((t): t is number => t !== null && t > now);
-  const likely = all.map((c) => c.earliest).filter((t): t is number => t !== null && t > now);
   return {
     t: 'list',
-    title: firm.length ? `Next ready in ${clockLeft(Math.min(...firm) - now)}` : likely.length ? `Next ready in about ${span(minutes(Math.min(...likely) - now))}` : null,
+    title: nextReady(all, now),
     sum: null,
     head: null,
     rows: all.map((c, i) => {
@@ -198,15 +260,18 @@ export interface LogSession {
   /** Null: still on a server. */
   to: number | null;
   play_s: number;
-  /** Null: no contract history is kept. */
+  /** Null: not known, as before the first contract kept or the last Clear. */
   contracts: number | null;
   drops: number;
 }
-/** The sessions kept, newest first: stints of one game start together; one without a start is its own. */
-export function sessionsOf(stints: readonly TelemetryStint[] | null, runs: readonly MissionRun[] | null, now: number): LogSession[] {
+/** A run whose end is logged this long after the leave still belongs to it. */
+const END_SLACK_MS = 60_000;
+/** The sessions kept, newest first: stints of one game start together; one without a start is its own.
+ * `read`: contracts were counted from the first moment to the second. */
+export function sessionsOf(stints: readonly TelemetryStint[] | null, runs: readonly MissionRun[] | null, now: number, read: readonly [number, number] = [-Infinity, Infinity]): LogSession[] {
   const by = new Map<string, TelemetryStint[]>();
   list(stints).forEach((s, i) => {
-    const k = s.log_started ? `${s.channel ?? ''} ${s.log_started}` : `#${i}`;
+    const k = startKey(s) ?? `#${i}`;
     by.set(k, [...(by.get(k) ?? []), s]);
   });
   const seconds = (s: TelemetryStint): number => (s.left_ms === null ? Math.max(0, now - s.joined_ms) / 1000 : (s.uptime_s ?? Math.max(0, s.left_ms - s.joined_ms) / 1000));
@@ -217,12 +282,12 @@ export function sessionsOf(stints: readonly TelemetryStint[] | null, runs: reado
   });
   out.sort((a, b) => b.from - a.from);
   if (runs !== null) {
-    out.forEach((s) => (s.contracts = 0));
-    // A run belongs to the session it ended in: the last one begun before its end.
+    out.forEach((s) => (s.contracts = s.from >= read[0] && (s.to ?? now) <= read[1] ? 0 : null));
+    // A run belongs to the session it ended in; one that ended in none kept counts for none.
     for (const r of runs) {
       if (r.result !== 'complete' || r.ended_ms === null) continue;
-      const s = out.find((x) => x.from <= r.ended_ms!);
-      if (s) s.contracts!++;
+      const s = out.find((x) => x.from <= r.ended_ms! && r.ended_ms! <= (x.to ?? now) + END_SLACK_MS);
+      if (s && s.contracts !== null) s.contracts++;
     }
   }
   return out;
@@ -234,34 +299,49 @@ export function whenText(ms: number, now: number, tz?: string): string {
   if (day(ms, tz) === day(now - 86_400_000, tz)) return `Yesterday ${at}`;
   return `${dateText(ms, tz)} ${at}`;
 }
-const dateText = (ms: number, tz?: string): string => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short' }).format(ms);
+const dateText = (ms: number, tz?: string, year = false): string => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(ms);
+
+const endsOf = (runs: readonly MissionRun[]): number[] => runs.flatMap((r) => (r.ended_ms === null ? [] : [r.ended_ms]));
+const least = (all: readonly number[]): number => all.reduce((a, b) => Math.min(a, b), Infinity);
+const readingText = (log: Logbook): string | null => (log.reading > 0 ? 'Older logs are still being read' : null);
 
 function sessionList(log: Logbook, now: number, tz?: string): LogView {
+  const ends = endsOf(list(log.runs));
+  // Before the oldest contract kept or the last Clear none was counted, nor after the newest with Missions off.
+  const until = log.off.missions ? ends.reduce((a, b) => Math.max(a, b), -Infinity) : Infinity;
   // What this start of the game holds is the Session panel's, not an earlier session.
-  const all = sessionsOf(log.stints, log.runs, now).filter((s) => s.to !== null && !(log.started !== null && s.from >= log.started));
-  if (!all.length) return words('No earlier session kept yet');
-  const counted = log.runs !== null;
+  const past = list(log.stints).filter((s) => log.present === null || startKey(s) !== log.present);
+  const all = sessionsOf(past, log.runs, now, [Math.max(least(ends), log.cleared ?? -Infinity), until]).filter((s) => s.to !== null).slice(0, MAX_LOG_ROWS);
+  if (!all.length) return words(readingText(log) ?? 'No earlier session kept yet');
+  const counted = all.some((s) => s.contracts !== null);
   return {
     t: 'list',
-    title: null,
+    title: readingText(log),
     sum: null,
     head: ['Session', 'Played', ...(counted ? ['Contracts'] : []), 'Drops'],
-    rows: all.slice(0, MAX_LOG_ROWS).map((s, i) => ({ mark: null, name: whenText(s.from, now, tz), cells: [durationText(s.play_s), ...(counted ? [String(s.contracts)] : []), String(s.drops)], keep: i })),
+    rows: all.map((s, i) => ({ mark: null, name: whenText(s.from, now, tz), cells: [durationText(s.play_s), ...(counted ? [s.contracts === null ? null : String(s.contracts)] : []), String(s.drops)], keep: i })),
   };
 }
 
 function totalsOf(log: Logbook, now: number, tz?: string): LogView {
   const stints = list(log.stints);
+  const runs = list(log.runs);
   const u = log.usage && log.usage.since_ms !== null ? log.usage : null;
-  const t = missionStats(stints, log.runs, now).totals;
-  if (!stints.length && !u && !t.runs) return words('Nothing counted yet');
-  const rows: [string, string][] = [];
-  if (stints.length) rows.push(['Played', durationText(t.pu_s)]);
-  if (log.runs !== null) rows.push(['Contracts done', t.runs ? `${t.complete} of ${t.runs}` : '0']);
-  if (stints.length) rows.push(['Drops', String(t.dropped)], ['Servers joined', String(connections(stints))]);
-  if (u) rows.push(['Game starts', String(u.launches)], ['In the menu', durationText(u.menu_s)], ['Arena', durationText(u.arena_s)]);
-  const since = [t.first_ms, u?.since_ms ?? null].filter((x): x is number => x !== null);
-  return { t: 'list', title: since.length ? `Since ${dateText(Math.min(...since), tz)} ${new Date(Math.min(...since)).getFullYear()}` : null, sum: null, head: null, rows: rows.map(([name, v], i) => ({ mark: null, name, cells: [v], keep: i })) };
+  // Each kept from its own day on.
+  const groups: { since: number; rows: [string, string][] }[] = [];
+  if (stints.length) {
+    const own = sessionsOf(stints, null, now);
+    const sum = (of: (s: LogSession) => number) => own.reduce((n, s) => n + of(s), 0);
+    groups.push({ since: least(stints.map((s) => s.joined_ms)), rows: [['Played', durationText(sum((s) => s.play_s))], ['Drops', String(sum((s) => s.drops))], ['Servers joined', String(connections(stints))]] });
+  }
+  const ends = endsOf(runs);
+  if (ends.length) groups.push({ since: least(ends), rows: [['Contracts done', `${runs.filter((r) => r.result === 'complete').length} of ${runs.length}`]] });
+  if (u) groups.push({ since: u.since_ms!, rows: [['Game starts', String(u.launches)], ['In the menu', durationText(u.menu_s)], ['Arena', durationText(u.arena_s)]] });
+  if (!groups.length) return words(readingText(log) ?? 'Nothing counted yet');
+  const date = (ms: number) => dateText(ms, tz, true);
+  const first = date(groups[0]!.since);
+  const rows = groups.flatMap((g) => g.rows.map(([name, v]) => [date(g.since) === first ? name : `${name}, since ${date(g.since)}`, v] as const));
+  return { t: 'list', title: `Since ${first}`, sum: log.reading > 0 ? 'reading older logs' : null, head: null, rows: rows.map(([name, v], i) => ({ mark: null, name, cells: [v], keep: i })) };
 }
 
 /** The list at `now`; `log` null: not read yet. `names` off: titles and steps by number, for a window that hides places. */
@@ -271,17 +351,19 @@ export function logView(of: LogList, log: Logbook | null, now: number, names = t
   const off = kept ? log.off.sessions : log.off.missions;
   // What was kept before the switch went off still shows.
   if (off && !(kept && list(log.stints).length)) return turnOn(off);
+  if (log.failed) return words(LOG_FAILED);
   if (kept) return log.stints === null ? words('The history could not be read') : of === 'sessions' ? sessionList(log, now, tz) : totalsOf(log, now, tz);
   if (of === 'cooldowns' ? log.cooldowns === null : log.contracts === null) return words(NO_READER);
   return of === 'steps' ? stepsOf(log, names) : of === 'contracts' ? contractsOf(log, now, names) : cooldownsOf(log, now, names);
 }
 
-/** The rows as sentences for a screen reader. */
-export function spokenLog(v: LogView): string {
-  if (v.t === 'words') return v.text;
+/** What a screen reader gets: the head line, and one sentence a row. */
+export function spokenLog(v: Extract<LogView, { t: 'list' }>): { title: string; rows: string[] } {
   const cells = (r: LogRow) => r.cells.map((c, i) => (v.head ? `${v.head[i + 1]} ${c ?? 'not known'}` : (c ?? 'not known'))).join(', ');
-  return [[v.title, v.sum].filter(Boolean).join(', '), ...v.rows.map((r) => `${r.name}${v.head && r.mark === 'now' ? ', followed' : ''}: ${cells(r)}`)].filter(Boolean).join('; ');
+  return { title: [v.title, v.sum].filter(Boolean).join(', '), rows: v.rows.map((r) => `${r.name}${v.head && r.mark === 'now' ? ', followed' : ''}: ${cells(r)}`) };
 }
+/** The time a list is worked out for: the kept ones go by the minute, so a long history is not counted each second. */
+export const logTime = (of: LogList, now: number): number => (of === 'sessions' || of === 'totals' ? Math.floor(now / 60_000) * 60_000 : now);
 
 // ---- What fits ------------------------------------------------------------------------------
 
@@ -375,6 +457,56 @@ let host: LogHost | null = null;
 export const offerLog = (h: LogHost): void => void (host = h);
 export const logHost = (): LogHost | null => host;
 
+/** The commands a list reads (`telemetryApi`). */
+export interface LogApi {
+  missions(): Promise<MissionsView | null>;
+  missionCooldowns(): Promise<MissionCooldowns | null>;
+  missionHistory(): Promise<TelemetryMissionHistory>;
+  sessions(): Promise<TelemetrySessions>;
+  usage(): Promise<TelemetryUsage>;
+  gamelog(): Promise<{ session: GameLogSession } | null>;
+}
+/** The cooldowns are worked out from the whole history: asked when a contract changed, else this often (as MissionsPanel.svelte). */
+const COOLDOWNS_MS = 15_000;
+/** Reads what runs now; `reset` when nobody looks any more. */
+export function liveReader(api: LogApi, clock: () => number = Date.now): { read(): Promise<LogAnswers>; reset(): void } {
+  let seen = '';
+  let at = 0;
+  let cooldowns: MissionCooldowns | null = null;
+  const reset = () => ((seen = ''), (cooldowns = null));
+  return {
+    reset,
+    async read() {
+      const missions = await api.missions();
+      if (!missions) reset();
+      else {
+        const mark = `${missions.version}/${missions.history_rev}`;
+        const t = clock();
+        if (mark !== seen || t - at >= COOLDOWNS_MS) {
+          cooldowns = await api.missionCooldowns();
+          [seen, at] = [mark, t];
+        }
+      }
+      return { ...NO_ANSWERS, missions, cooldowns };
+    },
+  };
+}
+export async function readKept(api: LogApi): Promise<LogAnswers> {
+  const [missions, sessions, history, usage, game] = await Promise.all([api.missions(), api.sessions(), api.missionHistory(), api.usage(), api.gamelog()]);
+  return { ...NO_ANSWERS, missions, sessions, history, usage, game };
+}
+/** Holds a poller; `empty` when the last holder lets go, so a page opened again starts with "Reading". */
+export function holdOrEmpty(p: { hold(): () => void; readonly holders: number }, empty: () => void): () => void {
+  const release = p.hold();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    release();
+    if (p.holders === 0) empty();
+  };
+}
+
 // ---- The designer's made-up logbook ---------------------------------------------------------
 
 const MIN = 60_000;
@@ -383,21 +515,26 @@ export function sampleLog(now: number): Logbook {
   const stint = (ago_h: number, len_h: number, dropped = false): TelemetryStint => ({ channel: 'LIVE', build: null, shard: 'sample', shard_short: null, region_code: null, region: null, log_started: `s${ago_h}`, joined_ms: now - ago_h * 60 * MIN, left_ms: now - (ago_h - len_h) * 60 * MIN, left_reason: dropped ? 'dropped' : 'leave', uptime_s: len_h * 3600, systems: [], disconnects: dropped ? 1 : 0, dropped });
   const run = (ago_h: number, result: MissionRun['result'] = 'complete'): MissionRun => ({ key: `r${ago_h}`, contract: null, title: null, mission_type: null, accepted_ms: null, ended_ms: now - ago_h * 60 * MIN, dur_s: null, result, shared: false });
   return {
+    failed: false,
     contracts: [
       {
         title: 'Relay repair at Sample Station',
         shared: false,
         followed: true,
         objective: 'Restart the coolant pumps',
+        current: 'Restart the coolant pumps',
         done: 1,
         total: 3,
+        whole: true,
         ends: now + 19 * MIN + 41_000,
         steps: [step('Collect the spare parts', 'done', 'pickup'), step('Restart the coolant pumps', 'now'), step('Deliver 0/8 SCU to the depot', 'named', 'dropoff')],
       },
-      { title: 'Direct haul, small', shared: false, followed: false, objective: null, done: 1, total: 2, ends: null, steps: [] },
-      { title: 'Patrol the outer belt', shared: true, followed: false, objective: null, done: null, total: null, ends: null, steps: [] },
+      { title: 'Direct haul, small', shared: false, followed: false, objective: null, current: null, done: 1, total: 2, whole: false, ends: null, steps: [] },
+      { title: 'Patrol the outer belt', shared: true, followed: false, objective: null, current: null, done: null, total: null, whole: false, ends: null, steps: [] },
     ],
-    started: now - 130 * MIN,
+    present: null,
+    cleared: null,
+    reading: 0,
     cooldowns: [
       { title: 'Courier run', earliest: now - 9 * MIN, latest: now - 2 * MIN },
       { title: 'Salvage job', earliest: now - 3 * MIN, latest: now + 4 * MIN + 41_000 },
@@ -405,8 +542,8 @@ export function sampleLog(now: number): Logbook {
       { title: 'Direct haul, small', earliest: now + 31 * MIN, latest: null },
     ],
     stints: [stint(26, 2.4), stint(50, 1.2, true), stint(75, 3.7), stint(122, 0.8), stint(170, 2.1)],
-    runs: [run(24), run(25), run(49), run(72), run(73), run(74, 'fail'), run(169)],
-    usage: { since_ms: now - 200 * 60 * MIN, launches: 9, menu_s: 5400, arena_s: 2700, arena_matches: 3, ships: [] },
+    runs: [run(24), run(25), run(49), run(72), run(73), run(74, 'fail'), run(169.9)],
+    usage: { since_ms: now - 170 * 60 * MIN, launches: 9, menu_s: 5400, arena_s: 2700, arena_matches: 3, ships: [] },
     off: { missions: null, sessions: null },
   };
 }

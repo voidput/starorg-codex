@@ -920,10 +920,11 @@ export interface ActiveMission {
   shared: boolean;
   /** The title carried a [BP] tag. */
   blueprint: boolean;
+  /** The game's own words, which can name a place. A paired device gets it, and the title. */
   objective: string | null;
   objectives_done: number | null;
   objectives_total: number | null;
-  /** The steps Game.log named; absent without any, and always on a paired device (their texts name places). */
+  /** The steps Game.log named; absent without any, and always on a paired device. */
   steps?: MissionStep[];
   /** Null without a known time limit (`expires_basis: 'none'`). */
   expires_ms: number | null;

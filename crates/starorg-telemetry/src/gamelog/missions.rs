@@ -131,9 +131,9 @@ pub fn contract_name(raw: &str) -> Option<String> {
 }
 
 /// The toast text after its kind prefix -> (display title, has a blueprint tag): markup
-/// (`<EM4>`) out, a trailing `:` off, `[BP]` / `[BP Word]` tags out.
+/// (`<EM4>`) and hidden characters out, a trailing `:` off, `[BP]` / `[BP Word]` tags out.
 pub fn clean_title(text: &str) -> (String, bool) {
-    let t = strip_markup(text);
+    let t = strip_markup(&crate::text::visible(text));
     let t = t.trim().trim_end_matches(':').trim();
     let (t, bp) = strip_bp(t);
     (t.trim().to_owned(), bp)
@@ -216,8 +216,13 @@ fn word(s: &str) -> &str {
     &s[..n]
 }
 
+/// At most [`TEXT_MAX`] characters, hidden ones out.
 fn cap(s: &str) -> String {
-    s.chars().take(TEXT_MAX).collect()
+    let mut s = crate::text::visible(s);
+    if let Some((i, _)) = s.char_indices().nth(TEXT_MAX) {
+        s.truncate(i);
+    }
+    s
 }
 
 /// One mission line, as parsed. Private: the mission uuid (`mid`, lower case) stays in this

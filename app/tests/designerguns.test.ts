@@ -81,10 +81,20 @@ test('the classic cockpit: equal guns as one with their number, the rest counted
   assert.deepEqual(gunGroups([], 3), { groups: [], more: 0 });
 });
 
-test('size xl: one to eight guns are all listed, as large as the box allows', () => {
+test('fill: one to eight guns are all listed, as large as the box allows', () => {
   const at = (k: number, wide = 1) => gunsFit({ w: 560, h: 420, px: 16, rows: Array.from({ length: k }, (_, i) => ({ name: `Mock Mantis ${i}`, n: 1, word: 'Ready' })), total: k, max: 8, large: true, wide });
   for (let k = 1; k <= 8; k++) assert.deepEqual([at(k).shown, at(k).more], [k, 0], String(k));
   assert.ok(at(1).px > 16 * 1.6 && at(1).px <= 16 * 3);
   assert.ok(at(8).px > 16 && at(8).px <= at(1).px);
   assert.ok(at(1, 1.4).px < at(1).px, 'a wide face: smaller, not cut');
+});
+
+test('only `fill` spreads the rows: a panel saved with size xl keeps its look', () => {
+  const s = src('../src/components/designer/elements/GunsElement.svelte');
+  assert.match(s, /large: el\.fill/);
+  assert.doesNotMatch(s, /'xl'/);
+  const file = (o: object) => parsePanel({ format: PANEL_FORMAT, version: 1, name: 'Guns', size: { default: [12, 4], min: [4, 2], max: [24, 12] }, elements: [{ kind: 'guns', size: 'xl', at: [0, 0, 24, 24], ...o }] });
+  const el = (o: object) => { const r = file(o); assert.ok(r.ok, JSON.stringify(r)); return r.panel.elements[0] as { fill?: boolean }; };
+  assert.equal(el({}).fill, undefined);
+  assert.equal(el({ fill: true }).fill, true);
 });

@@ -1031,3 +1031,16 @@ fn a_title_naming_a_player_stays_in_memory_only() {
     );
     assert_eq!(rows[0].contract.as_deref(), Some("Test_Bounty_Easy"));
 }
+
+#[test]
+fn hidden_characters_of_a_title_or_an_objective_are_dropped() {
+    assert_eq!(
+        clean_title("Haul\u{202e} <EM4>[BP]</EM4> to\u{200b} A\u{1}: "),
+        ("Haul to A".to_owned(), true)
+    );
+    assert_eq!(cap("Go\u{2066} now\n"), "Go now ");
+    assert_eq!(
+        cap(&"\u{200b}é".repeat(TEXT_MAX + 5)).chars().count(),
+        TEXT_MAX
+    );
+}

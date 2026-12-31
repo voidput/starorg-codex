@@ -293,6 +293,8 @@ const FIELDS: &[&str] = &[
     "hull",
     // nav_strip: words only
     "plain",
+    // guns: the rows fill the box
+    "fill",
     // timers: only the timers the player started
     "started",
     // logbook: which list
