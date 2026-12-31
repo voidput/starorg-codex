@@ -2701,7 +2701,7 @@ game running? The time counts from your click.
 The three parts are closed, each with a line that says what is set; the first one that still needs
 something is open.
 
-**Where the relay is a plugin you install** (planned for 2.3; up to 2.2 it is part of the app), all
+**Once the relay plugin is out** ([not yet](#share-with-a-relay); up to 2.2 the relay is part of the app), all
 of the above stays the same, and:
 
 - **Install** it first, on the Team relay page or on its page under **Settings > Add-ons > Plugins**.

@@ -346,3 +346,14 @@ test('a draft resumes at its step by name, and one thing keeps a draft of its ow
     g.localStorage = before;
   }
 });
+
+test('Live telemetry unticked and ticked again: what is on now stays on, and it says so', () => {
+  const tele = ['tools.starorg.telemetry'];
+  const f = later({ on: { ...all, screens: false }, more: [row('a', tele, true), row('b', tele)] });
+  const d = emptyDraft();
+  setWant(d, f, 'telemetry', false);
+  assert.ok(!wants(d, f, 'gameOverlay') && !wantsMore(d, f, 'a'));
+  assert.match(setWant(d, f, 'telemetry', true)!, /^Ticked again with it: /);
+  assert.deepEqual([wants(d, f, 'telemetry'), wants(d, f, 'gameOverlay'), wants(d, f, 'screens'), wantsMore(d, f, 'a'), wantsMore(d, f, 'b')], [true, true, false, true, false]);
+  assert.equal(setWant(d, f, 'telemetry', true), null);
+});

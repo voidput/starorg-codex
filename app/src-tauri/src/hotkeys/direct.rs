@@ -67,7 +67,7 @@ impl<R: tauri::Runtime> Grab for Direct<R> {
                     .and_then(|c| hold(a, &c.accelerator()).err())
                     .map(|e| {
                         eprintln!("hotkeys: {}: {e}", a.id());
-                        "Another program has this key. Pick a different one.".to_owned()
+                        "Another program has this key, or your system keeps it. Pick a different one.".to_owned()
                     });
                 (a, KeyLive { shown: None, error })
             })

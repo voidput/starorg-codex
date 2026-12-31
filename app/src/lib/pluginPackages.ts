@@ -181,7 +181,7 @@ export function givenTexts(i: PluginInstalled, size: Size): string[] {
 
 /** "From the official list", ...: where the copy came from. */
 export function originText(i: PluginInstalled): string {
-  if (i.origin === 'private') return 'Signed with your own key';
+  if (i.origin === 'private') return 'From a file, signed by a maker you trust';
   return i.origin === 'index' ? 'From the official list' : i.listed ? 'From a file; it is the published one' : 'From a file. Not published';
 }
 

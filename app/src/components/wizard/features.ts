@@ -109,6 +109,15 @@ export function setWant(d: Draft, f: Facts, id: FeatureId, on: boolean): string 
   const had = [...CHILDREN.filter((c) => wants(d, f, c)).map((c) => FEATURE_TEXT[c].name), ...teleRows(f).filter((r) => extraWanted(f.more, d.extras, r.id)).map(moreName)];
   d.want[id] = on;
   if (!on) delete d.revisit[id];
+  if (on && id === 'telemetry' && !parent) {
+    // What is on now went off only with the untick: it comes back as it is.
+    const back: string[] = [];
+    for (const c of CHILDREN) if (f.has[c] && f.on[c] && d.want[c] === false) (delete d.want[c], back.push(FEATURE_TEXT[c].name));
+    for (const r of teleRows(f)) if (r.on && d.extras[r.id] === false) (d.extras = setWish(f.more, d.extras, r.id, true)), back.push(moreName(r));
+    const { [TELEMETRY]: _, ...wish } = d.extras;
+    d.extras = wish;
+    if (back.length) return `Ticked again with it: ${listed(back)}.`;
+  }
   if (on && isChild(id) && !parent) {
     d.want.telemetry = true;
     return `Live telemetry is ticked too: ${FEATURE_TEXT[id].name} needs it.`;
