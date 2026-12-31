@@ -20,7 +20,8 @@ import { lookFor, makerLook, sampleValues, type MakerSeen } from './viewer.ts';
 
 /** Made-up values for a moment of play, with these alerts on. */
 export function overlaySample(step: MockSignalStep, t: number, alerts: readonly string[] = []): TelemetrySignals {
-  // No plugin's values and none of this PC's own: an overlay is not sent any.
+  // No plugin's values and no place: an overlay is not sent any. The server stays, as the team and
+  // Navigation parts do: over the game it shows, and this may be a design for there.
   const { plugin_values: _own, pc_values: _here, ...s } = sampleValues(step, t);
   const values = { ...s.values };
   for (const id of alerts) if (Object.hasOwn(values, id)) values[id] = { active: true, value: null } as (typeof values)[string];

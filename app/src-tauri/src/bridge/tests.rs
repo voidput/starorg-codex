@@ -1588,3 +1588,39 @@ fn root_page_is_static_and_lists_routes() {
     let x = request(s.port, "GET", "/", "Sec-Fetch-Site: cross-site\r\n");
     assert_eq!(x.status, 403);
 }
+
+/// The server parts of a panel (`contract::server_values`) add nothing to what the bridge sends: no
+/// route and no event has them, and the shard is named where it was before: in the session, which
+/// `/api/session`, `/api/snapshot` and `/events` carry.
+#[test]
+fn no_route_has_the_server_parts_of_a_panel() {
+    let s = Served::new();
+    let host = s.b.telemetry_host();
+    let _log = crate::contract::server_values::test_on_server(host, "mock_mark9z_1_777");
+    assert!(
+        json!(s.b.telemetry_signals().unwrap())
+            .to_string()
+            .contains("MARK9Z")
+    );
+    until("the log at the bridge", || {
+        get(s.port, "/api/session").body.contains("MARK9Z")
+    });
+    let mut texts: Vec<(String, String)> = SERVED
+        .iter()
+        .filter(|p| **p != "/events")
+        .map(|p| ((*p).to_owned(), get(s.port, p).body))
+        .collect();
+    let (_, blocks) = sse(s.port, 1, || {});
+    texts.extend(blocks.into_iter().map(|b| ("/events".to_owned(), b)));
+    for (path, text) in texts {
+        for never in ["\"pc.", "server_values", "identity."] {
+            assert!(!text.contains(never), "{path} carries {never}");
+        }
+        assert_eq!(
+            text.contains("MARK9Z"),
+            ["/api/session", "/api/snapshot", "/events"].contains(&path.as_str()),
+            "{path}"
+        );
+    }
+    host.stop();
+}

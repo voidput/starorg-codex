@@ -683,6 +683,49 @@ fn a_value_of_this_pc_is_drawn_and_in_no_rule() {
     assert_eq!(f["path"], "panels.0.elements.0.show.signal");
 }
 
+/// The server the player is on: a draft may show the values for it, in no rule, and the identity
+/// signals of the same thing are still refused by name.
+#[test]
+fn the_server_parts_are_accepted_and_the_identity_ones_are_not() {
+    let mut doc = guide::ready_made(Kind::Panel)["builtin-place"]["document"].clone();
+    let found = |doc: &Value| {
+        // One player each: only so many drafts may wait.
+        let p = Player::new(true);
+        let ask = stdio(&p);
+        let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+        let f = a["found"].as_array().unwrap().iter();
+        f.map(|f| {
+            let s = |k: &str| f[k].as_str().unwrap().to_owned();
+            (s("path"), s("what"))
+        })
+        .collect::<Vec<_>>()
+    };
+    let part = |id: &str| json!([{"kind": "readout", "at": [0, 0, 24, 12], "signal": id}]);
+    let at = |path: &str, what: &str| vec![(path.to_owned(), what.to_owned())];
+    for id in [
+        "pc.shard",
+        "pc.region",
+        "pc.server",
+        "pc.region.code",
+        "pc.shard.number",
+        "pc.shard.id",
+        "pc.channel",
+        "pc.server.time",
+        "pc.queue.eta",
+    ] {
+        doc["panels"][0]["elements"] = part(id);
+        assert_eq!(found(&doc), [], "{id}");
+        doc["panels"][0]["elements"][0]["show"] = json!({"signal": id, "is": "Mock"});
+        let want = at("panels.0.elements.0.show.signal", "bad_rule");
+        assert_eq!(found(&doc), want, "{id}");
+    }
+    for id in ["identity.shard", "identity.shard_id"] {
+        doc["panels"][0]["elements"] = part(id);
+        let want = at("panels.0.elements.0.signal", "identity_signal");
+        assert_eq!(found(&doc), want, "{id}");
+    }
+}
+
 #[test]
 fn dangerous_actions_identity_signals_and_unknown_parts_are_told_by_place() {
     let p = Player::new(true);

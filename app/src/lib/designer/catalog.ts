@@ -7,7 +7,7 @@
  */
 import { humanName } from '../telemetry.ts';
 import { validActionName } from './panel.ts';
-import { PC_GROUP, isPcId, pcLabel, pcOffered } from './pcValues.ts';
+import { PC_GROUP, isPcId, pcLabel, pcOffered, pcSearch } from './pcValues.ts';
 import { isPluginId, pluginValueGroups } from './pluginValues.ts';
 import { SIGNALS, type Family, type SignalDef } from './signals.ts';
 import { neverShown } from './values.ts';
@@ -81,7 +81,7 @@ export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (d: SignalDef) => {
     if (!terms.length) return true;
-    const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)}`.toLowerCase();
+    const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)} ${pcSearch(d.id)}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   };
   const own: SignalGroup[] = FAMILY_ORDER.map((family) => ({

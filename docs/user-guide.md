@@ -2338,6 +2338,18 @@ They are on by default. To hide them on one display, turn off **Place and destin
 Display settings (**What it shows**); each display has its own switch, and Cockpit view has one above the
 open cockpit.
 
+**Which server you are on.** Add the ready-made panel **Server info** (the region, the shard and how long you have
+been there, large; the game channel and the disconnects small; *Not on a server* in the main menu, with your place in the
+login queue), or search the values for *server*, *shard*, *region*, *channel* or *queue* to build your own:
+**Server region** (*US East*), **Server shard number** (*020*, as the game writes it), **Server region and shard** in one line
+(*US East · shard 020*), **Server shard** (*USE1B · 020*), **Server region code** (*USE1B*), **Full shard id**, **Game
+channel**, **Time on this server** and **Login queue estimate**. No ready-made cockpit has them. They show on your own
+screens on this PC only: Cockpit view, the cockpit on Live telemetry, the displays, and the
+[overlay over the game](#game-overlay-experimental). On a stream or a phone or tablet the part stays and reads **Not
+shown here**, and a file you share holds the part, not your server. Turn on **Read Game.log events** for them:
+without it the region, the time and the queue say so, and the shard shows only if the game sends it with its
+telemetry. They go away when you leave the server or close the game, and need the game's live telemetry connected.
+
 **All emotes.** The **All emotes** panel has every emote the game lists, as large keys in pages:
 the arrows go to the next and the last page. **On foot** and **Controls pad** use it. The smaller **Emotes**
 panel keeps its eight.

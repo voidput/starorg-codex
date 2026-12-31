@@ -21,6 +21,7 @@ function count(p: Panel, kinds: readonly string[]): number {
   return n;
 }
 import { isPcId } from './pcValues.ts';
+import { isServerId } from './serverValues.ts';
 import { defOf, isPluginId } from './pluginValues.ts';
 import { isIdentitySignal } from './signals.ts';
 import { signalWords } from './catalog.ts';
@@ -57,8 +58,9 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
   const unknown = ids.filter((id) => !defOf(id) && !isPluginId(id));
   const theirs = [
     ...ids.filter(isPluginId).map((id) => `${signalWords(id)} is a plugin's value and stays on this PC: it reads "Not shown here"`),
-    ...ids.filter((id) => isPcId(id) && !!defOf(id)).map((id) => `${signalWords(id)} is this PC's own and stays on this PC: it reads "Not shown here"`),
+    ...ids.filter((id) => isPcId(id) && !isServerId(id) && !!defOf(id)).map((id) => `${signalWords(id)} is this PC's own and stays on this PC: it reads "Not shown here"`),
   ];
+  const server = ids.filter(isServerId).map(signalWords);
   const buttons = count(panel, KEYS);
   const team = count(panel, TEAM_KINDS) > 0;
   const common = [
@@ -78,6 +80,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
       const pages = count(panel, ['page']);
       const extra = [
         ...theirs,
+        ...server.map((w) => `${w} never goes to a stream: it reads "Not shown here". Over the game it shows`),
         ...crime.map((id) => `${signalWords(id)} only with the source's CrimeStat switch on${id === 'alert.fired' ? ': it counts CrimeStat alerts too' : ''}`),
         ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out unless the source's CrimeStat switch is on`),
         ...(buttons ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: no action is served, nothing presses`] : []),
@@ -100,6 +103,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         reasons: [
           ...common,
           ...theirs,
+          ...server.map((w) => `${w} stays on this PC: it reads "Not shown here"`),
           'As part of a screen, on a device with "Screens on this device" on',
           ...(isPcOnly(panel) ? ["It shows only this PC's own values: a screen leaves it out there, and its neighbours take its room"] : []),
           ...shows('paired devices'),

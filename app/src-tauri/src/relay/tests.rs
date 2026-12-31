@@ -2186,6 +2186,44 @@ fn the_games_own_stream_is_published_and_a_replay_ends_it() {
     assert_eq!(relay.seen().frames.len(), 1);
 }
 
+/// The server parts of a panel (`contract::server_values`) add nothing to what is shared: with
+/// every group on and the log naming a shard, neither it nor its region is in what is sent.
+#[test]
+fn the_server_the_player_is_on_is_not_shared() {
+    let (h, relay, _) = host();
+    let b = crate::contract::mock::MockBackend::default();
+    let tele = crate::contract::telemetry::TelemetryBackend::telemetry_host(&b);
+    tele.set_relay_tap(h.tap());
+    h.note_telemetry_on(true);
+    let every = || Group::ALL.iter().fold(ship(), |s, g| s.with(*g));
+    save(&h, settings(true, RELAY, "alpha", every()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    let (_log, session) = crate::contract::server_values::test_on_server(tele, "mock_mark9z_1_777");
+    until("started on the live link", || h.is_running());
+    let st = starorg_telemetry::mock::MockGame::default().state;
+    let mut f = crate::telemetry::mock_frame(&starorg_telemetry::mock::schema(), 2, 0.5, &st);
+    f.raw["game"]["debug"]["shard_id"] = json!("mock_mark9z_1_777");
+    assert!(tele.test_forward(&quiet(), session, LiveEvent::Frame(Box::new(f))));
+    until("the log's news", || !relay.seen().signals.is_empty());
+    let seen = relay.seen();
+    assert!(!seen.frames.is_empty());
+    // The publisher is handed the frame as the game sent it; its filter makes what is sent.
+    let sent: Vec<_> = seen
+        .frames
+        .iter()
+        .map(|f| starorg_relay::frame_data(f, &every()).expect("a frame is sent"))
+        .collect();
+    let text = format!("{sent:?}{:?}{:?}", seen.signals, seen.sessions)
+        + &format!("{:?}", h.settled_status().preview);
+    for never in ["MARK9Z", "mark9z", "pc.", "server_values"] {
+        assert!(!text.contains(never), "{never}: {text}");
+    }
+    tele.stop();
+}
+
 #[test]
 fn gamelog_feed_carries_only_what_the_filter_reads() {
     let mut log = starorg_telemetry::gamelog::GameLog::new(true);

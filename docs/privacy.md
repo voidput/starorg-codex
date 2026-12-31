@@ -484,6 +484,14 @@ body part, severity and treatment tier) lives in memory and goes when
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
   reads only the blueprint lines.
+- **The server on your cockpit.** A panel of yours can show the server you are on: the region,
+  the shard (its short name, its number or its full id), the game channel, how long you have been there and the login queue's
+  estimate (the panel **Server info** and the values named there). The app gives them only to its own windows on this PC and, while a
+  part there reads them, to the overlay over the game. They come from `Game.log`, or the shard from
+  the game's own telemetry while that switch is off. They are kept in memory only and go when you leave the
+  server or the game closes. The server's network address is never read. No stream overlay, OBS page, paired
+  device, relay, plugin, saved panel, recording or log gets these values from it. (What the stream
+  overlay's own **Shard** switch and the Telemetry bridge send is separate, and described in their sections.)
 - **Game log signals and watches** (with Read Game.log events on): panels, lights, sounds and
   stream overlays can use what the log says as events, times and counts: "a contract was accepted,
   12 seconds ago". They never hold a name, a place, a ship, a server or a contract.
@@ -818,7 +826,8 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
 - The window gets your design, the values that the parts showing right now read, and alerts in fixed
   words. Never a signal that says who you are, and CrimeStat only with this window's own switch on
   (off by default). Where you are (Navigation's parts) only with Navigation's **Show my position over
-  the game** on (off by default; [Navigation](#navigation-experimental-off-by-default)).
+  the game** on (off by default; [Navigation](#navigation-experimental-off-by-default)). The server you are on (region, shard, channel, time on it)
+  only while a part you put there reads them.
 - Party, fleet, target and help parts draw nothing in this version. In 2.0 to 2.2 they show the teammates that your relay sends you
   ([See my team](#see-my-team-its-own-switch-off-by-default)). They are kept in memory only, and this
   window passes them on to nothing: overlay designs in OBS and paired devices do not get them.
@@ -827,7 +836,7 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
   start: until you save, cancel, press Esc, open the editor or leave it alone for two minutes, the
   window takes the mouse and keys so you can add, move and set its parts. What you did not save is kept in memory until you close the app. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
   clicks through again, also when its page stops.
-- **A capture of the whole monitor shows this window**, with teammates, and CrimeStat and your position
+- **A capture of the whole monitor shows this window**, with teammates, your server if a part shows it, and CrimeStat and your position
   if you turned them on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
 - It looks at the list of running programs to know whether the game runs, as Live telemetry
   does, and, with **Only while the game is in front** on, at which window is in front: Windows

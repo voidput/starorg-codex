@@ -328,6 +328,8 @@ pub fn read(id: &str, v: &Json) -> Option<Design> {
             teammates: false,
             // Nor where the player is: only the game overlay sets it, after `read`.
             position: false,
+            // Nor the server the player is on, likewise.
+            server: false,
         },
         sound: on("sound"),
         logic: o.get("logic").and_then(|l| logic(l, &pages)),

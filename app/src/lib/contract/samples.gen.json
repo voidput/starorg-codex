@@ -70075,6 +70075,17 @@
     },
     "plugin_values": {},
     "seq": 3,
+    "server_values": {
+      "pc.channel": "MOCK",
+      "pc.queue.eta": 90.0,
+      "pc.region": "Mock Region",
+      "pc.region.code": "MOCK1A",
+      "pc.server": "Mock Region · shard 001",
+      "pc.server.time": 4980.0,
+      "pc.shard": "MOCK1A · 001",
+      "pc.shard.id": "mock_mock1a_00000000_001",
+      "pc.shard.number": "001"
+    },
     "values": {},
     "version": 9
   },

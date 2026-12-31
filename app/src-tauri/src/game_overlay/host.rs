@@ -165,7 +165,8 @@ pub trait Source {
     fn telemetry_on(&self) -> bool;
     /// `None`: it could not be read now, or its file is damaged or a newer version's.
     fn doc(&self) -> Option<CockpitDoc>;
-    /// The bus's served values, plus `nav.*` only while Navigation shows the position here.
+    /// The bus's served values, plus `nav.*` only while Navigation shows the position here, plus the
+    /// server the player is on (`super::server_values`, `pc.shard` and the rest).
     fn values(&self) -> BTreeMap<String, Json>;
     /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
     /// draws made-up `nav.*` too.
@@ -1238,6 +1239,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 // The Navigation parts are drawn; their values come only as `Source::values`
                 // holds them, so they read "Position is hidden" until the player shows it here.
                 position: true,
+                // The server the player is on, as the teammates: this is their own screen.
+                server: true,
             };
             d.sound = false;
             let doc = self.doc.as_ref()?;
@@ -1384,6 +1387,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 });
                 let t = (now - p.since) as f64 / 1000.0;
                 let mut v = sample_values(t, crate::overlay::now_ms());
+                v.extend(crate::contract::server_values::sample());
                 if self.src.position() {
                     v.extend(nav_sample_values(t));
                 }

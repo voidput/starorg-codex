@@ -12,11 +12,12 @@
  * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have),
  * for a plugin's live value (pluginValues.ts) `no_plugin` (no installed plugin declares it), for one
  * and for this PC's own (`pc.*`, pcValues.ts) `not_here` (an answer that is not for this PC's own
- * windows), and for the latter `hidden_here` (this window's switch hides them).
+ * windows; for the server the player is on, not for their own screens, serverValues.ts), and for the latter `hidden_here` (this window's switch hides them).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
 import { isPcHidden, isPcId } from './pcValues.ts';
+import { isServerId } from './serverValues.ts';
 import { defOf, isPluginId, pluginSourcesKnown } from './pluginValues.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 import type { Format, Tone, ToneRule } from './panel.ts';
@@ -113,7 +114,7 @@ export function decodeWire(w: SignalWire | undefined): Reading {
   if (Array.isArray(w)) return w.every(fin) ? { t: 'ratios', v: w.slice(0, 8) } : { t: 'bad' };
   if (typeof w !== 'object') return { t: 'bad' };
   const o = w as Record<string, unknown>;
-  if (own(o, 'special')) return o.special === 'no_ship' ? { t: 'no_ship' } : { t: 'na' };
+  if (own(o, 'special')) return o.special === 'no_ship' ? { t: 'no_ship' } : o.special === 'needs_log' ? { t: 'needs_log' } : { t: 'na' };
   if (own(o, 'key') && typeof o.key === 'string') {
     return { t: 'state', key: o.key, on: typeof o.on === 'boolean' ? o.on : null, pending: o.pending === true, caution: o.caution === true };
   }
@@ -155,9 +156,22 @@ function readPcValue(sig: TelemetrySignals | null, id: string): Reading {
   return fits ? r : { t: 'na' };
 }
 
+/** The server the player is on: only the answers for their own screens on this PC have the block. */
+function readServerValue(sig: TelemetrySignals | null, id: string): Reading {
+  if (!sig) return { t: 'no_data' };
+  const block = sig.server_values;
+  if (!block || typeof block !== 'object') return { t: 'not_here' };
+  const r = decodeWire(own(block, id) ? block[id] : undefined);
+  if (r.t === 'no_data' || r.t === 'needs_log') return r;
+  const kind = defOf(id)!.kind;
+  if (r.t === 'number') return kind.t === 'number' && r.v >= 0 ? r : { t: 'na' };
+  return r.t === 'text' && kind.t === 'text' && r.v.length <= kind.maxChars ? r : { t: 'na' };
+}
+
 /** The reading of `id` in an answer (null answer: nothing read yet, NO DATA). */
 export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   if (isPluginId(id)) return readPluginValue(sig, id);
+  if (isServerId(id)) return readServerValue(sig, id);
   if (isPcId(id)) return readPcValue(sig, id);
   const def = signalDef(id);
   if (!def) return { t: 'unknown_signal' };
