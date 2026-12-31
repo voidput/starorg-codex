@@ -20,7 +20,7 @@ import { SETTLE_MS, SourcesFollow } from '../src/lib/designer/pluginFollow.ts';
 import { defOf, isPluginId, originWords, samplePluginValues, usePluginSources } from '../src/lib/designer/pluginValues.ts';
 import { evalRule, validSignalId, validateRule } from '../src/lib/designer/rules.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
-import { MISSING_WORD, readSignal, readingText, toRuleValues, toneFor, whySilent } from '../src/lib/designer/values.ts';
+import { MISSING_WORD, readSignal, readingText, toRuleValues, toneFor, whyMissing, whySilent } from '../src/lib/designer/values.ts';
 import { sampleValues } from '../src/lib/designer/viewer.ts';
 import { humanName } from '../src/lib/telemetry.ts';
 
@@ -48,7 +48,13 @@ test('readings_for_plugin_values: every case is told apart', () => {
   assert.deepEqual(readSignal(sig({ 'plugin.feed.queue': null }), 'plugin.feed.queue'), { t: 'no_data' });
   assert.deepEqual(readSignal(sig({ 'plugin.feed.queue': { special: 'na' } }), 'plugin.feed.queue'), { t: 'na' });
   // Off, stopped, blocked, failed: declared, and not in the answer.
-  assert.deepEqual(readSignal(sig({}), 'plugin.feed.queue'), { t: 'na' });
+  assert.deepEqual(readSignal(sig({}), 'plugin.feed.queue'), { t: 'plugin_off' });
+  assert.equal(MISSING_WORD.plugin_off, 'Plugin is off');
+  // Not set again in the time it gave itself: the old number is not drawn.
+  assert.deepEqual(readSignal(sig({ 'plugin.feed.queue': { special: 'stale' } }), 'plugin.feed.queue'), { t: 'plugin_old' });
+  assert.equal(MISSING_WORD.plugin_old, 'Value is too old');
+  // A game signal never says that.
+  assert.deepEqual(readSignal({ ...sig({}), values: { 'ship.speed': { special: 'stale' } } }, 'ship.speed'), { t: 'na' });
   // Not declared, and a plugin that is not installed or not of this app.
   for (const id of ['plugin.feed.nope', 'plugin.other.queue', 'plugin.nobody.queue', 'plugin.feed', 'plugin.feed.queue.more']) assert.deepEqual(readSignal(all, id), { t: 'no_plugin' }, id);
   assert.equal(MISSING_WORD.no_plugin, 'Plugin not installed');
@@ -71,7 +77,10 @@ test('a value of another kind than declared is N/A, never drawn', () => {
 test('the line for a silent panel names the plugin, not the game', () => {
   const id = 'plugin.feed.queue';
   assert.equal(whySilent([id], [id], sig({ [id]: null })), 'No data from the plugin');
-  assert.equal(whySilent([id], [id], sig({})), 'Not available now');
+  // The tile says these itself, in words.
+  for (const s of [sig({}), sig({ [id]: { special: 'stale' } }), sig()]) assert.equal(whySilent([id], [id], s), null);
+  assert.equal(whyMissing({ t: 'plugin_off' }, id), 'Plugin is off');
+  assert.equal(whyMissing({ t: 'plugin_old' }, id), 'Value is too old');
   assert.equal(whySilent(['ship.hull', id], [], sig({ [id]: null })), 'No data from the game');
 });
 
@@ -215,7 +224,7 @@ test('a key with a plugin\'s value as its state always says what it presses, wha
   const id = 'plugin.feed.ready';
   const cases: [string, string, TelemetrySignals | null][] = [
     ['set', id, sig({ [id]: true })], ['not set', id, sig({ [id]: null })], ['of the wrong kind', id, sig({ [id]: 5 })], ['N/A', id, sig({ [id]: { special: 'na' } })],
-    ['stopped', id, sig({})], ['not installed', 'plugin.nobody.x', sig({})], ['not for this window', id, sig()], ['nothing read', id, null],
+    ['stopped', id, sig({})], ['too old', id, sig({ [id]: { special: 'stale' } })], ['not installed', 'plugin.nobody.x', sig({})], ['not for this window', id, sig()], ['nothing read', id, null],
   ];
   for (const [why, at, s] of cases) {
     assert.equal(hint(at, s, 'Cabin lights'), `Press: ${real}`, why);

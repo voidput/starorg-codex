@@ -18,7 +18,7 @@ export interface PacksSamples {
   exportOptions: T.PackExportOptions;
 }
 
-export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null, damaged = false) {
+export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null, damaged = false, plugins: () => T.PackDocument[] = () => []) {
   const listeners = new Set<() => void>();
   /** Every window is told after an install, a remove or a switch, as the app does. */
   const changed = () => setTimeout(() => listeners.forEach((f) => f()), 0);
@@ -124,7 +124,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
           p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local, plugin: false, license: p.info.license }));
         const token = a?.req?.preview;
         if (token) return of((tokens.get(token) ?? fail('stale', 'That preview is gone; add the pack again.')).pack, false, (d) => d.file);
-        return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? ''))];
+        return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? '')), ...plugins().filter((d) => d.kind === kind)];
       },
       packs_export_options: () => structuredClone(s.exportOptions),
       packs_export: (a?: { req?: T.PackExportRequest }) => {

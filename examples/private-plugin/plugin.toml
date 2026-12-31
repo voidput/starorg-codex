@@ -2,8 +2,8 @@
 [plugin]
 id = "com.example.logcounter"
 name = "Log counter"
-description = "Counts what happens in the game and keeps the number on this PC."
-version = "1.0.0"
+description = "Counts what happens in the game and shows the number in a widget on this PC."
+version = "1.1.0"
 api = "1"
 kind = ["sink"]
 
@@ -13,3 +13,16 @@ requires = ["tools.starorg.telemetry"]
 [capabilities]
 log = "events"     # what happens in the game, without the text of the log and without names
 storage = "4KiB"   # the count
+values = 1         # as many as there are [values.<name>] below
+content = ["looks", "panels", "mfds", "overlays"]   # the folders below content/
+
+# Its own live value. Its widgets read it as "plugin.self.events".
+[values.events]
+kind = "count"
+
+# Its own option on its page: on/off, and off until the player turns it on.
+[settings.from_zero]
+type = "bool"
+label = "Start at zero"
+help = "Off: it goes on from the number it had."
+default = false

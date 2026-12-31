@@ -1566,6 +1566,7 @@ fn without_the_grant_no_file_is_made() {
         changed: Arc::new(|| {}),
         data: None,
         values: Vec::new(),
+        slug: None,
         sign_in: None,
     };
     drop(s.for_slot(&slot(ID, 1000), start));

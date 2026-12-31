@@ -909,7 +909,7 @@ fn lines_for_data_values_content_memory() {
     assert_eq!(shown, ["p", "m"]);
     s.app.install(t.number, None).unwrap();
     let asks = s.app.view(&id(LIGHTS)).unwrap().asks.unwrap();
-    assert_eq!((asks.content, asks.memory), ([2, 1, 1], Some(64 << 20)));
+    assert_eq!((asks.content, asks.memory), ([2, 1, 1, 0], Some(64 << 20)));
     // What every plugin gets is not worth a line.
     let small = s.review(&pack_of(OTHER, "1.0.0", "memory = \"16MiB\"", "", &[]));
     assert!(small.unwrap().review.lines.is_empty());

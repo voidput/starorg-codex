@@ -29,7 +29,7 @@ use starorg_core::source::plugin_index::{
     AtBuild, IndexId, IndexRead, IndexState, IndexVersion, PluginSource, StateError,
 };
 use starorg_plugin_api::manifest::MAX_DATA;
-use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, Version};
+use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, SettingField, Version};
 
 use crate::bundle;
 use crate::installed::{self, Given, Installed, InstalledEntry, InstalledError, Origin};
@@ -160,8 +160,10 @@ pub struct Asks {
     pub memory: Option<u64>,
     pub data: Option<u64>,
     pub data_schema: u32,
-    /// Themes, widgets and layouts.
-    pub content: [usize; 3],
+    /// Of each [`ContentGrant::ALL`].
+    pub content: [usize; ContentGrant::ALL.len()],
+    /// A private plugin's own switches.
+    pub options: Vec<SettingField>,
 }
 
 /// The database of a plugin that may keep one, or that has one from an earlier version: then
@@ -1348,6 +1350,16 @@ impl Installer {
         })
     }
 
+    /// The switches the installed private plugin `id` brings. Fit for the plugin host's thread.
+    pub fn options(&self, id: &PluginId) -> Vec<SettingField> {
+        let Ok(installed) = self.installed() else {
+            return Vec::new();
+        };
+        let entry = installed.get(id).filter(|e| e.signer.is_private()).cloned();
+        let asks = entry.and_then(|e| self.asks(&installed, id, &e));
+        asks.map(|a| a.options).unwrap_or_default()
+    }
+
     /// Read from the package once for each hash.
     fn asks(&self, installed: &Installed, id: &PluginId, entry: &InstalledEntry) -> Option<Asks> {
         let mut cached = lock(&self.asks);
@@ -1366,6 +1378,10 @@ impl Installer {
                 data: c.data,
                 data_schema: c.data_schema,
                 content: ContentGrant::ALL.map(count),
+                options: match p.signer.is_private() {
+                    true => p.manifest.settings.clone(),
+                    false => Vec::new(),
+                },
             }
         });
         cached.retain(|(i, ..)| i != id);

@@ -131,6 +131,8 @@ export interface PluginOption {
   choices?: string[];
   /** A choice's value; absent for a switch. */
   value?: string;
+  /** The words are a private plugin's, not the app's: said beside it. */
+  own?: boolean;
 }
 
 export interface PluginAudit {
@@ -174,6 +176,8 @@ export interface PluginContentCounts {
   looks: number;
   panels: number;
   mfds: number;
+  /** Overlay templates. */
+  overlays: number;
 }
 
 export interface PluginInstalled {
@@ -241,12 +245,12 @@ export interface PluginReviewLine {
 }
 
 export interface PluginReviewContent {
-  /** `looks`, `panels`, `mfds`. */
+  /** `looks`, `panels`, `mfds`, `overlays`. */
   kind: string;
   name: string;
   /** `new`, `changed`, `same`, `gone`. */
   change: string;
-  /** The JSON text of a new or changed widget or layout: list its buttons with their real actions (the designer's importer reads it). */
+  /** The JSON text of a new or changed widget, layout or overlay template: list its buttons with their real actions (the designer's importer reads it). */
   document: string | null;
 }
 

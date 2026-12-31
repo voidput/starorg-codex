@@ -945,6 +945,90 @@ fn a_private_package_reads_by_its_own_key() {
     );
 }
 
+/// Content, values and switches of its own, and what is refused of them.
+#[test]
+fn a_private_package_brings_content_values_and_options() {
+    let mine = TestKey::new();
+    let read = |caps: &str, code: bool, content: &[(&str, &[u8])]| {
+        let m = manifest("com.example.lights", "1.2.0") + "[capabilities]\n" + caps;
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("plugin.toml", m.as_bytes()),
+            ("LICENSE", b"MIT (made up)\n"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ];
+        if code {
+            files.push(("plugin.wasm", b"\0asm\x01\0\0\0"));
+        }
+        files.extend_from_slice(content);
+        let zip = zip_of(&files);
+        let sig = mine.sign(&zip, "1.2.0");
+        read_private_package(&zip, &sig, &user_keys(&[&mine]), &LIMITS)
+    };
+    let all: &[(&str, &[u8])] = &[
+        ("content/looks/a.json", b"{}"),
+        ("content/mfds/a.json", b"{}"),
+        ("content/overlays/a.json", b"{}"),
+        ("content/panels/a.json", b"{}"),
+    ];
+    const ALL: &str = "content = [\"looks\", \"panels\", \"mfds\", \"overlays\"]\n";
+    let option = |label: &str| {
+        format!("[settings.one]\ntype = \"bool\"\ndefault = false\nlabel = \"{label}\"\n")
+    };
+    let p = read(ALL, false, all).unwrap();
+    assert_eq!(p.content().len(), 4);
+    assert_eq!(
+        crate::review::content_counts(p.content()),
+        "1 theme, 1 widget, 1 layout and 1 overlay template"
+    );
+    let with = format!(
+        "{ALL}values = 1\n[values.done]\nkind = \"count\"\n{}",
+        option("Loud")
+    );
+    let p = read(&with, true, all).unwrap();
+    assert_eq!((p.manifest.values.len(), p.manifest.settings.len()), (1, 1));
+
+    let settings = Err(PackageError::Manifest(Rule::Settings));
+    // Nobody would read a switch of a package without code.
+    assert_eq!(
+        read(&(ALL.to_string() + &option("Loud")), false, all).map(drop),
+        settings
+    );
+    for hidden in ["Lo\u{202e}ud", "Lo\u{200b}ud", "Lo  ud"] {
+        assert_eq!(
+            read(&option(hidden), true, &[]).map(drop),
+            settings,
+            "{hidden:?}"
+        );
+    }
+    // A kind that is not named, one that is named and not there, and one there is not.
+    assert_eq!(
+        read("content = [\"looks\"]\n", true, all).map(drop),
+        Err(PackageError::ContentKinds)
+    );
+    assert_eq!(
+        read(ALL, true, &all[..3]).map(drop),
+        Err(PackageError::ContentKinds)
+    );
+    let sounds: &[(&str, &[u8])] = &[("content/sounds/a.json", b"{}")];
+    assert!(read("", true, sounds).is_err());
+    // One document too big, and one too many.
+    let big = vec![b' '; crate::content::MAX_DOCUMENT as usize + 1];
+    assert!(
+        read(
+            "content = [\"overlays\"]\n",
+            false,
+            &[("content/overlays/a.json", &big)]
+        )
+        .is_err()
+    );
+    let names: Vec<String> = (0..=crate::content::MAX_DOCUMENTS)
+        .map(|n| format!("content/overlays/a{n}.json"))
+        .collect();
+    let many: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"{}"[..])).collect();
+    assert!(read("content = [\"overlays\"]\n", false, &many).is_err());
+    assert!(read("content = [\"overlays\"]\n", false, &many[1..]).is_ok());
+}
+
 /// The compiled-in rows and the user's keys are two lists, and no reader takes both.
 #[test]
 fn key_of_a_compiled_slot_never_signs_private() {

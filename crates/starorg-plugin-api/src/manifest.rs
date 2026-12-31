@@ -464,13 +464,16 @@ pub enum ContentGrant {
     Panels,
     /// Layouts.
     Mfds,
+    /// Overlay designs: templates the player copies, never shown by themselves.
+    Overlays,
 }
 
 impl ContentGrant {
-    pub const ALL: [ContentGrant; 3] = [
+    pub const ALL: [ContentGrant; 4] = [
         ContentGrant::Looks,
         ContentGrant::Panels,
         ContentGrant::Mfds,
+        ContentGrant::Overlays,
     ];
 
     /// The name in the manifest, which is also the folder below `content/`.
@@ -479,6 +482,7 @@ impl ContentGrant {
             ContentGrant::Looks => "looks",
             ContentGrant::Panels => "panels",
             ContentGrant::Mfds => "mfds",
+            ContentGrant::Overlays => "overlays",
         }
     }
 
@@ -1267,7 +1271,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         "content",
         Rule::Content,
         ContentGrant::parse,
-        "looks, panels or mfds",
+        "looks, panels, mfds or overlays",
     )?;
     content.sort();
     let memory = opt_size(t, "memory", Rule::Memory, MAX_PLUGIN_MEMORY)?;

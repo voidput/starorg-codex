@@ -221,7 +221,12 @@ built into the app: none is downloaded, and nothing in the list can add one.
   in your system's password store, where a plugin's sign-in is kept too. Remove a key or uninstall
   the plugin and its sign-in is deleted; whether its saved data stays is asked. If the password store
   does not delete it, the app says so, does not give it to the plugin again, and tries once more
-  when the plugin starts.
+  when the plugin starts. A private plugin may also bring themes, widgets, screens and overlay
+  templates, and live values for its widgets. The values are shown in this app's own windows on this
+  PC only: they are not on the stream overlay, the game overlay, a paired phone or tablet, the
+  telemetry bridge or the relay, not in the MCP server's answers, and not in the diagnostics report. (What
+  you capture of the app's own window is yours to watch.) A design you share may name such a value
+  by a code made from the plugin's id; it holds no value and not the id itself.
 - **Show activity** keeps the last 500 things plugins did in this run (started, stopped, a
   permission granted or refused, a key press) as plugin ids, names of permissions and counts:
   never a value from the game, a frame, a token or a path. It is held in memory only and gone

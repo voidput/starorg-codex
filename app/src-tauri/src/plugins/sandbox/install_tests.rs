@@ -760,6 +760,33 @@ fn content_name_is_the_stubs() {
     a.rt.shutdown();
 }
 
+/// An official slot's overlay templates come the same way, and only where its ceiling has them.
+#[test]
+fn overlay_templates_of_an_official_plugin() {
+    let caps = "content = [\"overlays\"]";
+    let dir = tempfile::tempdir().unwrap();
+    let a = app(with_caps(caps), dir.path());
+    let one = made(
+        "1.0.0",
+        caps,
+        None,
+        &[("content/overlays/strip.json", b"{\"o\":1}")],
+    );
+    list(dir.path(), &[("1.0.0", &one)], &[]);
+    a.install(&one);
+    assert!(a.documents(PackKind::Overlay).is_empty(), "off");
+    a.switch(true);
+    let docs = a.documents(PackKind::Overlay);
+    assert_eq!(docs.len(), 1);
+    assert_eq!(
+        (docs[0].kind, docs[0].plugin, docs[0].text.as_str()),
+        (PackKind::Overlay, true, "{\"o\":1}")
+    );
+    a.switch(false);
+    assert!(a.documents(PackKind::Overlay).is_empty(), "off again");
+    a.rt.shutdown();
+}
+
 /// The same after an update and a reinstall; another plugin's, kind's or file's is another.
 #[test]
 fn content_ids_are_stable_and_never_taken() {

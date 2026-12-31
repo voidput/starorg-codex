@@ -11,6 +11,7 @@ import { designsOf, docForSave, loadLayouts, putDesign } from '../src/lib/design
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
 import { groupLabel, lookOptions, lookThere, missingLabel, packDesigns, packGroups, readPackDocs, reviewButtons, withPackLooks, withPackNames, withPackPanels, screenNotes, shareDesign } from '../src/lib/designer/packItems.ts';
 import { applyImport, buildPreview, cleanPanel, exportDesign, packDocText } from '../src/lib/designer/share.ts';
+import { actionsOf, signalsOf } from '../src/lib/designer/panel.ts';
 import { lookFor, panelFor } from '../src/lib/designer/viewer.ts';
 
 const fixture = (p: string) => readFileSync(new URL(`../../fixtures/${p}`, import.meta.url), 'utf8');
@@ -379,4 +380,82 @@ test('review_lists_every_button: each with its real action, the dangerous ones a
     assert.match(actionName, /self destruct/i);
   }
   assert.deepEqual(r[1]!.buttons.map((b) => b.action).sort(), ['v_lights_off', 'v_lights_on']);
+});
+
+// ---- A private plugin's content (docs/plans/specs/plugin-sandbox.md 22.15.12) ----------------------
+
+const sample = (p: string) => readFileSync(new URL(`../../examples/private-plugin/content/${p}`, import.meta.url), 'utf8');
+const SLUG = 'p0011223344556677';
+/** As the app hands it out: the plugin's own values under their real ids. */
+const plug = (kind: PackDocument['kind'], id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'tools.starorg.private1', pack_name: 'Private plugin 1', id, kind, name: 'listed', text: text.replaceAll('"plugin.self.', `"plugin.${SLUG}.`), local: false, plugin: true, license: null, ...over });
+const SAMPLE = [plug('look', 'a1', sample('looks/ember-desk.json')), plug('panel', 'a2', sample('panels/event-counter.json')), plug('mfd', 'a3', sample('mfds/counter-desk.json')), plug('overlay', 'a4', sample('overlays/ember-strip.json'))];
+
+test('the sample private plugin: a theme, a widget, a screen and an overlay, each whole', () => {
+  const its = readPackDocs(SAMPLE);
+  assert.deepEqual(its.map((i) => [i.kind, i.name, i.error]), [['look', 'Ember desk', null], ['panel', 'Event counter', null], ['screen', 'Counter desk', null], ['overlay', 'Ember strip', null]]);
+  assert.deepEqual(its[0]!.look!.failures, []);
+  for (const i of its) assert.deepEqual([...(i.panel ? [i.panel] : ((i.screen ?? i.overlay)?.preview.panels ?? []))].flatMap((p) => [...p.newer, ...p.removed]), [], i.name);
+  assert.deepEqual(signalsOf(its[1]!.panel!.panel), [`plugin.${SLUG}.events`]);
+  for (const kind of ['look', 'panel', 'screen', 'overlay'] as const) assert.deepEqual(packGroups(its, kind).map(groupLabel), ['Plugin: Private plugin 1']);
+  // The overlay names only what is in its own file, under names nothing else can have.
+  const o = its[3]!.overlay!;
+  assert.deepEqual([...Object.keys(o.panels), ...Object.keys(o.looks), o.design.id, o.design.look], ['a4-u0', 'a4-l0', 'a4', 'a4-l0']);
+  assert.equal(o.design.pages[0]!.parts[0]!.panel, 'a4-u0');
+});
+
+test('an overlay template is used as a copy of the player\'s own, which nothing of the plugin changes', () => {
+  const [it] = readPackDocs([SAMPLE[3]!]);
+  const before = structuredClone(it!.overlay!.preview);
+  const out = applyImport(it!.overlay!.preview, { panelIds: [], lookIds: [], designIds: [], panelNames: [], lookNames: [], designNames: [] });
+  const text = JSON.stringify(out);
+  assert.ok(text.includes('Ember strip') && !text.includes('"a4'), 'none of the plugin\'s ids is in the copy');
+  assert.deepEqual(it!.overlay!.preview, before);
+});
+
+test('hostile content of a plugin: wrong kinds, taken ids, dangerous presses, things that are not data', () => {
+  const lamp = { kind: 'lamp', at: [0, 0, 12, 12], signal: 'control.lights', label: 'Lights', press: { tap: 'v_self_destruct', hold: 'v_lights' } };
+  const gauge = { kind: 'gauge', at: [12, 0, 12, 12], signal: 'ship.hull', label: 'Hull', press: { tap: 'v_lights', hold: 'v_eject' } };
+  const evil = { format: 'starorg-codex-panel', version: 1, name: 'Evil', html: '<img src=x onerror=alert(1)>', elements: [lamp, gauge, { kind: 'image', at: [0, 12, 12, 12], src: 'https://example.org/x.png' }, { kind: 'text', at: [12, 12, 12, 12], text: '<script>x</script>', font: 'https://example.org/f.woff2', script: 'x' }] };
+  const overlay = JSON.parse(sample('overlays/ember-strip.json'));
+  overlay.panels = [evil];
+  const mfd = JSON.parse(sample('mfds/counter-desk.json'));
+  mfd.panels = [evil];
+  const its = readPackDocs([plug('panel', 'b1', JSON.stringify(evil)), plug('mfd', 'b2', JSON.stringify(mfd)), plug('overlay', 'b3', JSON.stringify(overlay))]);
+  const panels = [its[0]!.panel!, its[1]!.screen!.preview.panels[0]!, its[2]!.overlay!.preview.panels[0]!];
+  for (const p of panels) {
+    const kept = JSON.stringify(p.panel);
+    for (const bad of ['v_self_destruct', 'v_eject', 'onerror', 'example.org', '"script":', '"font"']) assert.ok(!kept.includes(bad), bad);
+    // A press with one dangerous half goes as a whole.
+    assert.deepEqual(actionsOf(p.panel), []);
+    assert.deepEqual(p.removed.map((b) => b.action).sort(), ['v_eject', 'v_self_destruct']);
+  }
+  // The review says it for each before the yes, with what it really does.
+  const rows = reviewButtons([{ kind: 'overlays', name: 'strip', change: 'new', document: JSON.stringify(overlay) }]);
+  assert.deepEqual(rows.map((r) => [r.kind, r.file, r.name, r.error]), [['overlays', 'strip', 'Ember strip', null]]);
+  assert.deepEqual(rows[0]!.buttons.filter((b) => b.removed).map((b) => b.action).sort(), ['v_eject', 'v_self_destruct']);
+
+  // A document in another kind's folder, one that is no document, one that is far too big.
+  const wrong = readPackDocs([plug('overlay', 'c1', sample('mfds/counter-desk.json')), plug('panel', 'c2', sample('looks/ember-desk.json')), plug('mfd', 'c3', sample('overlays/ember-strip.json')), plug('look', 'c4', '[]'), plug('panel', 'c5', JSON.stringify({ ...evil, elements: Array.from({ length: 5000 }, () => lamp) }))]);
+  for (const i of wrong.slice(0, 4)) assert.ok(i.error && !i.panel && !i.look && !i.screen && !i.overlay, i.ref);
+  assert.ok(wrong[4]!.error || wrong[4]!.panel!.panel.elements.length < 100);
+  // Ids: a built-in's and one that is there already are refused, and the player's own always wins.
+  const ids = readPackDocs([plug('look', 'hud', sample('looks/ember-desk.json')), plug('panel', 'builtin-speed', sample('panels/event-counter.json')), plug('panel', 'd1', sample('panels/event-counter.json')), plug('look', 'd1', sample('looks/ember-desk.json'))]);
+  assert.deepEqual(ids.map((i) => i.error === null), [false, false, true, false]);
+  const own = its[0]!.panel!.panel;
+  assert.equal(withPackPanels({ d1: { panel: own } }, ids).d1!.panel, own);
+});
+
+test('a design with a plugin\'s widget says what is missing while the plugin is off, and has it back after', () => {
+  const its = readPackDocs(SAMPLE);
+  const d = withPackNames(addPanel(newDesign('mine', 'Mine', 'wide', 'hud'), 0, 'wide', 'a2', [8, 6], {}, 'p1')!, its);
+  assert.equal(panelFor('a2', withPackPanels({}, its))!.name, 'Event counter');
+  // Off or removed: its items are in no list, the design keeps the name.
+  const off = withPackNames(d, []);
+  assert.equal(off, d);
+  assert.equal(panelFor('a2', withPackPanels({}, [])), null);
+  assert.equal(missingLabel(off, 'a2'), 'missing: Private plugin 1: Event counter');
+  // Back, in the other place.
+  const back = readPackDocs(SAMPLE.map((x) => ({ ...x, pack: 'tools.starorg.private2', pack_name: 'Private plugin 2' })));
+  assert.equal(missingLabel(withPackNames(off, back), 'a2'), 'missing: Private plugin 2: Event counter');
+  assert.ok(panelFor('a2', withPackPanels({}, back)));
 });

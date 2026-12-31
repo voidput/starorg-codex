@@ -178,7 +178,7 @@ fn packages_list(from: &PluginList) -> PluginList {
     let feed = PluginInstalled {
         update: Some("1.2.0".into()),
         grants: [
-            "content:looks+panels",
+            "content:looks+panels+overlays",
             "data:209715200",
             "log:events",
             "net:api.example.org",
@@ -194,6 +194,7 @@ fn packages_list(from: &PluginList) -> PluginList {
             looks: 1,
             panels: 2,
             mfds: 0,
+            overlays: 1,
         },
         data: Some(PluginData {
             used: 12 << 20,

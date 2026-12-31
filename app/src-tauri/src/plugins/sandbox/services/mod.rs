@@ -104,6 +104,8 @@ pub struct Start {
     pub data: Option<DataStart>,
     /// With the grant `values`: what the package declares.
     pub values: Vec<ValueDecl>,
+    /// Whose those are: `plugin.<slug>.<name>`.
+    pub slug: Option<String>,
     /// Where the package signs in: a host it names itself.
     pub sign_in: Option<SignIn>,
 }
@@ -208,7 +210,12 @@ impl Services {
         });
         let (audit, changed) = (start.audit.clone(), start.changed.clone());
         let declared = std::mem::take(&mut start.values);
-        let values = ValuesService::new(self.values.clone(), slot, declared, audit.clone());
+        let values = ValuesService::new(
+            self.values.clone(),
+            start.slug.take(),
+            declared,
+            audit.clone(),
+        );
         let mut all: Vec<Box<dyn Service>> = Vec::new();
         // Without a place to sign in at, nobody serves the two grants and the start is refused.
         if let (Some(at), Some(parts), Some(vault)) =

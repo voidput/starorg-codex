@@ -189,7 +189,7 @@ pub struct ContentLine {
     pub kind: ContentGrant,
     pub name: String,
     pub change: Change,
-    /// The document, for a new or changed widget or layout: the window lists every button in it
+    /// The document, for a new or changed widget, layout or overlay template: the window lists every button in it
     /// with its label and its real action, with the reader the designer uses for any import.
     pub document: Option<String>,
 }
@@ -694,6 +694,7 @@ pub fn content_counts(items: &[ContentItem]) -> String {
             ContentGrant::Looks => "theme",
             ContentGrant::Panels => "widget",
             ContentGrant::Mfds => "layout",
+            ContentGrant::Overlays => "overlay template",
         };
         let s = if n == 1 { "" } else { "s" };
         (n > 0).then(|| format!("{n} {word}{s}"))
@@ -829,11 +830,26 @@ fn lines(
     let kinds = asked.content();
     if !kinds.is_empty() {
         let text = format!(
-            "Cockpit content: {} for the designer. They are data that StarOrg Codex draws.",
-            content_counts(package.content())
+            "Cockpit content: {} for the designer. They are data that StarOrg Codex draws.{}",
+            content_counts(package.content()),
+            if kinds.contains(&ContentGrant::Overlays) {
+                " An overlay template is only shown once you make an overlay of your own from it."
+            } else {
+                ""
+            },
         );
         let had = given.content();
         add("content", text, kinds.iter().any(|k| !had.contains(k)));
+    }
+    if package.signer.is_private() && !package.manifest.settings.is_empty() {
+        let n = package.manifest.settings.len();
+        let had = old.map_or(0, |o| o.manifest.settings.len());
+        let what = if n == 1 {
+            "1 switch of its own on its page. It is off until you turn it on.".into()
+        } else {
+            format!("{n} switches of its own on its page. They are off until you turn them on.")
+        };
+        add("options", format!("Options: {what}"), n > had);
     }
     if let Some(bytes) = asked.memory().filter(|n| *n > PLAIN_MEMORY) {
         let text = format!("Memory: up to {} while it runs.", size_text(bytes));

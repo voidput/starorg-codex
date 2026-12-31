@@ -13,7 +13,7 @@
   import CodeText from './CodeText.svelte';
   import type { PluginLogPick } from '@/lib/contract/plugins';
   import { reviewButtons } from '@/lib/designer/packItems';
-  import { LOG_WORDS, droppedText, shortHash } from '@/lib/pluginPackages';
+  import { CONTENT_ONE, LOG_WORDS, droppedText, shortHash } from '@/lib/pluginPackages';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
 
   const uid = $props.id();
@@ -30,7 +30,7 @@
   const level = $derived(levels.find((l) => l.pick === pick));
   const lines = $derived(Array.isArray(r?.lines) ? r.lines : []);
   const buttons = $derived(r && Array.isArray(r.content) ? reviewButtons(r.content) : []);
-  const looks = $derived(r && Array.isArray(r.content) ? r.content.filter((c) => c.kind === 'looks' && c.change !== 'gone').length : 0);
+  const looks = $derived(r && Array.isArray(r.content) ? r.content.filter((c) => c.kind === 'looks' && c.change !== 'gone') : []);
   /** The boxed lines, the most important first. */
   const boxed = $derived(r ? [r.standing_text, level?.louder ?? r.louder].filter((t): t is string => !!t) : []);
   const title = $derived(!r ? '' : r.previous ? `Update ${r.name}?` : `Install ${r.name}?`);
@@ -85,13 +85,13 @@
           {#if r.dropped.length}<p class="text-muted-foreground">It no longer asks for: {droppedText(r.dropped)}.</p>{/if}
         </div>
 
-        {#if buttons.length || looks}
+        {#if buttons.length || looks.length}
           <div class="grid gap-1.5">
             <h3 class="font-medium">What it brings for your cockpit</h3>
-            {#if looks}<p class="text-muted-foreground">{looks === 1 ? '1 theme' : `${looks} themes`}.</p>{/if}
+            {#if looks.length}<p>{looks.length === 1 ? '1 theme' : `${looks.length} themes`}: <span class="text-muted-foreground">{looks.map((l) => l.name).join(', ')}</span></p>{/if}
             {#each buttons as it, i (i)}
               <div class="grid gap-1">
-                <p><span class="font-medium">{it.name}</span> <span class="text-muted-foreground text-[12px]">{it.kind === 'mfds' ? 'layout' : 'widget'}, {it.change}</span></p>
+                <p><span class="font-medium">{it.name}</span> <span class="text-muted-foreground text-[12px]">{CONTENT_ONE[it.kind] ?? it.kind}, {it.change}</span></p>
                 {#if it.error}<p class="text-warning text-[12px]">It cannot be shown: {it.error}</p>
                 {:else if it.buttons.length}
                   <ul class="text-muted-foreground m-0 list-disc pl-5 text-[12px]" aria-label="Buttons of {it.name}">

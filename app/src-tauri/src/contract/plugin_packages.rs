@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use super::packs::{PackDocument, PackKind};
+use super::plugins::PluginOption;
 use super::types::*;
 use serde::{Deserialize, Serialize};
 use starorg_plugin_api::{ContentGrant, LogGrant};
@@ -129,6 +130,9 @@ pub struct PluginContentCounts {
     pub looks: u32,
     pub panels: u32,
     pub mfds: u32,
+    /// Overlay templates.
+    #[serde(default)]
+    pub overlays: u32,
 }
 
 /// The package in a sandboxed plugin's slot.
@@ -200,6 +204,7 @@ impl From<&InstalledView> for PluginInstalled {
                     looks: n(ContentGrant::Looks),
                     panels: n(ContentGrant::Panels),
                     mfds: n(ContentGrant::Mfds),
+                    overlays: n(ContentGrant::Overlays),
                 }
             }),
             data: v.data.map(|d| PluginData {
@@ -685,6 +690,16 @@ pub trait PluginPackages: Send + Sync {
     fn values(&self) -> (u64, BTreeMap<String, serde_json::Value>);
     /// Whose live values there can be, and what each is.
     fn value_sources(&self) -> Vec<PluginValueSource>;
+    /// The switches the private plugin in `id` brings, under those of its row. From the plugin
+    /// host's thread too.
+    fn options(&self, _id: &str) -> Vec<PluginOption> {
+        Vec::new()
+    }
+    /// Changes one of [`Self::options`]; the caller has looked that it is one. The plugin gets a
+    /// fresh instance.
+    fn set_option(&self, _id: &str, _key: &str, _on: bool) -> CmdResult<()> {
+        Err(not_available())
+    }
     /// The user turns `id` on: an old stop list is read first.
     fn before_start(&self, id: &str);
     fn review_index(&self, id: &str) -> CmdResult<PluginReview>;

@@ -15,6 +15,7 @@ use starorg_plugin_api::manifest::{ValueDecl, ValueKind, valid_value_name};
 use starorg_plugin_api::wasm::{MAX_VALUE_SET, ValueEntry};
 
 use crate::host::lock;
+use crate::package::{hex, sha256};
 use crate::text::clean;
 
 /// The first part of every id here. No family of the signal catalogue is called this.
@@ -25,11 +26,28 @@ pub const SETS_PER_SECOND: usize = 20;
 const MAX_COUNT: u64 = 1 << 53;
 
 /// The part of a plugin's value ids that says whose they are: the last part of its id, if that
-/// is 2 to 24 of `a-z 0-9 _`. The slot table refuses a row with `values` that has none, and two
-/// rows with the same.
+/// is 2 to 24 of `a-z 0-9 _` and not [`SELF`]. The slot table refuses a row with `values` that
+/// has none, and two rows with the same.
 pub fn slug(id: &PluginId) -> Option<&str> {
     let last = id.as_str().rsplit('.').next()?;
-    (last.len() >= 2 && valid_value_name(last)).then_some(last)
+    (last.len() >= 2 && last != SELF && valid_value_name(last)).then_some(last)
+}
+
+/// How a plugin's own documents name its values: `plugin.self.<name>`. [`own_ids`] puts the real
+/// slug there.
+pub const SELF: &str = "self";
+
+/// The slug of a private plugin, from the id inside its package: the same in either place, after
+/// an update and after a reinstall, never another plugin's, and the id is not read from it.
+pub fn private_slug(own: &PluginId) -> String {
+    format!("p{}", &hex(&sha256(own.as_str().as_bytes()))[..16])
+}
+
+/// A plugin's document with its own values under their real ids. Only a whole id at the start of
+/// a JSON string is one; an id that is spelled otherwise stays what it is, and nobody has it.
+pub fn own_ids(document: &str, slug: &str) -> String {
+    let from = format!("\"{NAMESPACE}.{SELF}.");
+    document.replace(&from, &format!("\"{NAMESPACE}.{slug}."))
 }
 
 /// `plugin.<slug>.<name>`
@@ -81,6 +99,8 @@ pub enum Reading {
     NotSet,
     /// What it set last does not fit the declaration.
     NotAvailable,
+    /// What it set last is older than the declaration says a value counts.
+    TooOld,
     Value(PluginValue),
 }
 
@@ -108,7 +128,34 @@ struct Map {
 struct Live {
     instance: u64,
     /// Every declared name.
-    names: BTreeMap<String, (ValueKind, Reading)>,
+    names: BTreeMap<String, Entry>,
+}
+
+struct Entry {
+    kind: ValueKind,
+    reading: Reading,
+    stale_after: Option<Duration>,
+    /// When it was last set, for one that can be too old.
+    set: Option<Instant>,
+}
+
+impl Map {
+    /// Takes away what is too old at `now`.
+    fn expire(&mut self, now: Instant) {
+        let entries = self.live.values_mut().flat_map(|l| l.names.values_mut());
+        let mut changed = false;
+        for e in entries {
+            let (Some(after), Some(set)) = (e.stale_after, e.set) else {
+                continue;
+            };
+            if now.saturating_duration_since(set) >= after {
+                e.set = None;
+                e.reading = Reading::TooOld;
+                changed = true;
+            }
+        }
+        self.revision += u64::from(changed);
+    }
 }
 
 /// The latest values of every plugin that runs. A plugin that does not run has none here.
@@ -125,7 +172,15 @@ impl PluginValues {
         let instance = map.instances;
         let names = declared
             .iter()
-            .map(|d| (d.name.clone(), (d.kind.clone(), Reading::NotSet)))
+            .map(|d| {
+                let entry = Entry {
+                    kind: d.kind.clone(),
+                    reading: Reading::NotSet,
+                    stale_after: d.stale_after.map(|s| Duration::from_secs(s.into())),
+                    set: None,
+                };
+                (d.name.clone(), entry)
+            })
             .collect();
         map.live.insert(slug.to_string(), Live { instance, names });
         LiveValues {
@@ -138,16 +193,21 @@ impl PluginValues {
 
     /// Unchanged: no value changed. It only grows.
     pub fn revision(&self) -> u64 {
-        lock(&self.0).revision
+        self.latest().0
     }
 
     /// Every value of every plugin that runs, by its full id, and the revision they are of.
     pub fn latest(&self) -> (u64, BTreeMap<String, Reading>) {
-        let map = lock(&self.0);
+        self.latest_at(Instant::now())
+    }
+
+    fn latest_at(&self, now: Instant) -> (u64, BTreeMap<String, Reading>) {
+        let mut map = lock(&self.0);
+        map.expire(now);
         let values = map.live.iter().flat_map(|(slug, l)| {
             l.names
                 .iter()
-                .map(|(name, (_, r))| (value_id(slug, name), r.clone()))
+                .map(|(name, e)| (value_id(slug, name), e.reading.clone()))
         });
         (map.revision, values.collect())
     }
@@ -190,19 +250,20 @@ impl LiveValues {
             .filter(|l| l.instance == self.instance)
         {
             for entry in values.iter().take(MAX_VALUE_SET) {
-                let Some((kind, reading)) = live.names.get_mut(&entry.name.0) else {
+                let Some(e) = live.names.get_mut(&entry.name.0) else {
                     done.undeclared += 1;
                     continue;
                 };
-                let next = match check(kind, &entry.v.0) {
+                e.set = e.stale_after.map(|_| Instant::now());
+                let next = match check(&e.kind, &entry.v.0) {
                     Some(v) => Reading::Value(v),
                     None => {
                         done.refused += 1;
                         Reading::NotAvailable
                     }
                 };
-                if *reading != next {
-                    *reading = next;
+                if e.reading != next {
+                    e.reading = next;
                     changed = true;
                 }
             }
@@ -235,6 +296,7 @@ mod tests {
         ValueDecl {
             name: name.into(),
             kind,
+            stale_after: None,
         }
     }
 
@@ -342,6 +404,59 @@ mod tests {
         let still = map.revision();
         live.set(&[entry("done", json!(9))]);
         assert_eq!(map.revision(), still);
+    }
+
+    #[test]
+    fn a_value_that_is_not_set_again_is_too_old_after_its_time() {
+        let map = PluginValues::default();
+        let mut declared = vec![
+            decl("done", ValueKind::Count),
+            decl("kept", ValueKind::Count),
+        ];
+        declared[0].stale_after = Some(30);
+        let live = map.start("lights", &declared);
+        let at = |s| Instant::now() + Duration::from_secs(s);
+        // Never set is "not set", however long.
+        assert_eq!(
+            map.latest_at(at(99)).1["plugin.lights.done"],
+            Reading::NotSet
+        );
+        live.set(&[entry("done", json!(4)), entry("kept", json!(5))]);
+        let (before, soon) = map.latest_at(at(29));
+        assert_eq!(
+            soon["plugin.lights.done"],
+            Reading::Value(PluginValue::Count(4))
+        );
+        let (after, late) = map.latest_at(at(31));
+        assert_eq!(late["plugin.lights.done"], Reading::TooOld);
+        assert_eq!(
+            late["plugin.lights.kept"],
+            Reading::Value(PluginValue::Count(5))
+        );
+        // A window that asks "did anything change?" is told once.
+        assert_eq!((after, map.latest_at(at(60)).0), (before + 1, after));
+        live.set(&[entry("done", json!(4))]);
+        assert_eq!(
+            read(&map, "plugin.lights.done"),
+            Some(Reading::Value(PluginValue::Count(4)))
+        );
+    }
+
+    #[test]
+    fn a_private_plugins_ids_are_its_own_and_do_not_tell_its_id() {
+        let of = |id: &str| private_slug(&PluginId::parse(id).unwrap());
+        let one = of("com.example.lights");
+        assert_eq!(one, of("com.example.lights"));
+        assert_ne!(one, of("com.example.light"));
+        assert!(one.len() == 17 && valid_value_name(&one) && !one.contains("lights"));
+        assert_eq!(slug(&PluginId::parse("com.example.self").unwrap()), None);
+
+        let doc =
+            r#"{"signal":"plugin.self.done","label":"my plugin.self.done","n":"plugin.selfish.x"}"#;
+        assert_eq!(
+            own_ids(doc, "lights"),
+            r#"{"signal":"plugin.lights.done","label":"my plugin.self.done","n":"plugin.selfish.x"}"#
+        );
     }
 
     #[test]

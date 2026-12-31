@@ -472,13 +472,14 @@ fn party_in_a_package_is_ignored() {
 #[test]
 fn data_values_content_and_memory() {
     let m = parse(
-        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"mfds\", \"looks\"]\n\
+        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"overlays\", \"mfds\", \"looks\"]\n\
          memory = \"64MiB\"\n",
     );
     let c = &m.capabilities;
     assert_eq!((c.data, c.data_schema), (Some(200 << 20), 3));
     assert_eq!((c.values, c.memory), (Some(4), Some(64 << 20)));
-    assert_eq!(c.content, [ContentGrant::Looks, ContentGrant::Mfds]);
+    use ContentGrant::{Looks, Mfds, Overlays};
+    assert_eq!(c.content, [Looks, Mfds, Overlays], "in one order");
     assert!(!c.is_content_only());
     assert_eq!(parse("data = \"10240MiB\"").capabilities.data_schema, 1);
     assert_eq!(parse("").capabilities.data, None);
@@ -527,6 +528,7 @@ fn data_values_content_and_memory() {
         ("data = \"101MiB\"", "capabilities.data"),
         ("values = 3", "capabilities.values"),
         ("content = [\"panels\"]", "capabilities.content"),
+        ("content = [\"overlays\"]", "capabilities.content"),
         ("memory = \"33MiB\"", "capabilities.memory"),
     ] {
         for ceiling in [&stub, &parse("")] {
@@ -536,6 +538,27 @@ fn data_values_content_and_memory() {
                 "{caps}"
             );
         }
+    }
+}
+
+/// `stale_after`, for every kind.
+#[test]
+fn a_value_says_how_long_it_counts() {
+    let of = |line: &str| format!("values = 1\n[values.done]\nkind = \"count\"\n{line}");
+    assert_eq!(parse(&of("")).values[0].stale_after, None);
+    assert_eq!(
+        parse(&of("stale_after = 86400")).values[0].stale_after,
+        Some(86400)
+    );
+    for (line, rule) in [
+        ("stale_after = 0", Rule::Values),
+        ("stale_after = 86401", Rule::Values),
+        ("stale_after = -1", Rule::Values),
+        ("stale_after = \"30\"", Rule::Type),
+        ("stale_after = 1.5", Rule::Type),
+    ] {
+        let want = ("values.done.stale_after".to_string(), rule);
+        assert_eq!(refused(&of(line)), want, "{line}");
     }
 }
 
@@ -674,8 +697,6 @@ fn private_maximum_table() {
             "capabilities.hid",
         ),
         ("secrets = [\"token\", \"door\"]", "capabilities.secrets"),
-        ("values = 1", "capabilities.values"),
-        ("content = [\"looks\"]", "capabilities.content"),
     ] {
         assert_eq!(
             private(&parse(caps)),
@@ -727,6 +748,42 @@ fn private_maximum_table() {
     // `party` gives nothing.
     let first = Manifest::parse(&text("party = \"first\"", "team = true")).unwrap();
     assert!(private(&first).is_err());
+}
+
+/// Every kind of content and the most values any package has; and a few switches of its own.
+#[test]
+fn private_content_values_and_options() {
+    for caps in [
+        "content = [\"looks\", \"panels\", \"mfds\", \"overlays\"]",
+        "content = [\"overlays\"]",
+        "values = 32",
+    ] {
+        assert_eq!(private(&parse(caps)), Ok(()), "{caps}");
+    }
+    let option = |key: &str, ty: &str| format!("[settings.{key}]\nlabel = \"Made up\"\n{ty}\n");
+    let off = "type = \"bool\"\ndefault = false";
+    let many = |n: usize| {
+        (0..n)
+            .map(|i| option(&format!("o{i}"), off))
+            .collect::<String>()
+    };
+    assert_eq!(private(&parse(&many(8))), Ok(()));
+    for settings in [
+        many(9),
+        option("one", "type = \"bool\"\ndefault = true"),
+        option("one", "type = \"string\"\ndefault = \"x\""),
+        option("one", "type = \"int\"\ndefault = 1"),
+        option("one", "type = \"enum\"\noptions = [\"a\"]\ndefault = \"a\""),
+        // Its place's own switches.
+        option("sharing", off),
+        option("enabled", off),
+    ] {
+        assert_eq!(
+            private(&parse(&settings)),
+            Err(CeilingError::AboveCeiling("settings")),
+            "{settings}"
+        );
+    }
 }
 
 #[test]

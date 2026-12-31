@@ -116,7 +116,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
         grants: k.installed?.grants ?? r.lines.map((l) => ({ net: 'net:api.example.org', storage: 'storage:65536' })[l.kind] ?? l.kind).concat(req.log && req.log !== 'off' ? [`log:${req.log}`] : []),
         log: k.installed?.log ?? (asked && req.log ? { now: req.log, asked } : null),
         memory: k.installed?.memory ?? null,
-        content: k.installed?.content ?? { looks: 0, panels: 0, mfds: 0 },
+        content: k.installed?.content ?? { looks: 0, panels: 0, mfds: 0, overlays: 0 },
         data: k.installed?.data ?? null,
         saved_bytes: k.installed?.saved_bytes ?? kept.find((x) => x.id === r.id)?.bytes ?? 0,
       };

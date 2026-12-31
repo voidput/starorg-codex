@@ -21,7 +21,7 @@ use starorg_plugin_host::package::{KeyId, PackageError, PluginKeys, Slot, hex, s
 use starorg_plugin_host::private::{PrivateError, PrivateList, Unread, is_private_slot};
 use starorg_plugin_host::review::{Ask, Refusal};
 use starorg_plugin_host::sandbox::PackageState;
-use starorg_plugin_host::sandbox::values::{PluginValue, PluginValues, Reading, slug};
+use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
 use starorg_plugin_host::{Host, SetOutcome, bundle};
 
 use super::packages::Packages;
@@ -31,6 +31,7 @@ use super::slots::{Adapter, SlotDef};
 use super::{Registered, files_in_this_flavour};
 use crate::contract::packs::{PackDocument, PackKind};
 use crate::contract::plugin_packages::*;
+use crate::contract::plugins::PluginOption;
 use crate::contract::real::{DialogSlot, FileFilter};
 use crate::contract::signals::SPECIAL_NA;
 use crate::contract::types::{AppError, CmdResult, ErrorCode};
@@ -346,6 +347,19 @@ impl Store {
         kinds.filter_map(ContentGrant::parse).collect()
     }
 
+    /// After an update: what the package before it brought is off.
+    fn forget_old_switches(&self) {
+        for plugin in self.side.plugins.iter().filter(|p| p.slot().is_private()) {
+            let Ok(id) = PluginId::parse(plugin.slot().id) else {
+                continue;
+            };
+            let own = self.installer.options(&id);
+            let own: Vec<String> = own.into_iter().map(|f| f.key).collect();
+            // One that could not be written is tried again after the next install.
+            let _ = plugin.forget_other_switches(&own);
+        }
+    }
+
     fn known(&self, id: &str) -> CmdResult<&Arc<SlotPlugin>> {
         Store::id(id)
             .ok()
@@ -401,6 +415,7 @@ fn grant_of(kind: PackKind) -> Option<ContentGrant> {
         PackKind::Look => Some(ContentGrant::Looks),
         PackKind::Panel => Some(ContentGrant::Panels),
         PackKind::Mfd => Some(ContentGrant::Mfds),
+        PackKind::Overlay => Some(ContentGrant::Overlays),
         _ => None,
     }
 }
@@ -429,6 +444,8 @@ fn value_wire(r: &Reading) -> serde_json::Value {
     match r {
         Reading::NotSet => serde_json::Value::Null,
         Reading::NotAvailable => json!({ "special": SPECIAL_NA }),
+        // Of a plugin's values alone.
+        Reading::TooOld => json!({ "special": "stale" }),
         Reading::Value(PluginValue::Bool(b)) => json!(b),
         Reading::Value(PluginValue::Number(n)) => json!(n),
         Reading::Value(PluginValue::Count(n)) => json!(n),
@@ -524,14 +541,19 @@ impl PluginPackages for Store {
             let Ok(checked) = self.side.packages.check(slot, &stub) else {
                 continue;
             };
+            let slug = checked.slug();
             for item in checked.content().iter().filter(|i| i.kind == grant) {
                 let Ok(text) = String::from_utf8(item.json.clone()) else {
                     continue;
                 };
+                let text = match &slug {
+                    Some(slug) => values::own_ids(&text, slug),
+                    None => text,
+                };
                 out.push(PackDocument {
                     pack: slot.id.into(),
                     pack_name: stub.name.clone(),
-                    id: document_id(slot.id, grant, &item.name),
+                    id: document_id(checked.names_documents(), grant, &item.name),
                     kind,
                     name: item.name.clone(),
                     text,
@@ -571,13 +593,26 @@ impl PluginPackages for Store {
             let Ok(stub) = Manifest::parse(slot.stub) else {
                 continue;
             };
-            let (Some(slug), Some(_)) = (slug(&stub.id), stub.capabilities.values) else {
+            // A private place may have values, and whose they are is known with its package.
+            if !slot.is_private() && stub.capabilities.values.is_none() {
+                continue;
+            }
+            let checked = self.side.packages.check(slot, &stub).ok();
+            let slug = match &checked {
+                Some(c) => c.slug(),
+                None if slot.is_private() => None,
+                None => values::slug(&stub.id).map(str::to_string),
+            };
+            let Some(slug) = slug else {
                 continue;
             };
-            let checked = self.side.packages.check(slot, &stub).ok();
+            let none = checked.as_ref().is_some_and(|c| c.values().is_empty());
+            if slot.is_private() && none {
+                continue;
+            }
             out.push(PluginValueSource {
                 id: slot.id.into(),
-                slug: slug.into(),
+                slug,
                 name: stub.name.clone(),
                 installed: checked.is_some(),
                 values: checked
@@ -591,6 +626,36 @@ impl PluginPackages for Store {
             });
         }
         out
+    }
+
+    fn options(&self, id: &str) -> Vec<PluginOption> {
+        let Some(plugin) = self.side.plugins.iter().find(|p| p.slot().id == id) else {
+            return Vec::new();
+        };
+        let Ok(id) = PluginId::parse(id) else {
+            return Vec::new();
+        };
+        let own = self.installer.options(&id).into_iter();
+        own.map(|f| PluginOption {
+            on: plugin.own_switch(&f.key),
+            key: f.key,
+            label: f.label,
+            help: f.help,
+            choices: Vec::new(),
+            value: None,
+            own: true,
+        })
+        .collect()
+    }
+
+    fn set_option(&self, id: &str, key: &str, on: bool) -> CmdResult<()> {
+        let done = self.known(id)?.set_own_switch(key, on);
+        done.map_err(|why| AppError::new(ErrorCode::Invalid, why))?;
+        // The host's own list has no such switch, so nothing in it changed.
+        if let Some(host) = self.side.host.upgrade() {
+            host.republisher()();
+        }
+        Ok(())
     }
 
     fn before_start(&self, id: &str) {
@@ -639,7 +704,9 @@ impl PluginPackages for Store {
 
     fn install(&self, req: PluginInstallRequest) -> CmdResult<()> {
         let done = self.installer.install(req.ticket, req.log.map(Into::into));
-        done.map(drop).map_err(refused)
+        done.map(drop).map_err(refused)?;
+        self.forget_old_switches();
+        Ok(())
     }
 
     fn set_log(&self, req: PluginLogRequest) -> CmdResult<()> {

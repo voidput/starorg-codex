@@ -93,7 +93,7 @@ import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import type { PackagesSamples } from './mock-plugin-packages';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
-import { privateScenario } from './mock-private-plugins';
+import { pluginSample, privateScenario } from './mock-private-plugins';
 import { sampleValuesOf } from '../designer/pluginValues';
 import { samplePcValues } from '../designer/pcValues';
 import { sampleServerValues } from '../designer/serverValues';
@@ -1365,6 +1365,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     params.get('packs') === 'demo',
     () => cockpit.handlers.cockpit_layouts_get().doc,
     params.get('packs') === 'damaged',
+    () => (params.get('private') === 'content' ? (pluginSample()?.documents ?? []) : []),
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts

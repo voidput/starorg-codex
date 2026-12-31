@@ -38,6 +38,8 @@ struct Running {
     done: Mutex<Receiver<()>>,
     /// It holds `log`.
     reads_log: bool,
+    /// The keys of the switches a private package brings.
+    own: Vec<String>,
     /// The switches it was last started with.
     options: Mutex<BTreeMap<String, bool>>,
 }
@@ -94,9 +96,9 @@ impl SlotPlugin {
         }
     }
 
-    /// The plugin's switches: the `bool` settings of the slot's own manifest and nothing else,
-    /// with the saved value or the default.
-    pub(super) fn switches(&self, stub: &Manifest) -> BTreeMap<String, bool> {
+    /// The plugin's switches: the `bool` settings of the slot's own manifest, and `own`, those of
+    /// a private package. With the saved value or the default, which is off for `own`.
+    pub(super) fn switches(&self, stub: &Manifest, own: &[String]) -> BTreeMap<String, bool> {
         let switches = stub.settings.iter().filter(|f| f.ty == SettingType::Bool);
         switches
             .take(MAX_OPTIONS)
@@ -106,7 +108,40 @@ impl SlotPlugin {
                 let default = f.default == SettingValue::Bool(true);
                 (f.key.clone(), saved.unwrap_or(default))
             })
+            .chain(own.iter().map(|key| (key.clone(), self.own_switch(key))))
             .collect()
+    }
+
+    /// A switch that a private package brings.
+    pub fn own_switch(&self, key: &str) -> bool {
+        let saved = self.options.as_ref();
+        saved.and_then(|o| o.get(self.slot.id, key)) == Some(true)
+    }
+
+    /// The user changes one of those. The caller knows that the package has it.
+    pub fn set_own_switch(&self, key: &str, on: bool) -> Result<(), String> {
+        let options = self.options.as_ref();
+        options
+            .ok_or("this app keeps no plugin options")?
+            .set(self.slot.id, key, on)?;
+        self.option_changed();
+        Ok(())
+    }
+
+    /// Switches off what an earlier package brought and `own`, the one that is there now, does
+    /// not: a switch of the same name in a later one starts off.
+    pub fn forget_other_switches(&self, own: &[String]) -> Result<(), String> {
+        let (Some(options), Ok(stub)) = (&self.options, Manifest::parse(self.slot.stub)) else {
+            return Ok(());
+        };
+        for key in options.keys(self.slot.id) {
+            let known =
+                key == SWITCH || stub.settings.iter().any(|f| f.key == key) || own.contains(&key);
+            if !known && options.get(self.slot.id, &key) == Some(true) {
+                options.set(self.slot.id, &key, false)?;
+            }
+        }
+        Ok(())
     }
 
     /// Its switches as they are for a plugin that was never here.
@@ -123,7 +158,7 @@ impl SlotPlugin {
                 options.set(self.slot.id, &f.key, default)?;
             }
         }
-        Ok(())
+        self.forget_other_switches(&[])
     }
 
     /// Is nothing of it left: no thread, no code, no memory? Waits up to `longest` for it.
@@ -235,7 +270,11 @@ impl Plugin for SlotPlugin {
         let granted = Granted::parse(&grants).map_err(refused)?;
 
         let signs_in = granted.has("sign_in") || granted.has("secrets");
-        let checked = if signs_in || granted.data().is_some() || granted.value_count().is_some() {
+        let checked = if self.slot.is_private()
+            || signs_in
+            || granted.data().is_some()
+            || granted.value_count().is_some()
+        {
             Some(self.packages.check(self.slot, &stub).map_err(failed)?)
         } else {
             None
@@ -250,9 +289,11 @@ impl Plugin for SlotPlugin {
             _ => None,
         };
         let sign_in = checked.as_ref().and_then(|c| c.sign_in().cloned());
+        let slug = checked.as_ref().and_then(|c| c.slug());
+        let own = (checked.as_ref()).map_or_else(Vec::new, |c| c.switches());
         let values = checked.map(|c| c.values().to_vec()).unwrap_or_default();
 
-        let switches = self.switches(&stub);
+        let switches = self.switches(&stub, &own);
         let load = {
             let (packages, slot) = (self.packages.clone(), self.slot);
             move || packages.load(slot, &stub)
@@ -270,6 +311,7 @@ impl Plugin for SlotPlugin {
                 changed: Arc::new(move || changed.report(Report::PageChanged)),
                 data,
                 values,
+                slug,
                 sign_in,
             }
         };
@@ -306,6 +348,7 @@ impl Plugin for SlotPlugin {
             status,
             done: Mutex::new(done),
             reads_log,
+            own,
             options: Mutex::new(switches),
         }));
         Ok(())
@@ -337,7 +380,7 @@ impl Plugin for SlotPlugin {
         let (Some(r), Ok(stub)) = (running.as_ref(), Manifest::parse(self.slot.stub)) else {
             return;
         };
-        let now = self.switches(&stub);
+        let now = self.switches(&stub, &r.own);
         let mut given = lock(&r.options);
         if *given != now {
             r.control.set_options(now.clone());

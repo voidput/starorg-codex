@@ -112,7 +112,9 @@ const SHARED: Record<string, string> = {
   session: 'your play session',
   help: 'the calls for help you send',
 };
-const CONTENT: Record<string, string> = { looks: 'themes', panels: 'widgets', mfds: 'layouts' };
+const CONTENT: Record<string, string> = { looks: 'themes', panels: 'widgets', mfds: 'layouts', overlays: 'overlay templates' };
+/** One document of a review, by its kind. */
+export const CONTENT_ONE: Record<string, string> = { looks: 'theme', panels: 'widget', mfds: 'layout', overlays: 'overlay template' };
 
 const words = (names: string, of: Record<string, string>): string => names.split('+').map((n) => of[n] ?? n).join(', ');
 

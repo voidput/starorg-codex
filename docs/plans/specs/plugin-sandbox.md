@@ -36,7 +36,8 @@ sharing, the lock after a final close, who reads the room id, the gate on the se
 phases. Research items were not repeated. **Amended on 2026-12-29** (section 22): several
 plugins, grants for the log stream, named hosts, storage and signals, and install from a file;
 the older rules it replaces are listed in 22.1. **Amended on 2026-12-30** (22.15): private
-plugins, signed with a key the user added, and two additions to api `"1"`. Not yet on `main`:
+plugins, signed with a key the user added, and two additions to api `"1"`; and 22.15.12: overlay
+templates, and content, live values and options for private plugins. Not yet on `main`:
 the Need help key's reasons (`local/2.3`: `8a4652ab`, `fb990152`, `dce96ed4`), which add a closed
 list of seven host-worded reasons and are host code in the slot.
 
@@ -2705,7 +2706,7 @@ format, no new reader in the window, no drawing language.** A layout is a `mfd` 
 
 | What | Rule |
 |---|---|
-| In the package | `content/looks/<name>.json`, `content/panels/<name>.json`, `content/mfds/<name>.json`. `<name>`: `a-z 0-9 -`, 1 to 40, starts with a letter or digit, no Windows device name. At most 24 documents (p), each UTF-8 JSON holding one object of at most 256 KiB (the packs' cap), 2 MiB together (p). Anything else under `content/` refuses the package. Not accepted: overlays, sounds, bars, icons, fonts, images, markup, script, a URL |
+| In the package | `content/looks/<name>.json`, `content/panels/<name>.json`, `content/mfds/<name>.json`, and since 22.15.12 `content/overlays/<name>.json`. `<name>`: `a-z 0-9 -`, 1 to 40, starts with a letter or digit, no Windows device name. At most 24 documents (p), each UTF-8 JSON holding one object of at most 256 KiB (the packs' cap), 2 MiB together (p). Anything else under `content/` refuses the package. Not accepted: sounds, bars, icons, fonts, images, markup, script, a URL |
 | Package limits | `MAX_FILES` 16 becomes 32; `MAX_UNPACKED` 5 MiB becomes 8 MiB; `MAX_PACKED` stays 8 MiB |
 | Manifest | `[capabilities] content = ["looks", "panels", "mfds"]`: the kinds the package brings. A folder without its kind, or a kind without a file, refuses the package. The ceiling of the row says which kinds the id may bring |
 | Signed | the documents are members of the signed package, so they change only with a version, through the update review |
@@ -2993,7 +2994,8 @@ prefix `tools.starorg.` belongs to this app's own plugins.
 | `log = "raw"` | Never for a private plugin; `redacted` at most |
 | A PC without a system keyring | No private plugins there |
 | Removing a key | Uninstalls what it signed; whether the saved data stays is asked |
-| Words from the package | None are shown. The user's name for the key and the package's own id are |
+| Words from the package | None are shown as the app's. The user's name for the key and the package's own id are; since 22.15.12 also the names of its content and the labels of its options, marked as its own |
+| Cockpit content and live values | Yes: themes, widgets, screen and overlay templates, and widgets with the plugin's own data (22.15.12) |
 | The same version with other bytes | Allowed, as an update with a full review |
 | The way back from a sign-in, and the form of the exchange | Declared in the manifest (22.15.8) |
 | Microsoft Store build | Off, by a constant |
@@ -3091,7 +3093,9 @@ read. Then the **private maximum** stands where a slot's ceiling stands
 | `sign_in`, `secrets` | yes, at one of its own hosts (22.15.8), or it is not installed; `token` only |
 | memory, module | 16 MiB, 1 MiB |
 | bytes sent a day | 16 MiB (proposal: no use is measured) |
-| everything else | never: `raw`, `user_origin`, `shared`, `team`, `values`, `content`, more `memory`, `signals`, `actions`, `hid`, `publish`, `screen`, `frames`, `trusted`, another signal source |
+| `content`, `values` | every kind; up to 32; the limits of 22.10 and 22.11 (22.15.12) |
+| `[settings]` | up to 8 `bool`, default off (22.15.12) |
+| everything else | never: `raw`, `user_origin`, `shared`, `team`, more `memory`, `signals`, `actions`, `hid`, `publish`, `screen`, `frames`, `trusted`, another signal source |
 
 A new capability is refused until somebody adds it here: the function names every field.
 
@@ -3143,7 +3147,7 @@ commands refuse, and neither `private.toml` nor the keyring is read.
   its 5 s look, on a thread of its own, and tells a change once. `game_running` is absent when it is
   not known (no folder of the game is set).
 - **Its switches.** `start.options`: every bool setting of the row's stub (at most 16) and its
-  value now, never one a package declares by itself. A change ends the instance with `stop
+  value now, and since 22.15.12 those a private package declares. A change ends the instance with `stop
   settings_change` and a fresh one gets the new values. The private rows have one: **Sharing**,
   off at first. It tells the plugin what the user wants; what holds a plugin back is its grants
   and its own switch.
@@ -3159,7 +3163,7 @@ commands refuse, and neither `private.toml` nor the keyring is read.
 | A plugin starts a sign-in, or keeps something else as one | One press of Connect opens the browser once, within 2 minutes; `secret_set` takes only what stands in the answer of this sign-in |
 | Another program on the PC takes the way back from the browser | The port is random and closed after one answer; path and state must be right; the code is worth nothing without the verifier, which only the plugin has |
 | A private id, host or key name gets out | The alias of 22.15.1; no request for the official list names a slot |
-| A private plugin passes as StarOrg's | No word of the package is shown; third party; its id cannot begin with `tools.starorg.` |
+| A private plugin passes as StarOrg's | No word of the package is shown as the app's (content and options are under its place's name, 22.15.12); third party; its id cannot begin with `tools.starorg.` |
 | One private plugin reads another's data | Files, counts and secrets hang on the slot's id; a slot with kept data is not free |
 | A damaged list is used to get rid of the floor | Starting anew keeps the rows it can still read. A list that is truly gone takes its floors with it; its plugins are uninstalled then |
 
@@ -3259,6 +3263,7 @@ relay adapter (S9c) can use them with its own address.
 | `secret_set_only_from_the_exchange_answer`, `secrets_are_per_slot_and_host`, `no_secret_in_debug_or_audit` | |
 | `sign_out_works_with_the_plugin_stopped`, `disconnect_deletes_the_sign_in_whatever_the_plugin_does`, `uninstall_and_key_removal_delete_secrets` | with a keyring that refuses, too |
 | `a_sign_in_without_a_host_is_not_installed`, `a_named_sign_in_is_said_with_its_host` | the review |
+| `private_content_values_and_options`, `a_private_package_brings_content_values_and_options`, `a_private_package_of_content_alone`, `ids_of_private_content_and_values_are_the_plugins_own`, `options_of_a_private_plugin`, `overlay_templates_of_an_official_plugin`, `a_value_says_how_long_it_counts`; `designerpackitems.test.ts`, `designerpluginvalues.test.ts` | 22.15.12 |
 | `game_stop_is_told_once`, `start_says_whether_the_game_runs`, `an_option_change_restarts_with_the_new_value`, `options_hold_only_declared_keys` | 22.15.6 |
 
 #### 22.15.11 The page, the tools and the sample
@@ -3291,12 +3296,54 @@ takes. Packing and checking is `app/src-tauri/examples/private-plugin.rs`: the a
 no keyring and no settings.
 
 **The sample**, `examples/private-plugin`: WebAssembly text with `log = "events"` and 4 KiB of
-storage. It counts what happens in the game. It has **no cockpit panel and no live value**: the
-private maximum has neither `content` nor `values` (22.15.3). What shows is its state word on its
-row and the size of what it saved.
+storage. It counts what happens in the game and shows the count as a live value (`events`) in its own
+widget. It brings one theme, one widget, one screen, one overlay template and one option (22.15.12).
 
 | Test | Shows |
 |---|---|
 | `the_sample_plugin_installs_and_counts` | key, review, install, switch, option, events of a real log reader, storage across a restart |
-| `the_packed_sample_installs_and_counts` (needs `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_PUB`) | the same for a zip of the packer, so for a signature of the Tauri CLI |
+| `the_packed_sample_installs_and_counts` (needs `STARORG_SAMPLE_ZIP`, `STARORG_SAMPLE_NEWER`, `STARORG_SAMPLE_PUB`) | the same for a zip of the packer, so for a signature of the Tauri CLI |
 | `app/tests/pluginpackages.test.ts` | words for every state and grant, the groups, the mock |
+
+#### 22.15.12 Content, live values and options (amendment of 2026-12-30, second)
+
+The owner: a private plugin must be able to bring widgets, themes and templates for screens and
+overlays, and widgets that show the plugin's own data.
+
+- **Content** is 22.10 unchanged, with a fourth kind for every sandboxed plugin: `overlays`. The
+  document is an overlay's share file with its own panels and look inside. It is read by the same
+  importer with `keepDangerous: false`, listed in the overlay designer under "Plugin: <name>", and used
+  only as a copy. Nothing serves a plugin's document to a stream or the game overlay: both read the
+  player's own designs. A package of content alone has no code, for private plugins too.
+- **Ids of a private package** (documents, values) are made from its own id, not from its slot: they
+  are the same in the other slot and after a reinstall, and two plugins cannot have the same. The own
+  id itself is in none of them.
+- **Its values** have the slug `p` + 16 hex digits of SHA-256 over the own id. An author cannot know
+  that easily, so a document says `plugin.self.<name>`, and the host writes the real name while it
+  hands the document out. `self` is no slug. This holds for official packages as well.
+- **`stale_after`** (1 to 86400 s, optional, api `"1"`): older than that, a value is not in the
+  answer, and the window is told so.
+- **In words.** Off, stopped or held: "Plugin is off". Too old: "Value is too old". These two replace
+  the N/A of 22.11. The rest stays: "Not shown here", "Plugin not installed", no data yet.
+- **Options.** A private manifest may have up to 8 `[settings.<key>]` of type `bool`, default `false`,
+  with a label and a help text without hidden characters. `enabled` and `sharing` are taken. They
+  are beside Sharing, marked as the plugin's own words; `start.options` has them; a change restarts
+  the plugin. An update keeps those that are still declared and forgets the others; an uninstall
+  turns all off. A package without code has none. A private package's option is never "experimental"
+  or a choice.
+- **Mock:** `&plugins=private&private=content` with the sample's files put in by
+  `app/scripts/render-plugin-content.cjs`, which renders and checks the page, the review and the lists.
+- **The review** has a line for each: how many of each kind of content, how many values, how many
+  options, and the names of new, changed and gone items.
+
+| Threat | What stands against it |
+|---|---|
+| A template's button does something dangerous under a harmless label | Taken out by the importer, also in `press` of an indicator, on tap and on hold; the review lists what each button really does; the gate asks again at the press |
+| A template goes on air by itself | Only the player's own designs are served; a template must be copied first |
+| A value carries a player's name to a stream, a phone or another program | A plugin's values are in one answer only, for this PC's own windows (`nothing_that_sends_names_the_plugin_values`, `plugin_values_are_on_no_bus_and_in_no_other_answer`). **Not covered:** the user captures the app's own window |
+| A value passes as a reading of the game, or acts | 22.11: its own names, "from Private plugin 1" on the panel, refused in every rule |
+| An old or missing number is taken as true | The four texts above; never 0 and never the last value |
+| A text value or a name hides or forges something | Cleaned and cut by the packs' rule, drawn as text; no markup |
+| An item takes the id of a built-in, a pack, another plugin or the player's | Ids are the host's; a taken one is left out there and refused again in the designer; the player's own wins |
+| An option's label talks the user into something | Under "The plugin's own switches. The words are its maker's."; it gives the plugin no grant |
+| The own id leaks through a shared design | A shared design has the hash only. **Not covered:** who guesses the id can check the guess |
