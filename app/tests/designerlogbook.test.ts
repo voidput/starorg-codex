@@ -101,6 +101,7 @@ test('the list fits its box: larger with room, least important rows out first, a
   const v = view('steps') as Extract<LogView, { t: 'list' }>;
   const big = logFit(v, { w: 900, h: 500, px: 16 });
   assert.ok(big.px > 16 && big.rows.length === 3 && big.more === null);
+  assert.ok(big.spread > 0 && big.spread <= 1, 'the rest of the height is between the rows');
   const small = logFit(v, { w: 300, h: 60, px: 14 });
   assert.ok(small.px >= 11 && small.rows.length < 3);
   assert.equal(small.rows[0]!.mark, 'now');
@@ -122,4 +123,13 @@ test('titles and history stay in the windows of the PC', () => {
   const p = parsePanel({ format: 'starorg-codex-panel', version: 1, name: 'x', size: { default: [8, 4], min: [4, 2], max: [16, 8] }, elements: [{ kind: 'logbook', at: [0, 0, 24, 24], of: 'steps' }] });
   assert.ok(p.ok, JSON.stringify(p));
   assert.match(JSON.stringify(surfaceReport(p.panel)), /logbook/i);
+});
+
+test('a long name takes a second line where the height has one, those that matter most first', () => {
+  const row = (name: string, keep: number) => ({ mark: null, name, cells: ['1 of 3'], tone: undefined, keep });
+  const v = { t: 'list', title: null, sum: null, head: null, rows: [row('A contract with quite a long name', 2), row('Another one with quite a long name', 1)] } as unknown as Parameters<typeof logFit>[0];
+  const lines = (h: number) => logFit(v, { w: 220, h, px: 11 }).rows.map((r) => r.lines);
+  assert.deepEqual(lines(40), [1, 1]);
+  assert.deepEqual(lines(52), [1, 2]);
+  assert.deepEqual(lines(90), [2, 2]);
 });

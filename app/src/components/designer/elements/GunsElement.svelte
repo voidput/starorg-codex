@@ -10,11 +10,11 @@
   import { GUN_SLOTS, gunsFit, gunsOf } from '@/lib/designer/guns';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, values, labelPx = 14 }: { el: GunsEl; values: TelemetrySignals | null; labelPx?: number } = $props();
+  let { el, values, labelPx = 14, wide = 1 }: { el: GunsEl; values: TelemetrySignals | null; labelPx?: number; wide?: number } = $props();
   let w = $state(0);
   let h = $state(0);
   const guns = $derived(gunsOf(values));
-  const fit = $derived(guns.t === 'list' ? gunsFit({ w, h, px: labelPx, rows: guns.rows, total: guns.total, max: Math.min(el.rows ?? GUN_SLOTS, GUN_SLOTS) }) : null);
+  const fit = $derived(guns.t === 'list' ? gunsFit({ w, h, px: labelPx, rows: guns.rows, total: guns.total, max: Math.min(el.rows ?? GUN_SLOTS, GUN_SLOTS), large: el.size === 'xl', wide }) : null);
 </script>
 
 <div class="cp-guns" bind:clientWidth={w} bind:clientHeight={h}>
@@ -23,7 +23,7 @@
   {:else if guns.t === 'none' || !fit}
     <span class="cp-list-empty">No guns reported</span>
   {:else}
-    <ul data-columns={fit.columns} style:font-size="{fit.px}px">
+    <ul data-columns={fit.columns} data-spread={el.size === 'xl' || undefined} style:font-size="{fit.px}px">
       {#each guns.rows.slice(0, fit.shown) as g, i (i)}
         <li data-tone={g.tone}><span class="cp-gun-name">{g.n > 1 ? `${g.n}× ` : ''}{g.name}</span><b>{g.word}</b></li>
       {/each}

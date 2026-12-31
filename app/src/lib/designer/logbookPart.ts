@@ -177,9 +177,12 @@ export function cooldownWord(c: Pick<LogCooldown, 'earliest' | 'latest'>, now: n
 function cooldownsOf(log: Logbook, now: number, names: boolean): LogView {
   const all = log.cooldowns ?? [];
   if (!all.length) return words('No cooldown running');
+  // The next one: by its firm time where one is known, else by the estimate, which says so.
+  const firm = all.map((c) => c.latest).filter((t): t is number => t !== null && t > now);
+  const likely = all.map((c) => c.earliest).filter((t): t is number => t !== null && t > now);
   return {
     t: 'list',
-    title: null,
+    title: firm.length ? `Next ready in ${clockLeft(Math.min(...firm) - now)}` : likely.length ? `Next ready in about ${span(minutes(Math.min(...likely) - now))}` : null,
     sum: null,
     head: null,
     rows: all.map((c, i) => {
@@ -289,64 +292,75 @@ const MARK_EM = 1.9;
 /** A name needs this much beside its columns before one of those goes. */
 const NAME_EM = 9;
 const GROW = 2;
-/** Beyond this a line of a wide panel is no longer read across at once. */
-export const LOG_MAX_EM = 46;
+/** What is left of the height goes between the rows, up to this much each. */
+const SPREAD_EM = 1;
 
 export interface LogFit {
   px: number;
-  /** The rows drawn, in the list's own order. */
-  rows: LogRow[];
+  /** The rows drawn, in the list's own order, and the lines each name may take. */
+  rows: (LogRow & { lines: 1 | 2 })[];
   /** The columns after the name that are drawn. */
   cols: number;
-  /** Lines a name may take. */
-  lines: 1 | 2;
+  /** Lines the title may take. */
+  title: 1 | 2;
   head: boolean;
+  /** Room between two rows beyond their own, em. */
+  spread: number;
   /** Rows left out, in words. */
   more: string | null;
 }
 
 /**
  * How much of a list a box holds: the look's own size, larger with room to spare (up to twice),
- * down to 11 px; the last columns go before a name has no room. Too many rows: the ones that
- * matter least go, and the last line says how many.
+ * down to 11 px; the last columns go before a name has no room. A long name takes a second line
+ * wherever the height has one, those that matter most first, and is cut only after that. Too many
+ * rows: the ones that matter least go, and the last line says how many.
  */
 export function logFit(v: Extract<LogView, { t: 'list' }>, o: { w: number; h: number; px: number; wide?: number; max?: number }): LogFit {
   const wide = o.wide ?? 1;
-  const n = v.rows[0]?.cells.length ?? 0;
-  const colEm = (i: number) => textWidth(Math.max((v.head?.[i + 1]?.length ?? 0) * 0.85, ...v.rows.map((r) => (r.cells[i] ?? '-').length)), 1) * wide + GAP_EM;
+  const em1 = (chars: number) => textWidth(chars, 1) * wide;
+  const colEm = (i: number) => em1(Math.max((v.head?.[i + 1]?.length ?? 0) * 0.85, ...v.rows.map((r) => (r.cells[i] ?? '-').length))) + GAP_EM;
   const mark = v.rows.some((r) => r.mark) ? MARK_EM : 0;
-  const longest = Math.max(1, ...v.rows.map((r) => textWidth(r.name.length, 1) * wide));
+  const names = v.rows.map((r) => em1(r.name.length));
+  const longest = Math.max(1, ...names);
   const em = (cols: number) => Array.from({ length: cols }, (_, i) => colEm(i)).reduce((a, b) => a + b, 0) + mark;
   const floor = Math.min(o.px, MIN_WORD_PX);
-  let cols = n;
+  let cols = v.rows[0]?.cells.length ?? 0;
   while (cols > 1 && (em(cols) + Math.min(NAME_EM * wide, longest)) * floor > o.w) cols--;
   const limit = Math.max(1, Math.min(v.rows.length, o.max ?? MAX_LOG_ROWS));
-  const title = v.title !== null || v.sum !== null;
-  const lead = (px: number, head: boolean) => ((title ? LINE + ROW_PAD : 0) + (head ? LINE * 0.85 : 0)) * px;
-  const byWidth = (names: number) => o.w / (em(cols) + names);
-  const rowPx = (px: number, lines: number) => (LINE * lines + ROW_PAD) * px;
-  const base = Math.max(floor, Math.min(o.px, byWidth(Math.min(NAME_EM * wide, longest))));
-  const twoAt = (px: number) => (em(cols) + longest) * px > o.w;
+  const byKeep = [...v.rows.keys()].sort((a, b) => v.rows[a]!.keep - v.rows[b]!.keep || a - b);
+  const titled = v.title !== null || v.sum !== null;
+  const titleRoom = (px: number) => o.w - (v.sum ? (em1(v.sum.length) + GAP_EM) * px : 0);
+  const titleLong = (px: number) => v.title !== null && em1(v.title.length) * px > titleRoom(px);
+  const nameRoom = (px: number) => o.w - em(cols) * px;
+  const long = (i: number, px: number) => names[i]! * px > nameRoom(px);
+  /** Words break where they do: two lines hold a little less than twice one. */
+  const over = (i: number, px: number) => names[i]! * px > nameRoom(px) * 2 - 2 * px;
+  const lead = (px: number, head: boolean) => ((titled ? LINE + ROW_PAD : 0) + (head ? LINE * 0.85 : 0)) * px;
+  const one = (px: number) => (LINE + ROW_PAD) * px;
+  const base = Math.max(floor, Math.min(o.px, o.w / (em(cols) + Math.min(NAME_EM * wide, longest))));
   // The names of the columns go first where the box is low.
-  const head = !!v.head && o.h >= lead(base, true) + rowPx(base, 1) * Math.min(3, limit);
-  const holds = (px: number, lines: number) => Math.floor((o.h - lead(px, head)) / rowPx(px, lines));
-  const shown = Math.max(1, Math.min(limit, holds(base, 1)));
-  const cut = shown < limit;
-  const count = cut ? Math.max(1, shown - 1) : limit;
+  const head = !!v.head && o.h >= lead(base, true) + one(base) * Math.min(3, limit);
+  const shown = byKeep.slice(0, limit);
+  const second = (px: number) => shown.filter((i) => long(i, px)).length + (titleLong(px) ? 1 : 0);
+  /** Every row whole at `px`, the title too. */
+  const whole = (px: number) => !shown.some((i) => over(i, px)) && lead(px, head) + one(px) * limit + second(px) * LINE * px <= o.h;
   let px = base;
-  if (!cut) {
-    // Every row is there: larger, as long as whole names (over two lines where that is what fits) allow it.
-    for (let t = Math.floor(base); t <= o.px * GROW; t++) {
-      const lines = twoAt(t) ? 2 : 1;
-      if (holds(t, lines) < limit || (em(cols) + longest / lines + (lines > 1 ? 2 : 0)) * t > o.w) break;
-      px = Math.max(px, t);
-    }
-  }
-  const lines: 1 | 2 = twoAt(px) && holds(px, 2) >= limit ? 2 : 1;
-  const kept = new Set([...v.rows.keys()].sort((a, b) => v.rows[a]!.keep - v.rows[b]!.keep || a - b).slice(0, count));
+  // Larger, but never so that a line breaks which did not.
+  if (whole(base)) for (let t = Math.floor(base) + 1; t <= o.px * GROW && whole(t) && second(t) <= second(base); t++) px = t;
+  // Not whole at the usual size: a smaller one that holds it comes before a cut name.
+  else for (let t = base; t >= floor; t -= 0.5) if (whole(t)) { px = t; break; }
+  const room = Math.max(1, Math.floor((o.h - lead(px, head)) / one(px)));
+  const count = room >= limit ? limit : Math.max(1, room - 1);
+  const kept = new Set(byKeep.slice(0, count));
   const left = v.rows.filter((_, i) => !kept.has(i));
+  let spare = o.h - lead(px, head) - one(px) * (count + (left.length ? 1 : 0));
+  const take = (need: boolean): 1 | 2 => (need && spare >= LINE * px ? ((spare -= LINE * px), 2) : 1);
+  const lines = new Map(byKeep.slice(0, count).map((i) => [i, take(long(i, px))] as const));
+  const title = take(titleLong(px));
   const more = !left.length ? null : left.every((r) => r.mark === 'done' && r.keep === STEP_WORD.done.keep) ? `+${left.length} done` : `+${left.length} more`;
-  return { px: Math.round(px * 10) / 10, rows: v.rows.filter((_, i) => kept.has(i)), cols, lines, head, more: cut || left.length ? more : null };
+  const spread = Math.max(0, Math.min(SPREAD_EM, Math.floor((spare / px / (count + 1)) * 100) / 100));
+  return { spread, px: Math.round(px * 10) / 10, rows: v.rows.flatMap((r, i) => (kept.has(i) ? [{ ...r, lines: lines.get(i)! }] : [])), cols, title, head, more };
 }
 
 // ---- The host -------------------------------------------------------------------------------
@@ -386,7 +400,7 @@ export function sampleLog(now: number): Logbook {
     started: now - 130 * MIN,
     cooldowns: [
       { title: 'Courier run', earliest: now - 9 * MIN, latest: now - 2 * MIN },
-      { title: 'Salvage job', earliest: now - 3 * MIN, latest: now + 6 * MIN },
+      { title: 'Salvage job', earliest: now - 3 * MIN, latest: now + 4 * MIN + 41_000 },
       { title: 'Bounty, medium', earliest: now + 12 * MIN, latest: now + 19 * MIN },
       { title: 'Direct haul, small', earliest: now + 31 * MIN, latest: null },
     ],

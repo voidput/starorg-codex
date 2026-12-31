@@ -100,8 +100,24 @@ function gunsReady(at: Rect, ready: Rect, fitted: Rect): StackEl {
     else: figures(),
   };
 }
-/** Ready of fitted over or beside every gun by its name. Heat and ammunition are not in the game's data. */
-const GUN_RACK_DOWN: { elements: Element[] } = { elements: [gunsReady([0, 0, 24, 7], [0, 0, 12, 7], [12, 0, 12, 7]), { kind: 'guns', size: 'l', at: [0, 8, 24, 16] }] };
+/**
+ * Every gun by its name, as large as the room allows, and one small "3 of 4" for the lot. Heat and
+ * ammunition are not in the game's data.
+ */
+function gunCount(at: Rect, style: 'ring' | 'bar'): StackEl {
+  const el = (tones?: ToneRule[]): Element => ({ kind: 'progress', at, signal: 'ship.guns.ready', goal_signal: 'ship.guns.total', label: 'Ready', style, ...(tones ? { tones } : {}) });
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { signal: 'ship.guns.total', is: 0 }, elements: [{ kind: 'readout', at, signal: 'ship.guns.total', label: 'Guns fitted', format: 'int', tones: [{ is: 0, tone: 'dim' }] }] },
+      // NAV mode puts the guns away: nothing is wrong.
+      { when: { signal: 'control.master_mode', is: 'NAV' }, elements: [el([{ above: -1, tone: 'dim' }])] },
+    ],
+    else: [el([{ is: 0, tone: 'danger' }])],
+  };
+}
+const gunNames = (at: Rect): Element => ({ kind: 'guns', size: 'xl', at });
 type Setting = Omit<ReadoutEl, 'at'>;
 const WEAPONS: Setting = { kind: 'readout', signal: 'control.power.weapons', label: 'Weapons', map: { ON: 'On', OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] };
 const GIMBALS: Setting = { kind: 'readout', signal: 'control.weapons.gimbals', label: 'Gimbals', map: { FREE: 'Free', LOCKED: 'Locked' } };
@@ -242,10 +258,10 @@ export default panels({
       title: 'Guns',
       size: { default: [12, 6], min: [10, 4], max: [24, 12] },
       needs: gunSeat,
-      elements: GUN_RACK_DOWN.elements,
+      elements: [gunCount([0, 0, 24, 5], 'bar'), gunNames([0, 6, 24, 18])],
       shapes: {
-        strip: { elements: [gunsReady([0, 0, 7, 24], [0, 0, 4, 24], [4, 0, 3, 24]), { kind: 'guns', size: 'l', at: [8, 0, 16, 24] }] },
-        wide: { elements: [gunsReady([0, 0, 7, 24], [0, 0, 7, 13], [0, 13, 7, 11]), { kind: 'guns', size: 'l', at: [8, 0, 16, 24] }] },
+        strip: { elements: [gunCount([0, 0, 6, 24], 'ring'), gunNames([7, 0, 17, 24])] },
+        wide: { elements: [gunCount([0, 0, 7, 24], 'ring'), gunNames([8, 0, 16, 24])] },
       },
     },
     'builtin-countermeasures': {

@@ -13,7 +13,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(var(--cols), max-content);
   column-gap: 1em;
-  max-width: 46em;
 }
 .cp-log-rows[data-marks] {
   grid-template-columns: 0.9em minmax(0, 1fr) repeat(var(--cols), max-content);
@@ -26,7 +25,7 @@
   align-items: baseline;
 }
 .cp-log-row {
-  padding-block: 0.175em;
+  padding-block: calc(0.175em + var(--spread) / 2);
   color: var(--look-text);
 }
 .cp-log-head {
@@ -54,19 +53,15 @@
   gap: 1em;
   margin: 0;
   padding-bottom: 0.35em;
-  white-space: nowrap;
   color: var(--look-muted);
-}
-.cp-log-title > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .cp-log-title > b {
   flex: none;
+  white-space: nowrap;
   color: var(--look-text);
   font-weight: 600;
 }
+.cp-log-title > span,
 .cp-log-name {
   min-width: 0;
   overflow: hidden;

@@ -360,7 +360,7 @@
           {:else if e.kind === 'list'}
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'guns'}
-            <GunsElement el={e} {values} labelPx={typeOf(e).label} />
+            <GunsElement el={e} {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'nav_strip'}
             <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'nav_radar'}

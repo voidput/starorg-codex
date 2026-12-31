@@ -135,7 +135,8 @@ asked whether to write yours over it or keep theirs.
 - **Logbook**: one list from your own log. *Steps of the followed contract* (done, now, open, failed or
   withdrawn, each with a sign and a word), *Open contracts*, *Cooldowns*, *Earlier sessions* or *Totals*.
   Ready-made panels: **Contract steps**, **Open contracts**, **Cooldowns by contract**, **Earlier sessions**
-  and **Totals**, under Missions.
+  and **Totals**, under Missions. A list grows with its panel, a long name takes two lines before it is cut,
+  and the cooldowns say on top when the next one is ready.
 
 The logbook needs "Read Game.log events" with "Missions" or "Shard history", and says which one is off.
 What it cannot know it does not guess: the game names a step only once it comes up and never says which
@@ -363,8 +364,9 @@ Best first:
 - **On foot**: your body, the air, the law and the everyday keys.
 - **Mining controls**: height, speed and the mining keys. The game sends no laser or rock data, so none is shown.
 - **Missions**: the steps of your contract, the open ones and the cooldowns by name, the session in counts, and
-  a second page with earlier sessions and totals. On a paired device: counts and times, no names.
-- **Gunner**: every gun by name with its state, your vitals and a gunner's keys. The threats area shows the
+  a second page with earlier sessions and totals. On a paired device: counts and times, no names, and the
+  rest shares the room of the lists.
+- **Gunner**: every gun by name with its state, as large as the panel allows, how many are ready, your vitals and a gunner's keys. The threats area shows the
   ship's shields and hull until something threatens it. The game sends no gun heat and no ammunition.
 - **Ground vehicle**: speed, hull, fuel, the air and the warnings.
 - **Session and server**: connection, frame rate, alerts, clocks and the law.

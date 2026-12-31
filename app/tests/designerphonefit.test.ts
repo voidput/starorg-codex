@@ -291,7 +291,7 @@ test('measured: the built-in designs\' own upright pages, which the browser draw
       for (const m of f.misfits) flags.push(`${b.design.id} ${pg.id} ${m.id} ${m.at.join(',')} ${m.fit.by}`);
     }
   }
-  assert.equal(placed, 211);
+  assert.equal(placed, 213);
   // None: Navigation's Aboard page had Quantum at 10 by 4 under its page tabs, where a jump's last line is too small; it has five rows now.
   assert.deepEqual(flags, []);
 });

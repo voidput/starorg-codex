@@ -80,3 +80,11 @@ test('the classic cockpit: equal guns as one with their number, the rest counted
   assert.deepEqual(gunGroups([g('A'), g('A'), g('B'), g('A', 'off'), g('')], 3), { groups: [{ name: 'A', state: 'ready', n: 2 }, { name: 'B', state: 'ready', n: 1 }, { name: 'A', state: 'off', n: 1 }], more: 1 });
   assert.deepEqual(gunGroups([], 3), { groups: [], more: 0 });
 });
+
+test('size xl: one to eight guns are all listed, as large as the box allows', () => {
+  const at = (k: number, wide = 1) => gunsFit({ w: 560, h: 420, px: 16, rows: Array.from({ length: k }, (_, i) => ({ name: `Mock Mantis ${i}`, n: 1, word: 'Ready' })), total: k, max: 8, large: true, wide });
+  for (let k = 1; k <= 8; k++) assert.deepEqual([at(k).shown, at(k).more], [k, 0], String(k));
+  assert.ok(at(1).px > 16 * 1.6 && at(1).px <= 16 * 3);
+  assert.ok(at(8).px > 16 && at(8).px <= at(1).px);
+  assert.ok(at(1, 1.4).px < at(1).px, 'a wide face: smaller, not cut');
+});

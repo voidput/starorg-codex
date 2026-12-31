@@ -28,9 +28,9 @@
     <span class="cp-list-empty">{v.text}</span>
   {:else if fit}
     <span class="cp-sr">{spokenLog(v)}</span>
-    <div class="cp-log-rows" style:font-size="{fit.px}px" style:--cols={fit.cols} style:--lines={fit.lines} data-marks={v.rows.some((r) => r.mark) || undefined} aria-hidden="true">
+    <div class="cp-log-rows" style:font-size="{fit.px}px" style:--cols={fit.cols} style:--spread="{fit.spread}em" data-marks={v.rows.some((r) => r.mark) || undefined} aria-hidden="true">
       {#if v.title || v.sum}
-        <p class="cp-log-title"><span>{v.title}</span>{#if v.sum}<b>{v.sum}</b>{/if}</p>
+        <p class="cp-log-title" style:--lines={fit.title}><span>{v.title}</span>{#if v.sum}<b>{v.sum}</b>{/if}</p>
       {/if}
       {#if fit.head && v.head}
         <div class="cp-log-head">
@@ -38,7 +38,7 @@
         </div>
       {/if}
       {#each fit.rows as r, i (i)}
-        <div class="cp-log-row" data-mark={r.mark} data-tone={r.tone}>
+        <div class="cp-log-row" data-mark={r.mark} data-tone={r.tone} style:--lines={r.lines}>
           {#if r.mark}
             <svg class="cp-log-mark" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
               {#if r.mark === 'done'}<path d="M2 6.5 5 9.5 10 3" />

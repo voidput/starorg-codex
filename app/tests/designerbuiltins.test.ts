@@ -117,11 +117,11 @@ test('designs: unique ids, names and places in the list', () => {
   assert.equal(by((b) => b.order), BUILTIN_DESIGNS.length);
 });
 
-test("this PC's own values: only in the designs for its screens, never in the arrangement an upright phone uses", () => {
+test("this PC's own values: only in the designs for its screens; where the player is, never in the arrangement an upright phone uses", () => {
   const with_ = BUILTIN_DESIGNS.filter((b) => b.design.pages.some((p) => p.panels.some((x) => x.panel in PC_PANELS))).map((b) => b.design.id);
   assert.deepEqual(with_.sort(), [...PC_DESIGNS].sort());
   for (const b of BUILTIN_DESIGNS) for (const p of b.design.pages) {
-    const own = p.panels.filter((x) => x.panel in PC_PANELS).map((x) => x.id);
+    const own = p.panels.filter((x) => (PC_PANELS[x.panel] ?? []).length > 0).map((x) => x.id);
     assert.ok(!(p.forms.tall ?? []).some((it) => own.includes(it.p)), `${b.design.id} ${p.id}`);
   }
   assert.deepEqual(BUILTIN_OVERLAYS.filter((o) => JSON.stringify(o).includes('pc.') || Object.keys(PC_PANELS).some((id) => JSON.stringify(o).includes(id))), []);
@@ -228,4 +228,11 @@ test('seventeen makers: each gives a look that passes, and ships find theirs', (
     assert.deepEqual(checkLook(makerLook(id, 1, 'n', { shape, type, effects, frame, variants }).look), [], id);
   }
   for (const [cls, want] of [['AEGS_Synthetic', 'aegis'], ['CRUS_Synthetic', 'crusader'], ['XNAA_Synthetic', 'aopoa'], ['CNOU_Synthetic', 'consolidated'], ['GRIN_Synthetic', 'greycat'], ['TMBL_Synthetic', 'other'], ['', null]] as const) assert.equal(lookMakerOf(cls), want, cls);
+});
+
+test('the Missions page on a paired phone: the contract and the session share the room of the lists', () => {
+  const page = BUILTIN_DESIGNS.find((b) => b.design.id === 'builtin-design-missions')!.design.pages[0]!;
+  const to = pageWithout(page, (ref) => isPcOnly(BUILTIN_PANELS[ref]!));
+  assert.deepEqual(to.forms.tall!.map((i) => [i.p, i.y, i.h]), [['tracker', 0, 5], ['session', 5, 7]]);
+  assert.deepEqual(to.forms.wide!.map((i) => [i.p, i.x, i.w, i.h]), [['tracker', 0, 12, 6], ['session', 0, 12, 6], ['law', 12, 12, 12]]);
 });
