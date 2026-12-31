@@ -4,7 +4,7 @@
 //
 //   node scripts/private-plugin.mjs key   <file.key> [--no-password]
 //   node scripts/private-plugin.mjs pack  <plugin folder> --key <file.key> [--out <folder>]
-//   node scripts/private-plugin.mjs check <plugin.zip> <file.key.pub>
+//   node scripts/private-plugin.mjs check <plugin.starorg or .zip> [<file.key.pub>]
 //
 // Signing is the signing command of the app's own releases (the Tauri CLI in app/node_modules).
 // Reading is the app's own reader, limits and engine (app/src-tauri/examples/private-plugin.rs),
@@ -15,7 +15,7 @@
 // "pack" it can also be in TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 // STARORG_PLUGIN_TOOL names an example that is already built, instead of asking cargo for it.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,7 @@ const cli = join(repo, 'app', 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
 const USAGE = `Usage:
   node scripts/private-plugin.mjs key   <file.key> [--no-password]
   node scripts/private-plugin.mjs pack  <plugin folder> --key <file.key> [--out <folder>]
-  node scripts/private-plugin.mjs check <plugin.zip> <file.key.pub>`;
+  node scripts/private-plugin.mjs check <plugin.starorg or .zip> [<file.key.pub>]`;
 
 class Stop extends Error {}
 const stop = (why) => {
@@ -76,7 +76,7 @@ function key(args) {
   sign(['generate', '--write-keys', path, ...(bare ? ['--password', ''] : [])]);
   if (process.platform !== 'win32') chmodSync(path, 0o600);
   console.log(`Private key  ${path}      Keep it to yourself, with a copy in a safe place.`);
-  console.log(`Public key   ${path}.pub  Its text is what you paste into StarOrg Codex.`);
+  console.log(`Public key   ${path}.pub  "pack" puts it into the plugin file.`);
 }
 
 function pack(args) {
@@ -91,7 +91,7 @@ function pack(args) {
   const keyFile = resolve(named.key);
   if (!existsSync(join(folder, 'plugin.toml'))) stop(`${folder} has no plugin.toml.`);
   if (!existsSync(keyFile)) stop(`${keyFile} is not there.`);
-  if (!existsSync(`${keyFile}.pub`)) stop(`${keyFile}.pub is not there. The check at the end needs it.`);
+  if (!existsSync(`${keyFile}.pub`)) stop(`${keyFile}.pub is not there. It goes into the plugin file.`);
   if (process.platform !== 'win32' && statSync(keyFile).mode & 0o077) console.error(`Note: other users of this PC may read ${keyFile}. "chmod 600" stops that.`);
   const out = resolve(named.out ?? '.');
   mkdirSync(out, { recursive: true });
@@ -100,21 +100,21 @@ function pack(args) {
     const [version, file] = tool(['pack', folder, work], true).trim().split(/\r?\n/);
     // The version is signed too: the app refuses a signature made for another one.
     sign(['sign', '--private-key-path', keyFile, '--app-version', version, file]);
-    const made = join(work, 'plugin.zip');
-    tool(['bundle', file, made]);
+    const made = join(work, 'plugin.starorg');
+    tool(['bundle', file, `${keyFile}.pub`, made]);
     // Only a file the app takes is handed over.
-    const zip = join(out, `${file.slice(work.length + 1).replace(/\.scplugin$/, '')}.zip`);
+    const written = join(out, `${file.slice(work.length + 1).replace(/\.scplugin$/, '')}.starorg`);
     tool(['check', made, `${keyFile}.pub`]);
-    tool(['bundle', file, zip]);
-    console.log(`Written  ${zip}`);
+    copyFileSync(made, written);
+    console.log(`Written  ${written}`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-function check([zip, pub, ...rest]) {
-  if (!zip || !pub || rest.length) stop(USAGE);
-  tool(['check', resolve(zip), resolve(pub)]);
+function check([file, pub, ...rest]) {
+  if (!file || rest.length) stop(USAGE);
+  tool(['check', resolve(file), ...(pub ? [resolve(pub)] : [])]);
 }
 
 const [what, ...args] = process.argv.slice(2);
