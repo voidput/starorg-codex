@@ -56,8 +56,10 @@ export interface DisplayModeRequest {
 
 /** One monitor (display.rs `DisplayMonitor`): rectangle in physical px, its scale factor. */
 export interface DisplayMonitor {
-  /** On Linux the model, not the connector; null when it has none. */
+  /** What saved places are matched by: on Linux the model, on Windows a device path (never shown: display.ts `monitorName`); null when it has none. */
   name: string | null;
+  /** What the player reads (monitor_models.rs); null when nothing names it. */
+  model?: string | null;
   x: number;
   y: number;
   width: number;

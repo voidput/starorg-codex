@@ -649,9 +649,9 @@ const shots = [
     await d.getByRole('button', { name: 'Save' }).click();
     await d.getByRole('alert').getByText('Give it a name.').waitFor();
     await d.getByLabel('Name').fill('Flight desk');
-    await d.getByRole('button', { name: 'Add a display' }).click();
-    await d.getByRole('button', { name: 'Add a display' }).click();
-    if (await d.getByRole('button', { name: 'Add a display' }).count()) throw new Error('a fourth display is offered');
+    for (let i = 1; i < 6; i++) await d.getByRole('button', { name: 'Add a display' }).click();
+    if (await d.getByRole('button', { name: 'Add a display' }).count()) throw new Error('a seventh display is offered');
+    for (let i = 6; i > 3; i--) await d.getByRole('button', { name: `Remove display ${i}` }).click();
     await d.getByLabel('Cockpit of display 1').selectOption({ label: 'Flight' });
     if (!(await d.getByLabel('Window of display 1').locator('option', { hasText: 'Fullscreen' }).isDisabled())) throw new Error('fullscreen without a monitor');
     await d.getByLabel('Monitor of display 1').selectOption({ index: 2 });
@@ -695,7 +695,7 @@ const shots = [
   }, '&telemetry=on'],
   ['cockpit-displays-pick', 'tele-screens', async (p) => {
     // Open puts each cockpit in a display of its own; one that is open says where and comes to the
-    // front; with all three in use Open asks which one to replace.
+    // front; "Open on…" names the monitors; with all six in use Open asks which one to replace.
     const list = p.getByRole('list', { name: 'Open displays' });
     const shows = (n) => list.getByLabel(`Cockpit on display ${n}`).evaluate((e) => e.selectedOptions[0].text);
     for (const name of ['Flight', 'Combat']) {
@@ -706,20 +706,73 @@ const shots = [
     await p.getByRole('button', { name: 'Bring Flight to the front' }).click();
     if ((await list.getByRole('listitem').count()) !== 2) throw new Error('an open cockpit opened again');
     await p.getByRole('button', { name: 'Open Landing on…' }).click();
-    await p.getByRole('menuitem', { name: /^Display 2\s*replaces Combat/ }).click();
+    await p.getByRole('menuitem', { name: /^MOCK-MAIN, 2560 x 1440\s*main monitor\s*Display 2: replaces Combat/ }).click();
     await p.getByRole('button', { name: 'Bring Landing to the front' }).waitFor();
     if ((await shows(2)) !== 'Landing') throw new Error(`display 2 shows ${await shows(2)}`);
-    await p.getByRole('button', { name: 'Open Classic pages', exact: true }).click();
-    await p.getByRole('button', { name: 'Bring Classic pages to the front' }).waitFor();
+    // The free monitor takes the next display; the ones that are open stay as they are.
+    await p.getByRole('button', { name: 'Open Ship systems on…' }).click();
+    await p.getByRole('menuitem', { name: /^MOCK-EDGE, 2560 x 720\s*below the main monitor\s*Display 3 opens here/ }).click();
+    await p.getByRole('button', { name: 'Bring Ship systems to the front' }).waitFor();
+    await list.getByText(/MOCK-EDGE, below the main monitor/).waitFor();
+    for (const name of ['Mining controls', 'On foot', 'Navigation']) {
+      await p.getByRole('button', { name: `Open ${name}`, exact: true }).click();
+      await p.getByRole('button', { name: `Bring ${name} to the front` }).waitFor();
+    }
     await p.getByRole('button', { name: 'Open Combat', exact: true }).click();
-    await p.getByText('All 3 displays are in use. Pick the one to replace.').waitFor();
-    await p.getByRole('menuitem', { name: /^Display 1\s*replaces Flight/ }).click();
+    await p.getByText('All 6 displays are in use. Pick the one to replace.').waitFor();
+    if (await p.getByRole('menuitem', { name: /^Another window/ }).count()) throw new Error('a seventh window is offered');
+    await p.getByRole('menuitem', { name: /Display 1: replaces Flight/ }).click();
     await p.getByRole('button', { name: 'Bring Combat to the front' }).waitFor();
     if ((await shows(1)) !== 'Combat') throw new Error(`display 1 shows ${await shows(1)}`);
     await list.getByLabel('Cockpit on display 1').selectOption({ label: 'Flight' });
     await p.getByRole('button', { name: 'Bring Flight to the front' }).waitFor();
     await closeDisplays(p);
   }, '&telemetry=on&designer=demo'],
+  // "Open on…" on a PC with 1, 2, 4 and 6 monitors as Windows names them (two of one model from the third on).
+  ...[1, 2, 4, 6].flatMap((n) => [
+    [`cockpit-monitors-${n}`, 'tele-screens', async (p) => {
+      await forgetDisplays(p); // One before that failed may have left a place.
+      await p.reload();
+      const open = async (name) => {
+        await p.getByRole('button', { name: `Open ${name} on…` }).click();
+        await p.locator('[data-open-target]').first().waitFor();
+        return p.locator('[data-open-target]').allInnerTexts();
+      };
+      const fresh = await open('Flight');
+      if (fresh.length !== n) throw new Error(`${fresh.length} lines for ${n} monitors: ${JSON.stringify(fresh)}`);
+      if (new Set(fresh.map((t) => t.split('\n').slice(0, 2).join())).size !== n) throw new Error(`two monitors read the same: ${JSON.stringify(fresh)}`);
+      if (/DISPLAY\d|\\\\/.test(fresh.join())) throw new Error('a device path is shown');
+      // By keyboard: the last monitor.
+      await p.keyboard.press('Home');
+      for (let i = 1; i < n; i++) await p.keyboard.press('ArrowDown');
+      await p.keyboard.press('Enter');
+      await p.getByRole('button', { name: 'Bring Flight to the front' }).waitFor();
+      const now = await open('Combat');
+      if (now.length !== n + 1 || !/^Another window/.test(now[n])) throw new Error(`no further window: ${JSON.stringify(now)}`);
+      if (now.filter((t) => /Display 1: replaces Flight/.test(t)).length !== 1) throw new Error(`where Flight is open is not said: ${JSON.stringify(now)}`);
+      await p.waitForTimeout(200);
+      await p.screenshot({ path: `${OUT}/cockpit-monitors-${n}-open-${await p.evaluate(() => `${matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'}-${innerWidth}x${innerHeight}`)}.png` });
+      for (const x of p.context().pages()) if (x !== p) await x.close();
+      await forgetDisplays(p);
+    }, `&telemetry=on&designer=demo&monitors=${n}`],
+    [`cockpit-monitors-${n}-settings`, 'tele-display', async (p) => {
+      const pick = p.getByLabel('Monitor the display opens on');
+      await pick.waitFor();
+      await pick.scrollIntoViewIfNeeded();
+    }, `&telemetry=on&designer=demo&monitors=${n}`],
+    [`cockpit-monitors-${n}-set`, 'tele-display', async (p) => {
+      await p.getByRole('button', { name: 'New set' }).click();
+      const d = p.getByRole('dialog', { name: 'New display set' });
+      await d.getByLabel('Name').fill('Flight desk');
+      for (let i = 1; i < n; i++) await d.getByRole('button', { name: 'Add a display' }).click();
+      for (let i = 1; i <= n; i++) await d.getByLabel(`Monitor of display ${i}`).selectOption({ index: i });
+    }, `&telemetry=on&designer=demo&monitors=${n}`],
+  ]),
+  ['cockpit-monitors-wayland', 'tele-screens', async (p) => {
+    await p.getByRole('button', { name: 'Open Flight on…' }).click();
+    await p.getByRole('menuitem', { name: /^MOCK-EDGE.*\s*below the main monitor\s*Display 1 opens here, fullscreen/ }).waitFor();
+    await p.getByRole('menuitem', { name: /^Another window/ }).waitFor();
+  }, '&telemetry=on&designer=demo&session=wayland'],
   ['cockpit-displays-here', 'tele-screens', async (p) => {
     // "This window": full window at once, Escape leaves it, and the way back.
     await p.getByRole('button', { name: 'Open Flight on…' }).click();

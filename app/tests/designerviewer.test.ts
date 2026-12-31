@@ -8,6 +8,7 @@ import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { newDesign, parseDesign } from '../src/lib/designer/designs.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
+import { DISPLAY_SLOTS } from '../src/lib/display.ts';
 
 test('refs: user panels and looks first, built-ins next, the hud look for anything else', () => {
   const mine = { ...BUILTIN_PANELS['builtin-g']!, name: 'Mine' };
@@ -156,5 +157,5 @@ test('no look of our own reuses an overlay theme colour for colour', () => {
 test('the page shown is kept per window and per design', () => {
   assert.notEqual(VIEW_PAGE_KEY('main', 'a'), VIEW_PAGE_KEY('main', 'b'));
   assert.notEqual(VIEW_PAGE_KEY('main', 'a'), VIEW_PAGE_KEY('display', 'a'));
-  assert.deepEqual(([1, 2, 3] as const).map(viewWin), ['display', 'display-2', 'display-3'], 'the first display keeps its old name');
+  assert.deepEqual(DISPLAY_SLOTS.map(viewWin), ['display', 'display-2', 'display-3', 'display-4', 'display-5', 'display-6'], 'the first display keeps its old name');
 });

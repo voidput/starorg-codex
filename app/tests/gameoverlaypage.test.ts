@@ -209,6 +209,15 @@ test('the monitor list keeps one that is not connected, and finds one that moved
   assert.deepEqual(pickMonitor('main', list), { monitor_name: null, monitor_x: null, monitor_y: null });
 });
 
+test('monitors are listed by model, never by the device path they are saved by', () => {
+  const w = (n: number, model: string | null, x: number) => ({ name: `\\\\.\\DISPLAY${n}`, model, x, y: 0, width: 1920, height: 1080, scale: 1, primary: x === 0 });
+  const list = [w(1, 'TWIN', 0), w(4, 'TWIN', 1920), w(3, null, -1920)];
+  const p = { monitor_name: '\\\\.\\DISPLAY7', monitor_x: 0, monitor_y: 0 } as GameOverlayPrefs;
+  const { options } = monitorOptions(p, list);
+  assert.deepEqual(options.map((o) => o.label), ['The main monitor (now TWIN, 1920 x 1080)', 'TWIN, 1920 x 1080 (main)', 'TWIN, 1920 x 1080, right of the main monitor', 'Monitor 3, 1920 x 1080, left of the main monitor', 'Monitor 7 (not connected)']);
+  assert.equal(pickMonitor('1', list)?.monitor_name, '\\\\.\\DISPLAY4', 'saved by the name it is matched by');
+});
+
 test('the picture of a wider screen: the block where it sits, or the panels out at the edges', () => {
   assert.ok(sameShape({ w: 1920, h: 1080 }, { w: 2560, h: 1440 }));
   assert.ok(!sameShape({ w: 1920, h: 1080 }, { w: 2560, h: 720 }));

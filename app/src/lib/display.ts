@@ -6,9 +6,11 @@
 
 /** The first display's label (display.rs `DISPLAY_LABEL`, slot 1). */
 export const DISPLAY_LABEL = 'telemetry-display';
-/** The displays there can be (display.rs `Slot`). */
-export const DISPLAY_SLOTS = [1, 2, 3] as const;
+/** The displays there can be (display.rs `Slot::COUNT`; a test there holds this line to it). Everything else follows this list. */
+export const DISPLAY_SLOTS = [1, 2, 3, 4, 5, 6] as const;
 export type DisplaySlot = (typeof DISPLAY_SLOTS)[number];
+/** One value for each display. */
+export const perSlot = <T>(f: (slot: DisplaySlot) => T): Record<DisplaySlot, T> => Object.fromEntries(DISPLAY_SLOTS.map((s) => [s, f(s)])) as Record<DisplaySlot, T>;
 /** A display's window label (display.rs `DISPLAY_LABELS`). */
 export const labelOf = (slot: DisplaySlot): string => (slot === 1 ? DISPLAY_LABEL : `${DISPLAY_LABEL}-${slot}`);
 /** The display a window label names, exactly; null for any other window (display.rs `slot_of`). */
@@ -422,7 +424,10 @@ export function displayStartStep(o: { canStart: boolean; enabled: boolean; targe
 
 /** One monitor as `telemetry_display_monitors` lists it (physical px; contract/telemetry.ts `DisplayMonitor`). */
 export interface MonitorInfo {
+  /** What saved places are matched by; on Windows a device path, so never shown ([`monitorName`]). */
   name: string | null;
+  /** What the player reads (monitor_models.rs); null when nothing names it. */
+  model?: string | null;
   x: number;
   y: number;
   width: number;
@@ -440,10 +445,60 @@ export const DISPLAY_DEFAULT = { width: 1920, height: 540 } as const;
 /** What the monitor really has: under Wayland `width` and `height` are by a scale rounded up. */
 export const monitorPixels = (m: MonitorInfo): { w: number; h: number } => ({ w: Math.round(m.pixel_width ?? m.width), h: Math.round(m.pixel_height ?? m.height) });
 
-/** "MOCK-EDGE, 2560 x 720 (main)": the name (or "Monitor n"), its size in pixels, primary. */
-export function monitorLabel(m: MonitorInfo, i: number): string {
-  const { w, h } = monitorPixels(m);
-  return `${m.name ?? `Monitor ${i + 1}`}, ${w} x ${h}${m.primary ? ' (main)' : ''}`;
+/** "2560 x 720". */
+export const monitorSize = (m: MonitorInfo): string => `${monitorPixels(m).w} x ${monitorPixels(m).h}`;
+
+/**
+ * What a monitor is called, for the player: its model; else its name, unless that is a Windows
+ * device path (`\\.\DISPLAY4`), which is never shown; else "Monitor 4", by that path's number or by
+ * `i`, its place in the list (null: not in it, "A monitor").
+ */
+export function monitorName(m: Pick<MonitorInfo, 'name' | 'model'>, i: number | null = null): string {
+  if (m.model) return m.model;
+  const plain = (m.name ?? '').replace(/[\s\p{C}]+/gu, ' ').trim().slice(0, 64);
+  if (plain && !plain.startsWith('\\\\')) return plain;
+  const n = /^\\\\\.\\DISPLAY(\d{1,3})$/i.exec(plain)?.[1] ?? (i === null ? null : i + 1);
+  return n === null ? 'A monitor' : `Monitor ${n}`;
+}
+
+/**
+ * Where each monitor sits: "main monitor", "below the main monitor", "above left of the main
+ * monitor". Two that would read the same (one model, one size, one side) are counted outwards from
+ * the main one: "2nd, right of the main monitor". `canPlace` false (Wayland): the rectangles are
+ * each monitor's logical ones times its own scale, so they are brought back to one measure first.
+ */
+export function monitorPlaces(list: readonly MonitorInfo[], canPlace = true): string[] {
+  const at = list.map((m) => {
+    const k = !canPlace && m.scale > 0 ? 1 / m.scale : 1;
+    return { l: m.x * k, t: m.y * k, r: (m.x + m.width) * k, b: (m.y + m.height) * k };
+  });
+  const main = Math.max(0, list.findIndex((m) => m.primary));
+  const o = at[main];
+  if (!o) return [];
+  const side = at.map((a, i) => {
+    if (i === main) return 'main monitor';
+    const across = a.r <= o.l + 1 ? 'left' : a.l >= o.r - 1 ? 'right' : '';
+    const up = a.b <= o.t + 1 ? 'above' : a.t >= o.b - 1 ? 'below' : '';
+    if (up) return `${up}${across ? ` ${across} of` : ''} the main monitor`;
+    return across ? `${across} of the main monitor` : 'over the main monitor';
+  });
+  const far = at.map((a) => Math.hypot(a.l + a.r - o.l - o.r, a.t + a.b - o.t - o.b));
+  const reads = list.map((m, i) => `${monitorName(m, i)}|${monitorSize(m)}|${side[i]}`);
+  return side.map((s, i) => {
+    const same = reads.flatMap((r, j) => (r === reads[i] ? [j] : []));
+    if (same.length < 2) return s;
+    const n = same.sort((a, b) => far[a]! - far[b]! || a - b).indexOf(i) + 1;
+    return `${n}${['st', 'nd', 'rd'][n - 1] ?? 'th'}, ${s}`;
+  });
+}
+
+/**
+ * "XENEON EDGE, 2560 x 720 (main)": its name, its size in pixels, primary. `among`: the list it is
+ * picked from, which adds where the others sit ("..., below the main monitor").
+ */
+export function monitorLabel(m: MonitorInfo, i: number, among?: readonly MonitorInfo[], canPlace = true): string {
+  const where = m.primary ? ' (main)' : among && among.length > 1 ? `, ${monitorPlaces(among, canPlace)[i]}` : '';
+  return `${monitorName(m, i)}, ${monitorSize(m)}${where}`;
 }
 
 /**

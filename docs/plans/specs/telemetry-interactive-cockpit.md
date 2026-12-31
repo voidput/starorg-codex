@@ -408,7 +408,7 @@ a slot. For N:
 - **Labels.** `telemetry-display` stays slot 1 (old keys and saved state keep working);
   `telemetry-display-2` and `-3`; pop-outs `telemetry-pop-1` to `-4`. A strict parser
   (`display::slot_of(label) -> Option<(Kind, u8)>`, TS twin) replaces comparisons with the constant.
-- **Limits.** 3 display windows and 4 pop-outs. Each is a webview (its own process on Linux, on
+- **Limits.** 6 display windows (3 until 2.2) and 4 pop-outs. Each is a webview (its own process on Linux, on
   the order of 100 MB or more each) and each receives every telemetry event.
 - **Rust (`display.rs`).** `open`, `close`, `status`, `set_mode_on`, `released`, `reaction`,
   `apply_zoom` take the label; `Reopen` becomes a map per label; the main window's close closes

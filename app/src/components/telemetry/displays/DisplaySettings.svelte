@@ -4,7 +4,7 @@
    * docs/plans/specs/telemetry-display-window.md): how the displays open and what they show. What
    * is open now is OpenNow.svelte.
    * - Display sets (DisplaySetsCard.svelte).
-   * - The cards under them are one display's own; with "Display 1 / 2 / 3" picked above them.
+   * - The cards under them are one display's own; with "Display 1", "Display 2"... picked above them.
    * - Monitor: where it opens next time, from `telemetry_display_monitors` (centred there at its
    *   saved size), or where the desktop puts it; "Fullscreen when it opens" on that monitor. Not
    *   while it is open (it saves its own place as it moves: drag it there) and not under Wayland
@@ -42,6 +42,7 @@
   import { chooseMonitor, readSaved, savedPage, savePage, setOpenFullscreen, shownPage } from '@/lib/displayWindow';
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { slotsShown } from '@/lib/displaySets';
   import { displays } from '@/lib/stores/displays.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { VIEW_INPUT_KEY, parseInputChoice, viewWin } from '@/lib/designer/viewer';
@@ -112,9 +113,11 @@
     if (!isOpen) saved = readSaved(slot);
   });
   const list = $derived(Array.isArray(mons?.monitors) ? mons.monitors : []);
+  /** Three, more with more monitors, and every one that is or was in use. */
+  const offered = $derived(slotsShown(list.length, DISPLAY_SLOTS.filter((s) => displayWin.isOpen(s) || readSaved(s) !== null || displays.shows[s] !== null)));
   const canPlace = $derived(!!mons?.can_place);
   const AUTO = 'auto';
-  const options = $derived([{ id: AUTO, label: 'Where the desktop puts it' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i) }))]);
+  const options = $derived([{ id: AUTO, label: 'Where the desktop puts it' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i, list, canPlace) }))]);
   const at = $derived(monitorOf(saved, list));
   const chosen = $derived(at === null ? AUTO : String(at));
   const monitorLocked = $derived(isOpen || !canPlace);
@@ -217,8 +220,8 @@
   <DisplaySetsCard {mons} />
 
   <div class="flex flex-wrap items-center gap-3">
-    <span class="text-[13px] font-medium">Settings of</span>
-    <Segmented ariaLabel="Display these settings are for" size="sm" options={DISPLAY_SLOTS.map((s) => ({ id: s, label: displayName(s) }))} value={slot} onchange={pickSlot} />
+    <span class="text-[13px] font-medium">Settings of{offered.length > 4 ? ' display' : ''}</span>
+    <Segmented ariaLabel="Display these settings are for" size="sm" options={offered.map((s) => ({ id: s, label: offered.length > 4 ? String(s) : displayName(s) }))} value={slot} onchange={pickSlot} />
   </div>
 
   <Card.Root aria-labelledby="{uid}-where">

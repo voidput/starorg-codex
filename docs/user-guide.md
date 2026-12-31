@@ -2065,12 +2065,13 @@ What the pages of Live and Overlays & screens hold:
     displays can differ; Cockpit view has one too, and a display set keeps each display's.
   - The cockpits: yours, the ready-made ones (Full dashboard first), and those from packs.
     **Open** puts one in a window of its own. If it is open already, the
-    card says on which display and the button brings it to the front. With all three displays in
-    use it asks which one to replace. **Open on…** picks the display, **This window** (full view;
-    Escape leaves it, **Back to Cockpits** goes back) or a paired phone or tablet that has
+    card says on which display and the button brings it to the front. With all six displays in
+    use it asks which one to replace. **Open on…** lists your
+    [monitors](#which-monitor-a-cockpit-opens-on), **This window** (full view;
+    Escape leaves it, **Back to Cockpits** goes back) and the paired phones and tablets that have
     **Screens on this device** on, and has **Edit in the Designer** and **Duplicate to change it**.
-  - **Display settings**, closed until you open it: the sets to edit, and for **Display 1**, **2** or
-    **3** the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
+  - **Display settings**, closed until you open it: the sets to edit, and for each display
+    (**Display 1**, **2**, **3**, and more once you have or use more) the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
     forgets the place) with **Fullscreen when it opens**, the **Window mode** (Windowed, Borderless,
     and Fullscreen while it is open), the **Cockpit** it shows, whether it is a touch screen (**This
     display is**). The monitor is
@@ -2231,17 +2232,35 @@ quieter colours; its words and numbers stay as readable as before.
 
 #### Several displays and display sets
 
-Up to three displays can be open, each with its own cockpit, size, place and mode. The
+Up to six displays can be open, each with its own cockpit, size, place and mode. Each open one is a
+window of its own that costs memory and processor time; one that is closed costs nothing. The
 arrow beside **Open cockpit** lists **Close all**, your display sets, your own cockpits, the
 ready-made ones, those from packs, and **All cockpits…** for the page. The button
 itself opens what you opened last (**Open** and the set's name for a set), or closes it.
+
+##### Which monitor a cockpit opens on
+
+**Open on…** lists the monitors of this PC, the main one first: the model (such as *XENEON EDGE*) and its
+size, where it sits, and what happens there.
+
+- *Display 2 opens here*: the monitor is free. It takes the display that was there last, else one that
+  never had a place, so your other displays keep theirs. It opens at its last size, centred the first time.
+- *Display 1: replaces Combat*: a display is open there, and its cockpit changes. No other
+  display moves or changes.
+- **Another window** opens one more display beside those that are open, up to six in all.
+- "Display 2" is the app's own number for a window. It is not the number Windows gives a monitor.
+- A monitor that gives no name reads *Monitor 4*, with its size and where it sits.
+- On Wayland the app cannot place windows, so a new display opens **fullscreen** on the monitor you
+  pick. **Another window** opens where the desktop puts it; drag it from there.
 
 A **display set** is a named list of displays: which cockpit, on which monitor, windowed,
 borderless or fullscreen. One click opens the whole set, moves displays that are open already, and
 closes those that are not in it. It can also set the screen of paired phones and tablets. Open what you want
 and press **Save as a set** at the top of Cockpits, or make one in Display settings with **New set**.
 
-- You can keep up to 12 sets. They stay on this PC and are not in the file you export from the
+- You can keep up to 12 sets, each with up to six displays. An app older than this version opens the
+  first three of a longer set, and drops the rest if you change any set there.
+- They stay on this PC and are not in the file you export from the
   Designer, because the monitors are this PC's.
 - A monitor that is not connected: that display opens windowed and the app says so. A screen that
   is gone: the display says **missing** and its name.

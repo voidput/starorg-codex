@@ -18,18 +18,20 @@ test('the display window is picked by ?window=display only', () => {
   assert.equal(windowLabel('?slot=2'), 'main');
 });
 
-test('three displays: strict labels, the slot from the URL, their own keys, the first with the old names', () => {
-  assert.deepEqual(DISPLAY_SLOTS.map(labelOf), ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3']);
+test('six displays: strict labels, the slot from the URL, their own keys, the first with the old names', () => {
+  assert.deepEqual(DISPLAY_SLOTS.map(labelOf), ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3', 'telemetry-display-4', 'telemetry-display-5', 'telemetry-display-6']);
   for (const s of DISPLAY_SLOTS) assert.equal(slotOf(labelOf(s)), s);
-  // The same list as display.rs `slots_are_one_to_three_and_labels_are_read_strictly`.
-  for (const bad of ['', 'main', 'telemetry-display-', 'telemetry-display-0', 'telemetry-display-1', 'telemetry-display-4', 'telemetry-display-02', 'telemetry-display-2 ', ' telemetry-display', 'telemetry-display-22', 'Telemetry-display-2', 'telemetry-pop-1']) assert.equal(slotOf(bad), null, bad);
+  // The same list as display.rs `slots_are_one_to_six_and_labels_are_read_strictly`.
+  for (const bad of ['', 'main', 'telemetry-display-', 'telemetry-display-0', 'telemetry-display-1', 'telemetry-display-7', 'telemetry-display-02', 'telemetry-display-2 ', ' telemetry-display', 'telemetry-display-22', 'Telemetry-display-2', 'telemetry-pop-1']) assert.equal(slotOf(bad), null, bad);
   assert.equal(displaySlot('?window=display'), 1);
   assert.equal(displaySlot('?window=display&slot=2'), 2);
-  for (const bad of ['0', '1x', '4', '02', '', '-1', '2.0']) assert.equal(displaySlot(`?slot=${bad}`), 1, bad);
+  for (const bad of ['0', '1x', '7', '02', '', '-1', '2.0']) assert.equal(displaySlot(`?slot=${bad}`), 1, bad);
   assert.deepEqual(displayKeys(1), { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, page: DISPLAY_PAGE_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY });
   assert.equal(displayKeys(1).window, 'starorg.telemetry.display.window', 'the name from when there was one display');
   const all = DISPLAY_SLOTS.flatMap((s) => Object.values(displayKeys(s)));
-  assert.equal(new Set(all).size, 15, 'no key is shared');
+  assert.equal(new Set(all).size, 5 * DISPLAY_SLOTS.length, 'no key is shared');
+  // Slots 2 and 3 keep the names they had when there were three.
+  assert.deepEqual([displayKeys(2).window, displayKeys(3).frame], ['starorg.telemetry.display.2.window', 'starorg.telemetry.display.3.frame']);
   for (const shared of [DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY]) assert.ok(!all.includes(shared));
   assert.equal(lowestSlot([3, 2]), 2);
   assert.equal(lowestSlot([]), null);
@@ -214,6 +216,7 @@ test('only the display capability can drag, go fullscreen and close; the main wi
   assert.deepEqual(main.permissions, ['core:default']);
   const d = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/telemetry-display.json', import.meta.url), 'utf8'));
   assert.deepEqual(d.windows, DISPLAY_SLOTS.map(labelOf), 'each display by name, no glob');
+  assert.match(readFileSync(new URL('../src-tauri/src/display.rs', import.meta.url), 'utf8'), new RegExp(`pub const COUNT: usize = ${DISPLAY_SLOTS.length};`), 'as many as display.rs has');
   assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
   // The frame is changed from Rust (telemetry_display_mode), never by the webview.
   assert.ok(!d.permissions.some((p: string) => /decorations/.test(p)));

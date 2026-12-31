@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The telemetry display window's root (`?window=display`, and
-   * `&slot=2` or `3` for the second and third one; docs/plans/specs/telemetry-display-window.md):
+   * `&slot=2` and so on for the others; docs/plans/specs/telemetry-display-window.md):
    * a second window for a touch panel such as the Corsair Xeneon Edge. No sidebar, header,
    * palette or relay: its bar (drag handle, pages, Start / Stop telemetry, Follow, Mute,
    * Windowed / Borderless / Fullscreen, Close) and three pages (Cockpit, Missions, Session) of
@@ -93,7 +93,7 @@
   // The ship maker theme, as the main window's setting says (it comes with the appearance).
   useMakerTheme();
 
-  /** Which display this is: up to three run this page, each with its own saved page, frame and screen. */
+  /** Which display this is: up to six run this page, each with its own saved page, frame and screen. */
   const slot = mySlot();
   const keys = displayKeys(slot);
   const win = viewWin(slot);

@@ -13,6 +13,7 @@ pub mod joysticks;
 pub mod lan;
 pub mod main_monitor;
 pub mod mcp;
+pub mod monitor_models;
 pub mod navlink;
 pub mod navlive;
 pub mod openlink;

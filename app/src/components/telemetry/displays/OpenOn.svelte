@@ -4,10 +4,14 @@
    * - "Open": in a display of its own; already open, the display comes to the front (and the line
    *   beside the buttons says which one it is). With every display in use it opens the menu, which
    *   asks which one to replace.
-   * - "Open on…": this window, one of the three displays, a paired phone or tablet that can take it
+   * - "Open on…": this window, a monitor of this PC, a paired phone or tablet that can take it
    *   (`devicesFor`), then Edit and Duplicate where the page has them.
+   * - A monitor's line says its name and size, where it sits, and what happens there: the display
+   *   that opens, or the one there whose cockpit goes (displaySets.ts `openTargets`). A further window
+   *   is offered once a display is open.
    * `design.id` null: the classic pages, on displays only.
    */
+  import { onMount } from 'svelte';
   import { DropdownMenu } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
@@ -15,10 +19,11 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Plus from '@lucide/svelte/icons/plus';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import { Button } from '@/components/ui/button';
-  import { DISPLAY_SLOTS, displayName, type DisplaySlot } from '@/lib/display';
-  import { devicesFor } from '@/lib/displaySets';
+  import { DISPLAY_SLOTS, displayName, monitorName, monitorPlaces, monitorSize } from '@/lib/display';
+  import { devicesFor, targetText, type OpenTarget } from '@/lib/displaySets';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { displays } from '@/lib/stores/displays.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -33,12 +38,23 @@
   const devices = $derived(menu && design.id ? devicesFor(design.id, lan.status, displays.screensNow) : []);
   const off = $derived(disabled || displayWin.busy);
 
+  /** Read when the buttons are drawn, so the menu opens with its lines, and again each time it opens. */
+  onMount(() => {
+    if (!displays.desk) void displays.readDesk();
+  });
+  $effect(() => {
+    if (menu) void displays.readDesk();
+  });
+  const mons = $derived(displays.desk?.mons.monitors ?? []);
+  const canPlace = $derived(displays.desk?.mons.can_place ?? true);
+  const targets = $derived(menu ? displays.targets(design.id) : []);
+  const places = $derived(monitorPlaces(mons, canPlace));
+  const says = (t: OpenTarget) => targetText(t, { shown: t.slot ? displays.screenName(t.slot) : '', canPlace, home: t.monitor === null && t.slot && !displayWin.isOpen(t.slot) ? displays.homeName(t.slot) : null });
+
   function open() {
     if (on.length || displays.free) void displays.openScreen(design.id, design.name, theme);
     else menu = true;
   }
-  const put = (s: DisplaySlot) => void displays.openOn(s, design.id, design.name, theme);
-  const says = (s: DisplaySlot) => (on.includes(s) ? 'shows it now' : displayWin.isOpen(s) ? `replaces ${displays.screenName(s)}` : 'closed: opens');
 
   const ITEM = 'data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 flex min-h-7 cursor-default items-center gap-2 rounded-md px-2 py-1 text-[13px] outline-hidden select-none pointer-coarse:min-h-11 [&_svg]:size-3.5 [&_svg]:shrink-0';
   const HEAD = 'text-muted-foreground px-2 pt-2 pb-1 text-[11.5px] font-medium';
@@ -53,16 +69,27 @@
     {/snippet}
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
-    <DropdownMenu.Content align="start" sideOffset={4} class="bg-popover text-popover-foreground ring-foreground/10 z-50 max-h-[min(28rem,var(--bits-dropdown-menu-content-available-height))] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg p-1 shadow-md ring-1 outline-hidden">
+    <DropdownMenu.Content align="start" sideOffset={4} class="bg-popover text-popover-foreground ring-foreground/10 z-50 max-h-[min(36rem,var(--bits-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg p-1 shadow-md ring-1 outline-hidden">
       {#if !displays.free && !on.length}<p class="px-2 py-1.5 text-[12px]" role="status">All {DISPLAY_SLOTS.length} displays are in use. Pick the one to replace.</p>{/if}
       <DropdownMenu.Group>
-        <DropdownMenu.GroupHeading class={HEAD}>Display on this PC</DropdownMenu.GroupHeading>
-        {#each DISPLAY_SLOTS as s (s)}
-          <DropdownMenu.Item class={ITEM} onSelect={() => put(s)}>
-            <Monitor aria-hidden="true" /><span class="shrink-0">{displayName(s)}</span>
-            <span class="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{says(s)}</span>
+        <DropdownMenu.GroupHeading class={HEAD}>Monitors of this PC</DropdownMenu.GroupHeading>
+        {#each targets as t (`${t.monitor}-${t.slot}`)}
+          {const m = $derived(t.monitor === null ? undefined : mons[t.monitor])}
+          {const further = $derived(t.monitor === null && !!t.slot && !displayWin.isOpen(t.slot))}
+          <DropdownMenu.Item class="{ITEM} items-start" disabled={t.slot === null} onSelect={() => void displays.openAt(t, design.id, design.name, theme)} data-open-target>
+            {#if further}<Plus class="mt-0.5" aria-hidden="true" />{:else}<Monitor class="mt-0.5" aria-hidden="true" />{/if}
+            <span class="grid min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {#if m}
+                <span><span class="font-medium">{monitorName(m, t.monitor)}</span>, {monitorSize(m)}</span>
+                {#if mons.length > 1}<span class="text-[12px]">{places[t.monitor!]}</span>{/if}
+              {:else}<span class="font-medium">{further ? 'Another window' : 'Monitor not known'}</span>{/if}
+              <span class="text-muted-foreground text-[12px]">{says(t)}</span>
+            </span>
           </DropdownMenu.Item>
+        {:else}
+          <p class="text-muted-foreground px-2 py-1 text-[12px]" role="status">Reading your monitors…</p>
         {/each}
+        {#if mons.length && !canPlace}<p class="text-muted-foreground px-2 pt-0.5 pb-1.5 text-[12px]">Your desktop places windows (Wayland). A new display reaches a monitor only in fullscreen; drag Another window where you want it.</p>{/if}
       </DropdownMenu.Group>
       {#if onhere}
         <DropdownMenu.Item class={ITEM} onSelect={onhere}><AppWindow aria-hidden="true" /> This window <span class="text-muted-foreground text-[12px]">full view</span></DropdownMenu.Item>
