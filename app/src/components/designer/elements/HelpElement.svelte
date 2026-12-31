@@ -2,12 +2,13 @@
   /**
    * `help`: who called for help, where, and how long the call still runs. On a surface that can be
    * pressed it has the key: held for 0.6 s it calls (the place by name goes to the room), and while
-   * the own call runs one press takes it back. Nothing goes to the game, and nothing but the
+   * the own call runs one press takes it back. A finger that travels before that is a swipe of the page
+   * and does neither; one held until the call went turns no page (`preventDefault`). Nothing goes to the game, and nothing but the
    * user's own press calls.
    */
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import type { HelpEl } from '@/lib/designer/panel';
-  import { HELP_HOLD_MS, TEAM_LABEL, emptyText, helpKey, helpRows, teamFit, teamHidden, type HelpHost, type TeamFeed } from '@/lib/designer/team';
+  import { HELP_HOLD_MS, HELP_SLOP_PX, TEAM_LABEL, emptyText, helpKey, helpRows, teamFit, teamHidden, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import TeamHead from './TeamHead.svelte';
   import '../team.css';
 
@@ -40,16 +41,43 @@
     refused = (await host.call(on)) ?? '';
     busy = false;
   }
-  function press() {
+  /** Where the finger or pen went down; null: a mouse or a key. */
+  let from: { x: number; y: number } | null = null;
+  /** The finger pressed the running call's key: its release takes the call back. */
+  let ending = false;
+  /** The call went out under this finger. */
+  let called = false;
+  function press(finger: { x: number; y: number } | null = null) {
     if (holding || key.state === 'off') return;
     refused = '';
-    if (key.state === 'calling') return void send(false);
+    from = finger;
+    called = false;
+    if (key.state === 'calling') {
+      if (finger) ending = true;
+      else void send(false);
+      return;
+    }
     holding = true;
-    timer = setTimeout(() => void send(true), HELP_HOLD_MS);
+    timer = setTimeout(() => {
+      called = finger !== null;
+      void send(true);
+    }, HELP_HOLD_MS);
   }
   function release() {
     holding = false;
+    ending = false;
     clearTimeout(timer);
+  }
+  function moved(e: PointerEvent) {
+    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > HELP_SLOP_PX) release();
+  }
+  function up(e: PointerEvent) {
+    // A quick swipe may say where it ended with its release only.
+    moved(e);
+    if (called) e.preventDefault();
+    called = false;
+    if (ending) void send(false);
+    else release();
   }
   const isKey = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
 </script>
@@ -87,10 +115,14 @@
           data-state={key.state}
           data-holding={holding || undefined}
           aria-disabled={key.state === 'off' ? 'true' : undefined}
-          onpointerdown={(e) => e.button === 0 && press()}
-          onpointerup={release}
+          onpointerdown={(e) => e.button === 0 && press(e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY })}
+          onpointermove={moved}
+          onpointerup={up}
           onpointerleave={release}
-          onpointercancel={release}
+          onpointercancel={() => {
+            called = false;
+            release();
+          }}
           oncontextmenu={(e) => e.preventDefault()}
           onkeydown={(e) => {
             if (!isKey(e)) return;

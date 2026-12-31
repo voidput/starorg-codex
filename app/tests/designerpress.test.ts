@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { ARM_MS, OFF_HOLD_MS, TAP_MAX_MS, holdStep, idleHold, type HoldEvent } from '../src/lib/cockpit/hold.ts';
+import { ARM_MS, COMPAT_MS, OFF_HOLD_MS, TAP_MAX_MS, holdStep, idleHold, type HoldEvent } from '../src/lib/cockpit/hold.ts';
+import { dragFrom, dragTo, isDragClick } from '../src/lib/cockpit/swipePage.ts';
 import { changeKind, editorIssues, canSave } from '../src/lib/designer/editor.ts';
 import { DANGEROUS_ACTIONS, MAX_LAMPS, PANEL_FORMAT, PANEL_VERSION, PRESS_KINDS, actionsOf, buttonsOf, isPressPath, parsePanel, signalsOf, toStored, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
 import { pressDoes, pressPlan, pressReading, pressSends, type PressPlan } from '../src/lib/designer/press.ts';
@@ -193,7 +194,55 @@ test('wiring: a press gives its travel, and a hold that was ready keeps the page
   const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   assert.match(read('components/designer/elements/PressKey.svelte'), /swiped: true/);
   assert.match(read('components/designer/DesignViewer.svelte'), /\|\| e\.defaultPrevented\) return;/);
-  for (const f of ['components/telemetry/controls/ActionButton.svelte', 'components/telemetry/controls/CockpitButton.svelte']) assert.doesNotMatch(read(f), /swiped/, f);
+  // Held keys take it from the page they lie on: only the two page turners say so.
+  for (const f of ['components/telemetry/controls/ActionButton.svelte', 'components/telemetry/controls/CockpitButton.svelte']) {
+    assert.match(read(f), /const swiped = onSwipedPage\(\);/, f);
+    assert.match(read(f), /new HoldPress\(\(\) => \(\{ swiped, /, f);
+  }
+  const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.svelte'));
+  const turners = ['components/designer/DesignViewer.svelte', 'components/telemetry/display/DisplayPages.svelte'];
+  assert.deepEqual(files.filter((f) => /\bsetSwipedPage\(\)/.test(read(f))).sort(), turners);
+  assert.deepEqual(files.filter((f) => /\{@attach keepDragsQuiet\}/.test(read(f))).sort(), turners);
+  assert.deepEqual(files.filter((f) => /\bswipeStep\(|scroll-snap-type/.test(read(f))).sort(), turners, 'a new page turner sets it too');
+  assert.deepEqual(files.filter((f) => /new HoldPress\(/.test(read(f))).length, 3, 'a new held control sets `swiped`');
+});
+
+test("a panel's held key: a swipe or a slow drag sends nothing, a ready hold keeps the page", () => {
+  // ActionButton's machine: only the hold (`off`) sends, a tap is a hint.
+  const go = (dx: number, ms: number, from = 0, still = true) => {
+    const rect = { left: 0, top: 0, right: 349, bottom: 100 };
+    let hs = idleHold('tap_on_hold_off');
+    let took = false;
+    const sent: string[] = [];
+    const step = (event: { kind: HoldEvent['kind'] } & Record<string, unknown>, now: number) => {
+      const r = holdStep(hs, { ...event, now } as HoldEvent);
+      hs = r.state;
+      took ||= hs.ready;
+      if (r.send) sent.push(r.send.kind);
+    };
+    step({ kind: 'down', by: 'pointer' }, 0);
+    for (let t = 16; t < from; t += 16) step({ kind: 'tick' }, t);
+    for (let t = 16; t <= ms; t += 16) step({ kind: 'move', x: 335 + (dx * t) / ms, y: 50, rect, ...(still ? { travel: Math.abs((dx * t) / ms), still } : {}) }, from + t);
+    step({ kind: 'up', by: 'pointer' }, from + ms);
+    return { off: sent.includes('off'), step: took && still ? 0 : swipeStep(dx, 0, 800, from + ms) };
+  };
+  assert.deepEqual(go(-110, 60), { off: false, step: 1 });
+  assert.deepEqual(go(-330, 1000), { off: false, step: 1 });
+  assert.deepEqual(go(-330, 300, 750), { off: true, step: 0 });
+  assert.deepEqual(go(-4, 60, 750), { off: true, step: 0 });
+  // Without `swiped`, as it was: the switch went off and the page turned.
+  assert.deepEqual(go(-330, 1000, 0, false), { off: true, step: 1 });
+});
+
+test('the click after a drag belongs to the drag', () => {
+  const still = dragTo(dragFrom(100, 50), 108, 50);
+  assert.equal(isDragClick(null, 1, 0), false);
+  assert.equal(isDragClick({ ...still, ended: 10 }, 1, 20), false, 'a tap that wobbles');
+  // Out and back again is a drag all the same.
+  const far = { ...dragTo(dragTo(dragFrom(100, 50), 60, 50), 100, 50), ended: 1000 };
+  assert.equal(isDragClick(far, 1, 1010), true);
+  assert.equal(isDragClick(far, 1, 1000 + COMPAT_MS + 1), false, 'a later click of a mouse');
+  assert.equal(isDragClick(far, 0, 1010), false, 'a key or a screen reader');
 });
 
 test('kept dangerous ones: a button and an indicator are told apart', () => {

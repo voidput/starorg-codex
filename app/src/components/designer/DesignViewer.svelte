@@ -15,6 +15,7 @@
    * "Following what you do" words are for screen readers only.
    */
   import { setContext, untrack, type Snippet } from 'svelte';
+  import { keepDragsQuiet, setSwipedPage } from '@/lib/cockpit/swipePage';
   import type { PageNav } from '@/lib/designer/keys';
   import { followStep, pickPage, resumeFollow, startFollow, type FollowState } from '@/lib/designer/pageLogic';
   import { signals } from '@/lib/stores/signals.svelte';
@@ -118,6 +119,7 @@
     }
   }
 
+  setSwipedPage();
   // Swipe between pages on touch (a horizontal fling or a drag past a fifth of the width).
   let start: { x: number; y: number; t: number; id: number } | null = null;
   function down(e: PointerEvent) {
@@ -127,7 +129,7 @@
   function up(e: PointerEvent) {
     const s = start;
     start = null;
-    // Prevented: an indicator's hold was ready under this finger (holdPress.svelte.ts `swiped`), so it is no swipe.
+    // Prevented: an indicator's or key's hold was ready under this finger (holdPress.svelte.ts `swiped`), so it is no swipe.
     if (!s || s.id !== e.pointerId || e.defaultPrevented) return;
     const step = swipeStep(e.clientX - s.x, e.clientY - s.y, (e.currentTarget as HTMLElement).clientWidth, e.timeStamp - s.t);
     if (step) go(pi + step);
@@ -172,7 +174,7 @@
       {#if bar}{@render bar()}{/if}
     </div>
   {/if}
-  <div id="{uid}-page" role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="min-h-0 flex-1 p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
+  <div {@attach keepDragsQuiet} id="{uid}-page" role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="min-h-0 flex-1 p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} hidePc={!places.on} bind:dropped />
   </div>
   {#if dropped}
