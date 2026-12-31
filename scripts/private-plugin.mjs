@@ -16,8 +16,8 @@
 // STARORG_PLUGIN_TOOL names an example that is already built, instead of asking cargo for it.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, relative, resolve as absolute, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,6 +59,9 @@ function tool(args, quiet = false) {
   const cargo = ['run', '--quiet', '--locked', '--manifest-path', join(repo, 'app', 'src-tauri', 'Cargo.toml'), '--features', 'sandbox', '--example', 'private-plugin', '--', ...args];
   return run('cargo', cargo, { quiet });
 }
+
+/** `~/` means the home folder also where the shell leaves it as it is (Windows). */
+const resolve = (path) => absolute(path.replace(/^~(?=$|[\\/])/, () => homedir()));
 
 function inRepo(path) {
   const r = relative(repo, path);

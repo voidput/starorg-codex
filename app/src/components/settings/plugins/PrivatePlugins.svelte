@@ -111,6 +111,7 @@
       <p role="status">{sentence(k.text)}</p>
       {#if k.state === 'unreadable'}
         <p class="max-w-[90ch]">Something other than StarOrg Codex may have changed it. If that was not you, find out what did before you install a plugin again.</p>
+        <p class="max-w-[90ch]">It also happens after the app's data was deleted or put back from a copy. Then start the list anew.</p>
         <div><Button size="sm" variant="destructive" class="pointer-coarse:min-h-11" onclick={() => (askAnew = true)}>Start the list anew…</Button></div>
       {:else}
         {#if k.state === 'no_keyring'}<p class="max-w-[90ch]">Plugins from a file need it, because it guards your list of makers. On Linux that is GNOME Keyring or KWallet, on Windows the Credential Manager.</p>{/if}

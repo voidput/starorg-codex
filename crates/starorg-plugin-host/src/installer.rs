@@ -35,7 +35,7 @@ use crate::bundle;
 use crate::installed::{self, Given, Installed, InstalledEntry, InstalledError, Origin};
 use crate::package::{
     KeyId, MAX_PACKED, MAX_SIGNATURE, Package, PackageError, PluginKeys, PrivateLimits, Slot,
-    read_file_package, read_package_within, read_private_package,
+    read_file_package, read_package_within, read_private_package, wanted_app,
 };
 use crate::private::{KeyStore, PrivateError, PrivateKey, PrivateList, Unread};
 use crate::review::{
@@ -523,7 +523,22 @@ impl Installer {
         match read_file_package(&b.package, &b.signature, &self.slots) {
             Ok(package) => self.review_package(package),
             Err(PackageError::UnknownKey) => self.review_private(&b),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(self.or_needs_app(&b, e)),
+        }
+    }
+
+    /// Why a file does not read. A signed one for a later app says so, not the rule it breaks here.
+    fn or_needs_app(&self, b: &bundle::Bundle, e: PackageError) -> Refusal {
+        let unproven = matches!(
+            e,
+            PackageError::Unsigned
+                | PackageError::BadSignature
+                | PackageError::UnknownKey
+                | PackageError::TooBigPacked
+        );
+        match wanted_app(&b.package) {
+            Some(min) if !unproven && min > version(self.app) => Refusal::NeedsApp(min),
+            _ => e.into(),
         }
     }
 
@@ -551,7 +566,7 @@ impl Installer {
                 let (package, key) = self.new_maker_package(private, b, text)?;
                 (package, Some(key))
             }
-            (known, _) => (known?, None),
+            (known, _) => (known.map_err(|e| self.or_needs_app(b, e))?, None),
         };
         let mut work = self.begin()?;
         *work = None;
@@ -587,8 +602,8 @@ impl Installer {
         let reader = key.reader_key().map_err(|_| PackageError::NotABundle)?;
         let package = read_private_package(&b.package, &b.signature, &reader, &private.limits)
             .map_err(|e| match e {
-                PackageError::UnknownKey => PackageError::BadSignature,
-                e => e,
+                PackageError::UnknownKey => PackageError::BadSignature.into(),
+                e => self.or_needs_app(b, e),
             })?;
         let own_id = package.own_id().ok_or(PackageError::UnknownKey)?;
         let key = key.named(own_id.as_str());

@@ -120,6 +120,15 @@ the system keyring. Uninstalling does not; if you skipped it, delete the `staror
 named `patch-repo-...` in Credential Manager (Windows Credentials) or with your keyring app on
 Linux, and revoke the token on GitHub if nobody else uses it.
 
+### Installed a plugin from a file?
+
+**Uninstall** it on its page under **Settings > Add-ons > Plugins** and untick **Keep its data**, then
+**Remove** its maker under **Makers you trust**, before you uninstall the app. That deletes the plugin's
+sign-in from the system keyring. If you skipped it, delete the `starorg-codex` entries named
+`plugin-secret-...` and `private-plugin-keys` in Credential Manager (Windows Credentials) or with
+your keyring app on Linux. If you delete only the app's folders and install a plugin from a file again
+later, the app says that the list of makers was changed: press **Start the list anew**.
+
 ### Used the local MCP server?
 
 The app never edits your AI client's settings; you added the entry yourself

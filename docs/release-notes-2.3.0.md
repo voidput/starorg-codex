@@ -18,7 +18,7 @@ Your settings, blueprints, ships, cockpits and backups stay as they are. New plu
 **Two things to know before you update**
 
 - The Telemetry relay left the app and returns as a separate plugin, which is not out yet. Sharing and See my team stop with this update. Your relay settings and sign-in stay on your PC, unused; 2.2 finds them if you go back. Team parts stay in your cockpits and say what they need.
-- Going back to 2.2 later: do not save a cockpit there that uses page groups, tabs, the header row or No box. 2.2 deletes those parts when it saves.
+- Going back to 2.2 later: export your cockpits and overlays first. Saving anything in the 2.2 Designer removes what only 2.3 knows from all of them: page groups, tabs, the header row, No box, pages after the tenth and displays after the third.
 
 ### New
 

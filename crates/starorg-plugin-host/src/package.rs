@@ -749,6 +749,32 @@ pub(crate) fn reread_installed(bytes: &[u8], signer: Signer) -> Result<Package, 
     Package::open(bytes, sha256(bytes), signer)
 }
 
+/// The app version a package asks for, read when the package as a whole does not read: one made for
+/// a later app can hold what this one does not know. Looks at nothing else; say nothing about a
+/// package whose signature was not checked.
+pub(crate) fn wanted_app(bytes: &[u8]) -> Option<Version> {
+    #[derive(serde::Deserialize)]
+    struct Wants {
+        plugin: Table,
+    }
+    #[derive(serde::Deserialize)]
+    struct Table {
+        min_app: String,
+    }
+    if bytes.len() as u64 > MAX_PACKED {
+        return None;
+    }
+    let mut zip = open_zip(bytes, 1024).ok()?;
+    let mut entry = zip.by_name("plugin.toml").ok()?;
+    let cap = Member::Manifest.max_size();
+    let text = read_entry(&mut entry, cap).ok()?;
+    if text.len() as u64 > cap {
+        return None;
+    }
+    let wants: Wants = toml::from_str(std::str::from_utf8(&text).ok()?).ok()?;
+    Version::parse(&wants.plugin.min_app).ok()
+}
+
 fn manifest_of(members: &[(Member, Vec<u8>)]) -> Result<Manifest, PackageError> {
     let text = members
         .iter()

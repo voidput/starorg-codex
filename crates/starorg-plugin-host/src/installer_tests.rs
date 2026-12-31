@@ -2209,6 +2209,40 @@ fn a_removed_makers_file_says_that_it_was_here_before() {
     }
 }
 
+/// Made for a later app, with a key in its manifest this one does not know: the version is said, from
+/// a new maker and from a known one. Not when the signature is somebody else's.
+#[test]
+fn a_file_for_a_later_app_says_which() {
+    let o = own();
+    let file = |by: &TestKey, line: &str, key: Option<&str>| {
+        let toml = toml(SHARE, "1.0.0", QUIET).replace("api = \"1\"", line);
+        assert!(toml.contains(line));
+        let files: [(&str, &[u8]); 3] = [
+            ("plugin.toml", toml.as_bytes()),
+            ("LICENSE", b"MIT"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ];
+        key.map_or_else(
+            || by.bundle("1.0.0", &files),
+            |key| by.bundle_with("1.0.0", &files, key),
+        )
+    };
+    let later = "api = \"9\"\nmin_app = \"9.1.0\"\nsomething_new = true";
+    let now = "api = \"9\"\nmin_app = \"2.0.0\"";
+    let needs = Refusal::NeedsApp(v("9.1.0"));
+    let refused = |bytes: Vec<u8>| o.s.app.review_bundle(&bytes).unwrap_err();
+    let line = o.key.line();
+    assert_eq!(refused(file(&o.key, later, Some(&line))), needs);
+    assert_ne!(refused(file(&TestKey::new(), later, Some(&line))), needs);
+    let rule = refused(file(&o.key, now, Some(&line)));
+    assert!(
+        matches!(rule, Refusal::Package(PackageError::Manifest(_))),
+        "{rule:?}"
+    );
+    o.add(&o.key);
+    assert_eq!(refused(file(&o.key, later, None)), needs);
+}
+
 /// The package could not be written: the key that came with it is not trusted either.
 #[test]
 fn a_failed_install_leaves_no_key() {

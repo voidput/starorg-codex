@@ -20,7 +20,8 @@ The Microsoft Store version takes no plugins from files. All other builds do, si
 2. Read what it asks for, pick what it may read of the game's log if it asks, and press **Install**.
    Your system asks once more. If the plugin can send what it reads of the log to the internet, a
    second question says so.
-3. Turn on its switch. Most need Live telemetry.
+3. Turn on its switch. Most need Live telemetry. Some also have options of their own on their page, such as
+   **Sharing**, which starts off: a plugin that has it sends nothing until you turn it on.
 
 Is it the first plugin of this maker on this PC, the review says **New maker** and shows the
 fingerprint of their key. If you can, ask the maker for theirs and compare. Your yes puts the maker on
@@ -91,6 +92,9 @@ know what is on your PC: the app also refuses a version below the highest one yo
 installed first.
 
 ### 3. Give it to somebody
+
+If it needs something a later StarOrg Codex added, put `min_app = "2.4.0"` under `[plugin]`: an older app then says
+which version it needs.
 
 Hand over the file, and tell people the fingerprint in another way, for example on your website:
 `check` prints it, and the app shows it to them.
