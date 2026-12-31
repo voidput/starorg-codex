@@ -241,6 +241,44 @@ const shots = [
     await p.waitForTimeout(900);
     must(await dialog(p).getByRole('button', { name: 'Give it to the plugin' }).isEnabled(), 'a yes never counts');
   }, own('on')],
+  ['link-question-long', async (p) => {
+    await link(p, 'many');
+    const yes = dialog(p).getByRole('button', { name: 'Give it to the plugin' });
+    await p.waitForTimeout(900);
+    await dialog(p).getByText('It brings 8 values:').waitFor();
+    must((await dialog(p).locator('[data-own-id]').textContent()) === 'org.example.notes', 'the own id is not shown');
+    const at = await dialog(p).evaluate((d) => {
+      const box = d.getBoundingClientRect();
+      const yes = [...d.querySelectorAll('button')].find((b) => b.textContent.includes('Give it'));
+      const values = d.querySelector('[data-link-values]');
+      const seen = (el) => el.getBoundingClientRect().top < box.bottom;
+      return { top: d.scrollTop, seen: seen(yes), after: yes.getBoundingClientRect().top >= values.getBoundingClientRect().bottom, wide: d.scrollWidth > d.clientWidth, own: values.scrollHeight > values.clientHeight + 1, cut: [...values.querySelectorAll('dd')].filter((x) => x.scrollWidth > x.clientWidth + 1).length, focus: document.activeElement.textContent.trim() };
+    });
+    must(at.top === 0 && !at.seen && at.after && !at.wide && !at.own && !at.cut && at.focus === 'Cancel', JSON.stringify(at));
+    must(await yes.isEnabled(), 'a yes never counts');
+  }, own('on')],
+  ['link-question-long-end', async (p) => {
+    await link(p, 'many');
+    await p.waitForTimeout(900);
+    await dialog(p).evaluate((d) => d.scrollTo(0, d.scrollHeight));
+  }, own('on')],
+  ['link-question-front', async (p) => {
+    await link(p, 'ask');
+    const yes = dialog(p).getByRole('button', { name: 'Give it to the plugin' });
+    await p.waitForTimeout(900);
+    must(await yes.isEnabled(), 'a yes never counts');
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await p.waitForTimeout(100);
+    must(await yes.isDisabled(), 'a yes counts right after the window came to the front');
+    // A press before the time is over starts it again.
+    await p.waitForTimeout(400);
+    const b = await yes.boundingBox();
+    await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await p.waitForTimeout(450);
+    must(await yes.isDisabled(), 'a press too early does not start the time again');
+    await p.waitForTimeout(500);
+    must(await yes.isEnabled(), 'a yes never counts again');
+  }, own('on')],
   ['link-question-page', async (p) => {
     await link(p, 'page');
     await dialog(p).getByText('Always allow this link').waitFor();

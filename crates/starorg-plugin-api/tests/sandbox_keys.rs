@@ -261,6 +261,7 @@ fn links_and_what_they_carry() {
     assert_eq!(
         params,
         [
+            ("text", true, LinkParamKind::Text { max_chars: 40 }),
             (
                 "count",
                 false,
@@ -269,11 +270,90 @@ fn links_and_what_they_carry() {
                     max: 2.5
                 }
             ),
-            ("kind", false, LinkParamKind::Choice { choices }),
             ("loud", false, LinkParamKind::Bool),
-            ("text", true, LinkParamKind::Text { max_chars: 40 }),
-        ]
+            ("kind", false, LinkParamKind::Choice { choices }),
+        ],
+        "in the manifest's order"
     );
+}
+
+#[test]
+fn parameters_keep_the_order_they_are_written_in() {
+    let names = |rest: &str| -> Vec<String> {
+        let m = parse(&format!(
+            "links = true\n[links.add]\nlabel = \"Add\"\n{rest}"
+        ));
+        m.links[0].params.iter().map(|p| p.name.clone()).collect()
+    };
+    let table = |n: &str| format!("[links.add.params.{n}]\ntype = \"bool\"\n");
+    assert_eq!(
+        names(&["z", "b", "m", "a"].map(table).concat()),
+        ["z", "b", "m", "a"]
+    );
+    assert_eq!(
+        names("params = { z = { type = \"bool\" }, a = { type = \"bool\" } }"),
+        ["z", "a"]
+    );
+    assert_eq!(
+        names("params.z.type = \"bool\"\nparams.a.type = \"bool\"\nparams.z.required = true"),
+        ["z", "a"]
+    );
+}
+
+/// A label stands in quotes beside the app's words.
+#[test]
+fn a_label_is_made_of_letters_digits_and_a_few_signs() {
+    let caps = |label: &str| {
+        let label = toml::Value::String(label.into());
+        [
+            format!("links = true\n[links.a]\nlabel = {label}"),
+            format!("opens = true\n[opens.a]\nlabel = {label}\nscreen = \"mining\""),
+        ]
+    };
+    for ok in [
+        "Add a note (2), it's 50% + more: a/b & c - ok?!",
+        "Notiz hinzufügen",
+        "メモを追加",
+        "أضف ملاحظة",
+        "Добавить",
+        "7",
+    ] {
+        for caps in caps(ok) {
+            parse(&caps);
+        }
+    }
+    for bad in [
+        "a\" b",
+        "a\u{201D} b",
+        "a\u{2033} b",
+        "a\u{02BA} b",
+        "a\u{02EE} b",
+        "a\u{05F4} b",
+        "a\u{FF02} b",
+        "a\u{300D} b",
+        "a\u{A78C}\u{A78C} b",
+        "a'' b",
+        "a` b",
+        "a\u{202E}b",
+        "a\u{200F}b",
+        "a\u{2069}b",
+        "a\u{200B}b",
+        "a\u{00A0}b",
+        "a\tb",
+        "a\u{0301}b",
+        "\u{3164}",
+        "\u{115F}\u{1160}",
+        "\u{FFA0}",
+        "\u{2800}",
+        "- -",
+        "a <b>",
+        "a \u{2713}",
+        "",
+    ] {
+        let [link, open] = caps(bad);
+        assert_eq!(refused(&link).1, Rule::Links, "{bad:?}");
+        assert_eq!(refused(&open).1, Rule::Opens, "{bad:?}");
+    }
 }
 
 #[test]
@@ -679,6 +759,9 @@ fn data_values_content_and_memory() {
     for (caps, only) in [
         ("content = [\"looks\"]", true),
         ("", false),
+        ("content = [\"looks\"]\nopens = true", true),
+        ("opens = true", false),
+        ("content = [\"looks\"]\nlinks = true", false),
         ("content = [\"looks\"]\nmemory = \"1MiB\"", false),
         ("content = [\"looks\"]\nstorage = \"1KiB\"", false),
     ] {

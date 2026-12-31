@@ -162,7 +162,8 @@ label  = "Where to mine"
 screen = "mining"                 # or: url = "https://docs.example.org/notes"
 ```
 
-- StarOrg Codex asks you before the plugin gets anything, and shows every value. A link that does
+- StarOrg Codex asks you before the plugin gets anything, and shows every value, in the order your
+  `plugin.toml` has them. A link that does
   not fit its declaration is ignored. After your yes the plugin gets the event `link` with the name
   and the values, not the link itself.
 - The plugin must be on. A link never turns it on, installs or signs in anything.
@@ -172,7 +173,11 @@ screen = "mining"                 # or: url = "https://docs.example.org/notes"
   `[opens]`. Only your press opens one. The address is fixed: no port, `?` or `#` in it.
 
 In a link, write a space as `%20` and encode everything that is not a letter or digit. The names
-are in small letters. Six links a minute are looked at, and one question waits at a time.
+are in small letters. Six links a minute and 15 in ten minutes are looked at, and one question waits
+at a time.
+
+A label has letters and digits of any script, spaces, and `. , ' ( ) - / & : ! ? + %`. A plugin of
+cockpit content only, without code, can have buttons, but no links.
 
 ## What the code looks like
 

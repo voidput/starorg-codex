@@ -793,6 +793,15 @@ fn content_only_package() {
         PackageError::MissingFile
     );
     assert_eq!(read("", false, &[]).unwrap_err(), PackageError::MissingFile);
+    // The app opens a button's address itself; a link needs code that takes it.
+    let button = "\nopens = true\n[opens.a]\nlabel = \"A\"\nscreen = \"mining\"";
+    let p = read(&format!("{looks}{button}"), false, one).unwrap();
+    assert_eq!(p.manifest.opens.len(), 1);
+    let link = "\nlinks = true\n[links.a]\nlabel = \"A\"\nopens_page = true";
+    assert_eq!(
+        read(&format!("{looks}{link}"), false, one).unwrap_err(),
+        PackageError::MissingFile
+    );
     // A package names each live value it counts; only the app's own manifest has a bare count.
     let named = "values = 1\n[values.a]\nkind = \"bool\"";
     assert_eq!(read(named, true, &[]).unwrap().manifest.values.len(), 1);

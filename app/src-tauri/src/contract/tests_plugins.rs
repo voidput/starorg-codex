@@ -68,6 +68,7 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
                 ticket: 4,
                 id: "tools.starorg.private1".into(),
                 plugin: "Private plugin 1".into(),
+                own_id: Some("org.example.notes".into()),
             }),
         ),
         (
@@ -410,11 +411,12 @@ fn link_question() -> PluginLinkPending {
         ticket: 3,
         id: "tools.starorg.private1".into(),
         plugin: "Private plugin 1".into(),
+        own_id: Some("org.example.notes".into()),
         link: "add_note".into(),
         label: "Add a note".into(),
         values: vec![
-            value("count", "2"),
             value("note", "Meet at the test station"),
+            value("count", "2"),
         ],
         opens_page: false,
     }
@@ -435,11 +437,13 @@ fn links_and_buttons() -> PluginLinks {
     };
     let choices = vec!["short".into(), "long".into()];
     PluginLinks {
+        file: "7a".repeat(32),
         links: vec![
             link(
                 "add_note",
                 "Add a note",
                 vec![
+                    param("note", true, PluginLinkParamKind::Text { max_length: 80 }),
                     param(
                         "count",
                         false,
@@ -450,7 +454,6 @@ fn links_and_buttons() -> PluginLinks {
                     ),
                     param("kind", false, PluginLinkParamKind::Choice { choices }),
                     param("loud", false, PluginLinkParamKind::Bool),
-                    param("note", true, PluginLinkParamKind::Text { max_length: 80 }),
                 ],
             ),
             link("show", "Show the notes", Vec::new()),
@@ -557,7 +560,7 @@ fn without_sandboxed_plugins_nothing_is_said_of_them() {
         ),
         (
             "plugin_open",
-            json!({ "id": "com.example.feed", "name": "show" }),
+            json!({ "id": "com.example.feed", "name": "show", "file": "" }),
         ),
     ] {
         let e = super::tests::ipc(command, json!({ "req": req })).unwrap_err();

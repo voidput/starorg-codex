@@ -682,12 +682,13 @@ fn deliver_fleet<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     }
 }
 
-/// A link for a sandboxed plugin ([`crate::pluginlink`]): bring the window forward, then look for
-/// the plugin on another thread and tell the UI to fetch what came of it. In this order, and for
-/// every link that is counted: whoever sent it learns nothing about what is installed.
+/// A link for a sandboxed plugin ([`crate::pluginlink`]): count it, drop it unless it reads as one,
+/// bring the window forward, then look for the plugin on another thread and tell the UI to fetch
+/// what came of it. In this order for every link: whoever sent it learns nothing about what is
+/// installed.
 fn deliver_plugin<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     use crate::contract::plugin_links::PLUGIN_LINK_EVENT;
-    use crate::pluginlink::{Arrival, LinkDesk, OVER_LINE};
+    use crate::pluginlink::{Arrival, LinkDesk, OVER_LINE, parse, refused_line};
     use tauri::{Emitter, Manager};
     let Some(desk) = app.try_state::<LinkDesk>().map(|d| d.inner().clone()) else {
         return;
@@ -699,13 +700,24 @@ fn deliver_plugin<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
         }
         return;
     }
+    // Says nothing of any plugin: it reads the text and nothing else.
+    let link = match parse(raw) {
+        Ok(link) => link,
+        Err(why) => {
+            if let Some(h) = host(app) {
+                let (level, line) = refused_line(raw, why);
+                h.log_line(level, line);
+            }
+            return;
+        }
+    };
     crate::tray::show_main(app);
-    let (app, raw) = (app.clone(), raw.to_string());
+    let app = app.clone();
     let look = move || {
         let backend = app.try_state::<crate::contract::BackendState>();
         let backend = backend.map(|b| b.0.clone());
         let packages = backend.as_ref().and_then(|b| b.plugins_packages());
-        let (level, line) = desk.receive(&raw, packages.map(|p| p.links()), now);
+        let (level, line) = desk.receive(&link, packages.map(|p| p.links()), now);
         if let Some(h) = host(&app) {
             h.log_line(level, line);
         }

@@ -4044,7 +4044,8 @@ and try the sample.
   anything. What holds a plugin back is its own switch and what you allowed.
 - **Links**: a website or another program can open a link for a plugin
   (`starorg-codex://plugin/<plugin id>/<link>`). The app comes forward and asks you, with the plugin,
-  what it calls the link, and every value in it. The plugin gets nothing before you say yes. **Always
+  what it calls the link, and every value in it. The buttons stand below the last value: scroll down
+  to them when there are many. The plugin gets nothing before you say yes. **Always
   allow this link** is offered only for a link that shows the plugin's page and nothing else; **Ask
   me again** under **Links** on that page takes it back. For a plugin that is off, or that you do not
   have, nothing is done.

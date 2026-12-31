@@ -770,9 +770,7 @@ fn a_plugin_link_is_one_arrival_and_leaves_one_quiet_line() {
     let desk = s.app.state::<LinkDesk>().inner().clone();
     for link in [
         "starorg-codex://plugin/org.example.secret/show?a=secret",
-        "starorg-codex://plugin/x/../org.example.secret/show",
-        "starorg-codex://user@plugin/org.example.secret/show",
-        "starorg-codex://plugin:80/org.example.secret/show",
+        "starorg-codex://plugin/org.example.secret/show",
     ] {
         s.second_instance(link);
         assert_eq!(wait(), "null", "the event says nothing");
@@ -783,13 +781,29 @@ fn a_plugin_link_is_one_arrival_and_leaves_one_quiet_line() {
         let log = s.log();
         assert_eq!(log.len(), 1, "{log:?}");
         assert!(
-            log[0].starts_with("Link: a ") && !log[0].contains("secret"),
+            log[0].starts_with("Plugin link: ") && !log[0].contains("secret"),
             "{log:?}"
         );
     }
+    // One that does not read as a plugin link is counted, and gets no further than its line.
+    for link in [
+        "starorg-codex://plugin/x/../org.example.secret/show",
+        "starorg-codex://user@plugin/org.example.secret/show",
+        "starorg-codex://plugin:80/org.example.secret/show?secret=%zz",
+    ] {
+        s.second_instance(link);
+        let log = s.log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("Plugin link: one was ignored (") && !log[0].contains("secret"),
+            "{log:?}"
+        );
+        assert_eq!(desk.pending(Instant::now()), None);
+    }
+    assert!(rx.try_recv().is_err(), "the window is not told");
     assert_eq!(s.events(), (0, 0));
     // More than a few in a minute do nothing at all; one line says so.
-    for _ in 4..PER_MINUTE {
+    for _ in 5..PER_MINUTE {
         s.second_instance("starorg-codex://plugin/org.example.a/show");
         wait();
     }

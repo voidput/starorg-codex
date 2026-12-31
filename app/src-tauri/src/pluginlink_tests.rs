@@ -2,6 +2,7 @@
 //! question at a time. Every id, name and value is made up.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use starorg_plugin_api::Manifest;
 
@@ -182,6 +183,8 @@ struct Host {
     changed: AtomicBool,
     always: Mutex<Vec<String>>,
     got: Mutex<Vec<(String, Values)>>,
+    /// The next link handed over waits in there: "it came" and "go on".
+    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
 }
 
 const FILE: [u8; 32] = [7; 32];
@@ -189,12 +192,14 @@ const FILE: [u8; 32] = [7; 32];
 impl PluginLinkHost for Host {
     fn find(&self, id: &PluginId) -> Found {
         let (slot, name) = (SLOT.to_string(), NAME.to_string());
+        let own_id = Some(id.to_string());
         match id.as_str() {
             "org.example.panics" => panic!("made up"),
-            ID if self.off.load(Ordering::SeqCst) => Found::Off { slot, name },
+            ID if self.off.load(Ordering::SeqCst) => Found::Off { slot, name, own_id },
             ID => Found::On(FoundPlugin {
                 slot,
                 name,
+                own_id,
                 file: FILE,
                 links: declared(),
                 always: self.always.lock().unwrap().clone(),
@@ -210,18 +215,26 @@ impl PluginLinkHost for Host {
         }
     }
     fn hand(&self, slot: &str, file: [u8; 32], link: &str, values: Values) -> CmdResult<()> {
+        if let Some((came, go)) = self.gate.lock().unwrap().take() {
+            came.send(()).unwrap();
+            go.recv().unwrap();
+        }
         self.is_still(slot, file)?;
         self.got.lock().unwrap().push((link.into(), values));
         Ok(())
     }
-    fn set_always(&self, _: &str, link: &str, _: bool) -> CmdResult<()> {
+    fn allow_always(&self, slot: &str, file: [u8; 32], link: &str) -> CmdResult<()> {
+        self.is_still(slot, file)?;
         self.always.lock().unwrap().push(link.into());
         Ok(())
+    }
+    fn ask_again(&self, _: &str, _: &str) -> CmdResult<()> {
+        unreachable!()
     }
     fn declared(&self, _: &str) -> CmdResult<PluginLinks> {
         unreachable!()
     }
-    fn open(&self, _: &str, _: &str) -> CmdResult<(PluginOpened, String)> {
+    fn open(&self, _: &str, _: &str, _: &str) -> CmdResult<(PluginOpened, String)> {
         unreachable!()
     }
 }
@@ -241,7 +254,10 @@ impl Case {
         }
     }
     fn send(&self, raw: &str) -> String {
-        self.desk.receive(raw, Some(&self.host), self.now).1
+        match parse(raw) {
+            Ok(link) => self.desk.receive(&link, Some(&self.host), self.now).1,
+            Err(why) => refused_line(raw, why).1,
+        }
     }
     fn pending(&self) -> Option<PluginLinkPending> {
         self.desk.pending(self.now)
@@ -261,11 +277,12 @@ fn nothing_goes_to_the_plugin_before_the_yes() {
     let line = c.send(&link("add?note=my+secret&count=2"));
     assert_eq!(
         line,
-        "Link: the link add for \"Private plugin 1\" waits for your answer"
+        "Plugin link: add for \"Private plugin 1\" waits for your answer"
     );
     let Some(PluginLinkPending::Ask {
         id,
         plugin,
+        own_id,
         label,
         values,
         opens_page,
@@ -275,19 +292,22 @@ fn nothing_goes_to_the_plugin_before_the_yes() {
         panic!()
     };
     assert_eq!((id.as_str(), plugin.as_str()), (SLOT, NAME));
+    assert_eq!(
+        own_id.as_deref(),
+        Some(ID),
+        "the name alone says \"plugin 1\""
+    );
     assert_eq!((label.as_str(), opens_page), ("Add a note", false));
     let shown: Vec<_> = values.iter().map(|v| (&*v.name, &*v.text)).collect();
-    assert_eq!(shown, [("count", "2"), ("note", "my secret")]);
+    // In the package's order, whatever the link's.
+    assert_eq!(shown, [("note", "my secret"), ("count", "2")]);
     assert_eq!(c.got(), 0);
     // It is asked about every time.
     assert!(c.answer(PluginLinkAnswer::Always).is_err());
     assert_eq!(c.got(), 0);
     let (done, line) = c.answer(PluginLinkAnswer::Open).unwrap();
     assert_eq!(done.page, None);
-    assert_eq!(
-        line.unwrap().1,
-        "Link: \"Private plugin 1\" got the link add"
-    );
+    assert_eq!(line.unwrap().1, "Plugin link: \"Private plugin 1\" got add");
     assert_eq!(c.host.got.lock().unwrap()[0].0, "add");
     assert_eq!(c.pending(), None);
 
@@ -355,6 +375,99 @@ fn a_plugin_changed_since_the_question_gets_nothing() {
     assert_eq!(c.pending(), None);
 }
 
+/// While a yes is carried out the place is taken and the question is not shown again; it comes back
+/// only when the yes did not work.
+#[test]
+fn an_answer_being_carried_out_keeps_its_place() {
+    let c = Case::new();
+    for works in [false, true] {
+        c.host.changed.store(!works, Ordering::SeqCst);
+        c.send(&link("add?note=first"));
+        let ticket = c.pending().unwrap().ticket().unwrap();
+        let ((came, comes), (goes, go)) = (channel(), channel());
+        *c.host.gate.lock().unwrap() = Some((came, go));
+        std::thread::scope(|s| {
+            let yes = s.spawn(|| {
+                let host = Some(&c.host as &dyn PluginLinkHost);
+                let done = c.desk.answer(ticket, PluginLinkAnswer::Open, host, c.now);
+                done.is_ok()
+            });
+            comes.recv().unwrap();
+            assert_eq!(c.pending(), None);
+            assert!(c.send(&link("add?note=second")).contains("another one"));
+            for a in [PluginLinkAnswer::Open, PluginLinkAnswer::Cancel] {
+                assert!(c.desk.answer(ticket, a, Some(&c.host), c.now).is_err());
+            }
+            // It does not grow too old meanwhile.
+            let late = c.now + PENDING_TTL;
+            let second = parse(&link("show")).unwrap();
+            let line = c.desk.receive(&second, Some(&c.host), late).1;
+            assert!(line.contains("another one"), "{line}");
+            goes.send(()).unwrap();
+            assert_eq!(yes.join().unwrap(), works);
+        });
+        assert_eq!(c.got(), usize::from(works));
+        let left = c.pending().and_then(|p| p.ticket());
+        assert_eq!(left, (!works).then_some(ticket));
+        if !works {
+            c.answer(PluginLinkAnswer::Cancel).unwrap();
+        }
+    }
+}
+
+/// "Always" is for the copy the question was about.
+#[test]
+fn always_is_not_saved_for_another_copy() {
+    let c = Case::new();
+    c.send(&link("show"));
+    c.host.changed.store(true, Ordering::SeqCst);
+    assert!(c.answer(PluginLinkAnswer::Always).is_err());
+    assert!(c.host.always.lock().unwrap().is_empty());
+}
+
+/// The report says that there was a link or a press, and no name out of a package.
+#[test]
+fn the_diagnostics_report_has_no_name_of_a_link() {
+    let c = Case::new();
+    let mut lines = Vec::new();
+    for a in [PluginLinkAnswer::Cancel, PluginLinkAnswer::Open] {
+        lines.push(c.send(&link("add?note=secret")));
+        lines.push(c.answer(a).unwrap().1.unwrap().1);
+    }
+    lines.push(c.send(&link("show")));
+    lines.push(c.answer(PluginLinkAnswer::Always).unwrap().1.unwrap().1);
+    lines.push(c.send(&link("show")));
+    assert!(
+        lines
+            .iter()
+            .all(|l| l.contains("add") || l.contains("show"))
+    );
+    lines.push(press_line(NAME, "manual"));
+    lines.extend([UNKNOWN_LINE.into(), OVER_LINE.into()]);
+    lines.push(c.send(&link("add?NOTE")));
+    lines.push("Link: opened Mining (nothing else changed)".into());
+    let entry = |message: &String| crate::contract::types::LogEntry {
+        id: 1,
+        time: "t".into(),
+        level: LogLevel::Info,
+        job: None,
+        channel: None,
+        message: message.clone(),
+    };
+    let log: Vec<_> = lines.iter().map(entry).collect();
+    let text = crate::contract::real::diag::recent_log(log.iter());
+    let mut said: Vec<&str> = text.lines().skip(1).collect();
+    assert_eq!(said.len(), lines.len());
+    assert_eq!(said[0], "t info Link: opened Mining (nothing else changed)");
+    said.sort_unstable();
+    said.dedup();
+    assert_eq!(
+        said[1..],
+        ["t info Plugin button", "t info Plugin link"],
+        "{text}"
+    );
+}
+
 /// Of a plugin that is not here nothing is said but that; of a refused link, never its text.
 #[test]
 fn the_lines_say_nothing_of_the_link() {
@@ -369,7 +482,12 @@ fn the_lines_say_nothing_of_the_link() {
         assert_eq!(c.pending(), None);
     }
     // The same without any plugins at all.
-    assert_eq!(c.desk.receive(&link("show"), None, c.now).1, UNKNOWN_LINE);
+    assert_eq!(
+        c.desk
+            .receive(&parse(&link("show")).unwrap(), None, c.now)
+            .1,
+        UNKNOWN_LINE
+    );
     for rest in [
         "secretlink",
         "add?secretkey=secret",
@@ -406,6 +524,21 @@ fn six_a_minute_are_looked_at() {
     assert_eq!(desk.arrives(late), Arrival::Over { say: false });
     let next = t + Duration::from_secs(60);
     assert_eq!(desk.arrives(next), Arrival::Counted);
+}
+
+#[test]
+fn fifteen_in_ten_minutes_are_looked_at() {
+    let desk = LinkDesk::default();
+    let t = Instant::now();
+    let at = |s: u64| t + Duration::from_secs(s);
+    // One every 20 seconds is never too many for a minute.
+    for n in 0..PER_LONG as u64 {
+        assert_eq!(desk.arrives(at(n * 20)), Arrival::Counted, "{n}");
+    }
+    assert_eq!(desk.arrives(at(300)), Arrival::Over { say: true });
+    assert_eq!(desk.arrives(at(599)), Arrival::Over { say: false });
+    assert_eq!(desk.arrives(at(600)), Arrival::Counted, "the first is over");
+    assert_eq!(desk.arrives(at(601)), Arrival::Over { say: true });
 }
 
 #[test]

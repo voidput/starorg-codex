@@ -55,6 +55,8 @@ pub struct Packages {
 
 /// An installed package that was read and checked.
 pub struct Checked {
+    /// Of the package file all of this was read from.
+    sha256: [u8; 32],
     manifest: Manifest,
     /// `None`: a package of content only.
     wasm: Option<Vec<u8>>,
@@ -268,6 +270,7 @@ impl Packages {
             return Err(load_failure(LoadError::TooLarge));
         }
         Ok(Checked {
+            sha256: package.sha256,
             content: package.content().to_vec(),
             manifest: package.manifest,
             wasm,
@@ -321,6 +324,11 @@ impl Checked {
     /// The live values it declares, in name order.
     pub fn values(&self) -> &[ValueDecl] {
         &self.manifest.values
+    }
+
+    /// Which file this is. [`Packages::installed_file`] may be a newer one already.
+    pub fn file(&self) -> [u8; 32] {
+        self.sha256
     }
 
     /// The links it takes, in name order.

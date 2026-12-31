@@ -11,8 +11,8 @@ use starorg_core::source::plugin_index::{
     StateError, VersionRange,
 };
 use starorg_plugin_api::wasm::{
-    Action, Event, EventKind, HttpFailClass, LogItem, LogLevel, Opaque, StatusState, StopReason,
-    StoreFailClass, WasmError, parse_answer,
+    Action, Event, EventKind, HttpFailClass, LinkValue, LogItem, LogLevel, Opaque, StatusState,
+    StopReason, StoreFailClass, WasmError, parse_answer,
 };
 use starorg_plugin_api::{Manifest, PluginId, Readiness};
 
@@ -909,10 +909,14 @@ fn a_queue_of_big_heads_is_full_by_size() {
     let signals = EventKind::Signals {
         data: Some(Opaque(serde_json::json!({ "a": mib }))),
     };
-    for big in [value, keys, items, signals] {
+    let link = EventKind::Link {
+        name: "add".into(),
+        values: [("note".into(), Opaque(LinkValue::Text("x".repeat(1 << 20))))].into(),
+    };
+    for big in [value, keys, items, signals, link] {
         let clock = TestClock::new();
         let options = Options {
-            grants: vec!["storage:1048576", "log:events", "shared:signals"],
+            grants: vec!["storage:1048576", "log:events", "shared:signals", "links"],
             ..Options::default()
         };
         let mut s = setup(&clock, &Totals::new(), options, quiet);

@@ -45,9 +45,12 @@ pub enum PluginLinkPending {
         id: String,
         /// The app's own name of it.
         plugin: String,
+        /// The id inside a private plugin's package, which its name does not say.
+        own_id: Option<String>,
         link: String,
         /// The package's words.
         label: String,
+        /// In the order the package declares them.
         values: Vec<PluginLinkValue>,
         /// It only opens the plugin's page: "always" may be answered.
         opens_page: bool,
@@ -57,6 +60,7 @@ pub enum PluginLinkPending {
         ticket: u64,
         id: String,
         plugin: String,
+        own_id: Option<String>,
     },
     /// Show the plugin's page: the user allowed this link for good. Told once.
     Page { id: String },
@@ -139,16 +143,28 @@ pub struct PluginOpen {
 /// `plugin_links`: empty for a plugin that has none or may not run now.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PluginLinks {
+    /// The SHA-256 of the package they were read from, 64 hex digits; `plugin_open` sends it back.
+    pub file: String,
     pub links: Vec<PluginLink>,
     pub opens: Vec<PluginOpen>,
 }
 
-/// A link or a button of a plugin.
+/// A link of a plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PluginLinkRequest {
     pub id: String,
     pub name: String,
+}
+
+/// The user's press on a button. `file`: [`PluginLinks::file`] of the list the button was shown
+/// from; a press on a button of another package opens nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginOpenRequest {
+    pub id: String,
+    pub name: String,
+    pub file: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +181,7 @@ pub enum Found {
     Off {
         slot: String,
         name: String,
+        own_id: Option<String>,
     },
     On(FoundPlugin),
 }
@@ -174,6 +191,8 @@ pub struct FoundPlugin {
     pub slot: String,
     /// The app's own name of it.
     pub name: String,
+    /// The id inside the package of a private plugin.
+    pub own_id: Option<String>,
     /// The SHA-256 of the package its links were read from.
     pub file: [u8; 32],
     pub links: Vec<LinkDecl>,
@@ -189,12 +208,15 @@ pub trait PluginLinkHost: Send + Sync {
     fn is_still(&self, slot: &str, file: [u8; 32]) -> CmdResult<()>;
     /// Hands the running plugin the link the user said yes to; [`Self::is_still`] first.
     fn hand(&self, slot: &str, file: [u8; 32], link: &str, values: Values) -> CmdResult<()>;
-    /// Asks no more for a link that only opens the page, or asks again.
-    fn set_always(&self, slot: &str, link: &str, on: bool) -> CmdResult<()>;
+    /// Asks no more for a link of the package `file` that only opens the page;
+    /// [`Self::is_still`] first.
+    fn allow_always(&self, slot: &str, file: [u8; 32], link: &str) -> CmdResult<()>;
+    /// Asks for this link again.
+    fn ask_again(&self, slot: &str, link: &str) -> CmdResult<()>;
     fn declared(&self, slot: &str) -> CmdResult<PluginLinks>;
-    /// The user pressed the button `name` on the page of `slot`. Returns the app's own name of the
-    /// plugin too.
-    fn open(&self, slot: &str, name: &str) -> CmdResult<(PluginOpened, String)>;
+    /// The user pressed the button `name` on the page of `slot`, shown from the package `file` (hex
+    /// digits). Returns the app's own name of the plugin too.
+    fn open(&self, slot: &str, name: &str, file: &str) -> CmdResult<(PluginOpened, String)>;
 }
 
 fn links(b: &dyn Backend) -> CmdResult<&dyn PluginLinkHost> {
@@ -246,7 +268,7 @@ pub async fn plugin_link_ask_again(
 ) -> CmdResult<PluginLinks> {
     run(&state, move |b| {
         let host = links(b)?;
-        host.set_always(&req.id, &req.name, false)?;
+        host.ask_again(&req.id, &req.name)?;
         host.declared(&req.id)
     })
     .await
@@ -256,11 +278,11 @@ pub async fn plugin_link_ask_again(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn plugin_open(
     state: tauri::State<'_, BackendState>,
-    req: PluginLinkRequest,
+    req: PluginOpenRequest,
 ) -> CmdResult<PluginOpened> {
     run(&state, move |b| {
-        let (done, plugin) = links(b)?.open(&req.id, &req.name)?;
-        let line = format!("Plugins: you pressed {} of \"{plugin}\"", req.name);
+        let (done, plugin) = links(b)?.open(&req.id, &req.name, &req.file)?;
+        let line = crate::pluginlink::press_line(&plugin, &req.name);
         RelayBackend::relay_host(b).log_line(LogLevel::Info, line);
         Ok(done)
     })

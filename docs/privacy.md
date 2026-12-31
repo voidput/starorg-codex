@@ -73,7 +73,8 @@ no crash upload and no account of its own.**
   ([below](#telemetry-relay-off-by-default)). A plugin link (`starorg-codex://plugin/...`, for a
   sandboxed plugin, which no released version has) brings the app forward and asks you before
   the plugin gets its values. Whoever sent the link learns nothing: the app does the same whether or
-  not you have such a plugin. Activity notes the plugin and the name of the link, never a value.
+  not you have such a plugin. Activity notes the plugin and the name of the link, never a value; the
+  diagnostics report says only that there was a link.
   The links you always allow are in `plugins/links.json` in the app's data folder. Three links from a program on
   this PC, such as the OBS plugin (`overlay/sample`, `overlay/sample-off`, `overlay/test-alert`),
   press the stream overlay's **Sample data** and **Test alert** and nothing else, only while the

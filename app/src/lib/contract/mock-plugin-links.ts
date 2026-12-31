@@ -1,7 +1,7 @@
 /**
  * Plugin links in the in-browser mock, for the sandboxed plugins of `&plugins=private`:
- * `&pluginlink=<ask|page|off|openpage|ignored>` waits from the start, and `__pluginLink(<the same>)`
- * sends a later one (`page`: the question of a link that only opens the page; `openpage`: that link
+ * `&pluginlink=<ask|many|page|off|openpage|ignored>` waits from the start, and `__pluginLink(<the same>)`
+ * sends a later one (`many`: eight long values; `page`: the question of a link that only opens the page; `openpage`: that link
  * once it is always allowed). The links are the samples'.
  */
 import type * as T from './types';
@@ -10,6 +10,9 @@ export interface PluginLinksSamples {
   ask: T.PluginLinkPending;
   links: T.PluginLinks;
 }
+
+/** 200 characters each: words, no break at all, wide ones, another direction, stacked marks. */
+const LONG = ['Meet at the station. ', 'W', '測', '﷽', 'أهلا وسهلا ', 'e\u0301\u0302\u0303\u0304\u0305\u0306\u0307', '🛰️', 'last '];
 
 const NOT_HERE = { code: 'invalid', message: 'not available in this version of the app' };
 
@@ -27,22 +30,25 @@ export function createPluginLinksMock(rows: () => T.PluginInfo[], samples: Plugi
   };
   const declared = (id: string): T.PluginLinks => {
     const p = row(id);
-    if (!p.package?.installed || p.package.state !== 'ready') return { links: [], opens: [] };
+    if (!p.package?.installed || p.package.state !== 'ready') return { file: '', links: [], opens: [] };
     const has = (g: string) => p.package!.installed!.grants.includes(g);
     const l = structuredClone(samples!.links);
-    return { links: has('links') ? l.links.map((x) => ({ ...x, always: !!always.get(id)?.has(x.name) })) : [], opens: has('opens') ? l.opens : [] };
+    return { file: l.file, links: has('links') ? l.links.map((x) => ({ ...x, always: !!always.get(id)?.has(x.name) })) : [], opens: has('opens') ? l.opens : [] };
   };
   const make = (kind: string): T.PluginLinkPending => {
     const p = samples && rows().find((x) => x.package?.installed);
     if (!p || samples.ask.t !== 'ask') return { t: 'ignored' };
     const page = samples.links.links.find((l) => l.opens_page);
+    const who = { id: p.id, plugin: p.name, own_id: samples.ask.own_id };
     switch (kind) {
       case 'ask':
-        return { ...samples.ask, ticket: ticket++, id: p.id, plugin: p.name };
+        return { ...samples.ask, ...who, ticket: ticket++ };
+      case 'many':
+        return { ...samples.ask, ...who, ticket: ticket++, values: LONG.map((c, i) => ({ name: `value_number_${i + 1}_of_eight`, text: c.repeat(200).slice(0, 200) })) };
       case 'page':
-        return page && !always.get(p.id)?.has(page.name) ? { t: 'ask', ticket: ticket++, id: p.id, plugin: p.name, link: page.name, label: page.label, values: [], opens_page: true } : { t: 'page', id: p.id };
+        return page && !always.get(p.id)?.has(page.name) ? { t: 'ask', ticket: ticket++, ...who, link: page.name, label: page.label, values: [], opens_page: true } : { t: 'page', id: p.id };
       case 'off':
-        return { t: 'off', ticket: ticket++, id: p.id, plugin: p.name };
+        return { t: 'off', ticket: ticket++, ...who };
       case 'openpage':
         return { t: 'page', id: p.id };
       default:
@@ -82,7 +88,8 @@ export function createPluginLinksMock(rows: () => T.PluginInfo[], samples: Plugi
         always.get(req.id)?.delete(req.name);
         return declared(req.id);
       },
-      plugin_open: ({ req }: { req: { id: string; name: string } }): T.PluginOpened => {
+      plugin_open: ({ req }: { req: { id: string; name: string; file: string } }): T.PluginOpened => {
+        if (declared(req.id).file !== req.file) throw { code: 'invalid', message: 'The plugin was changed since this button was shown. Nothing was opened. Look at the button again.' };
         const o = declared(req.id).opens.find((x) => x.name === req.name);
         if (!o) throw { code: 'invalid', message: 'The plugin has no such button.' };
         return { screen: o.screen };

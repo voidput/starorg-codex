@@ -2711,7 +2711,7 @@ format, no new reader in the window, no drawing language.** A layout is a `mfd` 
 | Package limits | `MAX_FILES` 16 becomes 32; `MAX_UNPACKED` 5 MiB becomes 8 MiB; `MAX_PACKED` stays 8 MiB |
 | Manifest | `[capabilities] content = ["looks", "panels", "mfds"]`: the kinds the package brings. A folder without its kind, or a kind without a file, refuses the package. The ceiling of the row says which kinds the id may bring |
 | Signed | the documents are members of the signed package, so they change only with a version, through the update review |
-| A package with only content | has no `plugin.wasm` and no other capability. Nothing runs: no runner, no memory, no queue. `plugin.wasm` becomes optional in the reader **only** when `content` is the manifest's only capability; in every other case it stays required |
+| A package with only content | has no `plugin.wasm` and no other capability, except `opens` (22.16). Nothing runs: no runner, no memory, no queue. `plugin.wasm` becomes optional in the reader **only** when `content`, with or without `opens`, is the manifest's only capability; in every other case it stays required |
 | Listed | through the designer's existing hand-off: `packs_documents` also returns the documents of every sandboxed plugin that is installed, on, not blocked, not held (22.6) and whose hash checks. `pack` is the plugin id, `pack_name` the **stub's** name (compiled in, never a word from the package), and a new field `plugin = true` makes the group read "Plugin: <name>" |
 | Ids | fixed by the host: the first 16 hex digits of SHA-256 over plugin id, kind and file name. So a design keeps pointing at an item across updates and a reinstall, and two plugins cannot take one id. An id that is a built-in's or another item's is refused as for packs |
 | Buttons and keys | exactly an import's: dangerous actions are removed (there is no "keep" for a plugin's item), every remaining button is listed as "label: real action name" in the install and update review, and a press goes through the gates a press of the player's own panel goes through. **Nothing in content presses anything by itself**: a panel document has no timer, no rule that acts, and no binding |
@@ -3342,13 +3342,18 @@ screen = "mining"          # one of the screens of an open link
 ```
 
 - At most 8 links with 8 parameters each, and 8 buttons. A name is a letter and then `a-z`, `0-9`
-  and `_`, at most 24. A label is one line of at most 60 characters without invisible characters
-  and without double quotes, because it stands in quotes.
+  and `_`, at most 24. A label is one line of at most 60 characters. It stands in quotes,
+  so it has only letters and digits of any script, spaces, and `. , ' ( ) - / & : ! ? + %`: no
+  quote or anything that looks like one (primes, modifier letters, `''`), no blank filler, no
+  separate accent, and at least one letter or digit.
+- The parameters keep the order they are written in. The question shows the values in it.
 - `number` needs `min` and `max`. `choice` has 1 to 16 `choices` of letters, digits, `-` and `_`.
 - A link with `opens_page = true` takes no parameter.
 - An address is `https`, with a host by the rules of `net` and a plain path: no port, user, query,
   fragment or escape. No value of the plugin is ever put into it.
 - A capability without a table, or a table without its capability, is refused.
+- A package of cockpit content only (22.10) may have `opens`, which the app carries out itself, and no
+  `links`: nothing in it could take one.
 - **Ceiling.** A published plugin's row must have `links` or `opens` and name each address (or a
   path above it). A private plugin may have both; an address on a host where anybody can have a
   place needs a path.
@@ -3376,21 +3381,28 @@ prompt of the password store then.
 
 #### 22.16.3 What happens
 
-1. The link is counted: 6 a minute, whoever they are for. One more does nothing at all, and
-   Activity says so once.
-2. The window comes forward. This is before anything about a plugin is looked up.
+1. The link is counted: 6 a minute and 15 in 10 minutes, whoever they are for. One more does nothing
+   at all, and Activity says so once.
+2. A link that does not read (22.16.2, before the declaration) is dropped with a line in Activity.
+   Then the window comes forward. Both are before anything about a plugin is looked up.
 3. On another thread the plugin is looked for and the link checked. One question waits at a time,
    10 minutes at most; a link that comes meanwhile is dropped and never takes its place.
 4. The window shows one of these:
 
 | Found | Shown |
 |---|---|
-| The plugin runs, was given `links`, and the link is right | the question: the app's name of the plugin, the label in quotes, each value as plain text. **Cancel** has the focus, and the other button takes no press for 0.7 s |
+| The plugin runs, was given `links`, and the link is right | the question: the app's name of the plugin, the label in quotes, how many values there are, and each as plain text in the manifest's order. For a private plugin its own id too, because the app calls it "Private plugin 1". **Cancel** has the focus |
 | The plugin is off or may not run | that it is, and that nothing was done. **Show it in Plugins** is a press of the user's |
 | Anything else | one quiet line, the same for all: "A plugin link was ignored" |
 
+   The box scrolls as a whole, from the first line on, with the buttons after the last value. The
+   button that says yes takes no press until the window was in front for 0.7 s: coming to the front,
+   showing again, and every press before that start the time anew.
 5. After a yes everything is checked once more: switched on, may run, still given `links`, and the
-   same file as when it was asked. Then the plugin gets one event:
+   same file as when it was asked. While that goes on the question keeps its place: no other link
+   takes it, and it is not shown or answered again. It goes when the yes worked, and stays with the
+   reason when it did not. The window ties an answer and its error to the question's number. Then
+   the plugin gets one event:
 
 ```json
 {"v":1,"t":"link","now_ms":0,"mono_ms":0,"name":"add_note","values":{"count":2.0,"note":"text"}}
@@ -3401,20 +3413,25 @@ is absent.
 
 **`opens_page` links** show the plugin's page, and the plugin is not told. So "Always allow this
 link", which only these offer, can never make a plugin do something without a question. It is kept
-in `<data>/plugins/links.json` with the SHA-256 of the package it was said for: an update or an
+in `<data>/plugins/links.json` with the SHA-256 of the package the question was about, and refused when another one is
+installed by then: an update or an
 uninstall takes it back, and so does **Ask me again** on the plugin's page.
 
 A link never installs, updates, switches on or signs in a plugin, changes a setting, starts sharing
 or sends a game action.
 
 **Activity** has the app's name of the plugin and the link's name once that is a declared one,
-never a value, and nothing out of the text of a refused link. The diagnostics report has none of it.
+never a value, and nothing out of the text of a refused link. These lines begin with "Plugin link: "
+or "Plugin button: ", and the diagnostics report has only that beginning of each.
+
+**The plugin's queue** counts the text of a link's name and values like every other text.
 
 #### 22.16.4 Buttons
 
 A plugin's page shows a button for each `[opens]` table, with the address or the screen beside it.
-The press goes to the app with the names of the plugin and the button; the app takes the address
-from the checked package and opens it in the system's browser. A plugin has no action for this. A
+The press goes to the app with the names of the plugin and the button and the SHA-256 of the package
+the page was drawn from. When another package is installed by then, nothing is opened and the page
+shows the new buttons. Else the app takes the address from the checked package and opens it in the system's browser. A plugin has no action for this. A
 plugin that may not run has no buttons.
 
 **In widgets: not built.** A cockpit panel is drawn from a closed list of elements, none of which
@@ -3426,37 +3443,41 @@ reader that the name is declared; and the same command as the page's button.
 
 #### 22.16.5 Review
 
-One line for each link and button, in the app's words, with the label in quotes and the address in
-full. In an update a line is marked as new when its link or button was not in the old package in
+One line for each link and button, in the app's words, with the label in quotes (in a text direction of its
+own, U+2068 to U+2069) and the address in full. A link's line has each parameter with its type,
+limits or choices, and whether it may be left out. In an update a line is marked as new when its link or button was not in the old package in
 exactly this form: a new name, another label, parameter, limit, host, path or screen.
 
 #### 22.16.6 Threats
 
 | Threat | What stands against it |
 |---|---|
-| A website makes a plugin do something | The question each time, with every value; Cancel has the focus; no "always" for a link the plugin hears of |
-| A website finds out whether a plugin is installed | The window comes forward for every counted link before the plugin is looked for, in every build. No answer goes back to the browser. **Not covered:** whether StarOrg Codex itself is installed, which any link of an app shows |
-| A flood of questions, or one that swaps under the pointer | One at a time, 6 links a minute, no replacing, 0.7 s before a yes counts |
+| A website makes a plugin do something | The question each time, with every value and their number, the buttons below the last one; Cancel has the focus; no "always" for a link the plugin hears of |
+| A website finds out whether a plugin is installed | The window comes forward for every counted link that reads, before the plugin is looked for, in every build. No answer goes back to the browser. **Not covered:** whether StarOrg Codex itself is installed, which any link of an app shows |
+| A flood of questions, or one that swaps under the pointer | One at a time, also while an answer is carried out; 6 links a minute and 15 in 10 minutes; no replacing; 0.7 s in front before a yes counts |
+| Long or many values push one out of sight | The manifest's order, not the link's; no list that scrolls by itself |
 | A link is read differently by two parsers | The text as sent is read by one strict reader; the URL parser's form is not used |
 | A value looks like the app's words, or hides something | Control, invisible and blank filler characters are refused; values stand apart from the text, as text only, each in its own direction |
-| A label says something false ("Update StarOrg Codex") | In quotes, after "The plugin calls this link"; no quotes or invisible characters in it. **Not covered:** a label can still lie, which is why the plugin is named first |
+| A label says something false ("Update StarOrg Codex") | In quotes, after "The plugin calls this link"; only letters, digits and a few signs, isolated from the text around it. **Not covered:** a label can still lie, which is why the plugin is named first |
 | An id poses as another plugin's | 22.16.2 |
-| An update changes what a link means | The question holds for one file; "always" ends with it; the review marks the change |
+| An update changes what a link or a button does | The question, "always" and a press on a button hold for one file; the review marks the change and says what the link takes |
 | A plugin sends the user to a bad site, or data out through an address | A fixed address from the signed package, shown in the review and beside the button; only a press opens it; no value goes into it |
-| The link's text ends up in a log | Only counts, the app's name and declared names are written |
+| The link's text ends up in a log | Only counts, the app's name and declared names are written; the diagnostics report leaves the names out |
 
 #### 22.16.7 Tests
 
 | Test | Shows |
 |---|---|
-| `links_and_what_they_carry`, `a_link_table_outside_the_rules_is_refused`, `an_open_is_a_fixed_https_address_or_a_screen`, `links_and_opens_have_a_ceiling` | the manifest and its ceilings |
+| `links_and_what_they_carry`, `a_link_table_outside_the_rules_is_refused`, `an_open_is_a_fixed_https_address_or_a_screen`, `links_and_opens_have_a_ceiling`, `parameters_keep_the_order_they_are_written_in`, `a_label_is_made_of_letters_digits_and_a_few_signs` | the manifest and its ceilings |
 | `links_and_buttons_are_said_and_asked_again_when_they_change` | the review |
 | `only_one_spelling_is_a_plugin_link`, `a_link_is_held_to_its_declaration`, `a_link_gives_checked_values` | hostile links |
-| `nothing_goes_to_the_plugin_before_the_yes`, `one_question_at_a_time_for_ten_minutes`, `a_plugin_changed_since_the_question_gets_nothing`, `six_a_minute_are_looked_at`, `the_lines_say_nothing_of_the_link` | the question |
+| `nothing_goes_to_the_plugin_before_the_yes`, `one_question_at_a_time_for_ten_minutes`, `a_plugin_changed_since_the_question_gets_nothing`, `six_a_minute_are_looked_at`, `fifteen_in_ten_minutes_are_looked_at`, `an_answer_being_carried_out_keeps_its_place`, `always_is_not_saved_for_another_copy`, `the_diagnostics_report_has_no_name_of_a_link`, `the_lines_say_nothing_of_the_link` | the question |
 | `a_plugin_link_is_one_arrival_and_leaves_one_quiet_line`, `a_plugin_link_is_read_as_it_was_sent` | the way through the app, in a build without sandboxed plugins too |
 | `a_link_reaches_the_running_plugin_after_the_yes`, `no_link_finds_a_plugin_by_another_id`, `always_allow_ends_with_the_copy_it_was_said_for`, `a_button_opens_its_fixed_address_or_screen` | over the real store and engine |
-| `event_without_its_grant_is_never_sent`, the fixtures `link*.json` | the event |
-| `app/tests/pluginlinks.test.ts` | the example link, the watcher, the mock |
+| `event_without_its_grant_is_never_sent`, `a_queue_of_big_heads_is_full_by_size`, the fixtures `link*.json` | the event |
+| `a_package_of_content_runs_nothing` | buttons without code |
+| `app/tests/pluginlinks.test.ts` | the example link, the watcher, the answer by number, the 0.7 s, the mock |
+| `app/scripts/render-private-plugins.cjs link` | the box with eight long values, and when a yes counts |
 
 #### 22.16.8 Open (recommended answer first)
 

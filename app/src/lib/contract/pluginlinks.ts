@@ -25,8 +25,11 @@ export interface PluginLinkAsk {
   id: string;
   /** The app's own name of it. */
   plugin: string;
+  /** The id inside a private plugin's package, which its name does not say. */
+  own_id: string | null;
   link: string;
   label: string;
+  /** In the order the package declares them. */
   values: PluginLinkValue[];
   /** It only opens the plugin's page: `always` may be answered. */
   opens_page: boolean;
@@ -38,6 +41,7 @@ export interface PluginLinkOff {
   ticket: number;
   id: string;
   plugin: string;
+  own_id: string | null;
 }
 
 /** `ask` and `off` stay until they are answered or 10 minutes old; the others are told once. */
@@ -76,6 +80,8 @@ export interface PluginOpen {
 }
 
 export interface PluginLinks {
+  /** The package they were read from; `open` sends it back, so that a press opens what was shown. */
+  file: string;
   links: PluginLink[];
   opens: PluginOpen[];
 }
@@ -90,7 +96,7 @@ export interface PluginLinkCommandMap {
   plugin_link_answer: [{ req: { ticket: number; answer: PluginLinkAnswer } }, PluginLinkAnswered];
   plugin_links: [{ req: { id: string } }, PluginLinks];
   plugin_link_ask_again: [{ req: { id: string; name: string } }, PluginLinks];
-  plugin_open: [{ req: { id: string; name: string } }, PluginOpened];
+  plugin_open: [{ req: { id: string; name: string; file: string } }, PluginOpened];
 }
 
 /** Same order as `PLUGIN_LINK_COMMAND_NAMES` in contract/plugin_links.rs (a Rust test compares them). */
@@ -104,6 +110,6 @@ export const pluginLinksApi = {
   list: (id: string) => call('plugin_links', { req: { id } }),
   /** Takes back "Always allow this link". */
   askAgain: (id: string, name: string) => call('plugin_link_ask_again', { req: { id, name } }),
-  /** The user's press on a button of the plugin's page. */
-  open: (id: string, name: string) => call('plugin_open', { req: { id, name } }),
+  /** The user's press on a button of the plugin's page. `file`: of the list it was shown from. */
+  open: (id: string, name: string, file: string) => call('plugin_open', { req: { id, name, file } }),
 };

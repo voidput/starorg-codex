@@ -12,7 +12,9 @@
 use starorg_core::source::plugin_index::{
     AtBuild, IndexId, IndexState, IndexVersion, PluginState as Listed, ReasonCode,
 };
-use starorg_plugin_api::manifest::{LinkDecl, OPEN_SCREENS, OpenDecl, OpenTarget, net_within};
+use starorg_plugin_api::manifest::{
+    LinkDecl, LinkParam, LinkParamKind, OPEN_SCREENS, OpenDecl, OpenTarget, net_within,
+};
 use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, Version};
 
 use crate::content::ContentItem;
@@ -861,39 +863,58 @@ fn lines(
     out
 }
 
-/// One link the plugin takes. The label is the package's.
+/// The package's own words, in quotes and in a direction of their own (U+2068 to U+2069), so that
+/// they cannot reorder the app's. The manifest lets no such character into a label.
+fn quoted(label: &str) -> String {
+    format!("\"\u{2068}{label}\u{2069}\"")
+}
+
+/// What a parameter takes, with its limits.
+fn param_text(p: &LinkParam) -> String {
+    let takes = match &p.kind {
+        LinkParamKind::Text { max_chars } => format!("text, at most {max_chars} characters"),
+        LinkParamKind::Number { min, max } => format!("a number from {min} to {max}"),
+        LinkParamKind::Bool => "yes or no".into(),
+        LinkParamKind::Choice { choices } => format!("one of `{}`", choices.join(", ")),
+    };
+    let left_out = if p.required { "" } else { "; may be left out" };
+    format!("`{}` ({takes}{left_out})", p.name)
+}
+
+/// One link the plugin takes, with everything an update could change about it. The label is the
+/// package's.
 fn link_line(l: &LinkDecl) -> String {
-    let (label, name) = (&l.label, &l.name);
+    let (label, name) = (quoted(&l.label), &l.name);
     if l.opens_page {
         return format!(
             "Link: a website or another app can ask to show this plugin's page in StarOrg Codex \
-             (\"{label}\", `{name}`). You are asked first."
+             ({label}, `{name}`). You are asked first."
         );
     }
-    let names: Vec<String> = l.params.iter().map(|p| format!("`{}`", p.name)).collect();
+    let names: Vec<String> = l.params.iter().map(param_text).collect();
     let with = match names.is_empty() {
         true => String::new(),
         false => format!(" with {}", list(&names)),
     };
     format!(
-        "Link: a website or another app can hand this plugin \"{label}\" (`{name}`){with}. You \
+        "Link: a website or another app can hand this plugin {label} (`{name}`){with}. You \
          are asked each time and see what it says."
     )
 }
 
 /// One button on the plugin's page. The label is the package's.
 fn open_line(o: &OpenDecl) -> String {
-    let label = &o.label;
+    let label = quoted(&o.label);
     match &o.target {
         OpenTarget::Web { host, path } => format!(
-            "Button: \"{label}\" on this plugin's page opens `https://{host}{path}` in your \
+            "Button: {label} on this plugin's page opens `https://{host}{path}` in your \
              browser when you press it."
         ),
         OpenTarget::Screen(name) => {
             let screen = OPEN_SCREENS.iter().find(|(n, _)| n == name);
             let screen = screen.map_or("", |(_, label)| label);
             format!(
-                "Button: \"{label}\" on this plugin's page shows {screen} in StarOrg Codex when you \
+                "Button: {label} on this plugin's page shows {screen} in StarOrg Codex when you \
                  press it."
             )
         }

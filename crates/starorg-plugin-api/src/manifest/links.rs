@@ -3,6 +3,9 @@
 //! that open a fixed web address or a screen of the app. The app checks and opens everything: a
 //! plugin gets a link's checked values and never its text, and opens nothing itself.
 
+use std::collections::BTreeMap;
+
+use toml::de::DeTable;
 use toml::{Table, Value};
 
 use super::{
@@ -69,7 +72,7 @@ pub struct LinkDecl {
     /// It opens the plugin's page and nothing else: it has no parameter, and the plugin does not
     /// hear of it.
     pub opens_page: bool,
-    /// In name order.
+    /// In the order the manifest writes them, which is the order the app shows their values in.
     pub params: Vec<LinkParam>,
 }
 
@@ -126,25 +129,51 @@ fn check_name(at: &str, name: &str, rule: Rule) -> Result<(), ManifestError> {
     ))
 }
 
-/// A label stands in quotes beside the app's own words: it has no quote of its own to end them
-/// with, and nothing that hides or reorders text.
+/// Characters `char::is_alphanumeric` takes that draw nothing (the Hangul fillers), or look like a
+/// quote.
+fn no_letter(c: char) -> bool {
+    matches!(
+        c,
+        '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}'
+            // Modifier letters: primes, commas, apostrophes, small signs.
+            | '\u{02B0}'
+            ..='\u{02FF}'
+            | '\u{0374}'
+            | '\u{037A}'
+            | '\u{07F4}'
+            | '\u{07F5}'
+            | '\u{A78B}'
+            | '\u{A78C}'
+            // Half-width voice marks.
+            | '\u{FF9E}'
+            | '\u{FF9F}'
+    )
+}
+
+/// What a label is made of: letters and digits of any script, spaces, and a few signs.
+fn in_a_label(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '.' | ',' | '\'' | '(' | ')' | '-' | '/' | '&' | ':' | '!' | '?' | '+' | '%'
+    ) || (c.is_alphanumeric() && !no_letter(c))
+}
+
+/// A label stands in quotes beside the app's own words: nothing in it looks like the end of them,
+/// draws nothing, or reorders text.
 fn label(t: &Table, at: &str, rule: Rule) -> Result<String, ManifestError> {
     let text = required_str(t, at, "label")?;
     let key = path(at, "label");
     check_line(text, &key, rule, MAX_LINK_LABEL)?;
-    let bad = |c: char| {
-        crate::wasm::is_hidden_format(c)
-            || matches!(
-                c,
-                '"' | '`' | '\u{201C}'..='\u{201F}' | '\u{00AB}' | '\u{00BB}'
-            )
-    };
-    if text.chars().any(bad) {
+    if !text.chars().all(in_a_label) || text.contains("''") {
         return Err(err(
             key,
             rule,
-            "has an invisible character or a double quote",
+            "may have letters, digits, spaces and . , ' ( ) - / & : ! ? + % only, and no two ' \
+             in a row",
         ));
+    }
+    if !text.chars().any(char::is_alphanumeric) {
+        return Err(err(key, rule, "needs a letter or a digit"));
     }
     Ok(text.to_string())
 }
@@ -181,15 +210,48 @@ fn tables<'a>(
     Ok(out)
 }
 
-pub(super) fn parse_links(doc: &Table, on: bool) -> Result<Vec<LinkDecl>, ManifestError> {
+/// Where each parameter of each link stands in the manifest's text: a [`Table`] is sorted by name.
+fn param_places(text: &str) -> BTreeMap<(String, String), usize> {
+    fn sub<'a, 'i>(t: &'a DeTable<'i>, key: &str) -> Option<&'a DeTable<'i>> {
+        let (_, v) = t.iter().find(|(k, _)| k.get_ref().as_ref() == key)?;
+        v.get_ref().as_table()
+    }
+    let mut out = BTreeMap::new();
+    let Ok(doc) = DeTable::parse(text) else {
+        return out;
+    };
+    for (link, v) in sub(doc.get_ref(), "links").into_iter().flatten() {
+        let params = v.get_ref().as_table().and_then(|t| sub(t, "params"));
+        for (param, _) in params.into_iter().flatten() {
+            let names = (link.get_ref().to_string(), param.get_ref().to_string());
+            out.insert(names, param.span().start);
+        }
+    }
+    out
+}
+
+/// `text`: what `doc` was read from.
+pub(super) fn parse_links(
+    doc: &Table,
+    text: &str,
+    on: bool,
+) -> Result<Vec<LinkDecl>, ManifestError> {
     let mut out = Vec::new();
+    let places = match doc.contains_key("links") {
+        true => param_places(text),
+        false => BTreeMap::new(),
+    };
     for (name, at, t) in tables(doc, "links", on, Rule::Links, MAX_LINKS)? {
         allow_keys(t, &at, &["label", "opens_page", "params"])?;
         let label = label(t, &at, Rule::Links)?;
         let opens_page = opt_bool(t, &at, "opens_page")?.unwrap_or(false);
         let params = match table(t, &at, "params")? {
             None => Vec::new(),
-            Some(p) => parse_params(p, &path(&at, "params"))?,
+            Some(p) => {
+                let mut params = parse_params(p, &path(&at, "params"))?;
+                params.sort_by_key(|p| places.get(&(name.to_string(), p.name.clone())));
+                params
+            }
         };
         if opens_page && !params.is_empty() {
             return Err(err(
@@ -226,7 +288,6 @@ fn parse_params(t: &Table, at: &str) -> Result<Vec<LinkParam>, ManifestError> {
             kind: param_kind(f, &at)?,
         });
     }
-    out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
 }
 

@@ -239,10 +239,14 @@ impl Plugin for SlotPlugin {
         let stub = Manifest::parse(self.slot.stub)
             .map_err(|_| PluginError::new("this app has no valid slot for the plugin"))?;
         let grants = self.packages.grants(&stub.id);
-        if !grants.is_empty() && grants.iter().all(|g| g.starts_with("content:")) {
+        if !grants.is_empty()
+            && grants
+                .iter()
+                .all(|g| g.starts_with("content:") || g == "opens")
+        {
             let checked = self.packages.check(self.slot, &stub);
             if !checked.map_err(failed)?.has_code() {
-                // Themes, widgets and layouts are all it is: nothing runs.
+                // Themes, widgets, layouts and buttons are all it is: nothing runs.
                 return Ok(());
             }
         }

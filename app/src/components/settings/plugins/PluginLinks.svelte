@@ -51,8 +51,14 @@
   const askAgain = (l: PluginLink) => run(async () => void (d = await pluginLinksApi.askAgain(id, l.name)));
   const open = (o: PluginOpen) =>
     run(async () => {
-      const { screen } = await pluginLinksApi.open(id, o.name);
-      if (screen) app.go(OPEN_SCREEN_ID[screen]);
+      try {
+        const { screen } = await pluginLinksApi.open(id, o.name, d?.file ?? '');
+        if (screen) app.go(OPEN_SCREEN_ID[screen]);
+      } catch (e) {
+        // Another copy may be installed now: show its buttons.
+        d = await pluginLinksApi.list(id).catch(() => d);
+        throw e;
+      }
     });
   async function copy(l: PluginLink) {
     try {

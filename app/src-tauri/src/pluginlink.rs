@@ -9,12 +9,14 @@
 //! for good. None installs, updates, switches on or signs in anything.
 //!
 //! **Nobody outside learns what is installed.** A website sees at most whether the app's window
-//! came forward, so that depends on nothing but how many plugin links came in the last minute:
-//! [`crate::deeplink`] brings the window forward before a plugin is even looked for, in every
-//! build and for every outcome.
+//! came forward, so that depends on nothing but the link's own text ([`parse`]) and how many plugin
+//! links came lately: [`crate::deeplink`] brings the window forward before a plugin is even looked
+//! for, in every build and for every outcome.
 //!
 //! The Activity lines say the app's own name of the plugin and the link's name once the package
-//! has declared it, never a value and never an id or name out of the link's text.
+//! has declared it, never a value and never an id or name out of the link's text. Each begins with
+//! [`LINE`] or [`PRESS`], and the diagnostics report leaves the rest of such a line out
+//! ([`for_report`]).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -36,6 +38,34 @@ use crate::openlink::{has_host, is_hidden_format};
 pub const HOST: &str = "plugin";
 /// Plugin links in any minute; more are dropped without a look, whoever they are for.
 pub const PER_MINUTE: usize = 6;
+/// The same for any [`LONG`].
+pub const PER_LONG: usize = 15;
+const MINUTE: Duration = Duration::from_secs(60);
+const LONG: Duration = Duration::from_secs(10 * 60);
+
+/// How every Activity line about a plugin link begins, and nothing else in Activity.
+const LINE: &str = "Plugin link: ";
+/// The same for a press on a button of a plugin's page.
+const PRESS: &str = "Plugin button: ";
+
+/// A line of Activity as the diagnostics report has it: of a plugin link or button only that there
+/// was one. The names in it are the package's words.
+pub fn for_report(line: &str) -> &str {
+    let ours = [LINE, PRESS].into_iter().find(|p| line.starts_with(p));
+    ours.map_or(line, |p| p.trim_end_matches(": "))
+}
+
+/// The user pressed the button `name` of `plugin`.
+pub fn press_line(plugin: &str, name: &str) -> String {
+    format!("{PRESS}you pressed {name} of \"{plugin}\"")
+}
+
+/// A link that [`parse`] refused, before the window came forward or a plugin was looked for.
+pub fn refused_line(raw: &str, why: LinkRefusal) -> Line {
+    let (len, why) = (raw.len(), why.reason());
+    let line = format!("{LINE}one was ignored ({len} characters): {why}");
+    (LogLevel::Warn, line)
+}
 
 /// The checked values of a link, by parameter.
 pub type Values = BTreeMap<String, Opaque<LinkValue>>;
@@ -199,18 +229,21 @@ pub fn check<'a>(
     Ok((decl, out))
 }
 
-fn shown(values: &Values) -> Vec<PluginLinkValue> {
+/// In the package's order: the link's own order and its lengths are up to whoever wrote it.
+fn shown(decl: &LinkDecl, values: &Values) -> Vec<PluginLinkValue> {
     let text = |v: &LinkValue| match v {
         LinkValue::Bool(true) => "yes".into(),
         LinkValue::Bool(false) => "no".into(),
         LinkValue::Number(n) => n.to_string(),
         LinkValue::Text(t) => t.clone(),
     };
-    let one = |(name, v): (&String, &Opaque<LinkValue>)| PluginLinkValue {
-        name: name.clone(),
-        text: text(&v.0),
+    let one = |name: &String| {
+        values.get(name).map(|v| PluginLinkValue {
+            name: name.clone(),
+            text: text(&v.0),
+        })
     };
-    values.iter().map(one).collect()
+    decl.params.iter().filter_map(|p| one(&p.name)).collect()
 }
 
 // ---------------------------------------------------------------------------------------
@@ -233,18 +266,23 @@ struct Waiting {
     at: Instant,
     shown: PluginLinkPending,
     ask: Option<Ask>,
+    /// The user's answer is being carried out: the place is taken, and the question is not shown
+    /// again.
+    answering: bool,
 }
 
 impl Waiting {
     fn is_question(&self, now: Instant) -> bool {
-        self.shown.ticket().is_some() && now.saturating_duration_since(self.at) < PENDING_TTL
+        self.answering
+            || self.shown.ticket().is_some() && now.saturating_duration_since(self.at) < PENDING_TTL
     }
 }
 
 #[derive(Default)]
 struct Desk {
+    /// Of the last [`LONG`], oldest first.
     arrivals: VecDeque<Instant>,
-    /// The Activity line about too many was written for this minute.
+    /// The Activity line about too many was written since the last link that was looked at.
     said: bool,
     /// A link is being looked at.
     busy: bool,
@@ -260,13 +298,13 @@ pub struct LinkDesk(Arc<Mutex<Desk>>);
 /// How a link is counted, before anything else is done with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrival {
-    /// The window comes forward and the link is looked at.
+    /// The link is read, and the window comes forward if it reads.
     Counted,
     /// Too many: nothing happens. `say`: this is the first one, which gets an Activity line.
     Over { say: bool },
 }
 
-pub const OVER_LINE: &str = "Link: too many plugin links in a minute; the rest are ignored";
+pub const OVER_LINE: &str = "Plugin link: too many came; the rest are ignored for a while";
 
 /// A line for Activity.
 pub type Line = (LogLevel, String);
@@ -278,13 +316,12 @@ impl LinkDesk {
 
     pub fn arrives(&self, now: Instant) -> Arrival {
         let mut d = self.lock();
-        let minute = Duration::from_secs(60);
-        while (d.arrivals.front()).is_some_and(|t| now.saturating_duration_since(*t) >= minute) {
-            d.arrivals.pop_front();
-            d.said = false;
-        }
-        if d.arrivals.len() < PER_MINUTE {
+        let within = |t: &Instant, long| now.saturating_duration_since(*t) < long;
+        d.arrivals.retain(|t| within(t, LONG));
+        let lately = d.arrivals.iter().filter(|t| within(t, MINUTE)).count();
+        if lately < PER_MINUTE && d.arrivals.len() < PER_LONG {
             d.arrivals.push_back(now);
+            d.said = false;
             return Arrival::Counted;
         }
         Arrival::Over {
@@ -294,18 +331,23 @@ impl LinkDesk {
 
     /// Looks at a counted link. The page fetches what it leaves with [`Self::pending`]. Can take
     /// a while: the package is read from the disk.
-    pub fn receive(&self, raw: &str, host: Option<&dyn PluginLinkHost>, now: Instant) -> Line {
+    pub fn receive(
+        &self,
+        link: &ReadLink,
+        host: Option<&dyn PluginLinkHost>,
+        now: Instant,
+    ) -> Line {
         let ticket = {
             let mut d = self.lock();
             if d.busy || d.waiting.as_ref().is_some_and(|w| w.is_question(now)) {
-                let why = "Link: a plugin link was ignored: another one waits for your answer";
-                return (LogLevel::Warn, why.into());
+                let why = format!("{LINE}one was ignored: another one waits for your answer");
+                return (LogLevel::Warn, why);
             }
             d.busy = true;
             d.tickets += 1;
             d.tickets
         };
-        let seen = std::panic::AssertUnwindSafe(|| look(raw, host, ticket));
+        let seen = std::panic::AssertUnwindSafe(|| look(link, host, ticket));
         let (line, shown, ask) = std::panic::catch_unwind(seen).unwrap_or_else(|_| {
             let line = (LogLevel::Warn, UNKNOWN_LINE.into());
             (line, PluginLinkPending::Ignored, None)
@@ -316,6 +358,7 @@ impl LinkDesk {
             at: now,
             shown,
             ask,
+            answering: false,
         });
         line
     }
@@ -324,7 +367,7 @@ impl LinkDesk {
     /// told once.
     pub fn pending(&self, now: Instant) -> Option<PluginLinkPending> {
         let mut d = self.lock();
-        let w = d.waiting.as_ref()?;
+        let w = d.waiting.as_ref().filter(|w| !w.answering)?;
         let shown = w.shown.clone();
         if w.is_question(now) {
             return Some(shown);
@@ -344,39 +387,62 @@ impl LinkDesk {
         now: Instant,
     ) -> CmdResult<(PluginLinkAnswered, Option<Line>)> {
         let over = || AppError::new(ErrorCode::Invalid, "This link is over. Nothing was done.");
-        let waiting = {
+        let ask = {
             let mut d = self.lock();
-            let mine = |w: &mut Waiting| w.shown.ticket() == Some(ticket);
-            d.waiting.take_if(mine).ok_or_else(over)?
+            let mine = |w: &&mut Waiting| w.shown.ticket() == Some(ticket) && !w.answering;
+            let w = d.waiting.as_mut().filter(mine).ok_or_else(over)?;
+            if !w.is_question(now) {
+                d.waiting = None;
+                return Err(over());
+            }
+            w.answering = true;
+            w.ask.clone()
         };
-        if !waiting.is_question(now) {
-            return Err(over());
-        }
+        // The entry keeps its place until this is dropped, also by a panic below.
+        let mut place = Place {
+            desk: self,
+            over: true,
+        };
         let none = PluginLinkAnswered { page: None };
-        let Some(ask) = waiting.ask.clone() else {
+        let Some(ask) = ask else {
             return Ok((none, None));
         };
         let (plugin, link) = (&ask.plugin, &ask.link.name);
         if answer == PluginLinkAnswer::Cancel {
-            let line = format!("Link: you turned down the link {link} for \"{plugin}\"");
+            let line = format!("{LINE}you turned down {link} for \"{plugin}\"");
             return Ok((none, Some((LogLevel::Info, line))));
         }
         match carry_out(&ask, answer, host) {
             Ok(done) => {
                 let line = match done.page {
                     Some(_) => page_line(plugin, link),
-                    None => format!("Link: \"{plugin}\" got the link {link}"),
+                    None => format!("{LINE}\"{plugin}\" got {link}"),
                 };
                 Ok((done, Some((LogLevel::Info, line))))
             }
             Err(e) => {
-                // Still there for another try, unless a newer one came.
-                let mut d = self.lock();
-                if d.waiting.is_none() {
-                    d.waiting = Some(waiting);
-                }
+                // Still there for another try.
+                place.over = false;
                 Err(e)
             }
+        }
+    }
+}
+
+/// The question whose answer is being carried out.
+struct Place<'a> {
+    desk: &'a LinkDesk,
+    /// It is answered, and goes; else it waits on.
+    over: bool,
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        let mut d = self.desk.lock();
+        if self.over {
+            d.waiting = None;
+        } else if let Some(w) = d.waiting.as_mut() {
+            w.answering = false;
         }
     }
 }
@@ -397,9 +463,9 @@ fn carry_out(
         host.hand(&ask.slot, ask.file, name, ask.values.clone())?;
         return Ok(PluginLinkAnswered { page: None });
     }
-    host.is_still(&ask.slot, ask.file)?;
-    if always {
-        host.set_always(&ask.slot, name, true)?;
+    match always {
+        true => host.allow_always(&ask.slot, ask.file, name)?,
+        false => host.is_still(&ask.slot, ask.file)?,
     }
     Ok(PluginLinkAnswered {
         page: Some(ask.slot.clone()),
@@ -407,15 +473,15 @@ fn carry_out(
 }
 
 fn page_line(plugin: &str, link: &str) -> String {
-    format!("Link: opened the page of \"{plugin}\" (link {link})")
+    format!("{LINE}opened the page of \"{plugin}\" for {link}")
 }
 
 /// The same for an id nobody has, a built-in's, and a plugin that takes no links.
 pub const UNKNOWN_LINE: &str =
-    "Link: a link for a plugin that is not here, or takes no links, was ignored";
+    "Plugin link: one for a plugin that is not here, or takes no links, was ignored";
 
 fn look(
-    raw: &str,
+    link: &ReadLink,
     host: Option<&dyn PluginLinkHost>,
     ticket: u64,
 ) -> (Line, PluginLinkPending, Option<Ask>) {
@@ -423,33 +489,25 @@ fn look(
         let line = (LogLevel::Warn, line);
         (line, PluginLinkPending::Ignored, None)
     };
-    let link = match parse(raw) {
-        Ok(link) => link,
-        Err(why) => {
-            let (len, why) = (raw.len(), why.reason());
-            return ignored(format!(
-                "Link: a plugin link was ignored ({len} characters): {why}"
-            ));
-        }
-    };
     let found = match host.map_or(Found::Unknown, |h| h.find(&link.plugin)) {
         Found::Unknown => return ignored(UNKNOWN_LINE.into()),
-        Found::Off { slot, name } => {
-            let line = format!("Link: a link for \"{name}\" was ignored: it is off or cannot run");
+        Found::Off { slot, name, own_id } => {
+            let line = format!("{LINE}one for \"{name}\" was ignored: it is off or cannot run");
             let shown = PluginLinkPending::Off {
                 ticket,
                 id: slot,
                 plugin: name,
+                own_id,
             };
             return ((LogLevel::Warn, line), shown, None);
         }
         Found::On(found) => found,
     };
-    let (decl, values) = match check(&link, &found.links) {
+    let (decl, values) = match check(link, &found.links) {
         Ok(ok) => ok,
         Err(why) => {
             let (name, why) = (&found.name, why.reason());
-            return ignored(format!("Link: a link for \"{name}\" was ignored: {why}"));
+            return ignored(format!("{LINE}one for \"{name}\" was ignored: {why}"));
         }
     };
     if decl.opens_page && found.always.contains(&decl.name) {
@@ -458,16 +516,17 @@ fn look(
         return ((LogLevel::Info, line), shown, None);
     }
     let line = format!(
-        "Link: the link {} for \"{}\" waits for your answer",
+        "{LINE}{} for \"{}\" waits for your answer",
         decl.name, found.name
     );
     let shown = PluginLinkPending::Ask {
         ticket,
         id: found.slot.clone(),
         plugin: found.name.clone(),
+        own_id: found.own_id,
         link: decl.name.clone(),
         label: decl.label.clone(),
-        values: shown(&values),
+        values: shown(decl, &values),
         opens_page: decl.opens_page,
     };
     let ask = Ask {

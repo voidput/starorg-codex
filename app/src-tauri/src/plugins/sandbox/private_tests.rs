@@ -20,7 +20,7 @@ use super::*;
 use crate::contract::open::OpenScreen;
 use crate::contract::plugin_links::*;
 use crate::contract::types::CmdResult;
-use crate::pluginlink::LinkDesk;
+use crate::pluginlink::{LinkDesk, parse};
 use crate::tokens::{Keyring, Slot};
 use serde_json::json;
 
@@ -1087,7 +1087,7 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8]) {
     let desk = LinkDesk::default();
     let (at, links) = (Instant::now(), Some(o.a.store.links()));
     let link = "starorg-codex://plugin/com.example.logcounter/add?count=50";
-    desk.receive(link, links, at);
+    desk.receive(&parse(link).unwrap(), links, at);
     let ticket = desk.pending(at).unwrap().ticket().unwrap();
     desk.answer(ticket, PluginLinkAnswer::Open, links, at)
         .unwrap();
@@ -1159,7 +1159,7 @@ fn send(
     let now = Instant::now();
     let host = Some(o.a.store.links());
     let raw = format!("starorg-codex://plugin/{OWN_ID}/{rest}");
-    desk.receive(&raw, host, now);
+    desk.receive(&parse(&raw).unwrap(), host, now);
     let ticket = desk.pending(now).unwrap().ticket().unwrap();
     desk.answer(ticket, answer, host, now).map(|(d, _)| d.page)
 }
@@ -1171,9 +1171,12 @@ fn a_link_reaches_the_running_plugin_after_the_yes() {
     let now = Instant::now();
     // Off: said so, and the plugin stays off.
     let raw = format!("starorg-codex://plugin/{OWN_ID}/add?note=Zulu");
-    desk.receive(&raw, Some(o.a.store.links()), now);
+    desk.receive(&parse(&raw).unwrap(), Some(o.a.store.links()), now);
     let off = desk.pending(now).unwrap();
-    assert!(matches!(off, PluginLinkPending::Off { ref id, .. } if id == PRIVATE_SLOTS[0]));
+    let PluginLinkPending::Off { id, own_id, .. } = &off else {
+        panic!()
+    };
+    assert_eq!((&**id, own_id.as_deref()), (PRIVATE_SLOTS[0], Some(OWN_ID)));
     let ticket = off.ticket().unwrap();
     desk.answer(ticket, PluginLinkAnswer::Cancel, None, now)
         .unwrap();
@@ -1185,7 +1188,7 @@ fn a_link_reaches_the_running_plugin_after_the_yes() {
     std::thread::sleep(Duration::from_millis(300));
     o.says(0, Some("Waiting"));
     // Switched off while the question is open.
-    desk.receive(&raw, Some(o.a.store.links()), now);
+    desk.receive(&parse(&raw).unwrap(), Some(o.a.store.links()), now);
     o.switch(0, false);
     let ticket = desk.pending(now).unwrap().ticket().unwrap();
     let host = Some(o.a.store.links());
@@ -1209,7 +1212,10 @@ fn a_link_reaches_the_running_plugin_after_the_yes() {
 fn no_link_finds_a_plugin_by_another_id() {
     let o = installed(LINKS);
     o.switch(0, true);
-    assert!(matches!(found(&o, OWN_ID), Found::On(_)));
+    let Found::On(on) = found(&o, OWN_ID) else {
+        panic!()
+    };
+    assert_eq!(on.own_id.as_deref(), Some(OWN_ID));
     let unknown = |o: &Own, id: &str| assert!(matches!(found(o, id), Found::Unknown), "{id}");
     let built_ins = o.a.plugins_list().unwrap().plugins;
     for id in built_ins.iter().map(|p| p.id.as_str()) {
@@ -1232,10 +1238,8 @@ fn no_link_finds_a_plugin_by_another_id() {
     let o = installed("log = \"redacted\"");
     o.switch(0, true);
     unknown(&o, OWN_ID);
-    assert_eq!(
-        o.a.store.links().declared(PRIVATE_SLOTS[0]).unwrap(),
-        PluginLinks::default()
-    );
+    let none = o.a.store.links().declared(PRIVATE_SLOTS[0]).unwrap();
+    assert!(none.links.is_empty() && none.opens.is_empty());
     o.a.rt.shutdown();
 }
 
@@ -1258,17 +1262,26 @@ fn always_allow_ends_with_the_copy_it_was_said_for() {
     allow();
     let raw = format!("starorg-codex://plugin/{OWN_ID}/show");
     let now = Instant::now();
-    desk.receive(&raw, Some(o.a.store.links()), now);
+    desk.receive(&parse(&raw).unwrap(), Some(o.a.store.links()), now);
     let page = desk.pending(now).unwrap();
     assert!(matches!(page, PluginLinkPending::Page { .. }));
     // Taken back on the page.
     let links = o.a.store.links();
-    links.set_always(PRIVATE_SLOTS[0], "show", false).unwrap();
+    links.ask_again(PRIVATE_SLOTS[0], "show").unwrap();
     assert!(always().is_empty());
     allow();
+    let file = || match found(&o, OWN_ID) {
+        Found::On(p) => p.file,
+        _ => panic!(),
+    };
+    let old = file();
     o.install(&o.with_code(OWN_ID, "1.1.0", LINKS, &hears_zulu()));
     assert!(always().is_empty(), "an update asks again");
     o.switch(0, true);
+    // A yes to the question about the old copy.
+    assert_ne!(old, file());
+    assert!(links.allow_always(PRIVATE_SLOTS[0], old, "show").is_err());
+    assert!(always().is_empty());
     o.says(0, Some("Waiting"));
     allow();
     let id = PRIVATE_SLOTS[0].into();
@@ -1289,16 +1302,18 @@ fn a_button_opens_its_fixed_address_or_screen() {
     let o = installed(LINKS);
     let links = o.a.store.links();
     let slot = PRIVATE_SLOTS[0];
-    let shown = links.declared(slot).unwrap().opens;
+    let PluginLinks {
+        file, opens: shown, ..
+    } = links.declared(slot).unwrap();
     assert_eq!(shown[0].address.as_deref(), Some("docs.example.org/a"));
     assert_eq!(shown[1].screen, Some(OpenScreen::Mining));
-    let (done, name) = links.open(slot, "mine").unwrap();
+    let (done, name) = links.open(slot, "mine", &file).unwrap();
     assert_eq!(
         (done.screen, &*name),
         (Some(OpenScreen::Mining), "Private plugin 1")
     );
     assert!(o.opened.lock().unwrap().is_empty());
-    assert_eq!(links.open(slot, "manual").unwrap().0.screen, None);
+    assert_eq!(links.open(slot, "manual", &file).unwrap().0.screen, None);
     assert_eq!(*o.opened.lock().unwrap(), ["https://docs.example.org/a"]);
     for (id, name) in [
         (slot, "show"),
@@ -1306,12 +1321,22 @@ fn a_button_opens_its_fixed_address_or_screen() {
         (PRIVATE_SLOTS[1], "manual"),
         ("x", "x"),
     ] {
-        assert!(links.open(id, name).is_err(), "{id} {name}");
+        assert!(links.open(id, name, &file).is_err(), "{id} {name}");
     }
+    // The page still shows the old address when an update brings another one.
+    let moved = LINKS.replace("docs.example.org", "example.net");
+    o.install(&o.with_code(OWN_ID, "1.1.0", &moved, &hears_zulu()));
+    let e = links.open(slot, "manual", &file).unwrap_err();
+    assert!(e.message.contains("was changed"), "{}", e.message);
+    assert!(links.open(slot, "manual", "").is_err());
+    assert_eq!(o.opened.lock().unwrap().len(), 1);
+    let file = links.declared(slot).unwrap().file;
+    links.open(slot, "manual", &file).unwrap();
+    assert_eq!(o.opened.lock().unwrap()[1], "https://example.net/a");
     // Nothing of a plugin that may not run.
     o.developer(false);
-    assert!(links.open(slot, "manual").is_err());
+    assert!(links.open(slot, "manual", &file).is_err());
     assert_eq!(links.declared(slot).unwrap(), PluginLinks::default());
-    assert_eq!(o.opened.lock().unwrap().len(), 1);
+    assert_eq!(o.opened.lock().unwrap().len(), 2);
     o.a.rt.shutdown();
 }

@@ -2178,13 +2178,13 @@ fn links_and_buttons_are_said_and_asked_again_when_they_change() {
     assert_eq!(
         lines(&first),
         [
-            "Link: a website or another app can hand this plugin \"Add a note\" (`add`) with \
-             `note`. You are asked each time and see what it says.",
+            "Link: a website or another app can hand this plugin \"\u{2068}Add a note\u{2069}\" (`add`) with \
+             `note` (text, at most 200 characters). You are asked each time and see what it says.",
             "Link: a website or another app can ask to show this plugin's page in StarOrg Codex \
-             (\"Show it\", `show`). You are asked first.",
-            "Button: \"Read the manual\" on this plugin's page opens `https://docs.example.org/a` \
+             (\"\u{2068}Show it\u{2069}\", `show`). You are asked first.",
+            "Button: \"\u{2068}Read the manual\u{2069}\" on this plugin's page opens `https://docs.example.org/a` \
              in your browser when you press it.",
-            "Button: \"Where to mine\" on this plugin's page shows Mining in StarOrg Codex when \
+            "Button: \"\u{2068}Where to mine\u{2069}\" on this plugin's page shows Mining in StarOrg Codex when \
              you press it.",
         ]
         .map(|t| (t.to_string(), true))
@@ -2212,6 +2212,30 @@ fn links_and_buttons_are_said_and_asked_again_when_they_change() {
         ("\"mining\"", "\"loot\"", [false, false, false, true]),
     ] {
         assert_eq!(more(&LINKS.replace(old, new)), want, "{new}");
+    }
+
+    // What a link takes is said with its limits, so an update shows what changed.
+    let param = "type = \"text\"\nrequired = true\n";
+    for (kind, said) in [
+        (
+            "type = \"text\"\nmax_length = 9\n",
+            "text, at most 9 characters; may be left out",
+        ),
+        (
+            "type = \"number\"\nmin = -1\nmax = 2.5\nrequired = true\n",
+            "a number from -1 to 2.5",
+        ),
+        ("type = \"bool\"\n", "yes or no; may be left out"),
+        (
+            "type = \"choice\"\nchoices = [\"red\", \"blue\"]\n",
+            "one of `red, blue`; may be left out",
+        ),
+    ] {
+        let (text, more) = lines(&bundle("1.1.0", &LINKS.replace(param, kind))).remove(0);
+        assert!(
+            more && text.contains(&format!("`note` ({said}).")),
+            "{text}"
+        );
     }
 
     // A capability that declares nothing, and a whole shared site behind a button.

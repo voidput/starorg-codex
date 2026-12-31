@@ -112,6 +112,10 @@ fn invalid(text: &str) -> AppError {
     AppError::new(ErrorCode::Invalid, text)
 }
 
+fn not_saved(e: std::io::Error) -> AppError {
+    AppError::new(ErrorCode::Internal, format!("This was not saved: {e}"))
+}
+
 fn cannot_run() -> AppError {
     invalid("The plugin is off, cannot run now, or was changed. Nothing was done.")
 }
@@ -176,16 +180,19 @@ impl PluginLinkHost for Store {
             return Found::Unknown;
         };
         let (slot, name) = (row.stub.id.to_string(), row.stub.name.clone());
-        let file = self.packages().installed_file(&row.stub.id);
+        // The app calls every private plugin "Private plugin <n>"; its own id says which it is.
+        let own_id = row.plugin.slot().is_private().then(|| id.to_string());
         let checked = row.plugin.enabled().then(|| self.ready(&row)).flatten();
-        let (Some(file), Some(checked)) = (file, checked) else {
-            return Found::Off { slot, name };
+        let Some(checked) = checked else {
+            return Found::Off { slot, name, own_id };
         };
+        let file = checked.file();
         Found::On(FoundPlugin {
             always: self.always().of(&slot, &file),
             links: checked.links().to_vec(),
             slot,
             name,
+            own_id,
             file,
         })
     }
@@ -210,24 +217,33 @@ impl PluginLinkHost for Store {
         })
     }
 
-    fn set_always(&self, slot: &str, link: &str, on: bool) -> CmdResult<()> {
+    fn allow_always(&self, slot: &str, file: [u8; 32], link: &str) -> CmdResult<()> {
+        self.is_still(slot, file)?;
+        // For the file of the question, also when another one comes in this moment.
+        self.always()
+            .set(slot, &file, link, true)
+            .map_err(not_saved)
+    }
+
+    fn ask_again(&self, slot: &str, link: &str) -> CmdResult<()> {
         let row = self.known_row(slot)?;
         let file = self.packages().installed_file(&row.stub.id);
         let file = file.ok_or_else(cannot_run)?;
-        let done = self.always().set(slot, &file, link, on);
-        done.map_err(|e| AppError::new(ErrorCode::Internal, format!("This was not saved: {e}")))
+        self.always()
+            .set(slot, &file, link, false)
+            .map_err(not_saved)
     }
 
     fn declared(&self, slot: &str) -> CmdResult<PluginLinks> {
         let row = self.known_row(slot)?;
-        let file = self.packages().installed_file(&row.stub.id);
-        let (Some(file), Some(checked)) = (file, self.ready(&row)) else {
+        let Some(checked) = self.ready(&row) else {
             return Ok(PluginLinks::default());
         };
-        let always = self.always().of(slot, &file);
+        let always = self.always().of(slot, &checked.file());
         let links = checked.links().iter().filter(|_| self.has(&row, "links"));
         let opens = checked.opens().iter().filter(|_| self.has(&row, "opens"));
         Ok(PluginLinks {
+            file: hex(&checked.file()),
             links: links
                 .map(|l| PluginLink {
                     name: l.name.clone(),
@@ -260,10 +276,16 @@ impl PluginLinkHost for Store {
         })
     }
 
-    fn open(&self, slot: &str, name: &str) -> CmdResult<(PluginOpened, String)> {
+    fn open(&self, slot: &str, name: &str, file: &str) -> CmdResult<(PluginOpened, String)> {
         let row = self.known_row(slot)?;
         let checked = self.ready(&row).filter(|_| self.has(&row, "opens"));
         let checked = checked.ok_or_else(cannot_run)?;
+        if hex(&checked.file()) != file {
+            return Err(invalid(
+                "The plugin was changed since this button was shown. Nothing was opened. Look at \
+                 the button again.",
+            ));
+        }
         let open = checked.opens().iter().find(|o| o.name == name);
         let open = open.ok_or_else(|| invalid("The plugin has no such button."))?;
         let screen = match &open.target {

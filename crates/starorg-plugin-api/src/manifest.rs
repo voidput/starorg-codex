@@ -652,13 +652,15 @@ impl Capabilities {
         &self.selector
     }
 
-    /// Cockpit content and nothing else: the one kind of package that has no code
-    /// (plugin-sandbox spec 22.10).
+    /// Cockpit content, with or without buttons on its page (`opens`), and nothing else: the one
+    /// kind of package that has no code (plugin-sandbox spec 22.10). The app opens a button's
+    /// address itself; a link (`links`) needs code that takes it.
     pub fn is_content_only(&self) -> bool {
         !self.content.is_empty()
             && *self
                 == Capabilities {
                     content: self.content.clone(),
+                    opens: self.opens,
                     ..Capabilities::default()
                 }
     }
@@ -852,7 +854,7 @@ impl Manifest {
         let values = values::parse(table(&doc, "", "values")?, capabilities.values)?;
 
         let sign_in = parse_sign_in(table(&doc, "", "sign_in")?, &capabilities)?;
-        let links = links::parse_links(&doc, capabilities.links)?;
+        let links = links::parse_links(&doc, text, capabilities.links)?;
         let opens = links::parse_opens(&doc, capabilities.opens)?;
 
         if let Some(provides) = table(&doc, "", "provides")?

@@ -36284,17 +36284,18 @@
     "label": "Add a note",
     "link": "add_note",
     "opens_page": false,
+    "own_id": "org.example.notes",
     "plugin": "Private plugin 1",
     "t": "ask",
     "ticket": 3,
     "values": [
       {
-        "name": "count",
-        "text": "2"
-      },
-      {
         "name": "note",
         "text": "Meet at the test station"
+      },
+      {
+        "name": "count",
+        "text": "2"
       }
     ]
   },
@@ -36304,6 +36305,7 @@
   "plugin_link_pending_none": null,
   "plugin_link_pending_off": {
     "id": "tools.starorg.private1",
+    "own_id": "org.example.notes",
     "plugin": "Private plugin 1",
     "t": "off",
     "ticket": 4
@@ -36313,6 +36315,7 @@
     "t": "page"
   },
   "plugin_links": {
+    "file": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
     "links": [
       {
         "always": false,
@@ -36320,6 +36323,14 @@
         "name": "add_note",
         "opens_page": false,
         "params": [
+          {
+            "kind": {
+              "max_length": 80,
+              "t": "text"
+            },
+            "name": "note",
+            "required": true
+          },
           {
             "kind": {
               "max": 99.0,
@@ -36346,14 +36357,6 @@
             },
             "name": "loud",
             "required": false
-          },
-          {
-            "kind": {
-              "max_length": 80,
-              "t": "text"
-            },
-            "name": "note",
-            "required": true
           }
         ]
       },
