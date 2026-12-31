@@ -31,9 +31,9 @@
  * Pure; node tests only (tests/designerpanel.test.ts).
  */
 import type { FollowPage } from '../followPage.ts';
-import { humanName } from '../telemetry.ts';
+import { humanName } from '../actionNames.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
-import { SHAPES, isShape, type Shape } from './shapes.ts';
+import { SHAPES, isShape, type Shape } from './screenShape.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
 import { defOf, isPluginId } from './pluginValues.ts';
 import { isPcId } from './pcValues.ts';

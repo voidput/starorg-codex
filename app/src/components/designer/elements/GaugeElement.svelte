@@ -2,7 +2,7 @@
   /** `gauge`: a level on an arc (`sweep` 180, 240, 270); variants arc, ring (full circle) and segments (12 separate arcs, the look). */
   import type { GaugeEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
-  import { arcPath, polar } from '@/lib/overlay/graphic';
+  import { arcPath, polar } from '@/lib/overlay/arcs';
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';

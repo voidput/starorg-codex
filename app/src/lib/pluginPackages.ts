@@ -144,6 +144,10 @@ export function givenText(grant: string, size: Size): string | null {
       return `bring ${words(value, CONTENT)} for the designer`;
     case 'shared':
       return `get ${words(value, SHARED)}`;
+    case 'links':
+      return 'get links made for it, each after you said yes';
+    case 'opens':
+      return 'show buttons on its page that open a web page or a screen of StarOrg Codex when you press them';
     case 'team':
       return 'show the members of a team, with their names and readings';
     default:
@@ -253,6 +257,8 @@ const KINDS: Record<string, string> = {
   content: 'cockpit content',
   shared: 'what you share',
   team: 'your team',
+  links: 'links',
+  opens: 'buttons that open something',
 };
 
 /** The kinds of permission an update no longer asks for. */

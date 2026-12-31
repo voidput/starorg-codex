@@ -68,6 +68,7 @@ pub mod open;
 pub mod overlay;
 pub mod packs;
 mod pc_values;
+pub mod plugin_links;
 pub mod plugin_packages;
 pub mod plugins;
 pub mod real;
@@ -949,6 +950,11 @@ macro_rules! contract_handler {
             $crate::contract::plugins::private_key_add,
             $crate::contract::plugins::private_key_remove,
             $crate::contract::plugins::private_keys_start_anew,
+            $crate::contract::plugin_links::plugin_link_pending,
+            $crate::contract::plugin_links::plugin_link_answer,
+            $crate::contract::plugin_links::plugin_links,
+            $crate::contract::plugin_links::plugin_link_ask_again,
+            $crate::contract::plugin_links::plugin_open,
             $crate::contract::devices::devices_list,
             $crate::contract::devices::device_outputs,
             $crate::contract::devices::device_bindings,
@@ -1335,6 +1341,11 @@ pub const COMMAND_NAMES: &[&str] = &[
     "private_key_add",
     "private_key_remove",
     "private_keys_start_anew",
+    "plugin_link_pending",
+    "plugin_link_answer",
+    "plugin_links",
+    "plugin_link_ask_again",
+    "plugin_open",
     "devices_list",
     "device_outputs",
     "device_bindings",

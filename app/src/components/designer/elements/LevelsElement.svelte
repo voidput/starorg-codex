@@ -5,14 +5,14 @@
    * cell too small for any of them lists the names and values: no level is ever without its name. A
    * level in caution or warning carries a mark, not the colour alone.
    */
-  import { arcPath } from '@/lib/overlay/graphic';
+  import { arcPath } from '@/lib/overlay/arcs';
   import type { LevelsEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { levelsLayout } from '@/lib/designer/instruments';
   import { defOf } from '@/lib/designer/pluginValues';
   import { accepts } from '@/lib/designer/panel';
   import { TONE_WORD, isMissing, levelOf, neverShown, readSignal, readingText, toneFor } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
   import { HitPart, NO_HIT, hitBlink, hitTone } from '@/lib/designer/hitPart';

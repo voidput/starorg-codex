@@ -18,6 +18,8 @@ storage = "1MiB"
 data = "10240MiB"
 secrets = ["token"]
 sign_in = true
+links = true
+opens = true
 
 [settings.sharing]
 type = "bool"

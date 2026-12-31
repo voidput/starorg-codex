@@ -35,6 +35,10 @@
   import TimersScreen from '@/components/screens/TimersScreen.svelte';
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
+  import PluginLinkDialog from '@/components/settings/plugins/PluginLinkDialog.svelte';
+  import { pluginLinksApi } from '@/lib/contract/pluginlinks';
+  import { watchPluginLinks } from '@/lib/pluginLinks';
+  import { pluginLink } from '@/lib/stores/pluginLink.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
   import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
   import RelayWizard from '@/components/settings/RelayWizard.svelte';
@@ -193,6 +197,9 @@
   // A starorg-codex://fleet/import?ships= link: the Ships screen's import box with the list in it.
   // Nothing is checked or imported before the user does it.
   onMount(() => watchFleetLinks({ pendingFleetLink: () => openApi.pendingFleetLink(), onFleetLink: (cb) => api.onFleetLink(cb) }, (l) => app.openFleetLink(l)));
+  // A starorg-codex://plugin/<id>/<link> link: a question, or nothing. No plugin hears of it before
+  // the user's yes.
+  onMount(() => watchPluginLinks({ pending: () => pluginLinksApi.pending(), onPluginLink: (cb) => api.onPluginLink(cb) }, (l) => pluginLink.take(l)));
   onMount(() => app.watchStatus());
   // Cockpits > Display settings "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();
@@ -352,6 +359,7 @@
   <UnsavedDialog />
   <ReplaceDialog />
   <SettingsRestoreDialog />
+  <PluginLinkDialog />
   <!-- Only in a build with the relay (relay.available). -->
   {#if relay.available}
     <RelayJoinDialog />

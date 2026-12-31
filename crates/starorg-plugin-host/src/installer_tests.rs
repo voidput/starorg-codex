@@ -8,7 +8,7 @@ use starorg_core::source::plugin_index::{
     BlockEntry, BuildBlock, Index, IndexEntry, RawStatement, ReasonCode, VersionRange,
     damaged_state_path, state_path,
 };
-use starorg_plugin_api::Manifest;
+use starorg_plugin_api::{Manifest, Rule};
 
 use super::*;
 use crate::installed::installed_path;
@@ -2152,6 +2152,98 @@ fn a_named_sign_in_is_said_with_its_host() {
     assert_eq!(line(&same), (said("api.example.org"), false));
     let moved = bundle("1.1.0", "id.example.org");
     assert_eq!(line(&moved), (said("id.example.org"), true));
+}
+
+/// Every link and button is a line of its own, and one that is new or changed asks again.
+#[test]
+fn links_and_buttons_are_said_and_asked_again_when_they_change() {
+    const LINKS: &str = "links = true\nopens = true\n\
+        [links.show]\nlabel = \"Show it\"\nopens_page = true\n\
+        [links.add]\nlabel = \"Add a note\"\n\
+        [links.add.params.note]\ntype = \"text\"\nrequired = true\n\
+        [opens.docs]\nlabel = \"Read the manual\"\nurl = \"https://docs.example.org/a\"\n\
+        [opens.mine]\nlabel = \"Where to mine\"\nscreen = \"mining\"\n";
+    let o = own();
+    o.add(&o.key);
+    let bundle = |version: &str, caps: &str| o.bundle_of(&o.key, SHARE, version, caps, "MIT");
+    let lines = |bundle: &[u8]| {
+        let r = o.s.app.review_bundle(bundle).unwrap().review;
+        let ours = r
+            .lines
+            .into_iter()
+            .filter(|l| ["links", "opens"].contains(&l.kind));
+        ours.map(|l| (l.text, l.more)).collect::<Vec<_>>()
+    };
+    let first = bundle("1.0.0", LINKS);
+    assert_eq!(
+        lines(&first),
+        [
+            "Link: a website or another app can hand this plugin \"\u{2068}Add a note\u{2069}\" (`add`) with \
+             `note` (text, at most 200 characters). You are asked each time and see what it says.",
+            "Link: a website or another app can ask to show this plugin's page in StarOrg Codex \
+             (\"\u{2068}Show it\u{2069}\", `show`). You are asked first.",
+            "Button: \"\u{2068}Read the manual\u{2069}\" on this plugin's page opens `https://docs.example.org/a` \
+             in your browser when you press it.",
+            "Button: \"\u{2068}Where to mine\u{2069}\" on this plugin's page shows Mining in StarOrg Codex when \
+             you press it.",
+        ]
+        .map(|t| (t.to_string(), true))
+    );
+    o.install(&first);
+    let more = |caps: &str| {
+        let all = lines(&bundle("1.1.0", caps));
+        all.iter().map(|(_, more)| *more).collect::<Vec<_>>()
+    };
+    assert_eq!(more(LINKS), [false; 4]);
+    for (old, new, want) in [
+        ("[links.show]", "[links.open]", [false, true, false, false]),
+        ("Show it", "Show", [false, true, false, false]),
+        ("params.note]", "params.text]", [true, false, false, false]),
+        (
+            "required = true",
+            "max_length = 9",
+            [true, false, false, false],
+        ),
+        (
+            "docs.example.org",
+            "example.net",
+            [false, false, true, false],
+        ),
+        ("\"mining\"", "\"loot\"", [false, false, false, true]),
+    ] {
+        assert_eq!(more(&LINKS.replace(old, new)), want, "{new}");
+    }
+
+    // What a link takes is said with its limits, so an update shows what changed.
+    let param = "type = \"text\"\nrequired = true\n";
+    for (kind, said) in [
+        (
+            "type = \"text\"\nmax_length = 9\n",
+            "text, at most 9 characters; may be left out",
+        ),
+        (
+            "type = \"number\"\nmin = -1\nmax = 2.5\nrequired = true\n",
+            "a number from -1 to 2.5",
+        ),
+        ("type = \"bool\"\n", "yes or no; may be left out"),
+        (
+            "type = \"choice\"\nchoices = [\"red\", \"blue\"]\n",
+            "one of `red, blue`; may be left out",
+        ),
+    ] {
+        let (text, more) = lines(&bundle("1.1.0", &LINKS.replace(param, kind))).remove(0);
+        assert!(
+            more && text.contains(&format!("`note` ({said}).")),
+            "{text}"
+        );
+    }
+
+    // A capability that declares nothing, and a whole shared site behind a button.
+    let refused = |caps: &str| o.s.app.review_bundle(&bundle("1.1.0", caps)).unwrap_err();
+    for (caps, rule) in [("links = true", Rule::Links), ("opens = true", Rule::Opens)] {
+        let want = Refusal::Package(PackageError::Manifest(rule));
+        assert_eq!(refused(caps), want, "{caps}");
+    }
 }
 
 #[test]

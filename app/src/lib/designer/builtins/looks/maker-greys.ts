@@ -1,5 +1,5 @@
 /** Grey's Market: no frame, a rail of mismatched blocks, scan lines, a monospaced face: a second-hand screen. */
-import { mixHex } from '../../../makerTheme.ts';
+import { mixHex } from '../../../hexColour.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 

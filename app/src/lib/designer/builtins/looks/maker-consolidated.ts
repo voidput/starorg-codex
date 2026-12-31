@@ -1,5 +1,5 @@
 /** Consolidated Outland: a band that turns down the right side into uneven blocks, a monospaced face, cut meters: built from parts. */
-import { mixHex } from '../../../makerTheme.ts';
+import { mixHex } from '../../../hexColour.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 
