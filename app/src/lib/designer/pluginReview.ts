@@ -5,21 +5,22 @@
  * designer gets after the install (`ContentItem::text` in the plugin host).
  */
 import type { PluginReviewContent } from '../contract/plugins.ts';
+import { switchLine, switchesOf } from './appSwitch.ts';
+import { isPage, walkSlices } from './wheelMenu.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { panelsIn } from './designs.ts';
 import { overlayPanelRefs } from './overlayDesigns.ts';
 import { readPackDoc } from './packItems.ts';
-import { isPage, walkSlices } from './wheelMenu.ts';
 import { buttonsOf, partsOf, type ButtonEntry, type ElementKind, type Panel } from './panel.ts';
 
 const PAGE_KEYS = 'Keys that turn the page of the screen. Nothing goes to the game.';
 
 /**
  * What a part of each kind does when it is pressed. `null`: nothing. `actions`: it sends actions
- * the document names, and `actionsOf` (panel.ts) lists each. A text: it does something of its own,
- * said in the review. A new kind needs its line here: the type check and a test ask for it.
+ * the document names, and `actionsOf` (panel.ts) lists each. `switch`: it turns a part of the app on
+ * and off, named by `switchLine`. A text: it does something of its own, said in the review. A new kind needs its line here: the type check and a test ask for it.
  */
-export const PART_DOES: Readonly<Record<ElementKind, null | 'actions' | { does: string }>> = {
+export const PART_DOES: Readonly<Record<ElementKind, null | 'actions' | 'switch' | { does: string }>> = {
   readout: 'actions',
   text: null,
   bar: 'actions',
@@ -51,6 +52,7 @@ export const PART_DOES: Readonly<Record<ElementKind, null | 'actions' | { does: 
   guns: null,
   sounds: { does: "Keys that change how the app's alerts sound on this PC. Nothing goes to the game." },
   logbook: null,
+  app_switch: 'switch',
   pages: { does: 'Keys that open the overview of all pages, or go back a page. Nothing goes to the game.' },
   map: { does: "A key that opens the tracked contract's place on StarOrg Lab's map in your browser." },
   wheel: 'actions',
@@ -116,9 +118,11 @@ export function doesOf(panels: readonly Panel[]): string[] {
   for (const p of panels)
     for (const e of partsOf(p)) {
       const d = e.kind === 'placeholder' ? null : PART_DOES[e.kind];
-      if (d && d !== 'actions') out.add(d.does);
+      if (d && typeof d === 'object') out.add(d.does);
       if (e.kind === 'wheel_menu') walkSlices(e.items, (s) => { if (isPage(s)) out.add(PAGE_KEYS); });
     }
+  const switches = [...new Set(panels.flatMap(switchesOf))];
+  if (switches.length) out.add(switchLine(switches));
   return [...out];
 }
 

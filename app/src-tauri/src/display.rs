@@ -1801,6 +1801,8 @@ mod tests {
             "telemetry_release",
             "telemetry_alerts_mute",
             "telemetry_display_mode",
+            "app_switches_get",
+            "app_switch_set",
         ] {
             for l in DISPLAY_LABELS {
                 assert!(display_may_call(l, c), "{l}: {c}");
@@ -1812,6 +1814,12 @@ mod tests {
             "lan_configure",
             "telemetry_configure",
             "telemetry_alerts_configure",
+            // Behind the app switches: never as they are (`contract::app_switches`).
+            "set_relay_settings",
+            "plugin_set_enabled",
+            "game_overlay_set",
+            "overlay_configure",
+            "cockpit_layouts_save",
             "save_settings",
             "set_uex_token",
             "apply",
@@ -1945,7 +1953,7 @@ mod tests {
     /// must not reach it, or it belongs here.
     #[test]
     fn every_display_command_is_blocked_by_a_draft_or_does_not_act() {
-        const ONLY_READS_OR_IS_THE_WINDOWS_OWN: [&str; 29] = [
+        const ONLY_READS_OR_IS_THE_WINDOWS_OWN: [&str; 30] = [
             "get_settings",
             "telemetry_status",
             "telemetry_start",
@@ -1976,11 +1984,17 @@ mod tests {
             "timers_get",
             "design_draft_hide",
             "design_draft_on_display",
+            "app_switches_get",
         ];
         let l = display_list();
         assert_eq!(
             l.draft_blocks,
-            ["telemetry_trigger", "relay_need_help", "open_lab"]
+            [
+                "telemetry_trigger",
+                "relay_need_help",
+                "open_lab",
+                "app_switch_set"
+            ]
         );
         for c in &l.commands {
             let sorted = usize::from(l.draft_blocks.contains(c))

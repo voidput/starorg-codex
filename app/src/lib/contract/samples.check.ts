@@ -7,6 +7,7 @@
 import samples from './samples.gen.json';
 import type { RefineryView } from './refinery';
 import type { TimersView } from './timers';
+import type { AppSwitchAsk, AppSwitches, AppSwitchSetResult } from './appSwitches';
 import type * as T from './types';
 
 interface Samples {
@@ -458,6 +459,10 @@ interface Samples {
   refinery_orders_save: null;
   timers_get: TimersView;
   timers_change: TimersView;
+  app_switches_get: AppSwitches;
+  app_switch_set: AppSwitchSetResult;
+  app_switch_set_asked: AppSwitchSetResult;
+  app_switch_ask_event: AppSwitchAsk;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

@@ -35,6 +35,7 @@
   import TimersScreen from '@/components/screens/TimersScreen.svelte';
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
+  import SwitchAskDialog from '@/components/shell/SwitchAskDialog.svelte';
   import PluginLinkDialog from '@/components/settings/plugins/PluginLinkDialog.svelte';
   import { pluginLinksApi } from '@/lib/contract/pluginlinks';
   import { watchPluginLinks } from '@/lib/pluginLinks';
@@ -62,6 +63,8 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import '@/lib/stores/contractMap.svelte';
+  import { onSwitchAsk } from '@/lib/stores/appSwitches.svelte';
+  import { switchAsks } from '@/lib/stores/switchAsk.svelte';
   import '@/lib/stores/logbook.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { keepFocus } from '@/lib/focusKeeper';
@@ -205,6 +208,9 @@
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
   onMount(() => drafts.start());
+  // A cockpit's app switch that asks first (Rust brought this window to the front). Nothing was
+  // changed yet, and closing the question changes nothing.
+  onMount(() => onSwitchAsk((a) => void switchAsks.open(a)));
   onMount(() => refinery.watch());
   // Alert sounds: speech voices warmed, and the audio kept running while a stream runs with
   // sound chosen (a tap or key, focus, visibility, a device change), as the display window does.
@@ -358,6 +364,7 @@
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
+  <SwitchAskDialog />
   <SettingsRestoreDialog />
   <PluginLinkDialog />
   <!-- Only in a build with the relay (relay.available). -->

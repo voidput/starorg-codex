@@ -107,7 +107,7 @@ request included, answers `404`.
 | `POST /api/session` | a paired device | opens a session; `401` only for a wrong key or unknown device, `409 {"error":"challenge_stale"}` for a used, expired or foreign challenge |
 | `GET /api/events` | signed | the window's telemetry events through `remote_event`, at most 5 frames a second, a comment line every second |
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
-| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 4 a second |
+| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks, header}` of that one, the header row's panel among them; `{"header": true}`: `{header, panel}`, for a ready-made one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 4 a second |
 | `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (400 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 20 a second |
 | `POST /api/c/alert_sound` | signed | `{"id"}`: the bytes of one of the user's own alert sounds, only one a sound choice names now; `404 no_sound`, `400 bad_body`, `429 rate_limited` over 4 a second |
 | `POST /api/me` | signed | `{name, actions, now_ms}` (the PC's clock), and `screens: true` only while they are on, then with `screen: {id, rev}` when the PC set one: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |

@@ -81,7 +81,8 @@ const EVERY_KIND = [
   { kind: 'pages', at: [22, 12, 2, 2], go: 'overview', label: 'Pages', icon: 'layers' },
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
   { kind: 'sounds', at: [9, 16, 7, 4], label: 'Alert sounds' },
-  { kind: 'map', at: [16, 16, 4, 4], label: 'Go there' },
+  { kind: 'map', at: [16, 16, 2, 4], label: 'Go there' },
+  { kind: 'app_switch', at: [18, 16, 2, 4], switch: 'alert_sounds', icon: 'bell', size: 'l' },
   { kind: 'emotes', at: [20, 16, 4, 4] },
   { kind: 'logbook', at: [22, 14, 2, 2], of: 'sessions', rows: 3 },
   { kind: 'nav_strip', at: [0, 6, 2, 2], size: 'l' },
@@ -100,8 +101,8 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 47 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 47);
+test('all 48 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 48);
   // In two halves: all of them, with the parts inside the stack, are more than MAX_ELEMENTS.
   const seen = new Set<string>();
   for (const half of [EVERY_KIND.slice(0, 24), EVERY_KIND.slice(24)]) {

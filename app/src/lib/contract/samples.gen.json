@@ -135,6 +135,321 @@
     "state": "applies",
     "title": "Sample label fix"
   },
+  "app_switch_ask_event": {
+    "id": "relay",
+    "on": true
+  },
+  "app_switch_set": {
+    "outcome": "done",
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "phase": null,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": true,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "phase": null,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
+        "reason": null
+      }
+    ]
+  },
+  "app_switch_set_asked": {
+    "outcome": "asked",
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "phase": null,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": true,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "phase": null,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
+        "reason": null
+      }
+    ]
+  },
+  "app_switches_get": {
+    "switches": [
+      {
+        "asks": false,
+        "available": false,
+        "id": "telemetry",
+        "name": "Live telemetry",
+        "on": false,
+        "phase": null,
+        "reason": "Turn on Live telemetry in the app first"
+      },
+      {
+        "asks": false,
+        "available": true,
+        "id": "alert_sounds",
+        "name": "Alert sounds",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": false,
+        "available": false,
+        "id": "game_overlay",
+        "name": "Game overlay",
+        "on": false,
+        "phase": null,
+        "reason": "Choose an overlay in the app first"
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "stream_overlay",
+        "name": "Stream overlay",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "relay",
+        "name": "Relay sharing",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_bridge",
+        "name": "Telemetry bridge",
+        "on": true,
+        "phase": "waiting",
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_joysticks",
+        "name": "Joystick slots",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_nav",
+        "name": "Navigation",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_trades",
+        "name": "Trade log",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_settings_backup",
+        "name": "Settings backup",
+        "on": false,
+        "phase": null,
+        "reason": null
+      },
+      {
+        "asks": true,
+        "available": true,
+        "id": "plugin_dumpers",
+        "name": "Dumper's Repo",
+        "on": false,
+        "phase": null,
+        "reason": null
+      }
+    ]
+  },
   "apply": {
     "backup": "20261114-213001-pre-existing",
     "backup_dir": "~/.local/share/starorg-codex/channels/inst-7f3a/LIVE/backups",

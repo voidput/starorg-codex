@@ -19,6 +19,7 @@
 import './wheelMenu.ts';
 import { firstFree, move, resize, type GridItem, type GridOpts, stretch, type Sides, type SizeRange } from '../cockpit/grid.ts';
 import { humanName } from '../telemetry.ts';
+import { SWITCH_LABEL } from './appSwitch.ts';
 import {
   MAX_ELEMENTS,
   MAX_NAME,
@@ -66,7 +67,7 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
   { label: 'Missions and sessions', kinds: ['logbook'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'wheel_menu', 'emotes', 'page', 'pages', 'sounds', 'map'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'wheel_menu', 'emotes', 'page', 'pages', 'sounds', 'app_switch', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -108,6 +109,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   emotes: 'All emotes',
   logbook: 'Logbook',
   sounds: 'Alert sounds',
+  app_switch: 'App switch',
   map: 'Contract on the map',
   wheel: 'Wheel',
   wheel_menu: 'Wheel menu',
@@ -159,6 +161,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   emotes: 'Every emote the game lists, as keys, with pages where they do not fit',
   logbook: 'A list of your contracts, their steps, the cooldowns or your sessions; on this PC\'s windows only',
   sounds: 'On, Critical only or Off for the alert sounds',
+  app_switch: 'Turns a part of the app on or off: telemetry, sounds, overlays, sharing, a plugin',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
   wheel_menu: 'A wheel of actions, pages and groups that open a ring of their own',
@@ -209,7 +212,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   selector: [24, 10],
   stepper: [16, 7],
   logbook: [24, 16],
-  emotes: [24, 16], page: [8, 6], pages: [8, 6], sounds: [24, 8], map: [12, 8],
+  emotes: [24, 16], page: [8, 6], pages: [8, 6], sounds: [24, 8], app_switch: [8, 8], map: [12, 8],
   wheel: [12, 24],
   wheel_menu: [12, 24],
   nav_strip: [24, 12],
@@ -362,6 +365,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, go: 'overview' };
     case 'sounds':
       return { kind, at, label: 'Alert sounds' };
+    case 'app_switch':
+      return { kind, at, switch: 'telemetry' };
     case 'map':
     case 'emotes':
     case 'party':
@@ -682,6 +687,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'text') return `${kind}: ${el.text}`;
   if (el.kind === 'button') return `${kind}: ${el.label ?? (el.action ? humanName(el.action) : 'no action')}`;
   if (el.kind === 'lamps') return `${kind}: ${el.items.length} lamps`;
+  if (el.kind === 'app_switch') return `${kind}: ${SWITCH_LABEL[el.switch]}`;
   if (el.kind === 'steps') return `${kind}: ${el.steps.map((s) => s.label).join(', ')}`;
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
   if (el.kind === 'selector' || el.kind === 'wheel' || el.kind === 'wheel_menu') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;

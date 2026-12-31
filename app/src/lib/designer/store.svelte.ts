@@ -122,7 +122,7 @@ class DesignerStore {
   async save(next: LayoutsParts, send: (req: CockpitLayoutsSave) => Promise<CockpitLayoutsView> = cockpitApi.saveLayouts): Promise<void> {
     const base = this.data.rev;
     try {
-      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, overlayDesigns: next.overlayDesigns ?? this.data.overlayDesigns, before: next.before === undefined ? this.data.before : next.before, rev: base }), base_rev: base });
+      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, overlayDesigns: next.overlayDesigns ?? this.data.overlayDesigns, before: next.before === undefined ? this.data.before : next.before, headers: next.headers === undefined ? this.data.headers : next.headers, rev: base }), base_rev: base });
       this.#loads++;
       this.data = loadLayouts(v);
     } catch (e) {

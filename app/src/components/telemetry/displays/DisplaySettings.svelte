@@ -30,6 +30,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import DisplaySetsCard from '@/components/telemetry/displays/DisplaySetsCard.svelte';
+  import HeaderSelect from '@/components/designer/HeaderSelect.svelte';
   import ScreenSelect from '@/components/telemetry/displays/ScreenSelect.svelte';
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { toContractError } from '@/lib/contract/client';
@@ -252,6 +253,20 @@
           <span class="text-muted-foreground text-[12px]">What this display shows.</span>
         </div>
         <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={opensWith} name={displays.nameOf(opensWith) ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.pickScreen(slot, id, name)} />
+      </div>
+      <div class="grid gap-2 rounded-md border px-3 py-2" id="display-header" data-setting-row>
+        <div class="grid gap-0.5">
+          <span class="text-[12.5px] font-medium">Header row</span>
+          <span class="text-muted-foreground text-[12px]">One panel above every page of every cockpit, such as switches for telemetry, sounds and the overlay. A paired device shows it too, but app switches are set on the PC. Any panel one row high can be one.</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label class="min-w-48 flex-1 text-[12.5px]" for="{uid}-header-all">On all displays</label>
+          <HeaderSelect id="{uid}-header-all" class="w-64 max-w-full" />
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label class="min-w-48 flex-1 text-[12.5px]" for="{uid}-header-own">On display {slot}</label>
+          {#key slot}<HeaderSelect id="{uid}-header-own" win={viewWin(slot)} class="w-64 max-w-full" />{/key}
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-input" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">

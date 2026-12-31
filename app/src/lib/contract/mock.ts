@@ -110,8 +110,9 @@ import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
 import type { TimersView } from './timers';
 import { createTimersMock } from './mock-timers';
+import { createAppSwitchesMock, type SwitchParts } from './mock-app-switches';
 import { createPacksMock } from './mock-packs';
-import { createCockpitMock, demoCockpitDoc, groupsCockpitDoc } from './mock-cockpit';
+import { createCockpitMock, demoCockpitDoc, groupsCockpitDoc, withHeaderRow } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
 import { mockPalette } from './mock-palette';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
@@ -1372,9 +1373,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
-  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders), `groups` with one of many pages in groups.
+  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders), `groups` with one of many pages in groups; `&header=<panel id>` with a header row.
   const designerParam = params.get('designer');
-  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : designerParam === 'groups' ? groupsCockpitDoc(params.get('instrument')) : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+  const cockpit = createCockpitMock((c, m) => fail(c, m), withHeaderRow(designerParam === 'demo' ? demoCockpitDoc() : designerParam === 'groups' ? groupsCockpitDoc(params.get('instrument')) : null, params.get('header')), designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
   const hotkeysMock = createHotkeysMock(SAMPLES.hotkeys_scenes, params.get('hotkeys'));
   const gameOverlayMock = createGameOverlayMock(params.get('fov') === 'none' ? { ...SAMPLES, game_overlay_fov: { vertical: null } } : SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
   // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.
@@ -2430,6 +2431,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return null;
     },
     ...timersMock.handlers,
+    app_switches_get: (a) => switchesMock.handlers.app_switches_get(a),
+    app_switch_set: (a) => switchesMock.handlers.app_switch_set(a),
     // Ctrl+K: the mock screens' own rows, matched as in Rust (mock-palette.ts).
     palette_search: async ({ req }) => {
       const t = req.target;
@@ -2575,6 +2578,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   if (params.get('showolder') === '1') settings.show_older_channels = true;
   // `&autoapply=1`: Settings > Game > "Always apply automatically when needed" on.
   settings.auto_apply = params.get('autoapply') === '1';
+  // The app switches of a cockpit, over the parts above (mock-app-switches.ts).
+  const switchesMock = createAppSwitchesMock(h as unknown as SwitchParts, (c, m) => fail(c, m));
   if (params.get('installs') === '0') installs.length = 0;
   // A switch changed in a plugin's own settings: the Plugins list says so, as the host does.
   for (const name of ['telemetry_configure', 'telemetry_bridge_configure', 'set_mcp_enabled'] as const) {
@@ -2726,6 +2731,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onHotkey(cb) {
       return hotkeysMock.onRun(cb);
+    },
+    async onAppSwitchAsk(cb) {
+      return switchesMock.onAsk(cb);
     },
     async onGameOverlayPage(cb) {
       return gameOverlayMock.onPage(cb);

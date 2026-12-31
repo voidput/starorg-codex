@@ -202,7 +202,8 @@ test('wiring: a press gives its travel, and a hold that was ready keeps the page
   const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.svelte'));
   const turners = ['components/designer/DesignViewer.svelte', 'components/telemetry/display/DisplayPages.svelte'];
   assert.deepEqual(files.filter((f) => /\bsetSwipedPage\(\)/.test(read(f))).sort(), turners);
-  assert.deepEqual(files.filter((f) => /\{@attach keepDragsQuiet\}/.test(read(f))).sort(), turners);
+  // The header row turns no page, but a drag along it must not end as a press either.
+  assert.deepEqual(files.filter((f) => /\{@attach keepDragsQuiet\}/.test(read(f))).sort(), [...turners, 'components/designer/HeaderRow.svelte'].sort());
   assert.deepEqual(files.filter((f) => /\bswipeStep\(|scroll-snap-type/.test(read(f))).sort(), turners, 'a new page turner sets it too');
   assert.deepEqual(files.filter((f) => /new HoldPress\(/.test(read(f))).length, 3, 'a new held control sets `swiped`');
 });

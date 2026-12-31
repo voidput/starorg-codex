@@ -287,6 +287,7 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
   const screens: RemoteScreensApi = {
     list: async () => parseScreens(await askScreens({})),
     one: (id) => askScreens({ id }),
+    header: () => askScreens({ header: true }),
     want(ids) {
       wanted = ids;
       last = null;
@@ -455,6 +456,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onHotkey() {
       return () => {};
     },
+    async onAppSwitchAsk() {
+      return () => {};
+    },
     // The timers are the PC's: a paired device does not ask for them.
     async onTimers() {
       return () => {};
@@ -498,6 +502,7 @@ export function unpairedTransport(): Transport {
     onGameOverlayPage: none,
     onHotkeys: none,
     onHotkey: none,
+    onAppSwitchAsk: none,
     onTimers: none,
     onTimerAlerts: none,
   };

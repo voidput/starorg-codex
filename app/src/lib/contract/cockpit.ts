@@ -33,6 +33,8 @@ export interface CockpitDoc {
   overlay_designs?: Record<string, CockpitObject>;
   /** What the last Replace of an assistant's draft wrote over (lib/designer/drafts.ts); absent: nothing to bring back. */
   before?: CockpitObject;
+  /** The header row above every page: `{ default?, by_window? }` (lib/designer/headers.ts); absent: none. */
+  headers?: CockpitObject;
 }
 
 export interface CockpitLayoutsView {

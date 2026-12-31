@@ -321,6 +321,9 @@ export interface PageNav {
   follows: boolean;
   go(index: number): void;
   follow(): void;
+  /** Following was switched off here ("Page follow"): it stays so until it is switched on again. */
+  held: boolean;
+  hold(): void;
   /** What next and previous go through (pageGroups.ts `pageRow`), as indexes; absent: every page. */
   order?: readonly number[];
   /** The pages of the group shown: a name two groups have means theirs. */
@@ -349,7 +352,7 @@ export function pageTarget(e: { go: 'next' | 'previous' | 'follow' | 'named'; pa
   if (e.go === 'follow') {
     const label = own('Follow me');
     if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
-    return { index: null, label, on: nav.follows && !nav.paused, reason: nav.follows ? null : 'This design does not follow' };
+    return { index: null, label, on: nav.follows && !nav.paused && !nav.held, reason: nav.follows ? null : 'This design does not follow' };
   }
   if (e.go === 'named') {
     const label = own(e.page ?? 'Page');

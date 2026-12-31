@@ -286,6 +286,11 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 - Check: a serde test that an action binding with a signal source fails to parse; a profile
   migration test that schema 4 holds only the two kinds; the manifest schema test has no
   field that names both a signal and an action.
+- App switches (`app_switch_set`, [cockpit-controls.md](cockpit-controls.md)) are under R29 and R30 too: no
+  alert rule, page rule, `show` rule or signal flips one, no plugin, `/v2` route or MCP tool reaches it, and one
+  press is one request. The list is a closed enum; a display may call it, a paired device, a stream, the game
+  overlay and a draft may not (`REMOTE_NEVER`, `draft_blocks`). Starting the relay, the stream overlay,
+  the bridge or Dumper's Repo only asks in the main window, whatever was on before.
 - Residual: a 1.x-style API client can poll and press on its own. That is true today and it
   is the client author's code; the action scope and its prompt say so.
 

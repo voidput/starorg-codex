@@ -31,6 +31,8 @@
   import { isPcOnly } from '@/lib/designer/panel';
   import type { InputKind } from '@/lib/designer/shapes';
   import { nextMaker, pageLook, type MakerSeen, panelFor, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
+  import { forDevice, headerFor, withoutPlace } from '@/lib/designer/headers';
+  import HeaderRow from './HeaderRow.svelte';
   import { missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import type { FollowPage } from '@/lib/followPage';
@@ -55,6 +57,10 @@
   /** No page controls while the page follows: a shared page opened there would never go (pageGroups.ts). */
   const loose = $derived(input === 'view' && !embedded && !!design.logic?.on);
   let view = $state.raw<PageView>(untrack(() => startView(design.pages, design.pages[Math.min(readPage(), design.pages.length - 1)]?.id ?? design.pages[0]!.id, loose)));
+  /** "Page follow" was switched off in this window (an app switch): the page stays until it is on again. Not kept: a window opens following. */
+  let held = $state(false);
+  /** Held, and somebody can undo it: a window without page controls has no "Follow again", so it always follows. */
+  const stopped = $derived(held && !loose);
   $effect(() => signals.hold());
   $effect(() => {
     const l = design.logic;
@@ -62,7 +68,7 @@
     const now = signals.now;
     const pages = ids;
     const free = loose;
-    if (!l) return;
+    if (!l || stopped) return;
     untrack(() => {
       const next = stepView(view, l, values, pages, now, free);
       if (next !== view) view = next;
@@ -89,6 +95,13 @@
     return !!p && isPcOnly(p);
   };
   const page = $derived(win === 'device' ? pageWithout(design.pages[pi]!, pcOnly) : design.pages[pi]!);
+  /** The header row set for this window, over every page. Not inside a page of the app: it has its own controls. */
+  const header = $derived.by(() => {
+    const p = embedded ? null : headerFor(designer.data.headers, win, designer.panels);
+    return !p ? null : win === 'device' ? forDevice(p) : places.on ? p : withoutPlace(p);
+  });
+  let vw = $state(0);
+  let vh = $state(0);
   const missing = (ref: string) => missingLabel(design, ref);
   const controls = $derived((input !== 'view' || embedded) && design.pages.length > 1);
   let tabs = $state<HTMLDivElement | null>(null);
@@ -144,6 +157,7 @@
   }
   const back = () => show(goBack(view, design.pages, design.logic, signals.liveRule));
   const again = () => {
+    held = false;
     refocus(null);
     view = followAgain(view);
     all = false;
@@ -165,6 +179,8 @@
     back,
     open: all,
     overview: () => (all = !all),
+    held: stopped,
+    hold: () => (held = true),
   }));
   function tabKey(e: KeyboardEvent) {
     const list = row.tabs;
@@ -205,7 +221,7 @@
 <svelte:window onkeydowncapture={closeAll} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div bind:this={root} class="dz-view @container/dv flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey}>
+<div bind:this={root} class="dz-view @container/dv flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey} bind:clientWidth={vw} bind:clientHeight={vh}>
   {#if controls || bar}
     <div class={cn('flex shrink-0 items-center gap-2 px-2 py-1.5', input === 'touch' && 'py-2')} style:background="color-mix(in srgb, {look.colour.surface.slice(0, 7)} 85%, transparent)" style:color={look.colour.text}>
       {#if controls}
@@ -240,8 +256,8 @@
         <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{design.name}{design.pages.length > 1 ? `: ${page.name}` : ''}</span>
       {/if}
       {#if following && controls}
-        {#if paused}
-          <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">{view.over === null ? 'Following paused' : 'This page stays'}</span>
+        {#if paused || stopped}
+          <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">{stopped ? 'Following is off' : view.over === null ? 'Following paused' : 'This page stays'}</span>
           <button type="button" class="shrink-0 rounded-md border px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2 {input === 'touch' ? 'min-h-11' : 'min-h-8'}" style:border-color={look.colour.accent} style:color={look.colour.text} onclick={again}>Follow again</button>
         {:else}
           <span class="shrink-0 text-[12px] @max-[48rem]/dv:sr-only" style:color={look.colour.muted} role="status">Following what you do</span>
@@ -250,6 +266,7 @@
       {#if bar}{@render bar()}{/if}
     </div>
   {/if}
+  {#if header && vw}<HeaderRow panel={header} {look} {input} {context} w={vw} h={vh} hidePc={!places.on} />{/if}
   <div class="relative min-h-0 flex-1">
   <div {@attach keepDragsQuiet} bind:this={area} tabindex="-1" id="{uid}-page" inert={all} role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="h-full p-1.5 outline-none" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} hidePc={!places.on} tabsOf="{win}|{design.id}|{page.id}" bind:dropped />

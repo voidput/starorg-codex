@@ -182,19 +182,25 @@ const KEYS = {
   const swiper = async (pages, find) => {
     const cdp = await pages.ctx.newCDPSession(pages.p);
     const at = async () => (await pages.p.getByRole('tab', { selected: true }).innerText()).trim();
-    const swipe = async (name, dx, ms, { wait = 0, log = pages.sent } = {}) => {
+    const swipe = async (name, dx, ms, { wait = 0, called = false, log = pages.sent } = {}) => {
       const n = (await log()).length;
       const b = await find(name).boundingBox();
       const [x, y] = [b.x + b.width - 14, b.y + b.height / 2];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       if (wait) await pages.p.waitForTimeout(wait);
-      // Quick ones in few steps: on a busy PC more would take longer than a fling.
-      const steps = ms < 100 ? 3 : 8;
-      for (let i = 1; i <= steps; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / steps, y }] });
-        if (ms >= 100) await pages.p.waitForTimeout(ms / steps);
+      // Drift only once the hold has done its work, however busy the PC is.
+      if (called) for (let i = 0; i < 80 && (await log()).length === n; i++) await pages.p.waitForTimeout(50);
+      const move = (i, steps) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / steps, y }] });
+      const end = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // A quick one goes out in one go: a wait for each answer makes it slower than a fling on a busy PC.
+      if (ms < 100) await Promise.all([move(1, 3), move(2, 3), move(3, 3), end()]);
+      else {
+        for (let i = 1; i <= 8; i++) {
+          await move(i, 8);
+          await pages.p.waitForTimeout(ms / 8);
+        }
+        await end();
       }
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await pages.p.waitForTimeout(350);
       const r = { page: await at(), got: (await log()).slice(n).join(), asks: await pages.p.getByRole('alertdialog').or(pages.p.getByRole('dialog')).count(), width: b.width };
       if (r.asks) await pages.p.keyboard.press('Escape');
@@ -212,9 +218,9 @@ const KEYS = {
     both(`20 px on ${kind}: neither`, await swipe(name, -20, 60), 'Flight', '');
   }
   both('a slow swipe past the hold time: nothing sent', await swipe('Both', -150, 1000), 'Flight', '');
-  both('held to ready, then drifted: the hold, and the page stays', await swipe('Both', -120, 60, { wait: 750 }), 'Flight', 'v_invoke_ping');
+  both('held to ready, then drifted: the hold, and the page stays', await swipe('Both', -120, 60, { called: true }), 'Flight', 'v_invoke_ping');
   both('armed, then drifted off: nothing, and the page stays', await swipe('Danger', -400, 60, { wait: 1150 }), 'Flight', '');
-  both('a finger held in place: the hold', await swipe('Both', -4, 60, { wait: 750 }), 'Flight', 'v_invoke_ping');
+  both('a finger held in place: the hold', await swipe('Both', -4, 60, { called: true }), 'Flight', 'v_invoke_ping');
   await pages.ctx.close();
 
   // The same over the panel's own keys, with pointer events and with touch events only (there the
@@ -232,8 +238,8 @@ const KEYS = {
       ok(`the slow drag stays inside the key${how}`, slow.width > 344, `${Math.round(slow.width)} px wide`);
       plain(`slow drag inside ${kind}: nothing sent`, slow, next, '');
     }
-    plain('held to ready, then drifted: the hold, and the page stays', await s.swipe('Shields', -330, 300, { wait: 750 }), 'Flight', 'v_power_set_shields_off');
-    plain('held in place: the hold', await s.swipe('Toggle', -4, 60, { wait: 750 }), 'Flight', 'v_power_toggle_shields');
+    plain('held to ready, then drifted: the hold, and the page stays', await s.swipe('Shields', -330, 300, { called: true }), 'Flight', 'v_power_set_shields_off');
+    plain('held in place: the hold', await s.swipe('Toggle', -4, 60, { called: true }), 'Flight', 'v_power_toggle_shields');
     plain('a tap on a held key: nothing', await s.swipe('Shields', 0, 60), 'Flight', '');
     plain('a tap on a tap key: sent once', await s.swipe('Lights', 0, 60), 'Flight', 'v_lights');
     plain('a tap on a dangerous key: it asks', await s.swipe('Destruct', 0, 60), 'Flight', '', 1);
@@ -263,22 +269,26 @@ const KEYS = {
       const helped = (help) =>
         k.p.evaluate(async (help) => {
           const { team } = await import('/src/lib/stores/team.svelte.ts');
+          const { relayApi } = await import('/src/lib/contract/relay.ts');
           window.__calls ??= [];
+          // The part reads its team anew whenever its page comes back: it then reads this one.
+          window.__team ??= await relayApi.team();
+          const mine = { ...window.__team, help };
+          relayApi.team = async () => mine;
           team.call = async (on) => (window.__calls.push(on ? 'call' : 'end'), null);
-          team.feed = { ...team.feed, state: 'ok', at: Date.now(), team: { ...team.feed.team, help } };
+          team.feed = { ...team.feed, state: 'ok', at: Date.now(), team: mine };
         }, help);
       const h = await swiper(k, () => k.p.locator('.cp-tm-key'));
       const log = () => k.p.evaluate(() => [...(window.__calls ?? [])]);
-      // The part reads its team anew whenever its page comes back, so each case sets it.
-      const help = async (what, left_s, page, got, dx, ms, wait = 0) => {
+      const help = async (what, left_s, page, got, dx, ms, called = false) => {
         await helped({ ready: true, left_s });
+        const free = await k.p.locator('button.cp-tm-key:not([aria-disabled])').waitFor({ timeout: 5000 }).then(() => true, () => false);
         await k.p.waitForTimeout(100);
-        const free = (await k.p.locator('button.cp-tm-key:not([aria-disabled])').count()) === 1;
-        plain(what, await h.swipe('', dx, ms, { wait, log }), page, free ? got : 'the key to be free');
+        plain(what, await h.swipe('', dx, ms, { called, log }), page, free ? got : 'the key to be free');
       };
       await help('quick swipe on the call for help: nothing', null, 'Systems', '', -110, 60);
       await help('slow drag inside it: nothing', null, 'Systems', '', -330, 1000);
-      await help('held until it called, then drifted: one call, the page stays', null, 'Flight', 'call', -330, 300, 750);
+      await help('held until it called, then drifted: one call, the page stays', null, 'Flight', 'call', -330, 300, true);
       await help('quick swipe on a running call: it goes on', 300, 'Systems', '', -110, 60);
       await help('a tap on a running call: taken back', 300, 'Flight', 'end', 0, 60);
     }

@@ -523,3 +523,20 @@ test('review: a value name that only fits before the install hides nothing', () 
   const item = readPackDocs([plug('panel', 'e1', evil)])[0]!;
   assert.deepEqual(item.panel!.buttons.map((b) => b.action), seen(real), 'the review of the real text lists what the designer gets');
 });
+
+test('the review of a plugin names the app switches of its widgets, each once', () => {
+  const sw = { kind: 'app_switch', at, switch: 'relay' };
+  const own = { ...WIDGET, elements: [{ kind: 'stack', at, cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw] }] }, sw] };
+  const placed = JSON.parse(sample('mfds/counter-desk.json'));
+  placed.layouts[0].pages[0].panels[1].panel = 'builtin-header';
+  const [a, b, c] = reviewItems([
+    { kind: 'panels', name: 'widget', change: 'new', document: JSON.stringify(own) },
+    { kind: 'panels', name: 'plain', change: 'new', document: JSON.stringify(WIDGET) },
+    { kind: 'mfds', name: 'screen', change: 'new', document: JSON.stringify(placed) },
+  ]);
+  assert.deepEqual([a!.does, a!.buttons, noKeys(a!)], [['Turns on and off in the app: Relay sharing.'], [], false]);
+  assert.deepEqual(b!.does, []);
+  // The app's own header panel, placed by a layout.
+  assert.match(c!.builtins.find((x) => x.name === BUILTIN_PANELS['builtin-header']!.name)!.does.join(), /^Turns on and off in the app: .*Relay sharing/);
+  assert.ok(!noKeys(c!));
+});

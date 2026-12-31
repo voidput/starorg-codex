@@ -28,6 +28,7 @@
   import WheelMenuElement from './elements/WheelMenuElement.svelte';
   import EmotesElement from './elements/EmotesElement.svelte';
   import SoundsElement from './elements/SoundsElement.svelte';
+  import AppSwitchElement from './elements/AppSwitchElement.svelte';
   import LogbookElement from './elements/LogbookElement.svelte';
   import MapElement from './elements/MapElement.svelte';
   import SparkElement from './elements/SparkElement.svelte';
@@ -42,6 +43,7 @@
     scale = 1,
     turn = 0,
     hidePc = undefined,
+    row = false,
     class: klass = '',
   }: {
     panel: Panel;
@@ -58,6 +60,8 @@
     turn?: number;
     /** This window hides place, destination and climb height (viewer.ts `VIEW_PLACES_KEY`); left out (the designer's live previews): the main window's switch. */
     hidePc?: boolean;
+    /** The header row (PanelBody.svelte). */
+    row?: boolean;
     class?: string;
   } = $props();
 
@@ -120,6 +124,8 @@
     <ButtonElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'sounds'}
     <SoundsElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'app_switch'}
+    <AppSwitchElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'logbook'}
     <LogbookElement el={e} now={x.now} sampled={live && !x.preview ? undefined : x.values !== null} names={!live || !(hidePc ?? !mainPlaces.on)} px={x.px} wide={x.wide} />
   {:else if e.kind === 'emotes'}
@@ -141,4 +147,4 @@
   <SparkElement el={e} {wrong} sampled={live ? undefined : history} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {button} {press} {spark} {history} team={live ? team.feed : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {row} {button} {press} {spark} {history} team={live ? team.feed : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />

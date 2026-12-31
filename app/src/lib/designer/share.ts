@@ -29,6 +29,7 @@
  * Pure apart from the code's (de)compression streams; node tests (tests/designershare.test.ts).
  */
 import './wheelMenu.ts';
+import { switchesOf } from './appSwitch.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { DESIGN_KIND, designLookRefs, designPanelRefs, panelsIn, parseDesign, placeOf, renamePlace, type Design, type DesignIssue } from './designs.ts';
 import { copyName, freshId } from './editor.ts';
@@ -36,6 +37,7 @@ import { BUILTIN_LOOKS, LOOK_FORMAT, checkLook, isBuiltinLookId, parseLook, type
 import { overlayLookRefs, overlayPanelRefs, parseOverlay, renameRefs, type OverlayDesign, type OverlayIssue } from './overlayDesigns.ts';
 import { DANGEROUS_ACTIONS, PANEL_FORMAT, buttonsOf, parsePanel, toStored, type ButtonEntry, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
 import type { InputKind } from './shapes.ts';
+import type { SwitchId } from './switchIds.ts';
 
 export const SHARE_FORMAT = 'starorg-codex-layout';
 export const SHARE_VERSION = 1;
@@ -223,6 +225,8 @@ export interface PanelPreview {
   name: string;
   panel: Panel;
   buttons: ButtonEntry[];
+  /** Parts of the app it turns on and off (`app_switch`). */
+  switches: SwitchId[];
   removed: ButtonEntry[];
   newer: NewerItem[];
   identity: { path: string; signal: string; count?: number }[];
@@ -288,7 +292,7 @@ function previewPanel(raw: unknown, index: number, opts: PreviewOpts, unreadable
   }
   const buttons = buttonsOf(r.panel, { dangerous: opts.dangerous ?? DANGEROUS_ACTIONS });
   const unlisted = opts.gameActions ? [...new Set(buttons.map((b) => b.action).filter((a) => !opts.gameActions!.has(a)))] : [];
-  return { index, name: r.panel.name, panel: r.panel, buttons, removed: r.removed, newer: r.newer, identity: r.identity, issues: r.issues, unlisted };
+  return { index, name: r.panel.name, panel: r.panel, buttons, switches: switchesOf(r.panel), removed: r.removed, newer: r.newer, identity: r.identity, issues: r.issues, unlisted };
 }
 
 function previewLook(raw: unknown, index: number, unreadable: string[]): LookPreview | null {

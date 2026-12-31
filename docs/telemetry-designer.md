@@ -75,7 +75,7 @@ own group; your copy of one from Dashboard rows or New instruments goes where it
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 47 kinds in eight groups, each with a
+  with its type and the value it reads now. *Elements*: the 48 kinds in eight groups, each with a
   drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
@@ -238,6 +238,21 @@ heading up (north up while it is not known). Figures worked out since your last 
 **≈**. They tell where you are, so they and every other `nav.*` value read *Position is hidden* until you
 allow this PC's cockpit, or paired devices, in Settings > Add-ons > Plugins > Navigation. A stream overlay leaves
 the parts out and never gets the values.
+
+**App switch** turns one part of the app on or off, and says which it is: Live telemetry, alert sounds,
+the game overlay, the stream overlay, relay sharing, page follow, and the plugins Telemetry bridge,
+Joystick slots, Navigation, Trade log, Settings backup and Dumper's Repo. Nothing goes to the game.
+- Its name and its state come from the app. A press shows as on its way until the app has answered; if
+  it was refused the key goes back to what holds and says why.
+- Turning off is direct. Turning on always asks in the app's main window first for whatever sends or serves
+  your data: relay sharing, the stream overlay, Telemetry bridge and Dumper's Repo. Another plugin asks too, unless it
+  already ran since you started the app.
+- On is your choice, not a promise that it works. *On, waiting*, *On, not connected* and *On, failed* have an outline
+  in place of the full light; you can still turn it off. The app says what is wrong.
+- A design or pack from somebody else lists the parts it turns on and off before you import it.
+- **Page follow** is for that one window: off, its pages stay where they are until you turn it on again.
+- No rule and no alert can press one. A phone or tablet says *Set on the PC*; a stream and the overlay over the
+  game leave it out. A part your version does not have says *Not in this version*.
 
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
@@ -446,6 +461,24 @@ place, or give your copy its own look. Every ready-made design is laid out by ha
 **Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
 when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while
 you are on foot. A page with a look of its own keeps it.
+
+### The header row
+
+One panel can stand above every page of every cockpit: the **header row**. None is set at first. Choose it in
+**Cockpits > Display settings > What it shows > Header row**, or beside *On each screen* in the screen editor,
+whose previews show it.
+- **On all displays** is the one everybody gets, paired devices too. **On display 1** (2, 3...) can have the same, its own
+  or none.
+- The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow, relay sharing
+  and the time. Any panel that may be one row high can be a header: make your own, or duplicate that one.
+- On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. A window with
+  *Place and destination* off leaves out the place, if you added it.
+- A phone or tablet leaves out app switches and the place, and shows the rest. With nothing left, or only a clock
+  (it has one already), it has no header: the ready-made one never shows there.
+- Codex before 2.3 does not know the header row. If you go back to an older version and save a cockpit there, your
+  choice is lost: choose it again after the update. The panel itself stays.
+- A switch that cannot be used now is dimmed. Press it to read why.
+- The window's own bar (move, window mode, Close) always stays above it. If you delete the panel, there is no header.
 
 ## Notifications
 

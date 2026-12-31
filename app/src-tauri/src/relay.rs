@@ -2987,6 +2987,20 @@ impl RelayHost {
         Ok(self.command_status())
     }
 
+    /// Sharing off, and nothing else: the address, the room, the groups and See my team stay as
+    /// they are in the file, also an address that cannot be read. Not a write of settings that
+    /// were read earlier: what another window saved meanwhile is kept.
+    pub fn stop_sharing(&self) -> CmdResult<()> {
+        self.need_on()?;
+        if !self.load_prefs().enabled {
+            return Ok(());
+        }
+        self.change_stopping(RelayBlock::RelayOff.describe(), || {
+            let prefs = self.load_prefs().switched(false);
+            self.save_settings(&prefs, None, None, None)
+        })
+    }
+
     /// The write of [`Self::set_settings`], under [`Self::change`]: what it replaces is read
     /// there too, so the Activity lines describe the change that was made.
     fn save_settings(

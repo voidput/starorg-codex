@@ -15,7 +15,7 @@ that are also buttons, or push-and-hold buttons.
 
 1. **Header row.** One row above the page on a display, the same on every page and design. It is an
    ordinary panel one row high, so it is made, themed and shared like any other. One for all displays, and
-   a display may have its own. Codex's own bar (move, window mode, Close) stays beside it.
+   a display may have its own. A phone draws it without app switches. Codex's own bar (move, window mode, Close) stays beside it.
 2. **App switches.** A new part that switches something in the app and shows whether it is on: telemetry,
    alert sounds, game overlay, stream overlay, page follow, sharing to the relay, a plugin.
 3. **Page groups.** A page can belong under another. It leaves the row of tabs and opens from a key, a
@@ -77,8 +77,8 @@ session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and 
 - The app names a switch, never the design: a shared design cannot dress up one switch as another.
 - Displays get one narrow pair of commands, `app_switches_get` and `app_switch_set { id, on }`, over a closed
   list. They never get the settings commands behind it (the relay's also carry its address and password).
-- Whatever asks a question first (starting to share, a plugin that needs consent or setup) asks it in the
-  main window on the PC. Stopping is direct.
+- Turning on what sends or serves data (relay, stream overlay, bridge, Dumper's Repo) always asks in the main
+  window on the PC; another plugin asks unless it ran since the app started. Turning off is direct.
 - A phone, a game overlay, a stream and an assistant's draft never switch anything in the app: the part
   reads "Set on the PC" there. No rule ever flips a switch (threat model, R29 and R30).
 - `actionsOf` walks into every ring of a wheel, so an import lists and strips what it finds there too.
@@ -100,6 +100,6 @@ dimming at night, saved places.
 ## Decisions taken unless the owner says otherwise
 
 - One header for all displays, which a display may replace.
-- A display may stop sharing at once; starting asks on the PC.
+- A display may turn anything off at once; starting what sends or serves data asks on the PC.
 - Only plugins already set up can be switched from a display.
 - A phone gets no app switches.

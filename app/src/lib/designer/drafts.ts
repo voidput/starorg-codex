@@ -23,6 +23,7 @@ import { MAX_DESIGNS, SHAPE_LABEL, designLookRefs, designPanelRefs, panelsIn, pa
 import { elementName, freshId } from './editor.ts';
 import { designsOf, dropDesign, dropLook, dropOverlayDesign, dropPanel, lookIdsInUse, panelIdsInUse, putDesign, putLook, putOverlayDesign, putPanel, type LayoutsParts, type LoadedLayouts } from './layouts.ts';
 import { BUILTIN_LOOKS, parseLook, type Look } from './look.ts';
+import { SWITCH_LABEL, switchesOf } from './appSwitch.ts';
 import { buttonsOf, parsePanel, toStored, type Element, type Panel } from './panel.ts';
 import { applyImport, buildPreview, type ImportKeep, type ImportPreview, type ImportResult, crc32 } from './share.ts';
 import { freeOverlaySlot, isOverlaySlot, overlayLookRefs, overlayPanelRefs, parseOverlay, type OverlayDesign, type OverlaySlot } from './overlayDesigns.ts';
@@ -454,6 +455,11 @@ function panelLines(a: Panel, b: Panel): string[] {
   const less = minus(press(a), press(b));
   if (more.length) out.push(`now presses ${list(more)}`);
   if (less.length) out.push(`no longer presses ${list(less)}`);
+  const parts = (p: Panel) => switchesOf(p).map((id) => SWITCH_LABEL[id]);
+  const moreParts = minus(parts(b), parts(a));
+  const lessParts = minus(parts(a), parts(b));
+  if (moreParts.length) out.push(`now turns on and off ${list(moreParts)}`);
+  if (lessParts.length) out.push(`no longer turns on and off ${list(lessParts)}`);
   const rest = (p: Panel) => ({ ...toStored(p), name: 0, title: 0, size: 0, elements: 0 });
   if (!same(rest(a), rest(b))) out.push('arranged differently on some shapes');
   return out;

@@ -14,6 +14,7 @@
   import { Button } from '@/components/ui/button';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
+  import { onSwitchAsk } from '@/lib/stores/appSwitches.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
@@ -40,7 +41,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { localPad, mainReady } from '@/lib/actionsPad';
@@ -91,6 +92,8 @@
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
   /** Asked for by a card's "This window": at once, as soon as there is something to show. */
   let full = $state(!!next?.full);
+  // An app switch pressed on it asks its question in this window: over the page, not under the full view.
+  onMount(() => onSwitchAsk(() => (full = false)));
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.shown, chosen));

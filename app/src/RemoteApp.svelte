@@ -390,8 +390,8 @@
       // The mock reads its own query (`&telemetry=missions` and the rest).
       setTransport(createMockTransport({ ready: true }));
       actionsApi = await demoApi();
-      // The demo's PC has no screen of its own; the ready-made ones are in the page.
-      screensApi = { list: async () => [], one: async () => null, want: () => {} };
+      // The demo's PC has no screen of its own; the ready-made ones are in the page. `&header`: with a header row set.
+      screensApi = { list: async () => [], one: async () => null, header: async () => (new URLSearchParams(location.search).has('header') ? { header: 'builtin-header', panel: null } : null), want: () => {} };
       if (demoAlerts) onAlerts(demoWarnOnly ? DEMO_ALERTS.filter((a) => a.severity === 'warn') : DEMO_ALERTS);
     } else {
       const t = remoteFor(p);

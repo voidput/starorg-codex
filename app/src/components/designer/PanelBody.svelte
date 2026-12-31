@@ -116,6 +116,7 @@
     teamNow = undefined,
     help = null,
     game = null,
+    row = false,
     class: klass = '',
   }: {
     panel: Panel;
@@ -153,6 +154,8 @@
      * player gave the panel a title of its own (lib/designer/nav.ts `navGone`, `ownNavTitle`).
      */
     game?: 'live' | 'made_up' | null;
+    /** The header row (HeaderRow.svelte): no title and no plate without a title of its own, whatever is in it. */
+    row?: boolean;
     class?: string;
   } = $props();
 
@@ -267,7 +270,7 @@
     wasAway = away;
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part, and a quiet message panel. */
-  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway);
+  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway || (row && !panel.title));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
@@ -379,6 +382,8 @@
             <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? defOf(e.state) : undefined} tone={null} />{/if}
+          {:else if e.kind === 'app_switch'}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: typeOf(e).label * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'Set on the PC' }} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'pages' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'wheel_menu' || e.kind === 'emotes'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
           {:else if e.kind === 'logbook'}
