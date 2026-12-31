@@ -440,6 +440,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onGameOverlayPage() {
       return () => {};
     },
+    async onHotkeys() {
+      return () => {};
+    },
+    async onHotkey() {
+      return () => {};
+    },
     // The timers are the PC's: a paired device does not ask for them.
     async onTimers() {
       return () => {};
@@ -478,6 +484,8 @@ export function unpairedTransport(): Transport {
     onGameOverlay: none,
     onGameOverlayArrange: none,
     onGameOverlayPage: none,
+    onHotkeys: none,
+    onHotkey: none,
     onTimers: none,
     onTimerAlerts: none,
   };

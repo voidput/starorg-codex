@@ -78,7 +78,7 @@ pub enum Ask {
     Retry,
     /// Write (or remove) our KWin rule.
     Rule(bool),
-    /// From the player's own button in the main window, and from nowhere else.
+    /// From the player's own button in the main window or their global key, and from nowhere else.
     Arrange(GameOverlayArrangeRequest),
     ArrangeStop,
     ArrangeSaved(GameOverlayArrangeSavedRequest),

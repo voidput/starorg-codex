@@ -447,7 +447,7 @@ pub trait GameOverlayBackend {
             .unwrap_or_else(|| Err(invalid("The game overlay does not run.")))
     }
 
-    /// The player's own button: the overlay takes the pointer and is arranged where it is seen.
+    /// The player's own button or global key: the overlay takes the pointer and is arranged where it is seen.
     fn game_overlay_arrange(&self, req: GameOverlayArrangeRequest) -> CmdResult<GameOverlayStatus> {
         self.game_overlay_arranging(Ask::Arrange(req))
     }

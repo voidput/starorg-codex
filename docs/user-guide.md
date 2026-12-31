@@ -3271,8 +3271,23 @@ overlay on screen** start it.
 - If the overlay was changed in the app meanwhile, nothing is written over it until you press
   **Save over it**. In the overlay editor, unsaved changes are saved before building starts.
 
-**A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
-overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
+**Global keys.** Off until you turn on **Use global keys** at the bottom of the page. They work while the
+game is in front, as long as the app runs, and act on this app only: they never press anything in the game.
+
+| Key | Does |
+|---|---|
+| Ctrl+Alt+O | shows or hides the overlay |
+| Ctrl+Alt+B | **Build on screen** on the chosen overlay; press it again to stop, your changes are kept |
+| Ctrl+Alt+E | brings the app to the front with the overlay editor open |
+
+- **Windows, and Linux with X11**: click a key on the page and press the new one. It needs Ctrl, Alt or
+  Super, except F13 to F24, Pause and Scroll Lock. The page says when another program has the key.
+- **Linux with Wayland**: your desktop holds the keys. It asks you to confirm them the first time; **Change
+  the keys** or the desktop's shortcut settings change them later. If you say no, the switch goes off.
+  Where a desktop has no such window, the page says so: use the command below.
+
+**A command for it.** For a desktop shortcut or a Stream Deck the page also has a command that shows and
+hides the overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
 Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
 runs and the switch is on. If the app is not running, the key starts it in the tray (minimized where
 there is no tray), so nothing opens over the game.

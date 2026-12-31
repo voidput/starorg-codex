@@ -104,6 +104,8 @@ updated: 2026-12-27
 - [[plans/specs/relay-plugin|Relay plugin (2.3): the telemetry relay leaves the app]] ([plain](plans/specs/relay-plugin.md))
 
 - [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
+- [[plans/specs/hotkeys|Global keys]] ([plain](plans/specs/hotkeys.md))
+- [[plans/specs/screen-reader|Screen reader (OCR) that plugins extend (draft)]] ([plain](plans/specs/screen-reader.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
 

@@ -49,6 +49,7 @@
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
  * Game overlay (off by default): `&gameoverlay=<state>` starts it in that state (mock-game-overlay.ts).
+ * Global keys (off by default): `&hotkeys=<state>` starts them in that state (mock-hotkeys.ts).
  * `&fov=none`: the game's settings file says no field of view (the overlay editor's cockpit guides).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Settings backup (off by default): `&settingsbackup=on|empty|running|folder` (mock-settingsbackup.ts).
@@ -96,6 +97,7 @@ import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
 import { mockArrangePage } from './mock-arrange';
+import { createHotkeysMock } from './mock-hotkeys';
 import { createJoysticksMock } from './mock-joysticks';
 import { createSettingsBackupMock } from './mock-settingsbackup';
 import { createNavMock } from './mock-nav';
@@ -245,6 +247,7 @@ const SAMPLES = samples as unknown as {
   game_overlay_status?: T.GameOverlayStatus;
   game_overlay_fov?: T.GameFov;
   game_overlay_scenes?: Record<string, T.GameOverlayStatus>;
+  hotkeys_scenes?: Record<string, T.HotkeysStatus>;
   nav_daylight?: T.NavDaylight;
   nav_daylight_places?: T.NavDaylight;
   nav_read?: T.NavSpot;
@@ -1355,6 +1358,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+  const hotkeysMock = createHotkeysMock(SAMPLES.hotkeys_scenes, params.get('hotkeys'));
   const gameOverlayMock = createGameOverlayMock(params.get('fov') === 'none' ? { ...SAMPLES, game_overlay_fov: { vertical: null } } : SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
   // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.
   if (params.has('arrange')) {
@@ -1393,6 +1397,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...lan.handlers,
     ...overlayMock.handlers,
     ...gameOverlayMock.handlers,
+    ...hotkeysMock.handlers,
     ...pluginsMock.handlers,
     // As the app: these blocks are always there for this PC's windows, one with values of the plugins that are on.
     telemetry_signals: () => {
@@ -2677,6 +2682,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onGameOverlayArrange(cb) {
       return gameOverlayMock.onArrange(cb);
+    },
+    async onHotkeys(cb) {
+      return hotkeysMock.onChange(cb);
+    },
+    async onHotkey(cb) {
+      return hotkeysMock.onRun(cb);
     },
     async onGameOverlayPage(cb) {
       return gameOverlayMock.onPage(cb);

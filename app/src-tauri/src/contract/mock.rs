@@ -171,6 +171,8 @@ pub struct MockBackend {
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
+    /// The global keys' settings (mock_hotkeys.rs).
+    pub(crate) hotkeys: super::mock_hotkeys::HotkeyMock,
     /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
     pub(crate) relay: crate::relay::RelayHost,
     /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
@@ -574,6 +576,7 @@ impl MockBackend {
             autostart: Default::default(),
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
+            hotkeys: Default::default(),
             relay,
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),

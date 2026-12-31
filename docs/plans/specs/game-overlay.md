@@ -429,8 +429,7 @@ own switches). Its menu: Show StarOrg Codex, a check item **Game overlay**, Quit
   made in the app, and pausing it from the tray would stop OBS in the middle of a stream with
   nothing on screen to say so.
 
-A key of its own, later and opt-in: GameHail's `rust/crates/gamehaild/src/hotkeys.rs` reads keys
-from `/dev/input` without grabbing them (needs the `input` group). Not in this step.
+A key of its own: [global keys](hotkeys.md).
 
 ## Arrange on screen
 
@@ -444,8 +443,8 @@ canvas cases: both sides test against it and neither changes it alone.
 
 ### Rules
 
-1. **Only the player's button in the main window starts it.** Not `--overlay`, a setting, a link,
-   the LAN, the bridge, MCP or a relay message. `--overlay hide` and `toggle` end it.
+1. **Only the player starts it: the button in the main window, or their own [global key](hotkeys.md)**
+   (owner, 2026-12-30). Not `--overlay`, a setting, a link, the LAN, the bridge, MCP or a relay message. `--overlay hide` and `toggle` end it.
 2. **Outside it nothing changed**: the input region is empty, the two commands are the only ones.
 3. **Click-through comes back first**, before anything that can fail, by the host and without the
    page's help.
@@ -753,9 +752,8 @@ focused; is the focus back after Save). Never tried: Windows, X11.
 ### Out of this step
 
 Rules, looks, effects, page logic, names and panel contents (the editor); typing; touch gestures
-beyond one pointer; a part across two monitors; a layout per monitor; a key grabbed from the system
-to start or end it; anything on the LAN, in OBS pages or over MCP. Parts of this list moved into
-[Build on screen](#build-on-screen): adding parts, effects, simple show rules and a part's party
+beyond one pointer; a part across two monitors; a layout per monitor; anything on the LAN, in OBS pages or over MCP. Parts of this list moved into
+[Build on screen](#build-on-screen) and [global keys](hotkeys.md): adding parts, effects, simple show rules and a part's party
 options.
 
 ## Build on screen

@@ -16,6 +16,7 @@ import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
 import type { GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
+import type { HotkeyAction, HotkeyCommandMap, HotkeysStatus } from './hotkeys';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
 import type { SettingsBackupCommandMap } from './settingsbackup';
@@ -52,7 +53,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap, SettingsBackupCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap, SettingsBackupCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -520,6 +521,9 @@ export const COMMANDS = [
   'game_overlay_arrange_save',
   'game_overlay_arrange_end',
   'game_overlay_fov',
+  'hotkeys_status',
+  'hotkeys_set',
+  'hotkeys_configure',
   'packs_list',
   'packs_preview_file',
   'packs_preview_folder',
@@ -592,6 +596,10 @@ export interface Transport {
   onGameOverlayArrange(cb: (m: GameOverlayArrangeMessage) => void): Promise<() => void>;
   /** The game overlay's own window: what the app sends its page. */
   onGameOverlayPage(cb: (m: unknown) => void): Promise<() => void>;
+  /** The global keys' state changed. */
+  onHotkeys(cb: (s: HotkeysStatus) => void): Promise<() => void>;
+  /** A global key was pressed whose action this window carries out. */
+  onHotkey(cb: (a: HotkeyAction) => void): Promise<() => void>;
   /** Subscribe to "a timer changed in some window" (no payload; read them again). */
   onTimers(cb: () => void): Promise<() => void>;
   /** Subscribe to the hangar and zone timers' alerts as they come due (no stream needed). */
@@ -688,6 +696,13 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onGameOverlayArrange(cb) {
       return listen<GameOverlayArrangeMessage>('game-overlay-arrange', (ev) => cb(ev.payload));
+    },
+    async onHotkeys(cb) {
+      // hotkeys.ts `HOTKEYS_EVENT` and `HOTKEY_EVENT` (not imported: hotkeys.ts imports this module).
+      return listen<HotkeysStatus>('hotkeys-status', (ev) => cb(ev.payload));
+    },
+    async onHotkey(cb) {
+      return listen<HotkeyAction>('hotkey', (ev) => cb(ev.payload));
     },
     async onGameOverlayPage(cb) {
       return listen<unknown>('game-overlay-page', (ev) => cb(ev.payload));

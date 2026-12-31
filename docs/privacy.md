@@ -846,6 +846,9 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
   overlay" or "another window": no window title, nothing saved or logged.
 - Its settings (on or off, which overlay, monitor, size, opacity) are saved in `config.toml`
   (`[game_overlay]`). Activity and the logs get no value and no teammate.
+- **Global keys** (off by default): the system tells the app only about the keys you chose, never about
+  others. On Wayland your desktop keeps them, under this app's name. The switch and the keys are saved in
+  `config.toml` (`[hotkeys]`); no press is logged or sent.
 - On KDE without gtk-layer-shell it can add one rule to your KWin window rules, only when you press
   **Add the rule**; **Remove the rule** takes it out. While it is there, the app updates the place and
   size in it when you change the monitor, the size or the overlay.

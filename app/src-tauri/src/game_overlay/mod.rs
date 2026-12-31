@@ -17,7 +17,7 @@
 //!   rule in the player's KWin settings that only their own button installs (`kwin_rule.rs`).
 //! - **Plain** (X11 and Windows): Tauri's transparent, always-on-top, click-through window.
 //!
-//! The player's own button lets it take the pointer, and keys, for a while: Arrange on screen
+//! The player's own button or global key lets it take the pointer, and keys, for a while: Arrange on screen
 //! ([`Surface::pointer`], `arrange.rs`). Everywhere else it takes nothing.
 //!
 //! tao's own `set_ignore_cursor_events` is not used on Linux: it panics on a window that was

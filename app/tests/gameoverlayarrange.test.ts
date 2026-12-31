@@ -165,10 +165,11 @@ test('the layer beats, ends with Esc before anything else hears it, and calls th
   const inputs = [...all.matchAll(/<input[^>]*>/g)].map((m) => /type="(\w+)"/.exec(m[0])?.[1]);
   assert.deepEqual(inputs.filter((t) => t !== 'checkbox' && t !== 'radio'), ['search']);
   assert.match(file('ArrangeDrawer.svelte'), /\{#if keys\}\s*<div class="find">/);
-  // Only the app's own buttons start it: Build on screen, and New overlay on screen on the Game overlay page.
+  // Only the player starts it: Build on screen, New overlay on screen on the Game overlay page, and
+  // the player's own global key (docs/plans/specs/hotkeys.md).
   const dir = new URL('../src/', import.meta.url);
-  const starts = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f) && /gameOverlay\.(arrange|buildNew)\(|gameOverlayApi\.arrange\(/.test(readFileSync(new URL(f, dir), 'utf8')));
-  assert.deepEqual(starts.sort(), ['components/designer/ArrangeButton.svelte', 'components/settings/GameOverlaySection.svelte', 'lib/stores/gameOverlay.svelte.ts']);
+  const starts = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f) && /gameOverlay\.(arrange|buildNew|buildChosen)\(|gameOverlayApi\.arrange\(/.test(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(starts.sort(), ['components/designer/ArrangeButton.svelte', 'components/settings/GameOverlaySection.svelte', 'lib/stores/gameOverlay.svelte.ts', 'lib/stores/hotkeys.svelte.ts']);
 });
 
 // ---- Saving -------------------------------------------------------------------------------------
