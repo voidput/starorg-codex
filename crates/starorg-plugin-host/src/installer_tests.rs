@@ -2185,6 +2185,30 @@ fn a_new_makers_file_installs_after_one_yes() {
     }
 }
 
+/// A key that was taken off the list, stolen for example, never comes back as a new maker.
+#[test]
+fn a_removed_makers_file_says_that_it_was_here_before() {
+    let o = own();
+    let bundle = |id: &str| o.with_key(id, QUIET, &o.key, &o.key.line());
+    let t = o.s.app.review_bundle(&bundle(SHARE)).unwrap();
+    assert!(!t.review.private.as_ref().unwrap().removed_before);
+    o.s.answers(&[true, true]);
+    o.s.app.install(t.number, None).unwrap();
+    let key = KeyId::of_public_key(&o.key.line()).unwrap();
+    o.s.app.remove_key(key, Saved::Keep).unwrap();
+    // Its other plugins too.
+    for id in [SHARE, "org.example.two"] {
+        let r = o.s.app.review_bundle(&bundle(id)).unwrap().review;
+        let p = r.private.as_ref().unwrap();
+        assert!(p.new_maker.is_some() && p.removed_before);
+        let asked = r.private_ask().unwrap().text;
+        for text in [r.standing_text(), asked] {
+            assert!(text.contains("was on your list before"), "{text}");
+            assert!(!text.contains("first one from this maker"), "{text}");
+        }
+    }
+}
+
 /// The package could not be written: the key that came with it is not trusted either.
 #[test]
 fn a_failed_install_leaves_no_key() {

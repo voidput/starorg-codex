@@ -379,6 +379,7 @@ fn private_review() -> PluginReview {
             own_id: "org.example.bridge".into(),
             label: "my key".into(),
             new_maker: None,
+            removed_before: false,
             same_version: false,
             options: Vec::new(),
         }),

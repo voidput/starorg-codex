@@ -56,7 +56,7 @@ whoever gets the file can sign as you.)
 
 Lose the private key and you cannot update what it signed: the app ties a plugin's id to the first
 key that installed it. Is it stolen, remove the key in the app at once. That uninstalls what it
-signed.
+signed. A later file with that key is then shown with a warning that the key was on your list before.
 
 ### 2. Pack and sign
 

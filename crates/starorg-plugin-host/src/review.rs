@@ -245,6 +245,8 @@ pub struct PrivateReview {
     /// The fingerprint of its maker's key, when that key came with the file and is not on this
     /// PC's list yet: the yes to this install is the yes to the key too.
     pub new_maker: Option<String>,
+    /// That key installed something here before, so it was on the list and was taken off it.
+    pub removed_before: bool,
 }
 
 impl std::fmt::Debug for PrivateReview {
@@ -306,6 +308,12 @@ impl Review {
             false => "",
         };
         match p.new_maker {
+            Some(_) if p.removed_before => format!(
+                "{text} Its maker's key ({}) was on your list before and is not any more. If you \
+                 removed it, do not go on unless you know why: whoever has a stolen key can sign \
+                 with it. A plugin with the same id also gets what it saved here before.{over}",
+                p.key_id
+            ),
             Some(_) => format!(
                 "{text} It is the first one from this maker on this PC (key {}). Only install it if \
                  you trust whoever gave it to you.{over}",

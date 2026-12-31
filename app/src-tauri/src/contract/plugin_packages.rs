@@ -345,6 +345,9 @@ pub struct PrivateReviewInfo {
     /// PC's list: installing it puts the key there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_maker: Option<String>,
+    /// With `new_maker`: this key was on the list before and was taken off it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed_before: bool,
     /// It replaces another file with the same version.
     pub same_version: bool,
     /// The switches it brings, and those the update takes away.
@@ -417,6 +420,7 @@ impl From<&Ticket> for PluginReview {
                 own_id: p.own_id.to_string(),
                 label: p.label.clone(),
                 new_maker: p.new_maker.clone(),
+                removed_before: p.removed_before,
                 same_version: p.same_version,
                 options: (r.options.iter())
                     .map(|o| PluginReviewOption {

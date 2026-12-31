@@ -303,6 +303,8 @@ export interface PrivateReviewInfo {
   label: string;
   /** The fingerprint of its maker's key, when the key came with the file and is not on this PC's list: installing it puts the key there. */
   new_maker?: string;
+  /** With `new_maker`: this key was on the list before and was taken off it. */
+  removed_before?: boolean;
   /** Its own switches, in its maker's words; new and changed ones are off after the install. */
   options?: PluginReviewOption[];
   /** It replaces another file with the same version. */
