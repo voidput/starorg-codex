@@ -237,6 +237,37 @@ test('the picture of a wider screen: the block where it sits, or the panels out 
   assert.ok(Math.abs(far[0] + far[2] - 1) < 1e-9 && Math.abs(far[1] + far[3] - 1) < 1e-9);
 });
 
+/** Every module of src/ that `entry` loads with the page (static imports; types are not loaded), each with the first that asks for it. */
+function modulesOf(entry: string): Map<string, string> {
+  const src = new URL('../src/', import.meta.url);
+  const out = new Map<string, string>([[entry, '']]);
+  for (const from of out.keys()) {
+    if (from.endsWith('.css')) continue;
+    const text = readFileSync(new URL(from, src), 'utf8');
+    for (const m of text.matchAll(/^[ \t]*(?:import|export)\s+(?!type\b)(?:([^;'"`]*?)\s*from\s*)?'([^'\n]+)'/gm)) {
+      const names = /^\{([^}]*)\}$/.exec(m[1] ?? '')?.[1];
+      if (names !== undefined && names.split(',').every((n) => !n.trim() || n.trim().startsWith('type '))) continue;
+      const at = m[2]!.startsWith('@/') ? new URL(m[2]!.slice(2), src) : m[2]!.startsWith('.') ? new URL(m[2]!, new URL(from, src)) : null;
+      const file = at && ['', '.ts', '/index.ts'].map((x) => new URL(at.href + x)).find((u) => /\.(ts|svelte|css)$/.test(u.pathname) && existsSync(u));
+      const name = file && file.href.slice(src.href.length);
+      if (name && !out.has(name)) out.set(name, from);
+    }
+  }
+  return out;
+}
+
+test('the game overlay page loads no module of the app\'s own pages', () => {
+  // Modules of the app's own pages. Vite shakes a module once for every page that shares it, so one
+  // import here of one small function brings in all the main window uses of its module: take that
+  // function from the small module of its own beside it (actionNames.ts, telemetryFormat.ts,
+  // overlay/arcs.ts, designer/screenShape.ts, designer/keyState.ts and the like).
+  const mustNot = ['lib/telemetry.ts', 'lib/missions.ts', 'lib/timers.ts', 'lib/daylight.ts', 'lib/makerTheme.ts', 'lib/overlay/items.ts', 'lib/overlay/graphic.ts', 'lib/overlay/stream.ts', 'lib/cockpit/grid.ts', ...['catalog', 'designs', 'designStream', 'editor', 'keys', 'overlayDesigns', 'pageLogic', 'panelOverlay', 'panelStream', 'partOptions', 'share', 'shapes', 'wheel'].map((n) => `lib/designer/${n}.ts`)];
+  const reached = modulesOf('gameOverlay.ts');
+  assert.ok(reached.has('components/designer/PanelBody.svelte') && reached.has('lib/designer/panel.ts'), 'the walk reads the imports');
+  assert.deepEqual(mustNot.filter((n) => !existsSync(new URL(`../src/${n}`, import.meta.url))), [], 'the list names real files');
+  assert.deepEqual(mustNot.filter((n) => reached.has(n)).map((n) => `${n} from ${reached.get(n)}`), []);
+});
+
 test('bundle budget: the game overlay page is small, silent and loads no screen of the app', (t) => {
   const dist = new URL('../dist/', import.meta.url);
   const at = new URL('remote-manifest.json', dist);

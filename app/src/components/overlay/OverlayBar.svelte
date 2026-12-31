@@ -8,7 +8,7 @@
    * without the title line. A bar's fill eases to a new value by `transform` (never its width,
    * which would lay the page out again on every reading).
    */
-  import { clamp01 } from '@/lib/overlay/graphic';
+  import { clamp01 } from '@/lib/overlay/arcs';
   import { part as appear } from '@/lib/overlay/motion';
   import { overlayBarExtras, overlayBarItems, overlayBarTitle, type BarPart } from '@/lib/overlay/items';
   import type { BarData } from '@/lib/overlay/types';

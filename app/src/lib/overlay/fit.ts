@@ -7,9 +7,9 @@
  * `overflowing` is also what the render script checks (scripts/render-overlay.cjs keeps a copy).
  */
 
-import { LOW } from './items.ts';
+import { LOW } from './low.ts';
 import type { BarData, Cosmetics, MissionData } from './types';
-import { isLow } from '../telemetry.ts';
+import { isLow } from '../telemetryFormat.ts';
 
 /** What the page measures the fit for (OverlayApp). */
 export interface ShapeInput {

@@ -4,19 +4,13 @@
  * where the hangar timing comes from.
  */
 import type { CountdownView, HangarTiming, TimersView } from './contract/timers';
+import { clockLeft } from './spans.ts';
+export { clockLeft } from './spans.ts';
 
 const S = 1000;
+
 const MIN = 60 * S;
 const H = 60 * MIN;
-
-/** Time left as a clock: `1:04:09`, `4:09`, `0:00`; rounded up to the whole second. */
-export function clockLeft(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / S));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
 
 /** How long ago, in words: `just now`, `12 min ago`, `3 h 5 min ago`, `2 days ago`. */
 export function agoText(ms: number): string {

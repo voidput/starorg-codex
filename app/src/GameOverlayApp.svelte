@@ -15,7 +15,7 @@
   import { onDestroy } from 'svelte';
   import DesignOverlayView from '@/components/designer/DesignOverlayView.svelte';
   import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, showsLive } from '@/lib/designer/gameOverlayPage';
-  import { QUIET_MS } from '@/lib/designer/panelOverlay';
+  import { QUIET_MS } from '@/lib/designer/streamValues';
   import { SAMPLE_TEAM, type TeamFeed } from '@/lib/designer/team';
   import { getTransport } from '@/lib/contract/client';
   import { gameOverlayApi } from '@/lib/contract/gameOverlay';

@@ -8,14 +8,14 @@
  */
 import { inInstrument, parseInstrument, type Instrument } from './instrumentStyle.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
-import type { StreamDeps } from '../overlay/stream.ts';
 import type { AlertData } from '../overlay/types.ts';
 import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import { lookMakerOf, type LookMakerId } from './makers.ts';
-import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, fitRect, partScaleOf, partyOf, type Effect, type PartRect } from './overlayDesigns.ts';
-import { withParty } from './partOptions.ts';
-import { LIVE_LINKS, readLook, readValues } from './panelOverlay.ts';
-import { openEventStream, type StreamLife } from './panelStream.ts';
+import type { Effect } from './overlayDesigns.ts';
+import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, fitRect, partScaleOf, partyOf, type PartRect } from './overlayCanvas.ts';
+import { withParty } from './partParty.ts';
+import { LIVE_LINKS, readLook, readValues } from './streamValues.ts';
+import type { StreamLife } from './panelStream.ts';
 import { parsePanel, type Panel } from './panel.ts';
 
 export interface PagePart extends PartRect {
@@ -121,10 +121,6 @@ export interface DesignStreamHandlers extends StreamLife {
   view(raw: unknown): void;
   values(raw: unknown): void;
   alert(raw: unknown): void;
-}
-
-export function openDesignStream(url: string, h: DesignStreamHandlers, deps: StreamDeps): { stop(): void } {
-  return openEventStream(url, h, deps, { hello: (v) => h.hello(v), config: (v) => h.config(v), view: (v) => h.view(v), values: (v) => h.values(v), alert: (v) => h.alert(v) });
 }
 
 /**

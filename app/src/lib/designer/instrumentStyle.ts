@@ -8,7 +8,7 @@
  *
  * Pure; node tests only (tests/designerinstrumentstyle.test.ts).
  */
-import { arcPath, polar } from '../overlay/graphic.ts';
+import { arcPath, polar } from '../overlay/arcs.ts';
 
 export const INSTRUMENTS = ['classic', 'needle', 'blade', 'hairline', 'tick', 'scope', 'petal', 'slab', 'orbit', 'claw', 'wire'] as const;
 export type Instrument = (typeof INSTRUMENTS)[number];

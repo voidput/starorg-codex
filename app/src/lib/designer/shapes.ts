@@ -24,35 +24,8 @@ import { aboutAction, gridFor, sliceName } from './keys.ts';
 import { humanName } from '../telemetry.ts';
 import { wheelForm, wheelTouch, type WheelName } from './wheel.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
-
-export const SHAPES = ['strip', 'wide', 'desk', 'tall', 'column'] as const;
-export type Shape = (typeof SHAPES)[number];
-
-/** Width over height that stands for each shape. */
-export const SHAPE_RATIO: Readonly<Record<Shape, number>> = {
-  strip: 32 / 9,
-  wide: Math.sqrt((16 / 9) * (16 / 10)),
-  desk: Math.sqrt((4 / 3) * (3 / 2)),
-  tall: Math.sqrt((9 / 16) * (10 / 16)),
-  column: 9 / 32,
-};
-
-export function isShape(v: unknown): v is Shape {
-  return typeof v === 'string' && (SHAPES as readonly string[]).includes(v);
-}
-
-function distance(ratio: number, s: Shape): number {
-  return Math.abs(Math.log(ratio) - Math.log(SHAPE_RATIO[s]));
-}
-
-/** The shape of a screen `width` by `height` (any unit); null for a size that is not one. */
-export function shapeOf(width: number, height: number): Shape | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-  const r = width / height;
-  let best: Shape = SHAPES[0];
-  for (const s of SHAPES) if (distance(r, s) < distance(r, best)) best = s;
-  return best;
-}
+import { SHAPES, type Shape, SHAPE_RATIO, distance, shapeOf, INPUT_KINDS, type InputKind } from './screenShape.ts';
+export { SHAPES, type Shape, SHAPE_RATIO, isShape, shapeOf, INPUT_KINDS, type InputKind, pressable } from './screenShape.ts';
 
 /** Of the shapes a design has, the one nearest to `want` (itself when there); null when none. Ties go to the wider. */
 export function nearestShape(have: readonly Shape[], want: Shape): Shape | null {
@@ -103,9 +76,6 @@ export function arrangementFor(
 
 // ---- Input kinds ------------------------------------------------------------------------------
 
-export const INPUT_KINDS = ['touch', 'pointer', 'view'] as const;
-export type InputKind = (typeof INPUT_KINDS)[number];
-
 /** Smallest touch target, CSS px, and the gap between targets. */
 export const TOUCH_MIN_PX = 44;
 export const TOUCH_GAP_PX = 8;
@@ -118,11 +88,6 @@ export function inputKindOf(o: { coarsePointer: boolean; overlay: boolean; chose
   if (o.overlay) return 'view';
   if (typeof o.chosen === 'string' && (INPUT_KINDS as readonly string[]).includes(o.chosen)) return o.chosen as InputKind;
   return o.coarsePointer ? 'touch' : 'pointer';
-}
-
-/** Whether a button may be pressed on a screen of this kind (`view`: drawn as its state lamp). */
-export function pressable(kind: InputKind): boolean {
-  return kind !== 'view';
 }
 
 /** The panel's own inner grid, cells each way (panel.ts `PANEL_GRID`). */
