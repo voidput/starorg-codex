@@ -12,6 +12,7 @@
           "builtin": "hud"
         },
         "follow_maker": false,
+        "instrument": null,
         "sound": false,
         "panels": [
           {
@@ -227,6 +228,7 @@
         "builtin": "hud"
       },
       "follow_maker": false,
+      "instrument": null,
       "sound": false,
       "panels": [
         {
