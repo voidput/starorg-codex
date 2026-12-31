@@ -71,6 +71,6 @@
       {#if over}<p class="text-muted-foreground text-[12.5px]">The overlay over the game comes and goes with the game by itself, on {facts.gameOverlay?.screenWords(overlayChoice(draft, facts).monitor) ?? 'the main screen'}.</p>{/if}
     </fieldset>
   {:else if (facts.has.screens || facts.has.gameOverlay) && !tele}
-    <p class="text-muted-foreground text-[12.5px]">Opening displays or an overlay with the game: Needs Live telemetry on.</p>
+    <p class="text-muted-foreground text-[12.5px]">Displays and the overlay can only open with the game while Live telemetry is on.</p>
   {/if}
 </div>

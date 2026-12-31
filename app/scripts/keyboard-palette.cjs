@@ -98,10 +98,9 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
     check(`"${text}" opens setup there`, (await got()) === `${name} / ${step}`, await got());
     await page.keyboard.press('Escape');
     await settle();
-    if (await page.getByRole('button', { name: 'Leave setup' }).count()) {
-      await page.getByRole('button', { name: 'Leave setup' }).press('Enter');
-      await settle();
-    }
+    // Nothing was chosen: it closes without asking and keeps no draft.
+    check(`"${text}": closes without a question`, (await page.getByRole('button', { name: 'Leave setup' }).count()) === 0);
+    if (text !== 'open setup') check(`"${text}": no draft is left`, (await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('starorg:setup-draft:')).join())) === '');
     check(`"${text}": closed, the page has the keyboard`, (await page.locator('#wizard-title').count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === 'main', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60)));
   }
 

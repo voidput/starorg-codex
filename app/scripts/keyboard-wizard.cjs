@@ -107,6 +107,7 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
     check('Set up and apply waits for the tick', await go.isDisabled(), await p.locator('#wizard-block').textContent());
     await t.tabTo('Back up and replace', (a) => a.id === 'replace-ack');
     await p.keyboard.press('Space');
+    for (let i = 0; i < 40 && !(await go.isEnabled()); i++) await p.waitForTimeout(50);
     check('the tick lets it go on', await go.isEnabled());
     await t.press('Set up and apply');
     await p.getByRole('button', { name: 'Open StarOrg Codex' }).waitFor({ timeout: 15000 });
@@ -138,6 +139,25 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
     await p.waitForSelector('#wizard-title', { state: 'detached' });
     await p.waitForTimeout(200);
     check('closing gives the focus back to what opened it', (await t.at()).text === 'Setup', JSON.stringify(await t.at()).slice(0, 80));
+    await p.context().close();
+  }
+
+  // 2b. Live telemetry is on already and nothing else is wanted: gone through once, setup does not
+  // open by itself again, though no game text was ever set up.
+  {
+    const p = await fresh('&telemetry=on');
+    const t = tools(p);
+    await p.waitForSelector('#want-telemetry[aria-checked=true]');
+    for (let i = 0; i < 12 && (await t.heading()) !== 'Review'; i++) {
+      await t.next();
+    }
+    await t.press('Set up');
+    await p.getByRole('button', { name: 'Open StarOrg Codex' }).press('Enter');
+    await p.waitForSelector('#wizard-title', { state: 'detached' });
+    await p.reload();
+    await p.waitForSelector('#page-title');
+    await p.waitForTimeout(500);
+    check('gone through once, setup does not open by itself again', (await p.locator('#wizard-title').count()) === 0);
     await p.context().close();
   }
 

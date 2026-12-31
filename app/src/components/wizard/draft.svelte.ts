@@ -5,7 +5,7 @@
  */
 import { ACK_LABEL, ackKey, foreignOf, type ForeignChannel } from '../../lib/foreign.ts';
 export { ackKey };
-import type { Extras } from './extras.ts';
+import { LAN, OVERLAY, TELEMETRY, type Extras } from './extras.ts';
 import type { SetupPlan, ChannelSummary, InstallSummary, Preset, Settings, SetupRequest, TagPlacement, Theme } from '@/lib/contract/types';
 
 import type { AutoTrigger } from '../../lib/displayAutoOpen.ts';
@@ -126,7 +126,11 @@ function fromV1({ reached: at, data_source, ...saved }: Saved): Draft {
   // on this computer): the steps after it moved up by one.
   if (data_source !== undefined && reached > LEGACY_SOURCE_STEP) reached -= 1;
   const seen = V1_STEPS.slice(0, reached + 1).filter((s) => s !== 'plugins' && s !== 'apply');
-  return { ...emptyDraft(), ...saved, v: 2, want: { strings: true }, at: 'features', visited: ['features', ...seen], replace_ack: null };
+  // Its Plugins step also had what is a part of its own now.
+  const { [TELEMETRY]: tele, [OVERLAY]: streamOverlay, [LAN]: phone, ...extras } = saved.extras ?? {};
+  const telemetry = streamOverlay || phone ? true : tele;
+  const want = { strings: true, ...(telemetry !== undefined && { telemetry }), ...(streamOverlay !== undefined && { streamOverlay }), ...(phone !== undefined && { phone }) };
+  return { ...emptyDraft(), ...saved, extras, v: 2, want, at: 'features', visited: ['features', ...seen], replace_ack: null };
 }
 
 export function loadDraft(only: OnlyId | null = null): Draft | null {

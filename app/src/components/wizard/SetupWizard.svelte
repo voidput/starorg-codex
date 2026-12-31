@@ -110,8 +110,12 @@
     const c = install.channels.find((x) => draft.channels[x.channel]?.consent) ?? install.channels[0];
     return c ? { install: install.id, channel: c.channel } : null;
   });
+  /** Setup opened for one part starts with that part ticked, which is no choice yet: what it
+   *  started with (null: it goes on where it was left, or asks about everything). */
+  let untouched = $state<string | null>(null);
+  const choicesOf = (d: Draft): string => JSON.stringify({ ...d, prefs: null, at: null, visited: null, replace_ack: null });
   /** Choices worth guarding: anything ticked or any step beyond the first, before Set up ran. */
-  const dirty = $derived(phase === 'idle' && (draft.visited.length > 1 || Object.keys(draft.want).length > 0 || Object.keys(draft.extras).length > 0));
+  const dirty = $derived(phase === 'idle' && (untouched !== null ? choicesOf(draft) !== untouched : draft.visited.length > 1 || Object.keys(draft.want).length > 0 || Object.keys(draft.extras).length > 0));
 
   $effect(() => {
     if (phase !== 'done') saveDraft($state.snapshot(draft) as Draft);
@@ -320,7 +324,11 @@
   function requestClose() {
     if (phase === 'running') return;
     if (dirty) guard = true;
-    else finish();
+    else {
+      // Nothing was chosen: nothing to go on with next time.
+      if (only && phase === 'idle') dropDraft();
+      finish();
+    }
   }
   function finish() {
     guard = false;
@@ -328,9 +336,12 @@
   }
   /** Review had nothing to do: the choices are what is there already. */
   function closeUnchanged() {
+    dropDraft();
+    finish();
+  }
+  function dropDraft() {
     phase = 'done';
     clearDraft(draft.only);
-    finish();
   }
 
   function onKey(e: KeyboardEvent) {
@@ -374,6 +385,9 @@
       } else if (only) {
         setOnly(draft, facts, only);
         go(stepsFor(draft, facts)[0]!);
+        // The channels' own defaults are in by then.
+        await tick();
+        untouched = choicesOf(draft);
       }
     })();
     const beforeUnload = (e: BeforeUnloadEvent) => {

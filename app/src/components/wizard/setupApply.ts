@@ -21,7 +21,7 @@ import { telemetry } from '@/lib/stores/telemetry.svelte';
 import type { Draft } from './draft.svelte';
 import { LAN, OVERLAY, TELEMETRY } from './extras';
 import { applyExtras } from './extrasApply';
-import { COPY, changes, cockpitChoice, overlayChoice, screensChoice, startupChoice, teleMode, teleTarget, type Change } from './features';
+import { COPY, changes, cockpitChoice, newSetSaved, overlayChoice, screensChoice, startupChoice, teleMode, teleTarget, type Change } from './features';
 import { monitorOf, type SetupState } from './setupState.svelte';
 
 /** Where a line's button goes. */
@@ -140,7 +140,7 @@ async function one(c: Change, d: Draft, s: SetupState, prefs: () => Promise<stri
       const next = set.next ?? refuse('No screen was ticked.');
       if (!displays.saveSet({ ...next, name: next.name.trim() })) refuse('The display set was not saved.');
       // Again: this set, not one more.
-      d.screens.target = next.id;
+      newSetSaved(d, next.id);
       return done(`${next.name.trim()} is saved.`, { go: FIX.screens });
     }
     case 'auto': {

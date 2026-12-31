@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blocker, clearDraft, emptyDraft, loadDraft, saveDraft } from '../src/components/wizard/draft.svelte.ts';
-import { CHILDREN, COPY, FEATURES, changes, chainOf, cockpitChoice, overlayChoice, recommend, screensChoice, setDiff, setMore, setOnly, setWant, startupChoice, stepsFor, wants, wantsMore, type Facts } from '../src/components/wizard/features.ts';
+import { CHILDREN, COPY, FEATURES, changes, chainOf, cockpitChoice, newSetSaved, overlayChoice, recommend, screensChoice, setDiff, setMore, setOnly, setWant, startupChoice, stepsFor, wants, wantsMore, type Facts } from '../src/components/wizard/features.ts';
 import { moreRows } from '../src/components/wizard/extras.ts';
 import { freeSetName } from '../src/components/wizard/screens.ts';
 import type { DisplaySet } from '../src/lib/displaySets.ts';
@@ -69,6 +69,14 @@ test('Live telemetry only: no channel, no enhancements, no game text written', (
   assert.ok(!ids(d, f).includes('strings'));
 });
 
+test('Live telemetry that is off starts from the channel its settings page shows, not the first listed', () => {
+  const f = fresh({ tele: { channels: [channel('missing'), { ...channel('missing'), channel: 'PTU' }], target: 'main/PTU', mode: 'metrics' } });
+  const d = want(f, 'telemetry');
+  assert.match(changes(d, f)[0]!.text, /^Turns on Live telemetry for PTU\. Adds its line to PTU's USER\.cfg\.$/);
+  d.telemetry.channel = 'main/LIVE';
+  assert.match(changes(d, f)[0]!.text, /for LIVE/);
+});
+
 test('game text only: no telemetry step, and nothing else is changed', () => {
   const f = fresh();
   const d = want(f, 'strings');
@@ -130,6 +138,47 @@ test('unticking switches off and never deletes', () => {
   assert.match(text, /Your overlays stay/);
   assert.match(text, /Paired devices stay paired/);
   assert.doesNotMatch(text, /delet|remov/i);
+});
+
+test('nothing touched changes nothing either while Live telemetry is off or not read', () => {
+  // The switches of what needs it are still on: they wait for it, and nobody asked to turn them off.
+  const none = { ...all, telemetry: false, screens: false, gameOverlay: false, streamOverlay: false, phone: false };
+  for (const f of [later({ on: { ...all, telemetry: false } }), later({ tele: null, has: none, on: { ...all, telemetry: false } })]) {
+    assert.deepEqual(changes(emptyDraft(), f), []);
+    const s = emptyDraft();
+    setOnly(s, f, 'startup');
+    s.startup.autostart = true;
+    assert.deepEqual(ids(s, f), ['autostart'], 'starting with the PC and nothing else');
+    const t = emptyDraft();
+    setWant(t, f, 'strings', true);
+    t.revisit.strings = true;
+    assert.deepEqual(ids(t, f), ['strings']);
+  }
+  // Unticked by the player, it goes off.
+  const f = later({ on: { ...all, telemetry: false } });
+  const d = emptyDraft();
+  setWant(d, f, 'screens', false);
+  assert.deepEqual(ids(d, f), ['auto']);
+  const o = emptyDraft();
+  o.startup.openOn = false;
+  assert.deepEqual(ids(o, later()), ['auto']);
+});
+
+test('trying again after the new set was saved still opens that set with the game', () => {
+  const f = fresh({ sets: [set()] });
+  const d = want(f, 'screens');
+  d.screens.target = 'new';
+  d.startup.openOn = true;
+  d.startup.what = 'new';
+  const made = screensChoice(d, f).next!;
+  newSetSaved(d, made.id);
+  const g = { ...f, sets: [set(), made] };
+  assert.equal(startupChoice(d, g).what, `set:${made.id}`);
+  assert.equal(screensChoice(d, g).next!.id, made.id, 'the same set, not one more');
+  // A pick of the player's own stays.
+  d.startup.what = 'last';
+  newSetSaved(d, made.id);
+  assert.equal(startupChoice(d, g).what, 'last');
 });
 
 test('opened for one thing: only its steps, and only its changes', () => {
@@ -285,6 +334,14 @@ test('a draft resumes at its step by name, and one thing keeps a draft of its ow
     store.set('starorg:setup-draft', JSON.stringify({ v: 2, want: { phone: true }, at: 'overlays' }));
     assert.equal(loadDraft()!.startup.autostart, null);
     assert.deepEqual(loadDraft()!.visited, ['features']);
+    // Before 2.3 the Plugins step had Live telemetry, the overlay for OBS and LAN view.
+    store.set('starorg:setup-draft', JSON.stringify({ reached: 5, extras: { 'tools.starorg.telemetry': true, lan: true, [MCP]: true } }));
+    assert.deepEqual(loadDraft()!.want, { strings: true, telemetry: true, phone: true });
+    assert.deepEqual(loadDraft()!.extras, { [MCP]: true });
+    store.set('starorg:setup-draft', JSON.stringify({ reached: 5, extras: { overlay: true } }));
+    assert.deepEqual(loadDraft()!.want, { strings: true, telemetry: true, streamOverlay: true }, 'with what it needs');
+    store.set('starorg:setup-draft', JSON.stringify({ reached: 2 }));
+    assert.deepEqual(loadDraft()!.want, { strings: true });
   } finally {
     g.localStorage = before;
   }

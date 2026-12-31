@@ -44,7 +44,7 @@ never deletes: applied game text, display sets, cockpits, overlays and paired de
 
 **One part at a time.** `app.openWizard(only)` opens it for one feature or for `startup`, titled
 *Setup: ...*, with only those steps and a draft of its own, so a half-done setup is never replaced.
-Closing gives the focus back to the control that opened it.
+Closing gives the focus back to the control that opened it, and asks nothing while nothing was chosen.
 
 | From | Opens |
 |---|---|
@@ -74,6 +74,9 @@ Setup has no settings of its own but its draft and "setup was finished" (this ap
 | Start with the PC | The system's own startup entry (below) | Settings > Look and window |
 | Start minimized, tray or taskbar | `[window]` in `config.toml` (`start_minimized`, `start_to_taskbar`) | Settings > Look and window |
 | Open with the game | The switches of Display settings, and which set | Cockpits > Display settings |
+
+A switch goes off only when the player unticks it here: with Live telemetry off already, or not
+read, the switches of what needs it stay as they are.
 
 ## Suggestions
 
@@ -119,8 +122,8 @@ itself, on one screen.
    that setup was finished (`lib/setupDone.ts`).
 2. **Live telemetry writes to the game's folder.** It needs one line in `USER.cfg`. Its step shows
    the line and the file, and Review lists it; no channel is set up for game text by it.
-3. **The old step list.** A draft of the older wizard keeps its choices and starts again at the first
-   step. The tests that pinned the fixed steps were changed with it (`tests/wizard.test.ts`,
+3. **The old step list.** A draft of the older wizard keeps its choices, its ticks for Live telemetry,
+   the overlay for OBS and LAN view among them, and starts again at the first step. The tests that pinned the fixed steps were changed with it (`tests/wizard.test.ts`,
    `tests/setup-plugins.test.ts`).
 
 ## Open

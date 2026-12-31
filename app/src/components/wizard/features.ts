@@ -80,7 +80,7 @@ export interface Facts {
   /** The app knows an install of the game already. */
   installSaved: boolean;
   installs: readonly Pick<InstallSummary, 'id'>[];
-  tele: { channels: readonly TeleChannel[]; /** `install/CHANNEL` it is for now. */ target: string | null; mode: TelemetryMode } | null;
+  tele: { channels: readonly TeleChannel[]; /** `install/CHANNEL` it is for now; while it is off, the one its settings page shows too. */ target: string | null; mode: TelemetryMode } | null;
   /** The cockpit picked for the Live telemetry page; null: none was. */
   mainCockpit: string | null;
   nameOf: (id: string) => string | null;
@@ -265,6 +265,12 @@ export function startupChoice(d: Draft, f: Facts): StartupChoice {
   };
 }
 
+/** The new set is saved as `id`: trying again changes that one, and what opens with the game stays it. */
+export function newSetSaved(d: Draft, id: string): void {
+  d.screens.target = id;
+  if (d.startup.what === 'new') d.startup.what = `set:${id}`;
+}
+
 /** Review's sentence on how it all starts. */
 export function chainOf(d: Draft, f: Facts): string {
   const s = startupChoice(d, f);
@@ -341,7 +347,7 @@ export function changes(d: Draft, f: Facts): Change[] {
     const want = wants(d, f, 'gameOverlay');
     const c = overlayChoice(d, f);
     const name = overlayName(c.design, f);
-    if (!want && f.on.gameOverlay) add('gameOverlay', 'Overlay over the game', OFF_TEXT.gameOverlay, false);
+    if (!want && f.on.gameOverlay && f.has.gameOverlay) add('gameOverlay', 'Overlay over the game', OFF_TEXT.gameOverlay, false);
     else if (active(d, f, 'gameOverlay') && (!f.on.gameOverlay || c.design !== f.gameOverlay.design || c.monitor !== f.gameOverlay.monitor)) {
       add('gameOverlay', 'Overlay over the game', `${c.design?.startsWith(COPY) ? `Adds a copy of ${name} to your overlays and shows it` : `Shows ${name}`} over the game on ${f.gameOverlay.screenWords(c.monitor)} (experimental).`);
     }
@@ -369,7 +375,10 @@ function autoChange(d: Draft, f: Facts, add: (id: Change['id'], name: string, te
   if (d.only && d.only !== 'startup' && d.only !== 'screens' && d.only !== 'telemetry') return;
   const s = startupChoice(d, f);
   if (!s.openOn) {
-    if (f.auto.open) add('auto', 'Open with the game', 'Stops opening displays with the game. Saved display sets stay.', false);
+    // Only when the player unticked it here. With Live telemetry off already, or not read, the
+    // displays cannot open either, but nobody asked to change the switch.
+    const off = d.startup.openOn === false || d.want.screens === false || (d.want.telemetry === false && f.on.telemetry);
+    if (f.auto.open && off) add('auto', 'Open with the game', 'Stops opening displays with the game. Saved display sets stay.', false);
     return;
   }
   const what = s.what === 'new' ? null : s.what;

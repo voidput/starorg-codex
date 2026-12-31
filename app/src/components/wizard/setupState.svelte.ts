@@ -104,7 +104,7 @@ export class SetupState {
       more: moreRows(plugins.rows).filter((r) => hasTele || !r.requires.includes(TELEMETRY)),
       installSaved: installs.some((i) => i.saved),
       installs,
-      tele: t ? { channels, target: teleOn && target ? telKey(target) : null, mode: t.settings.triggers ? 'actions' : 'metrics' } : null,
+      tele: t ? { channels, target: target ? telKey(target) : null, mode: t.settings.triggers ? 'actions' : 'metrics' } : null,
       mainCockpit: this.mainCockpit,
       nameOf: displays.nameOf,
       monitors: this.monitors,
@@ -117,7 +117,8 @@ export class SetupState {
             monitor: at !== null ? monitorKey(this.monitors[at]!) : g.prefs.monitor_x === null || g.prefs.monitor_y === null ? MAIN_MONITOR : monitorKey({ name: g.prefs.monitor_name, x: g.prefs.monitor_x, y: g.prefs.monitor_y }),
             designs: designer.overlays.map((o) => ({ id: o.id, name: o.name })),
             ready: this.readyOverlays.map((b) => ({ id: b.design.id, name: b.design.name })),
-            room: designer.overlays.length < MAX_OVERLAYS,
+            // Not read: no copy is offered in place of an overlay that is only not known.
+            room: !designer.error && designer.overlays.length < MAX_OVERLAYS,
             screenWords: this.screenWords,
           }
         : null,
@@ -152,8 +153,6 @@ export class SetupState {
   }
 
   async load(): Promise<void> {
-    overlay.ensure();
-    lan.ensure();
     gameOverlay.ensure();
     designer.ensure();
     void partNeeds.ensure();
@@ -161,6 +160,11 @@ export class SetupState {
     await Promise.all([
       quiet(plugins.ensure()),
       telemetry.load(true),
+      // Awaited too: setup opened for one of these goes to its step only once it is known.
+      overlay.refresh(),
+      lan.refresh(),
+      gameOverlay.read(),
+      quiet(designer.load()),
       this.readScreens(),
       quiet(api.windowSettings().then((w) => (this.window = w))),
       quiet(api.autostartStatus().then((a) => (this.autostart = a))),

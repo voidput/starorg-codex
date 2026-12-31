@@ -23,7 +23,7 @@
 </script>
 
 <div class="grid max-w-3xl gap-4">
-  <p>It reads your ship, health, shields and fuel from the game on this PC (127.0.0.1). Nothing leaves this PC unless you turn on sharing.</p>
+  <p>It reads your ship, health, shields and fuel from the game on this PC (127.0.0.1). Nothing leaves this PC unless you share it, for example with a phone or tablet you pair.</p>
   {#if !facts.tele}
     <p class="text-muted-foreground" role="status">Reading your channels…</p>
   {:else if !target}
@@ -44,7 +44,7 @@
       <code class="bg-background mono block overflow-x-auto rounded-md border px-2 py-1.5 text-[12px] break-all whitespace-pre-wrap">{target.line.line}</code>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         {#if target.line.state === 'set'}<ToneBadge tone="success" label="In USER.cfg" />
-        {:else if target.line.state === 'other'}<p class="text-warning">USER.cfg has another value for this line. Setup leaves it; you decide in Settings &gt; Live telemetry.</p>
+        {:else if target.line.state === 'other'}<p class="text-warning">USER.cfg has another value for this line. Setup leaves it; you decide in Settings &gt; Add-ons &gt; Live telemetry.</p>
         {:else}<ToneBadge tone="info" label="Will be added" />{/if}
         <span class="min-w-0 text-[12px]"><PathText path={target.user_cfg} /></span>
       </div>

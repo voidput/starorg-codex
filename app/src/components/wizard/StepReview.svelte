@@ -22,7 +22,7 @@
   const prefRows = $derived(draft.prefs && steps.includes('prefs') && draft.visited.includes('prefs') ? prefsSummary(draft.prefs, storeManaged(updates.status)) : []);
 
   function detail(id: FeatureId): string {
-    if (!wants(draft, facts, id)) return 'Turned off.';
+    if (!wants(draft, facts, id)) return id === 'screens' && !facts.auto.open ? 'Not opened with the game. Saved display sets stay.' : 'Turned off.';
     if (!active(draft, facts, id)) return 'On, as it is now.';
     if (id === 'telemetry') {
       const t = teleTarget(draft, facts);
@@ -81,5 +81,5 @@
     {#each prefRows as p (p.label)}{@render row(p.label, p.value, 'prefs')}{/each}
     {@render row('Starting up', chainOf(draft, facts), steps.includes('startup') ? 'startup' : null)}
   </dl>
-  {#if !draft.only}<p class="text-muted-foreground text-[12.5px]">More plugins: Settings &gt; Plugins.</p>{/if}
+  {#if !draft.only}<p class="text-muted-foreground text-[12.5px]">More plugins: Settings &gt; Add-ons &gt; Plugins.</p>{/if}
 </section>

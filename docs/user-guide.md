@@ -54,14 +54,15 @@ Nothing is changed before the last step, **Review**.
 6. **Starting up:** start StarOrg Codex when the PC starts (off), start it minimized, in the tray or
    on the taskbar, and what [opens with the game](#cockpit-display-second-screen): which displays,
    when, and whether they close with it.
-7. **Review** lists everything setup will do, with **Edit** beside each part. Then **Set up and
+7. **Review** lists everything setup will do, with a button beside each part to change it. Then **Set up and
    apply** (**Set up** without game text). The first apply reads the game data from `Data.p4k`,
    which takes a while; later applies use the cache.
 8. **Result** says for each part whether it worked and has a button for what is left, such as
    adding the overlay to OBS or pairing a phone. **Try again** repeats only what failed.
 9. Restart the game if it was running: it reads the text file and `USER.cfg` only at start.
 
-Leave at any point: what you chose is kept, and setup goes on where you left it.
+Leave at any point: what you chose is kept, and setup goes on where you left it. Setup opened for
+one part closes without asking while you have chosen nothing.
 
 ### Setup, any time
 

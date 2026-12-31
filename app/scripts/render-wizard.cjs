@@ -33,13 +33,15 @@ const SIZES = { small: { width: 480, height: 600 }, wide: { width: 3440, height:
       page.on('pageerror', (e) => errors.push(`${name}/${theme}: ${e.message}`));
       page.on('console', (m) => m.type() === 'error' && errors.push(`${name}/${theme} console: ${m.text()}`));
       try {
-        await page.goto(BASE + url + `&theme=${theme}&delay=0`);
+        await page.goto(BASE + url + `&theme=${theme}&delay=0&relay=unavailable`);
         await page.waitForSelector('#wizard-title, #page-title');
         if (prep) await prep(page);
         const wide = await page.evaluate(() => {
           const box = document.getElementById('wizard-step-title')?.closest('.overflow-y-auto');
           return box ? box.scrollWidth - box.clientWidth : 0;
         });
+        // The shipped builds have no relay: setup never names it.
+        if (/share with your team|\brelay\b/i.test(await page.evaluate(() => document.querySelector('[role=dialog]')?.textContent ?? ''))) errors.push(`${name}/${theme}: names the relay`);
         if (wide > 1) errors.push(`${name}/${theme}: the step is ${wide} px wider than its box`);
       } catch (e) {
         errors.push(`${name}/${theme}: ${e.message.split('\n')[0]}`);
