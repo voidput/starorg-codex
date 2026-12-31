@@ -37018,6 +37018,7 @@
     "previous": null,
     "private": {
       "label": "my key",
+      "options": [],
       "own_id": "org.example.bridge",
       "same_version": false
     },

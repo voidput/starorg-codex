@@ -174,7 +174,17 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
   const file: T.PluginReview = scenario === 'update' ? { ...base, id: rows[0]!.id, name: rows[0]!.name, version: '1.1.0', previous: '1.0.0', levels: [], dropped: ['data'], lines: base.lines.map((l, i) => ({ ...l, more: i === 0 })) } : { ...base, id: rows[one ? 1 : 0]!.id, name: rows[one ? 1 : 0]!.name };
   const sample = pluginSample();
   if (sample) {
-    file.content = sample.review;
+    const update = scenario === 'update';
+    // An update: a changed theme, a widget as it was, and an overlay template that goes away.
+    file.content = update ? sample.review.map((c) => (c.kind === 'panels' ? { ...c, change: 'same', document: null } : c.kind === 'overlays' ? { ...c, change: 'gone', document: null } : { ...c, change: 'changed' })) : sample.review;
+    if (file.private)
+      file.private = {
+        ...file.private,
+        options: [
+          { label: 'Count jumps too', help: 'Off: only events.', change: update ? 'changed' : 'new' },
+          ...(update ? [{ label: 'Count deaths', help: null, change: 'same' }, { label: 'Count landings', help: null, change: 'gone' }] : []),
+        ],
+      };
     samples = { ...samples, values: sample.values };
     file.lines = [
       { kind: 'storage', text: 'Saved data: this plugin can keep up to 4 KiB on this PC, also between runs.', more: true },

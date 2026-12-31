@@ -12,7 +12,7 @@ use starorg_core::source::plugin_index::{
     AtBuild, IndexId, IndexState, IndexVersion, PluginState as Listed, ReasonCode,
 };
 use starorg_plugin_api::manifest::net_within;
-use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, Version};
+use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, SettingField, Version};
 
 use crate::content::ContentItem;
 use crate::installed::{Given, Installed, InstalledEntry, InstalledError, Origin};
@@ -201,6 +201,22 @@ impl std::fmt::Debug for ContentLine {
     }
 }
 
+/// One switch of a private package, in its maker's words.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OptionLine {
+    pub key: String,
+    pub label: String,
+    pub help: Option<String>,
+    /// `Changed`: the label or the help reads otherwise.
+    pub change: Change,
+}
+
+impl std::fmt::Debug for OptionLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "OptionLine({})", self.change.as_str())
+    }
+}
+
 /// One answer the user can give for the log, and what it leads to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelChoice {
@@ -250,6 +266,9 @@ pub struct Review {
     /// Kinds of grant the new version no longer asks for.
     pub dropped: Vec<&'static str>,
     pub content: Vec<ContentLine>,
+    /// The switches a private package brings. What is not [`Change::Same`] is off after the
+    /// install ([`Review::kept_switches`]).
+    pub options: Vec<OptionLine>,
     /// Not empty: the user picks one (a first install, or a plugin that had no `log`).
     pub levels: Vec<LevelChoice>,
     /// The boxed line above all others, for what is given without a pick to make.
@@ -261,6 +280,12 @@ pub struct Review {
 }
 
 impl Review {
+    /// The switches that say what they said before: the only ones that stay as the user set them.
+    pub fn kept_switches(&self) -> Vec<String> {
+        let same = self.options.iter().filter(|o| o.change == Change::Same);
+        same.map(|o| o.key.clone()).collect()
+    }
+
     /// The first line.
     pub fn standing_text(&self) -> String {
         let text = self.standing.text();
@@ -441,7 +466,8 @@ pub fn review(package: &Package, origin: Origin, f: &Facts<'_>) -> Result<Review
         }),
         lines: lines(package, f.old, &asked, &given, f.sent_per_day, data_limit),
         dropped,
-        content: content_changes(package.content(), f.old.map_or(&[][..], Package::content)),
+        content: content_changes(package, f.old.map_or(&[][..], Package::content)),
+        options: option_changes(package, f.old),
         levels,
         louder,
         data_limit,
@@ -843,13 +869,20 @@ fn lines(
     }
     if package.signer.is_private() && !package.manifest.settings.is_empty() {
         let n = package.manifest.settings.len();
-        let had = old.map_or(0, |o| o.manifest.settings.len());
+        let options = option_changes(package, old);
+        let with = |c| options.iter().filter(|o| o.change == c).count();
         let what = if n == 1 {
             "1 switch of its own on its page. It is off until you turn it on.".into()
         } else {
             format!("{n} switches of its own on its page. They are off until you turn them on.")
         };
-        add("options", format!("Options: {what}"), n > had);
+        let again = match with(Change::Changed) {
+            0 => String::new(),
+            1 => " 1 of them says something else than before and is switched off.".into(),
+            n => format!(" {n} of them say something else than before and are switched off."),
+        };
+        let more = with(Change::New) + with(Change::Changed) > 0;
+        add("options", format!("Options: {what}{again}"), more);
     }
     if let Some(bytes) = asked.memory().filter(|n| *n > PLAIN_MEMORY) {
         let text = format!("Memory: up to {} while it runs.", size_text(bytes));
@@ -862,7 +895,36 @@ fn lines(
     out
 }
 
-fn content_changes(new: &[ContentItem], old: &[ContentItem]) -> Vec<ContentLine> {
+/// The switches of a private package against those of the installed one.
+fn option_changes(new: &Package, old: Option<&Package>) -> Vec<OptionLine> {
+    if !new.signer.is_private() {
+        return Vec::new();
+    }
+    let old = old.map_or(&[][..], |o| &o.manifest.settings);
+    let new = &new.manifest.settings[..];
+    let line = |f: &SettingField, change| OptionLine {
+        key: f.key.clone(),
+        label: f.label.clone(),
+        help: f.help.clone(),
+        change,
+    };
+    let mut out: Vec<OptionLine> = (new.iter())
+        .map(|f| {
+            let change = match old.iter().find(|o| o.key == f.key) {
+                None => Change::New,
+                Some(o) if (&o.label, &o.help) == (&f.label, &f.help) => Change::Same,
+                Some(_) => Change::Changed,
+            };
+            line(f, change)
+        })
+        .collect();
+    let gone = (old.iter()).filter(|o| new.iter().all(|f| f.key != o.key));
+    out.extend(gone.map(|o| line(o, Change::Gone)));
+    out
+}
+
+fn content_changes(package: &Package, old: &[ContentItem]) -> Vec<ContentLine> {
+    let (new, slug) = (package.content(), package.slug());
     let find = |all: &[ContentItem], i: &ContentItem| {
         let same = |o: &&ContentItem| o.kind == i.kind && o.name == i.name;
         all.iter().find(same).map(|o| o.sha256)
@@ -879,9 +941,7 @@ fn content_changes(new: &[ContentItem], old: &[ContentItem]) -> Vec<ContentLine>
             kind: i.kind,
             name: i.name.clone(),
             change,
-            document: shown
-                .then(|| String::from_utf8(i.json.clone()).ok())
-                .flatten(),
+            document: shown.then(|| i.text(slug.as_deref())).flatten(),
         });
     }
     out.extend(

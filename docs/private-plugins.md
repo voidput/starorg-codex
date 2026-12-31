@@ -152,7 +152,8 @@ overlay carries its own widgets and theme inside its file, as the share does.
 
 - It is data. The app draws it; there is no code, script, web address, picture or font in it.
 - It is read like a file somebody shared with you: **dangerous actions are taken out**, a whole press
-  or button at a time, and the review lists every button and what it really does before you install.
+  or button at a time, and the review lists every button and what it really does before you install,
+  also those of the app's own panels in it.
 - It shows in the designer's lists while the plugin is on. A screen can be opened as it is or
   duplicated; an overlay template is only used as a copy, and is never on a stream or over the game by
   itself. A copy is yours: no update of the plugin changes it.
@@ -182,8 +183,8 @@ keys = ["IDLE", "BUSY"]
 ```
 
 In a widget, write `"plugin.self.queue"` where a signal's name goes. The app puts the plugin's real
-name there when it reads the file; `check` and `pack` refuse a name you did not declare. The code
-sets values with `{"t":"value_set","values":[{"name":"queue","v":12}]}`.
+name there when it reads the file. A file that names a value you did not declare, or another plugin's,
+is refused: by `check` and `pack`, and by the app. The code sets values with `{"t":"value_set","values":[{"name":"queue","v":12}]}`.
 
 When there is nothing to show, the widget says why, and never shows 0 or the last number instead:
 
@@ -211,7 +212,8 @@ default = false
 At most 8, on/off only, and always off at first. They are on the plugin's page under **Sharing**, marked
 as the plugin's own words. The code gets them in `start` (`"options":{"sharing":false,"from_zero":true}`);
 changing one starts the plugin anew. A plugin without code cannot have any. An option is kept over
-updates and taken away with the plugin.
+updates while its label and help stay as they are. A new one, or one with other words, is off after the
+update, and the review says so. They are taken away with the plugin.
 
 ## What the code looks like
 

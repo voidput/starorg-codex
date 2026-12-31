@@ -7,9 +7,8 @@
 import { mount, unmount } from 'svelte';
 import PictureHost from '@/components/designer/PictureHost.svelte';
 import { PICTURE_MAX_CHARS, type DesignPicture } from '@/lib/contract/designDrafts';
-import { PictureError, cssForPicture, planPicture, type PicturePlan } from './picturePlan';
+import { PictureError, cssForPicture, pictureSample, planPicture, type PicturePlan } from './picturePlan';
 import { designer } from './store.svelte';
-import { sampleValues } from './viewer';
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const SVG = 'http://www.w3.org/2000/svg';
@@ -112,7 +111,7 @@ export async function drawPicture(p: DesignPicture): Promise<string> {
   root.inert = true;
   root.style.cssText = `position:fixed;left:-20000px;top:0;width:${plan.w}px;height:${plan.h}px;pointer-events:none;contain:strict`;
   document.body.append(root);
-  const app = mount(PictureHost, { target: root, props: { plan, sample: sampleValues('ship', 40) } });
+  const app = mount(PictureHost, { target: root, props: { plan, sample: pictureSample() } });
   try {
     await Promise.race([document.fonts.ready, wait(1500)]);
     // Sizes are measured and words fitted to them.

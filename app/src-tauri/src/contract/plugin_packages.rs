@@ -283,7 +283,7 @@ pub struct PluginReviewLine {
 /// A theme, widget or layout in the package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginReviewContent {
-    /// `looks`, `panels`, `mfds`.
+    /// `looks`, `panels`, `mfds`, `overlays`.
     pub kind: String,
     /// Its file name without the ending.
     pub name: String,
@@ -343,6 +343,25 @@ pub struct PrivateReviewInfo {
     pub label: String,
     /// It replaces another file with the same version.
     pub same_version: bool,
+    /// The switches it brings, and those the update takes away.
+    #[serde(default)]
+    pub options: Vec<PluginReviewOption>,
+}
+
+/// One switch of a private plugin, in its maker's words.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginReviewOption {
+    pub label: String,
+    pub help: Option<String>,
+    /// `new`, `changed` (its words), `same`, `gone`. New and changed ones are off after the
+    /// install.
+    pub change: String,
+}
+
+impl std::fmt::Debug for PluginReviewOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PluginReviewOption({})", self.change)
+    }
 }
 
 impl std::fmt::Debug for PrivateReviewInfo {
@@ -394,6 +413,13 @@ impl From<&Ticket> for PluginReview {
                 own_id: p.own_id.to_string(),
                 label: p.label.clone(),
                 same_version: p.same_version,
+                options: (r.options.iter())
+                    .map(|o| PluginReviewOption {
+                        label: o.label.clone(),
+                        help: o.help.clone(),
+                        change: o.change.as_str().into(),
+                    })
+                    .collect(),
             }),
         }
     }

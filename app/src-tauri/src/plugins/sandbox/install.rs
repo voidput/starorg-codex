@@ -176,6 +176,11 @@ impl Side for AppSide {
         }
     }
 
+    fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String> {
+        self.plugin(id)
+            .map_or(Ok(()), |p| p.forget_other_switches(keep))
+    }
+
     fn removed(&self, id: &PluginId) -> Result<(), String> {
         // Every step, whatever became of the one before; what failed is said at the end. The
         // sign-in first, and whatever the user keeps of its data: it is not saved data.
@@ -345,19 +350,6 @@ impl Store {
         let kinds = grants.iter().find_map(|g| g.strip_prefix("content:"));
         let kinds = kinds.unwrap_or_default().split('+');
         kinds.filter_map(ContentGrant::parse).collect()
-    }
-
-    /// After an update: what the package before it brought is off.
-    fn forget_old_switches(&self) {
-        for plugin in self.side.plugins.iter().filter(|p| p.slot().is_private()) {
-            let Ok(id) = PluginId::parse(plugin.slot().id) else {
-                continue;
-            };
-            let own = self.installer.options(&id);
-            let own: Vec<String> = own.into_iter().map(|f| f.key).collect();
-            // One that could not be written is tried again after the next install.
-            let _ = plugin.forget_other_switches(&own);
-        }
     }
 
     fn known(&self, id: &str) -> CmdResult<&Arc<SlotPlugin>> {
@@ -543,12 +535,8 @@ impl PluginPackages for Store {
             };
             let slug = checked.slug();
             for item in checked.content().iter().filter(|i| i.kind == grant) {
-                let Ok(text) = String::from_utf8(item.json.clone()) else {
+                let Some(text) = item.text(slug.as_deref()) else {
                     continue;
-                };
-                let text = match &slug {
-                    Some(slug) => values::own_ids(&text, slug),
-                    None => text,
                 };
                 out.push(PackDocument {
                     pack: slot.id.into(),
@@ -704,9 +692,7 @@ impl PluginPackages for Store {
 
     fn install(&self, req: PluginInstallRequest) -> CmdResult<()> {
         let done = self.installer.install(req.ticket, req.log.map(Into::into));
-        done.map(drop).map_err(refused)?;
-        self.forget_old_switches();
-        Ok(())
+        done.map(drop).map_err(refused)
     }
 
     fn set_log(&self, req: PluginLogRequest) -> CmdResult<()> {

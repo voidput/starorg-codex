@@ -987,6 +987,38 @@ fn a_private_package_brings_content_values_and_options() {
     let p = read(&with, true, all).unwrap();
     assert_eq!((p.manifest.values.len(), p.manifest.settings.len()), (1, 1));
 
+    // A document names the package's own values and no other, however it is written.
+    let named = |doc: &str| {
+        let caps = "content = [\"panels\"]\nvalues = 1\n[values.done]\nkind = \"count\"\n";
+        read(caps, true, &[("content/panels/a.json", doc.as_bytes())])
+    };
+    let p = named(r#"{"signal":"plugin.self.done","label":"my plugin.self.x"}"#).unwrap();
+    let slug = p.slug().unwrap();
+    assert_eq!(
+        p.content()[0].text(Some(&slug)).unwrap(),
+        format!(r#"{{"signal":"plugin.{slug}.done","label":"my plugin.self.x"}}"#)
+    );
+    let long = format!(r#"{{"a":[{{"signal":"plugin.self.{}"}}]}}"#, "a".repeat(52));
+    for bad in [
+        long.as_str(),
+        r#"{"signal":"plugin.self.other"}"#,
+        r#"{"signal":"plugin.lights.done"}"#,
+        r#"{"signal":"plugin.selfish.done"}"#,
+        r#"{"signal":"plugin.self"}"#,
+        r#"{"signal":"plugin.self.done.x"}"#,
+        r#"{"plugin.self.other":1}"#,
+        r#"{"signal":"plugin.self.other","signal":"ship.hull"}"#,
+        r#"{"signal":"\u0070lugin.self.done"}"#,
+        r#"{"signal":"plugin\u002eother.done"}"#,
+        r#"{"label":"\"plugin.self.done"}"#,
+    ] {
+        assert_eq!(
+            named(bad).map(drop),
+            Err(PackageError::ContentValue),
+            "{bad}"
+        );
+    }
+
     let settings = Err(PackageError::Manifest(Rule::Settings));
     // Nobody would read a switch of a package without code.
     assert_eq!(

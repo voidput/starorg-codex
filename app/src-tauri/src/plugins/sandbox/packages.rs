@@ -323,10 +323,7 @@ impl Checked {
 
     /// Whose its value ids are.
     pub fn slug(&self) -> Option<String> {
-        match &self.own {
-            Some(own) => Some(values::private_slug(own)),
-            None => values::slug(&self.manifest.id).map(str::to_string),
-        }
+        values::slug_of(self.own.as_ref(), &self.manifest.id)
     }
 
     /// What the ids of its documents are made of: a private plugin's own id, so that a design

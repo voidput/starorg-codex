@@ -42,6 +42,8 @@ struct MemKeyring {
 struct Switches {
     kept: MemOptions,
     refuses: AtomicBool,
+    /// No switch of a package can be written.
+    stuck: AtomicBool,
 }
 
 impl OptionStore for Switches {
@@ -50,6 +52,9 @@ impl OptionStore for Switches {
     }
     fn set(&self, plugin: &str, key: &str, on: bool) -> Result<(), String> {
         if key == "sharing" && self.refuses.load(Ordering::SeqCst) {
+            return Err("made up".into());
+        }
+        if !["sharing", "enabled"].contains(&key) && self.stuck.load(Ordering::SeqCst) {
             return Err("made up".into());
         }
         self.kept.set(plugin, key, on)
@@ -1168,6 +1173,10 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8], newer: &[u8]) {
     assert_eq!(kinds, KINDS);
     assert!(docs[1].text.contains(&format!("\"{id}\"")) && docs[2].text.contains(&id));
     assert!(docs.iter().all(|d| !d.text.contains("plugin.self")));
+    for (line, doc) in review.content.iter().zip(&docs) {
+        let same = line.document.as_ref() == Some(&doc.text);
+        assert!(same || line.kind == "looks", "{}", line.name);
+    }
     assert!(docs.iter().all(|d| d.pack_name == "Private plugin 1"));
 
     // Its own switch, which gives it a fresh start.
@@ -1282,10 +1291,15 @@ fn ids_of_private_content_and_values_are_the_plugins_own() {
     o.add_key().unwrap();
     let one = o.with_panel("org.example.one", "1.0.0", "", &counts(1));
     let two = o.with_panel("org.example.two", "1.0.0", "", &counts(2));
-    o.install(&one);
-    o.install(&two);
+    let reviews = [o.install(&one), o.install(&two)];
     for n in [0, 1] {
         o.switch(n, true);
+    }
+    // What the review read is what the designer reads, letter for letter.
+    for (review, slot) in reviews.iter().zip(PRIVATE_SLOTS) {
+        let docs = o.docs();
+        let doc = docs.iter().find(|d| d.pack == slot).unwrap();
+        assert_eq!(review.content[0].document.as_ref(), Some(&doc.text));
     }
     let of = |n: usize| {
         let slot = PRIVATE_SLOTS[n];
@@ -1359,6 +1373,51 @@ fn options_of_a_private_plugin() {
     assert_eq!((on("first"), on("second")), (None, Some(false)));
     o.install(&with("1.2.0", "first"));
     assert_eq!(on("first"), Some(false));
+    // The same words: it stays on. Other words: the review says so, and it is off when the new
+    // code starts.
+    let said = |review: &PluginReview| {
+        let line = review.lines.iter().find(|l| l.kind == "options").unwrap();
+        let options = &review.private.as_ref().unwrap().options;
+        let words = options.iter().map(|o| format!("{} {}", o.change, o.label));
+        (
+            line.more,
+            line.text.contains("switched off"),
+            words.collect::<Vec<_>>(),
+        )
+    };
+    o.option("first", true).unwrap();
+    let review = o.install(&with("1.3.0", "first"));
+    assert_eq!(
+        said(&review),
+        (false, false, vec!["same Option words".into()])
+    );
+    assert_eq!(on("first"), Some(true));
+    for (version, from, to) in [
+        ("1.4.0", "Option words", "Send it"),
+        ("1.5.0", "Help words", "To everybody"),
+    ] {
+        o.option("first", true).unwrap();
+        let more = option("first").replace(from, to);
+        let more = if version == "1.5.0" {
+            more.replace("Option words", "Send it")
+        } else {
+            more
+        };
+        let review = o.install(&o.with_panel(OWN_ID, version, &more, WAITING));
+        assert_eq!(said(&review), (true, true, vec!["changed Send it".into()]));
+        assert_eq!(on("first"), Some(false), "{version}");
+    }
+    let review = o.review(&with("1.6.0", "third")).unwrap();
+    let all = ["new Option words", "gone Send it"].map(String::from);
+    assert_eq!(said(&review), (true, false, all.to_vec()));
+    // What cannot be written down stops the install, and nothing is new.
+    o.option("first", true).unwrap();
+    o.options.stuck.store(true, Ordering::SeqCst);
+    let ticket = o.review(&with("1.6.0", "third")).unwrap().ticket;
+    let install = PluginInstallRequest { ticket, log: None };
+    assert!(o.a.plugin_install(install).is_err());
+    assert_eq!((on("first"), on("third")), (Some(true), None));
+    o.options.stuck.store(false, Ordering::SeqCst);
     // A row without a package has none.
     o.uninstall(0);
     assert_eq!(o.options().len(), 1);

@@ -31,6 +31,7 @@ use starorg_plugin_api::{
 
 use crate::content::{self, ContentItem};
 use crate::private::PRIVATE_SLOTS;
+use crate::sandbox::values;
 use crate::text::clean;
 
 /// Largest package file, packed (repo structure section 4).
@@ -169,6 +170,8 @@ pub enum PackageError {
     Ceiling(CeilingError),
     /// A document below `content/` that breaks a rule: too many, too large, not one JSON object.
     BadContent,
+    /// A document names a live value that the manifest does not declare, or another plugin's.
+    ContentValue,
     /// A kind of content in the manifest without a document, or the other way round.
     ContentKinds,
     /// `plugin.wasm` is larger than the id's slot allows.
@@ -219,6 +222,9 @@ impl fmt::Display for PackageError {
             PackageError::LowerVersion => "the package's version is below the lowest allowed",
             PackageError::Ceiling(e) => return write!(f, "{e}"),
             PackageError::BadContent => "a cockpit content file in the package breaks a rule",
+            PackageError::ContentValue => {
+                "a cockpit content file names a live value that plugin.toml does not declare"
+            }
             PackageError::ContentKinds => {
                 "the package's cockpit content is not the kinds its manifest names"
             }
@@ -517,6 +523,11 @@ impl Package {
         self.files.members.iter().map(|(m, b)| (*m, b.as_slice()))
     }
 
+    /// Whose its value ids are.
+    pub fn slug(&self) -> Option<String> {
+        values::slug_of(self.own_id(), self.id())
+    }
+
     /// The cockpit content, sorted by kind and name.
     pub fn content(&self) -> &[ContentItem] {
         &self.files.content
@@ -548,6 +559,9 @@ impl Package {
         }
         if !content::check_kinds(&caps.content, &files.content) {
             return Err(PackageError::ContentKinds);
+        }
+        if !(files.content.iter()).all(|c| content::check_values(&c.json, &manifest.values)) {
+            return Err(PackageError::ContentValue);
         }
         let package = Package {
             sha256,

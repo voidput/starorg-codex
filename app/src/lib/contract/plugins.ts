@@ -288,12 +288,21 @@ export interface PluginReview {
   private?: PrivateReviewInfo;
 }
 
+export interface PluginReviewOption {
+  label: string;
+  help: string | null;
+  /** `new`, `changed` (its words), `same`, `gone`. */
+  change: string;
+}
+
 /** What a review says of a private plugin beside its rows. `id` and `name` of the review are the row's own. */
 export interface PrivateReviewInfo {
   /** The id inside the package. */
   own_id: string;
   /** The user's name for the key. */
   label: string;
+  /** Its own switches, in its maker's words; new and changed ones are off after the install. */
+  options?: PluginReviewOption[];
   /** It replaces another file with the same version. */
   same_version: boolean;
 }

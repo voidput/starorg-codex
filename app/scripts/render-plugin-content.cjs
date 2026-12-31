@@ -18,15 +18,18 @@ const ONE = 'tools.starorg.private1';
 const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 const slug = `p${sha('com.example.logcounter')}`;
 const FILES = [['look', 'looks', 'ember-desk'], ['panel', 'panels', 'event-counter'], ['mfd', 'mfds', 'counter-desk'], ['overlay', 'overlays', 'ember-strip']];
+// The one text of a document, as `ContentItem::text` of the plugin host hands it to the review
+// and to the lists.
+const text = (dir, name) => readFileSync(resolve(__dirname, `../../examples/private-plugin/content/${dir}/${name}.json`), 'utf8').replaceAll('"plugin.self.', `"plugin.${slug}.`);
 const sample = {
   documents: FILES.map(([kind, dir, name]) => ({
     pack: ONE, pack_name: 'Private plugin 1', id: sha(`com.example.logcounter\0${kind}\0${name}`), kind, name,
-    text: readFileSync(resolve(__dirname, `../../examples/private-plugin/content/${dir}/${name}.json`), 'utf8').replaceAll('"plugin.self.', `"plugin.${slug}.`),
+    text: text(dir, name),
     local: false, plugin: true, license: null,
   })),
   values: [{ id: ONE, slug, name: 'Private plugin 1', installed: true, values: [{ name: 'events', kind: { t: 'count' } }] }],
 };
-sample.review = FILES.map(([kind, dir, name], i) => ({ kind: dir, name, change: 'new', document: kind === 'look' ? null : sample.documents[i].text }));
+sample.review = FILES.map(([kind, dir, name]) => ({ kind: dir, name, change: 'new', document: kind === 'look' ? null : text(dir, name) }));
 
 const must = (ok, why) => {
   if (!ok) throw new Error(why);
@@ -57,6 +60,18 @@ const shots = [
     const d = p.getByRole('dialog');
     await d.getByText('1 overlay template', { exact: false }).first().waitFor();
     for (const n of ['Ember strip', 'Counter desk', 'Event counter']) must((await d.getByText(n, { exact: false }).count()) > 0, `the review does not name ${n}`);
+    for (const f of FILES) must((await d.locator(`[data-review-item="${f[1]}/${f[2]}"]`).count()) === 1, `no row for ${f[2]}`);
+    must((await d.getByText('own panel "').count()) > 0, "the app's own panel is not named");
+    await d.locator('[data-review-options]').evaluate((n) => n.scrollIntoView({ block: 'start' }));
+  }],
+  ['review-update', `${plugins}&private=update`, async (p) => {
+    await toPlugins(p);
+    await p.locator(`[data-plugin="${ONE}"]`).getByRole('button', { name: /^Settings of/ }).click();
+    await p.getByRole('button', { name: 'Update from a file…' }).click();
+    const d = p.getByRole('dialog');
+    await d.getByText('says something else than before: switched off').waitFor();
+    for (const w of ['overlay template, goes away', 'widget, as before', 'theme, changed']) must((await d.getByText(w, { exact: false }).count()) === 1, `the review does not say "${w}"`);
+    await d.locator('[data-review-options]').evaluate((n) => n.scrollIntoView({ block: 'start' }));
   }],
   ['looks', tab('looks'), async (p) => void (await p.getByText(FROM).first().evaluate((n) => n.scrollIntoView({ block: 'start' })))],
   ['panels', tab('panels'), async (p) => {
@@ -93,7 +108,7 @@ const shots = [
       const tag = `${name}-${theme}`;
       page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
       page.on('console', (m) => m.type() === 'error' && errors.push(`${tag} console: ${m.text()}`));
-      await page.goto(`${BASE}?state=ready&theme=${theme}&delay=0&plugins=private&private=content&dev=1${extra}`);
+      await page.goto(`${BASE}?state=ready&theme=${theme}&delay=0&plugins=private${extra.includes('&private=') ? '' : '&private=content'}&dev=1${extra}`);
       try {
         await prep(page);
       } catch (e) {

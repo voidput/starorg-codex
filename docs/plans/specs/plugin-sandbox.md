@@ -3263,7 +3263,7 @@ relay adapter (S9c) can use them with its own address.
 | `secret_set_only_from_the_exchange_answer`, `secrets_are_per_slot_and_host`, `no_secret_in_debug_or_audit` | |
 | `sign_out_works_with_the_plugin_stopped`, `disconnect_deletes_the_sign_in_whatever_the_plugin_does`, `uninstall_and_key_removal_delete_secrets` | with a keyring that refuses, too |
 | `a_sign_in_without_a_host_is_not_installed`, `a_named_sign_in_is_said_with_its_host` | the review |
-| `private_content_values_and_options`, `a_private_package_brings_content_values_and_options`, `a_private_package_of_content_alone`, `ids_of_private_content_and_values_are_the_plugins_own`, `options_of_a_private_plugin`, `overlay_templates_of_an_official_plugin`, `a_value_says_how_long_it_counts`; `designerpackitems.test.ts`, `designerpluginvalues.test.ts` | 22.15.12 |
+| `private_content_values_and_options`, `a_private_package_brings_content_values_and_options`, `a_private_package_of_content_alone`, `ids_of_private_content_and_values_are_the_plugins_own`, `options_of_a_private_plugin`, `overlay_templates_of_an_official_plugin`, `a_value_says_how_long_it_counts`, `age_goes_on_asleep_and_never_back`, `a_private_package_brings_content_values_and_options` (names a document may not have); `designerpackitems.test.ts`, `designerpluginvalues.test.ts`, `designerpicture.test.ts` | 22.15.12 |
 | `game_stop_is_told_once`, `start_says_whether_the_game_runs`, `an_option_change_restarts_with_the_new_value`, `options_hold_only_declared_keys` | 22.15.6 |
 
 #### 22.15.11 The page, the tools and the sample
@@ -3321,24 +3321,39 @@ overlays, and widgets that show the plugin's own data.
 - **Its values** have the slug `p` + 16 hex digits of SHA-256 over the own id. An author cannot know
   that easily, so a document says `plugin.self.<name>`, and the host writes the real name while it
   hands the document out. `self` is no slug. This holds for official packages as well.
+- **One text of a document.** The review and the designer read the same text, with the real names in
+  it (`ContentItem::text`, the only way from a package to a reader): a name that fits in one text and
+  is too long in the other would make a part drop out and a button under it show. The package reader
+  refuses a document in which any string, a key too, starts with `plugin.` and is not
+  `plugin.self.<name>` with a declared name, or is written with an escape (`content::check_values`).
 - **`stale_after`** (1 to 86400 s, optional, api `"1"`): older than that, a value is not in the
-  answer, and the window is told so.
+  answer, and the window is told so. Time counts while the PC sleeps, and setting the clock back
+  makes no value younger; setting it forward makes one too old early.
 - **In words.** Off, stopped or held: "Plugin is off". Too old: "Value is too old". These two replace
   the N/A of 22.11. The rest stays: "Not shown here", "Plugin not installed", no data yet.
 - **Options.** A private manifest may have up to 8 `[settings.<key>]` of type `bool`, default `false`,
   with a label and a help text without hidden characters. `enabled` and `sharing` are taken. They
   are beside Sharing, marked as the plugin's own words; `start.options` has them; a change restarts
-  the plugin. An update keeps those that are still declared and forgets the others; an uninstall
-  turns all off. A package without code has none. A private package's option is never "experimental"
+  the plugin. An update keeps those with the same key, label and help. A new one, one whose words
+  changed and one that is gone are switched off before the new code is there; if that cannot be
+  written down, nothing is installed. An uninstall turns all off. A package without code has none. A private package's option is never "experimental"
   or a choice.
 - **Mock:** `&plugins=private&private=content` with the sample's files put in by
   `app/scripts/render-plugin-content.cjs`, which renders and checks the page, the review and the lists.
 - **The review** has a line for each: how many of each kind of content, how many values, how many
-  options, and the names of new, changed and gone items.
+  options. It lists every option in its maker's words, as new, changed, as before or going away, and
+  a row for every item, themes and those that go away too. Under a new or changed widget, screen or
+  template it says what every button does, what a part that is a key by itself does (emotes, alert
+  sounds, map, call for help, page keys: `PART_DOES` has a decision for every kind of part), the
+  app's own panels it places with their buttons, and how many parts only a newer app can read. "No
+  buttons." is there only when there is none of these.
+- **Pictures for an assistant** (`design_picture`) have no plugin's values and none of its words.
 
 | Threat | What stands against it |
 |---|---|
 | A template's button does something dangerous under a harmless label | Taken out by the importer, also in `press` of an indicator, on tap and on hold; the review lists what each button really does; the gate asks again at the press |
+| A document reads otherwise in the review than in the designer, and a button shows only later | One text for both; undeclared, foreign and escaped value names refuse the package. A part for a newer app is counted in the review. **Not covered:** what it does after an update of the app |
+| An update gives a switch that is on another meaning | It is off again, and the review says so |
 | A template goes on air by itself | Only the player's own designs are served; a template must be copied first |
 | A value carries a player's name to a stream, a phone or another program | A plugin's values are in one answer only, for this PC's own windows (`nothing_that_sends_names_the_plugin_values`, `plugin_values_are_on_no_bus_and_in_no_other_answer`). **Not covered:** the user captures the app's own window |
 | A value passes as a reading of the game, or acts | 22.11: its own names, "from Private plugin 1" on the panel, refused in every rule |

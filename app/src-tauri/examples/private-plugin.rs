@@ -17,7 +17,8 @@ use starorg_codex_app::plugins::sandbox::private::LIMITS;
 use starorg_codex_app::plugins::sandbox::slots::DEFAULT_MEMORY;
 use starorg_plugin_api::{ContentGrant, Manifest};
 use starorg_plugin_host::bundle;
-use starorg_plugin_host::package::{Member, Package, hex, read_private_package, sha256};
+use starorg_plugin_host::content::check_values;
+use starorg_plugin_host::package::{Member, hex, read_private_package, sha256};
 use starorg_plugin_host::private::{KeySafe, KeyStore, Reserved, SafeError};
 use starorg_plugin_host::review::content_counts;
 use starorg_plugin_host::sandbox::Granted;
@@ -102,7 +103,14 @@ fn documents(folder: &Path, manifest: &Manifest) -> Done<Vec<(String, Vec<u8>)>>
             let body = read(&path)?;
             serde_json::from_slice::<serde::de::IgnoredAny>(&body)
                 .map_err(|e| format!("{}: {e}", path.display()))?;
-            out.push((format!("content/{}/{name}", kind.as_str()), body));
+            let at = format!("content/{}/{name}", kind.as_str());
+            // The app refuses it as well, without the name of the file.
+            if !check_values(&body, &manifest.values) {
+                let why = "every live value has to be `plugin.self.<name>`, with a name that \
+                           plugin.toml declares";
+                return Err(format!("{at}: {why}").into());
+            }
+            out.push((at, body));
         }
     }
     out.sort();
@@ -163,7 +171,6 @@ fn check(zip: &Path, key: &Path) -> Done<()> {
     if let Some(wasm) = wasm {
         Module::load_capped(wasm, DEFAULT_MEMORY).map_err(|e| format!("plugin.wasm: {e}"))?;
     }
-    own_values(&package)?;
 
     println!(
         "Good: the app takes this file from somebody who has added the key {}.",
@@ -196,23 +203,6 @@ fn check(zip: &Path, key: &Path) -> Done<()> {
     }
     for f in &package.manifest.settings {
         println!("Its option {:?} is off at first.", f.label);
-    }
-    Ok(())
-}
-
-/// Every `plugin.self.<name>` in its documents is a value it declares: a typing mistake would
-/// read "Plugin not installed" for good.
-fn own_values(package: &Package) -> Done<()> {
-    let declared = &package.manifest.values;
-    for item in package.content() {
-        let text = String::from_utf8_lossy(&item.json);
-        for rest in text.split("\"plugin.self.").skip(1) {
-            let name = rest.split('"').next().unwrap_or_default();
-            if !declared.iter().any(|d| d.name == name) {
-                let at = item.path();
-                return Err(format!("{at}: plugin.toml declares no value {name:?}").into());
-            }
-        }
     }
     Ok(())
 }

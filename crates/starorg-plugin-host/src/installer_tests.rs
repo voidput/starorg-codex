@@ -81,6 +81,9 @@ impl Desk {
 }
 
 impl Side for Desk {
+    fn keep_switches(&self, _: &PluginId, _: &[String]) -> Result<(), String> {
+        Ok(())
+    }
     fn now(&self) -> u64 {
         lock(&self.0).now
     }

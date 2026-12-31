@@ -1659,6 +1659,13 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
   }
 }
 
+/** Every part of every arrangement, those in the cases of a stack too. */
+export function partsOf(panel: Panel): Element[] {
+  const out: Element[] = [];
+  for (const [els, root] of arrangements(panel)) walk(els, root, (e) => out.push(e));
+  return out;
+}
+
 /** Every button of every arrangement: what it shows beside the action it really presses. */
 export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } = {}): ButtonEntry[] {
   const dangerous = opts.dangerous ?? DANGEROUS_ACTIONS;

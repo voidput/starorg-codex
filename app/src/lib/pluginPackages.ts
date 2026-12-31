@@ -116,6 +116,9 @@ const CONTENT: Record<string, string> = { looks: 'themes', panels: 'widgets', mf
 /** One document of a review, by its kind. */
 export const CONTENT_ONE: Record<string, string> = { looks: 'theme', panels: 'widget', mfds: 'layout', overlays: 'overlay template' };
 
+/** What an update does to an item of a review. */
+export const changeWord = (change: string): string => ({ new: 'new', changed: 'changed', same: 'as before', gone: 'goes away' })[change] ?? change;
+
 const words = (names: string, of: Record<string, string>): string => names.split('+').map((n) => of[n] ?? n).join(', ');
 
 /** One grant as `installed.toml` writes it, in words after "it may". Null: said elsewhere or nothing of its own. */
