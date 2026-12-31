@@ -54,6 +54,8 @@ struct DeskState {
     /// `hold`, `resume`, `consent`, `removed` as they came.
     calls: Vec<String>,
     does_not_stop: bool,
+    /// The consent cannot be ended on disk.
+    consent_stays: bool,
     /// Changes the world while a plugin is told to stop.
     during_hold: Option<During>,
     /// Changes the world while a dialog is open.
@@ -125,8 +127,12 @@ impl Side for Desk {
     fn resume(&self, id: &PluginId) {
         self.call("resume", id);
     }
-    fn consent_ended(&self, id: &PluginId) {
+    fn consent_ended(&self, id: &PluginId) -> Result<(), String> {
         self.call("consent", id);
+        if lock(&self.0).consent_stays {
+            return Err("not saved".into());
+        }
+        Ok(())
     }
     fn removed(&self, id: &PluginId) -> Result<(), String> {
         self.call("removed", id);
@@ -1802,6 +1808,43 @@ fn a_repair_that_cannot_finish_changes_nothing() {
     s.answers(&[true]);
     assert_eq!(s.app.repair_stop_list(), Err(Refusal::StopListReads));
     assert_eq!(std::fs::read(&path).unwrap(), healthy);
+}
+
+/// The consent of the old code is never left for new code: without its end on disk nothing is
+/// written, and a removal goes on but the next install asks for the end again.
+#[test]
+fn nothing_is_installed_over_a_consent_that_stays() {
+    let consent = format!("consent {LIGHTS}");
+    let s = setup();
+    s.list(&[&quiet("1.0.0")]);
+    s.install(&quiet("1.0.0"), None);
+    s.list(&[&quiet("1.0.0"), &quiet("1.1.0")]);
+    let old = s.installed();
+    let refused = |p: &Package| {
+        s.set(|d| d.consent_stays = true);
+        let t = s.review(p).unwrap();
+        s.answers(&[true, true]);
+        s.calls();
+        let got = s.app.install(t.number, None);
+        assert_eq!(got, Err(Refusal::Other("not saved".into())));
+        let want = [
+            format!("hold {LIGHTS}"),
+            consent.clone(),
+            format!("resume {LIGHTS}"),
+        ];
+        assert_eq!(s.calls(), want);
+        s.set(|d| d.consent_stays = false);
+    };
+    refused(&quiet("1.1.0"));
+    assert_eq!(s.installed(), old, "the old version is still there");
+    assert_eq!(s.state(), PackageState::Ready);
+
+    s.set(|d| d.consent_stays = true);
+    s.app.uninstall(&id(LIGHTS), Saved::Keep).unwrap();
+    refused(&quiet("1.1.0"));
+    assert!(s.installed().get(&id(LIGHTS)).is_none());
+    s.install(&quiet("1.1.0"), None);
+    assert_eq!(s.state(), PackageState::Ready);
 }
 
 #[test]

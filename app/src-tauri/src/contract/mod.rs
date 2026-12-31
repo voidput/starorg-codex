@@ -67,6 +67,7 @@ pub mod plugins;
 pub mod real;
 pub mod refinery;
 pub mod relay;
+pub mod relay_slot;
 pub mod schema;
 pub mod settings_backup;
 pub mod signals;
@@ -881,6 +882,11 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_team,
             $crate::contract::relay::relay_need_help,
             $crate::contract::relay::relay_answer,
+            $crate::contract::relay::relay_slot,
+            $crate::contract::relay::relay_slot_answer,
+            $crate::contract::relay::relay_forget_saved,
+            $crate::contract::relay::relay_check_address,
+            $crate::contract::relay::relay_confirm_address,
             $crate::contract::open::open_pending_link,
             $crate::contract::open::open_pending_fleet_link,
             $crate::contract::lan::lan_status,
@@ -1243,6 +1249,11 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_team",
     "relay_need_help",
     "relay_answer",
+    "relay_slot",
+    "relay_slot_answer",
+    "relay_forget_saved",
+    "relay_check_address",
+    "relay_confirm_address",
     "open_pending_link",
     "open_pending_fleet_link",
     "lan_status",

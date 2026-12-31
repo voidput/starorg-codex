@@ -3077,6 +3077,10 @@ pub enum ExternalLink {
     StoreUpdates,
     /// The community repository of designs. Not offered while [`DESIGNS_REPO_URL`] is empty.
     Designs,
+    /// What StarOrg stopped and why (`docs/plugin-blocks.md`): the one link of a stopped plugin.
+    PluginBlocks,
+    /// The published versions of the Telemetry relay plugin, with their notes.
+    RelayReleases,
 }
 
 /// The community repository of designs (packs with screens, looks, panels and sounds). Empty until
@@ -3092,6 +3096,10 @@ impl ExternalLink {
             Self::Uex => "https://uexcorp.space",
             Self::StoreUpdates => STORE_UPDATES_URL,
             Self::Designs => DESIGNS_REPO_URL,
+            Self::PluginBlocks => {
+                "https://github.com/voidput/starorg-codex/blob/main/docs/plugin-blocks.md"
+            }
+            Self::RelayReleases => "https://github.com/voidput/starorg-codex-relay/releases",
         }
     }
 
@@ -3103,6 +3111,8 @@ impl ExternalLink {
             Self::Uex => "UEX Corp",
             Self::StoreUpdates => "Microsoft Store",
             Self::Designs => "Community designs",
+            Self::PluginBlocks => "Stopped plugins",
+            Self::RelayReleases => "Telemetry relay versions",
         }
     }
 

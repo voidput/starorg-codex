@@ -57,6 +57,8 @@ cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features staro
 (cd app/src-tauri && cargo clippy --all-targets --locked --features sandbox -- -D warnings \
   && cargo clippy --locked --features sandbox,store -- -D warnings \
   && cargo test --locked --features sandbox --lib -- plugins)   # plugins from packages
+(cd app/src-tauri && cargo clippy --all-targets --locked --no-default-features --features lan,overlay,relay-plugin -- -D warnings \
+  && cargo test --locked --no-default-features --features lan,overlay,relay-plugin)   # the relay as a plugin
 cargo deny --workspace --all-features check
 scripts/gen-notices.sh --check   # warning only in CI; needs cargo-about and npm ci in app/
 

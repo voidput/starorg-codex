@@ -2,7 +2,7 @@
 title: "Plugin sandbox (2.3): WebAssembly plugins, first for the relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Plugin sandbox (2.3): WebAssembly plugins, first for the relay
@@ -515,12 +515,24 @@ All in the host. "p" marks a proposal to be confirmed by measurement in task S2 
 | `status`, `team` | 4 a second each; a `team` message at most 32 KiB (`wasm::MAX_TEAM`). **Measured in S6 (12-28):** the largest team the rebuild keeps unchanged (12 members of 64, 16 squads with a parent each, every optional present, names and the class of `"` that JSON escapes to two bytes, other text of four-byte characters at its cap, every number at its longest) is 29 185 bytes of canonical JSON (`team_input_tests.rs`, `a_full_team_is_measured_and_fits`), so 32 KiB stands with about 3.5 KiB to spare |
 | Timers | 8 slots, 50 ms to 15 min |
 
-**Not measured (12-28):** a `snap` with a full squads topic (up to 1024 entries of 1 KiB,
-`team.rs:30-32`) inside the 1 s deadline for large bodies and the 2 s in 10 s budget, in the
-interpreter. The relay repository's mock host is native and cannot measure it. It is measured
-in the app's ignored engine test through `STARORG_PLUGIN_WASM` once R3's guest exists, and again
-in S13; the number is written here. If it does not fit, the deadline for bodies above 256 KiB is
-raised, not the fuel slice.
+**Measured in S13 (12-30)**, the relay plugin 2.0.0 (`plugin.wasm` 367 525 bytes) in a release
+build of the engine at idle priority on a PC in use
+(`crates/starorg-plugin-wasm/tests/measure.rs`, `a_full_room_is_measured`): one `snap` of
+3.97 MB with 64 members and a full squads topic (1024 entries of about 1 KiB).
+
+| What fills the message | Run time of one, each sent twice | Least memory it goes through with |
+|---|---|---|
+| long texts | 59 to 75 ms | 5 MiB |
+| many small values, the slowest to parse | 628 to 649 ms | 5 MiB |
+
+Both stay inside the 1 s deadline, and the usual one far inside 2 s in 10 s. The slowest one
+passes the deadline on a PC about 1.6 times slower, and four of them in 10 s are over the work
+budget here too: only a relay that means harm sends that, and the "Overruns" row below says what
+follows. **The deadline is time on the clock, not processor time**, so a PC with far more to do
+than it can counts against the plugin: at idle priority with a load of about 36, the message of
+long texts passed 1 s in 2 of 8 runs. The host then started a fresh instance, which connected
+again. No limit was raised for it. The 16 MiB a plugin gets when it asks for nothing are enough:
+13.4 MiB was the most any made-up 4 MiB message needed (one of brackets only).
 
 Time spent in host code is not covered by fuel. That is why no action waits: every action is
 queued and its result comes back as an event.
@@ -624,7 +636,8 @@ third-party crate comes in.
   package is installed, the slot is switched on, the plugin is not `Failed` and its readiness is
   ready. In every other state (none, blocked, list too old, failed, off) the session sends no
   request, reads no secret and asks nothing; the launch settle then only switches sharing and
-  See my team off. Remove saved sign-in and the display of the stored sign-in are not part of
+  See my team off and forgets what it would have reconnected to, so a gate that opens later in the
+  run asks nothing and starts nothing. Remove saved sign-in and the display of the stored sign-in are not part of
   the session and stay.
 - **Sign-in**: only after the user's click. The host binds `127.0.0.1` on a random port, makes
   the state, opens the browser at the saved address, checks the state in constant time, serves
@@ -709,7 +722,8 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
 - The host ages the team: time since arrival is added to every age and taken from the help time.
 - **How S6 reads these rules (12-28)**, the stricter reading where the text left a choice:
   a broken rule refuses the whole message (more than 12 members, a count above 64, a count
-  below the members sent (the members shown are some of the room), more than
+  below the members sent (the members shown are some of the room; **(12-30)** a row with `left`
+  does not count, as the relay's count leaves it out at once and its row stays for 60 s), more than
   16 squads, a name outside the label rule, a class outside 1 to 64 printable ASCII, a share
   that is not finite or outside 0 to 1, a target id outside the relay's id rule, a repeated or
   out-of-range fleet index, a squad id outside its grammar or repeated, a squad name empty once
@@ -2970,3 +2984,60 @@ programs under Wine. Two tests fail there and only there, `free_space_of_a_folde
 keeps a deleted file in its folder until the last reader closes it. **Only a Windows PC or the CI job can show:** the free-space reading, the
 MSVC build, real scanner locks, the file and question dialogs, the app window, and downloads with
 Windows' own certificates.
+
+### 22.15 As built: the relay in its slot (S9c, S10r, S11 to S14, S18, S19, 2026-12-30)
+
+Where this and a row of section 17 or 22.7 differ, this is what the code does.
+
+- **Files.** `app/src-tauri/src/plugins/sandbox/relay/` (`service.rs` what the plugin may ask,
+  `link.rs` the connection as the host wants it, `auth.rs`, `store.rs`) and
+  `app/src-tauri/src/relay/slot.rs`. There is no `plugins/relay_slot/`: the relay host and its
+  session (`relay.rs`, `relay/session.rs`) are used in both builds, with a port to the plugin in
+  place of the publisher. So **S16 removes the built-in parts of `relay.rs`, not the file**.
+- **S18a and S18b.** 146 old tests. 116 of them run unchanged and under their own names on the
+  slot's host in a `relay-plugin` build. The other 30, 11 about the app's own renewals and 19 about the
+  built-in row, have new tests. The table is `plugins/sandbox/relay/ported.rs`; two tests there
+  hold it against the files.
+- **S13.** `plugins/sandbox/relay/real_tests.rs`, eight ignored tests with the real package in the
+  real engine and slot against a relay on 127.0.0.1, and one for a signed bundle:
+  sign-in, hello and welcome, frames, Stop sharing, a full room with squads, seeing the team alone,
+  the leave clock and Reconnect, 4409, renewals, the relay gone and back, every stop, a stuffed
+  `snap`, a call for help. **Result (Linux, 2026-12-30): all
+  pass**, but the full room needs a PC that is not overloaded (section 7, the deadline). Package
+  `tools.starorg.relay-2.0.0.scplugin`, 515 319 bytes, SHA-256
+  `8a442483fd8a174e877eee11e2006791e2f07460dd4551695c3d8231de6bc0ed` (after the review). A `snap` of 4 003 408 bytes
+  was the drawn team after 0.49 to 0.65 s in a debug build, the socket and the rebuild included.
+  The tests write the app's own version into `min_app` while the app is below 2.3.0, and nothing
+  else. The eight also pass as a Windows program under Wine (0.75 s for that `snap`).
+  **Not done:** a real Windows PC, a relay other than the test's, the package that will be
+  published.
+- **A package made on this PC** (feature `local-package`) was signed with a key made for one run,
+  put into a bundle, and installed through the review and its question
+  (`a_signed_bundle_through_the_dialog`; the file dialog itself is a stand-in). A slot with
+  another key refused it.
+- **A bug older than the slot, found by its tests:** a save of the settings in the moment after a
+  `welcome` wrote back a file without the room's id, and the connection started again once.
+  `save_settings` now keeps the id of the same address and room, in both builds. The table in
+  `ported.rs` counts its test, so it says 17 for `tests_session.rs`.
+- **The count of a team** leaves out who just left, though the row stays for 60 s (section 10).
+- **Until S15** the row has no key and the index no repository, so a normal `relay-plugin` build
+  installs nothing.
+- **After the review of the slot (2026-12-31):**
+  - A launch that finds the gate closed (switch off, held, blocked, not installed) is settled
+    there: sharing, See my team and `resume` go. So does `resume` when the switch goes off.
+    Turning the plugin on is never a Start sharing. The price: a stop list that was too old at
+    the start and is read seconds later brings no "Reconnect?" in that run.
+  - `Side::consent_ended` can fail. An update, and an install after a removal, is refused when
+    `config.toml` cannot be written; a block and a removal go on. Consent is **not** bound to a
+    package hash: every way to other code passes that one place, and a changed file never runs.
+  - A join link that turns the plugin on is read first and saved while the gate is still closed
+    (`RelayHost::join_before_on`): See my team goes off when it names another room. A link that
+    does not read leaves the plugin off.
+  - Removing every secret goes on after a failure and tells the first one. The remove question
+    says that the sign-in and the room password always go.
+  - In the plugin: the team is put together at most four times a second, however many messages
+    come. 480 small messages a second into a full room take 0.31 to 0.36 s of the 2 s in 10 s
+    (`a_flood_of_small_messages_is_measured`, release build). A renewed sign-in that ends no
+    later keeps the connection and is not renewed again. Everything of S13 passed again on Linux
+    with that package; under Wine it was not run again.
+  - Open, for the owner: closes 4402 and 4410 still reconnect with the backoff.

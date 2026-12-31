@@ -4,8 +4,10 @@
 //!
 //! Only with the cargo feature `sandbox`, which no shipped build has. The runner itself (queue,
 //! grants, budgets, restarts) is `starorg_plugin_host::sandbox`, and what may be installed is
-//! decided by `starorg_plugin_host::installer`; nothing in this folder knows a particular
-//! plugin, and no row of [`slots::SANDBOX_SLOTS`] exists yet.
+//! decided by `starorg_plugin_host::installer`. App code of one plugin is an adapter
+//! ([`slots::Adapter`]) in a folder of its own; the one there is, `relay`, and its row of
+//! [`slots::SANDBOX_SLOTS`] come with the feature `relay-plugin`. Nothing else here knows a
+//! particular plugin.
 //!
 //! A slot is a built-in to the plugin host: its stub manifest is the ceiling, its switch an
 //! ordinary one. What runs in it is the package the user installed, read from
@@ -15,6 +17,8 @@ pub mod engine;
 pub mod install;
 pub mod packages;
 pub mod plugin;
+#[cfg(feature = "relay-plugin")]
+pub mod relay;
 pub mod services;
 pub mod slots;
 
@@ -32,6 +36,12 @@ use services::Services;
 use slots::SlotDef;
 
 use super::BackendLink;
+
+#[cfg(all(
+    feature = "local-package",
+    any(not(debug_assertions), feature = "store")
+))]
+compile_error!("the feature `local-package` is for a debug build on your own PC, never a release");
 
 /// The Store build has sandboxed plugins too (spec section 15). Off: every slot reads "not in
 /// the Store build" there, and nothing can be installed.

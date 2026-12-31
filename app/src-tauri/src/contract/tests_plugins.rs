@@ -718,21 +718,24 @@ fn old_and_new_paths_agree() {
     let b = builtins();
     let l = b.plugins_list().unwrap();
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "tools.starorg.telemetry",
-            "tools.starorg.bridge",
-            "tools.starorg.mcp",
-            "tools.starorg.virpil",
-            "tools.starorg.relay",
-            "tools.starorg.joysticks",
-            "tools.starorg.nav",
-            "tools.starorg.settingsbackup",
-            "tools.starorg.devtools",
-            "tools.starorg.dumpers"
-        ]
-    );
+    let mut want = vec![
+        "tools.starorg.telemetry",
+        "tools.starorg.bridge",
+        "tools.starorg.mcp",
+        "tools.starorg.virpil",
+        "tools.starorg.relay",
+        "tools.starorg.joysticks",
+        "tools.starorg.nav",
+        "tools.starorg.settingsbackup",
+        "tools.starorg.devtools",
+        "tools.starorg.dumpers",
+    ];
+    // With `relay-plugin` it is a slot, after the built-ins.
+    if cfg!(feature = "relay-plugin") {
+        want.retain(|id| *id != "tools.starorg.relay");
+        want.push("tools.starorg.relay");
+    }
+    assert_eq!(ids, want);
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
     // default is off (tests/real_plugins.rs).
     let relay_on = |id: &str| crate::relay::RELAY_AVAILABLE && id == "tools.starorg.relay";

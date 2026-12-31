@@ -47,7 +47,9 @@ impl fmt::Debug for Rebuilt {
 pub enum Refused {
     #[error("the team is larger than its cap")]
     TooLarge,
-    #[error("the room's count is above what a room holds or below the members sent")]
+    #[error(
+        "the room's count is above what a room holds or below the members sent who are still there"
+    )]
     Count,
     #[error("more members than are shown")]
     Members,
@@ -78,8 +80,10 @@ pub fn rebuild(input: &TeamInput) -> Result<Rebuilt, Refused> {
     if input.members.len() > SHOWN_MAX {
         return Err(Refused::Members);
     }
-    // The members shown are some of the room: never more than its count.
-    if (input.count as usize) < input.members.len() {
+    // The members shown are some of the room: never more than its count. Who just left is still
+    // a row for a while and no longer in the count.
+    let here = input.members.iter().filter(|m| m.row != wasm::Row::Left);
+    if (input.count as usize) < here.count() {
         return Err(Refused::Count);
     }
     if input.squads.len() > SQUADS_SHOWN {

@@ -2,7 +2,7 @@
 title: "Relay plugin (2.3): the telemetry relay leaves the app"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 
 # Relay plugin (2.3): the telemetry relay leaves the app
@@ -11,7 +11,9 @@ The telemetry relay stops being a built-in plugin in 2.3 (owner, 2026-12-25). It
 WebAssembly plugin in its own repository, installed from GitHub, running in
 [the plugin sandbox](plugin-sandbox.md). The five team parts (party, fleet, my squad, called
 target, need help; [party and fleet](relay-party-fleet.md), [squads](relay-squads.md)) stay in
-the app and stay empty until the plugin is installed. Nothing here is built and nothing exists on GitHub yet.
+the app and stay empty until the plugin is installed. Both sides are built (2026-12-30) and tested
+together ([as built](plugin-sandbox.md#2215-as-built-the-relay-in-its-slot-s9c-s10r-s11-to-s14-s18-s19-2026-12-30));
+no shipped build has it and nothing exists on GitHub yet.
 
 "Checked" and "research" are used as in the sandbox spec: file and line means read in this
 worktree on 2026-12-25; everything about GitHub, the Store, versions and licences of other
@@ -207,6 +209,11 @@ Public side
 repository. Test it on a throwaway repository first. Fallback: the owner starts the release
 workflow by hand.
 
+**As built (2026-12-31).** `export.allow` names single files, no folders and no patterns, so a new
+file stays private until it is added there; the app's fixtures go by their `SHA256SUMS`.
+`export_test.sh` plants files that nobody listed and runs before every export. The log names what
+was not exported.
+
 ## 5. Build and signing
 
 In the public repository, `release.yml`, on a `v*` tag:
@@ -229,6 +236,12 @@ In the public repository, `release.yml`, on a `v*` tag:
 Why on the public side: anyone can match the binary to public source; the private repository
 never holds the signing key; no token that can write releases in another repository exists. It
 is also how the app itself is released (`docs/updates.md`, "Signing setup").
+
+**As built (2026-12-31).** `release.yml` checks each signature (package and statement) with
+`verify.mjs` against `.github/signer/plugin-keys.pub`, before anything is published: the file, the
+key, the trusted comment and, for the package, the version. That file is empty until R5 makes the
+main key and the spare, and the release stops until it has them. They must be the same two the
+app has compiled in.
 
 **Residual.** The key and the index both sit behind the owner's one GitHub account. A takeover of
 it gives a signed package and its index entry (sandbox spec, section 12 and Open 7). The account

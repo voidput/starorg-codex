@@ -13,6 +13,9 @@
   import PluginHead from '@/components/settings/plugins/PluginHead.svelte';
   import { pluginsApi, type PluginAudit } from '@/lib/contract/plugins';
   import { auditKindText, cardShown, pluginGroups, pluginsSummary, type PluginNode } from '@/lib/plugins';
+  import { Button } from '@/components/ui/button';
+  import { PACKAGE_ACTION, packageView } from '@/lib/pluginpackage';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -35,6 +38,9 @@
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
   const groups = $derived(pluginGroups(plugins.rows));
+  const packages = $derived(plugins.list?.packages);
+  /** The repair is on each stopped row too; here for when no row shows it. */
+  const repair = $derived(!!packages?.stop_list_damaged && !plugins.rows.some((p) => p.package && packageView(p.package, packages).actions.includes('repair_list')));
   const error = $derived(pluginSwitch.error ?? (plugins.list ? null : plugins.error));
 </script>
 
@@ -68,6 +74,13 @@
             {@render rows(g.tree, g.title)}
           </section>
         {/each}
+      {/if}
+      {#if packages && (packages.from_file || repair)}
+        <div class="flex flex-wrap items-center gap-2" data-plugin-files>
+          {#if packages.from_file}<Button size="sm" variant="outline" class="min-h-11" disabled={pluginPackages.busy} onclick={() => void pluginPackages.fromFile()}>Install from a file…</Button>{/if}
+          {#if repair}<Button size="sm" variant="outline" class="min-h-11" disabled={pluginPackages.busy} onclick={() => void pluginPackages.repairStopList()}>{PACKAGE_ACTION.repair_list}</Button>{/if}
+        </div>
+        {#if pluginPackages.error}<p class="text-destructive text-[12px]" role="alert">{pluginPackages.error}</p>{/if}
       {/if}
       {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
       <DetailsToggle controls="plugins-activity" label="Show activity" class="min-h-11" bind:open={activityOpen} />

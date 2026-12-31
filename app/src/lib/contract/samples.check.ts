@@ -338,6 +338,13 @@ interface Samples {
   relay_status_ask: T.RelayStatus;
   relay_answer: T.RelayStatus;
   relay_status_left: T.RelayStatus;
+  relay_slot: T.RelaySlot;
+  relay_slot_note: T.RelaySlot;
+  relay_slot_import: T.RelaySlot;
+  relay_slot_answer: T.RelaySlot;
+  relay_forget_saved: T.RelaySlot;
+  relay_check_address: T.RelayAddressNeed;
+  relay_confirm_address: T.RelayStatus;
   open_link_event: string;
   open_pending_link: T.OpenLink | null;
   open_pending_link_none: T.OpenLink | null;

@@ -129,6 +129,15 @@ impl PendingLinks {
             .map(|p| p.link)
     }
 
+    /// [`Self::take_at`], and it stays pending: the dialog can only say what is missing first.
+    #[cfg(feature = "relay-plugin")]
+    pub fn peek_at(&self, now: Instant) -> Option<String> {
+        self.lock()
+            .as_ref()
+            .filter(|p| now.saturating_duration_since(p.at) < PENDING_TTL)
+            .map(|p| p.link.clone())
+    }
+
     /// Forget the pending link (the user closed the dialog).
     pub fn dismiss(&self) {
         *self.lock() = None;
@@ -229,6 +238,12 @@ pub fn receive_at(host: &RelayHost, raw: &str, now: Instant) -> bool {
 pub fn take_pending(host: &RelayHost) -> Option<RelayPendingLink> {
     if !host.available() {
         return None;
+    }
+    #[cfg(feature = "relay-plugin")]
+    if host.missing_plugin().is_some() {
+        let link = host.links().peek_at(Instant::now())?;
+        let check = host.parse_link(&link);
+        return Some(RelayPendingLink { link, check });
     }
     let link = host.links().take_at(Instant::now())?;
     let check = host.parse_link(&link);

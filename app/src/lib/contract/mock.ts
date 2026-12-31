@@ -84,6 +84,7 @@ import lootData from './mock-loot.gen.json';
 import { fullActionList } from './mock-actions';
 import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, SEAT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo, type SeatDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
+import { relayPluginDemo, relayReviews, withRelayPackage } from './mock-relay-slot';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
@@ -1220,6 +1221,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // Without `relay=` (or with `&relay=off`) the relay plugin is off, as in a new install;
   // `&relay=on`: on, nothing set up.
   // `&relay=unavailable`: a build without the relay (no relay control anywhere).
+  // `&relayplugin=<state>`: the relay as a plugin to install (mock-relay-slot.ts RELAY_PLUGIN_STATES),
+  // beside any of the above once it is installed.
+  const relayPlugin = relayPluginDemo(params.get('relayplugin'));
   const relay = createRelayMock(
     { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
@@ -1227,6 +1231,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       log: (m) => addLog('info', null, null, m),
       telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
       changed: () => pluginsMock.changed(),
+      ...(relayPlugin ? { slot: { demo: relayPlugin, state: () => pluginsMock.relayPackage() } } : {}),
     },
   );
 
@@ -1260,7 +1265,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const settingsBackupMock = createSettingsBackupMock(SAMPLES, params.get('settingsbackup'), (c, m) => fail(c, m));
-  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+  const pluginsMock = createPluginsMock(relayPlugin ? withRelayPackage(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), relayPlugin) : pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+    ...(relayPlugin && SAMPLES.plugins_kept_data ? { relaySlot: { demo: relayPlugin, samples: { list: { api: '1', error: null, plugins: [] }, ...relayReviews(), kept: { items: [] } } } } : {}),
     packages:
       ownPlugins === 'packages' && SAMPLES.plugins_list_packages && SAMPLES.plugin_review && SAMPLES.plugin_review_update && SAMPLES.plugins_kept_data
         ? { list: SAMPLES.plugins_list_packages, review: SAMPLES.plugin_review, update: SAMPLES.plugin_review_update, kept: SAMPLES.plugins_kept_data, values: SAMPLES.plugin_values }
@@ -2366,7 +2372,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No system browser in the mock: the activity log records the click.
     open_link: ({ link }) => {
-      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs' };
+      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs', 'plugin-blocks': 'Stopped plugins', 'relay-releases': 'Telemetry relay versions' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },

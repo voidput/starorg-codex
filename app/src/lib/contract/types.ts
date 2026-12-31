@@ -2506,7 +2506,7 @@ export interface UpdateCheckRequest {
 
 /** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
  *  each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs';
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs' | 'plugin-blocks' | 'relay-releases';
 
 /** A StarOrg Lab page on one record; Rust builds the address (`LabRequest::url`). */
 export interface LabRequest {

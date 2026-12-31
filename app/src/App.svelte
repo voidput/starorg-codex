@@ -38,6 +38,9 @@
   import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
   import RelayWizard from '@/components/settings/RelayWizard.svelte';
   import RelayStartDialog from '@/components/settings/RelayStartDialog.svelte';
+  import PackageDialogs from '@/components/settings/plugins/PackageDialogs.svelte';
+  import RelaySlotDialogs from '@/components/telemetry/RelaySlotDialogs.svelte';
+  import RelaySlotNotice from '@/components/telemetry/RelaySlotNotice.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -63,6 +66,7 @@
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { relaySlot } from '@/lib/stores/relaySlot.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
   import GameOverlayScreen from '@/components/screens/GameOverlayScreen.svelte';
@@ -177,6 +181,8 @@
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  // Where the relay is a plugin to install: what 2.0 to 2.2 left on this PC, asked once each.
+  onMount(() => relaySlot.start());
   // "Reconnect to the last room?" after a start or the game's return: on the Live telemetry page
   // a notice, elsewhere a toast. Nothing joins a room before the user answers.
   onMount(() => relay.startAsk(() => app.screen === 'telemetry'));
@@ -228,6 +234,7 @@
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
+          <RelaySlotNotice />
           {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view'}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
             {#if app.screen === 'ships'}<FleetLinkWaiting />{/if}
@@ -325,6 +332,8 @@
     <RelayWizard />
     <RelayStartDialog />
   {/if}
+  {#if relaySlot.facts?.slot}<RelaySlotDialogs />{/if}
+  <PackageDialogs />
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>
 </Tooltip.Provider>

@@ -102,6 +102,8 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
     r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
     r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
     virpil::register(&mut r, link, devices);
+    // With the feature `relay-plugin` the id is a sandboxed plugin's slot.
+    #[cfg(not(feature = "relay-plugin"))]
     r.register_builtin(Arc::new(relay::RelayPlugin::new(
         link.clone(),
         crate::relay::RELAY_AVAILABLE,
@@ -349,24 +351,25 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 10);
+        // With `relay-plugin` the relay is a row of the sandbox's table, tested there.
+        let relay = usize::from(cfg!(not(feature = "relay-plugin")));
+        assert_eq!(r.len(), 9 + relay);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
-        assert_eq!(
-            order,
-            [
-                TELEMETRY_ID,
-                BRIDGE_ID,
-                MCP_ID,
-                crate::devices::VIRPIL_ID,
-                RELAY_ID,
-                JOYSTICKS_ID,
-                NAV_ID,
-                SETTINGS_BACKUP_ID,
-                DEVTOOLS_ID,
-                DUMPERS_ID
-            ]
-        );
+        let mut want = vec![
+            TELEMETRY_ID,
+            BRIDGE_ID,
+            MCP_ID,
+            crate::devices::VIRPIL_ID,
+            RELAY_ID,
+            JOYSTICKS_ID,
+            NAV_ID,
+            SETTINGS_BACKUP_ID,
+            DEVTOOLS_ID,
+            DUMPERS_ID,
+        ];
+        want.retain(|id| relay == 1 || *id != RELAY_ID);
+        assert_eq!(order, want);
     }
 
     /// Every built-in says which group of the Plugins list it is in; the app's own are first

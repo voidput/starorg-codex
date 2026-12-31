@@ -11,7 +11,7 @@ use starorg_plugin_api::wasm::{Action, Event, EventKind, Opaque, StopReason, Was
 use super::gate;
 use super::grants::{GrantError, Granted};
 use super::inbox::{Command, Control, EventSink, Inbox, Pushed, served};
-use super::service::{Cx, Outcome, Service, StopCause, Tally};
+use super::service::{Cx, Outcome, Service, StartProfile, StopCause, Tally};
 use super::status::{StatusBoard, StatusService};
 use super::timers::Timers;
 use super::totals::{Seat, Totals};
@@ -144,7 +144,7 @@ pub struct Runner {
     seat: Seat,
     granted: Arc<Granted>,
     guest: Box<dyn Guest>,
-    services: Vec<Box<dyn Service>>,
+    pub(super) services: Vec<Box<dyn Service>>,
     timers: Timers,
     clock: Arc<dyn Clock>,
     random: Box<dyn Fn() -> Option<String> + Send>,
@@ -208,6 +208,9 @@ impl Runner {
                 self.end_instance(StopCause::Regranted);
                 self.granted = Arc::new(granted);
             }
+            Some(Command::Restart(reason)) => {
+                self.say_goodbye(StopCause::Restarted(reason), reason);
+            }
             None => {}
         }
         let done = if self.instance.is_none() {
@@ -236,14 +239,27 @@ impl Runner {
         self.instance = Some(instance);
         self.tally.add(|c| c.starts += 1);
         let mut data = None;
+        let mut profile = None;
         self.each_service(|s, cx| {
             s.on_start(cx);
             data = data.or_else(|| s.start_data());
+            profile = profile.take().or_else(|| s.start_profile());
         });
+        let (mode, settings, secrets) = match profile {
+            Some(p) => {
+                let StartProfile {
+                    mode,
+                    settings,
+                    secrets,
+                } = p;
+                (Some(mode), settings, secrets)
+            }
+            None => (None, None, None),
+        };
         self.call(EventKind::Start {
-            mode: None,
-            settings: None,
-            secrets: None,
+            mode,
+            settings,
+            secrets,
             grants: self.granted.to_strings().into_iter().map(Opaque).collect(),
             data,
             random: Opaque(random),
@@ -422,11 +438,16 @@ impl Runner {
         self.seat.leave();
     }
 
-    /// The services close first, so nothing is open while the plugin gets its `stop`. What it
-    /// answers is not carried out.
     fn finish(&mut self, reason: StopReason) -> Ended {
+        self.say_goodbye(StopCause::Stopped(reason), reason);
+        Ended::Stopped(reason)
+    }
+
+    /// Ends the instance, if there is one. The services close first, so nothing is open while
+    /// the plugin gets its `stop`. What it answers is not carried out.
+    fn say_goodbye(&mut self, cause: StopCause, reason: StopReason) {
         if self.instance.is_some() {
-            self.close(StopCause::Stopped(reason));
+            self.close(cause);
             if let Ok(Ok(actions)) = self.deliver(EventKind::Stop { reason }) {
                 self.tally.add(|c| {
                     c.events += 1;
@@ -435,7 +456,6 @@ impl Runner {
             }
         }
         self.guest.end();
-        Ended::Stopped(reason)
     }
 }
 

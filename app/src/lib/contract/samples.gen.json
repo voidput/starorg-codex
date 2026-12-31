@@ -43925,6 +43925,156 @@
     "telemetry_on": false,
     "was_on": false
   },
+  "relay_check_address": {
+    "loopback": true,
+    "origin": "http://localhost:8787",
+    "private": false
+  },
+  "relay_confirm_address": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "signed_out"
+    ],
+    "door": "invite",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "leave_after_min": 10,
+      "member_name": null,
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
   "relay_dismiss_link": null,
   "relay_event": "relay",
   "relay_event_connected": {
@@ -43943,6 +44093,13 @@
       "retry_in_s": 8,
       "state": "unreachable"
     }
+  },
+  "relay_forget_saved": {
+    "import": null,
+    "left_in_keyring": true,
+    "note": false,
+    "saved_sign_in": true,
+    "slot": true
   },
   "relay_link_event": "relay-link",
   "relay_need_help": {
@@ -44910,6 +45067,37 @@
     },
     "telemetry_on": false,
     "was_on": false
+  },
+  "relay_slot": {
+    "import": null,
+    "left_in_keyring": false,
+    "note": false,
+    "saved_sign_in": false,
+    "slot": false
+  },
+  "relay_slot_answer": {
+    "import": null,
+    "left_in_keyring": false,
+    "note": false,
+    "saved_sign_in": true,
+    "slot": true
+  },
+  "relay_slot_import": {
+    "import": {
+      "relay": "relay.example.org",
+      "room": "alpha"
+    },
+    "left_in_keyring": false,
+    "note": false,
+    "saved_sign_in": true,
+    "slot": true
+  },
+  "relay_slot_note": {
+    "import": null,
+    "left_in_keyring": false,
+    "note": true,
+    "saved_sign_in": true,
+    "slot": true
   },
   "relay_status": {
     "address_error": null,

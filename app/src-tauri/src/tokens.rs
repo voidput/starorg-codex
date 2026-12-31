@@ -43,6 +43,9 @@ pub enum Slot {
     ObsWebSocket,
     /// The access token of one private patch repository ([`Slot::patch_repo`]).
     PatchRepo(u128),
+    /// A secret the app keeps for a sandboxed plugin ([`Slot::plugin_secret`]).
+    #[cfg(feature = "relay-plugin")]
+    PluginSecret(u128),
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -59,10 +62,25 @@ impl Slot {
         Self::PatchRepo(u128::from_str_radix(&hash[..32], 16).expect("32 hex digits"))
     }
 
+    /// The slot of one secret of a plugin: 128 bits of the SHA-256 over the plugin's id, the
+    /// secret's name and what it is for (an address, a room), so neither is read off a name.
+    #[cfg(feature = "relay-plugin")]
+    pub fn plugin_secret(parts: &[&str]) -> Self {
+        // Every part with its length: no two lists give the same text.
+        let mut text = String::from("plugin-secret");
+        for p in parts {
+            text.push_str(&format!("\n{}:{p}", p.len()));
+        }
+        let hash = starorg_core::fsutil::sha256_hex(text.as_bytes());
+        Self::PluginSecret(u128::from_str_radix(&hash[..32], 16).expect("32 hex digits"))
+    }
+
     /// File name stem: `production`, `dev`, `uex`.
     fn name(self) -> Cow<'static, str> {
         let fixed = match self {
             Self::PatchRepo(id) => return format!("patch-repo-{id:032x}").into(),
+            #[cfg(feature = "relay-plugin")]
+            Self::PluginSecret(id) => return format!("plugin-secret-{id:032x}").into(),
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
@@ -93,6 +111,18 @@ impl Slot {
             Self::LanMaster => "lan-master".into(),
             Self::ObsWebSocket => "obs-websocket".into(),
             Self::PatchRepo(_) => self.name().into_owned(),
+            #[cfg(feature = "relay-plugin")]
+            Self::PluginSecret(_) => self.name().into_owned(),
+        }
+    }
+
+    /// Never written to a file on Windows, where a folder's rights are the user's to change.
+    fn keyring_only_on_windows(self) -> bool {
+        match self {
+            Self::PatchRepo(_) => true,
+            #[cfg(feature = "relay-plugin")]
+            Self::PluginSecret(_) => true,
+            _ => false,
         }
     }
 }
@@ -413,7 +443,7 @@ impl TokenStore for KeyringOrFile {
                     .into(),
             );
         }
-        if self.windows && matches!(slot, Slot::PatchRepo(_)) {
+        if self.windows && slot.keyring_only_on_windows() {
             return Err(
                 "Windows Credential Manager did not take the access token, and on Windows it \
                  is not written to a file instead; nothing was saved"

@@ -4825,6 +4825,7 @@ dependencies = [
  "starorg-plugin-virpil",
  "starorg-plugin-wasm",
  "starorg-relay",
+ "starorg-share",
  "starorg-signals",
  "starorg-telemetry",
  "tauri",

@@ -107,6 +107,10 @@ test('nothing to show says why', () => {
   assert.match(emptyText('fleet', at('unsupported'), 0)!, /does not send/);
   assert.equal(emptyText('party', at('live'), 2), null);
   // Even if something came along.
+  // The relay is a plugin and is not installed: every part says so, the key too.
+  const none = { ...NO_TEAM, team: { ...at('live').team!, link: 'off' as const, members: [], help: { ready: false, left_s: null, place: null, system: null, why_off: 'no_plugin' as const } } };
+  for (const part of ['party', 'fleet', 'target', 'help', 'squad'] as const) assert.equal(emptyText(part, none, 0), 'Needs the Telemetry relay plugin');
+  assert.equal(helpKey(none.team).sub, 'Needs the Telemetry relay plugin');
   assert.equal(emptyText('party', { ...at('live'), state: 'device' }, 2), 'Not shown on this device');
   assert.equal(emptyText('party', { ...at('live'), state: 'absent' }, 2), 'Not in this version');
   assert.deepEqual([linkView(at('live'))!.word, linkView(at('lost'))!.word, linkView(NO_TEAM)!.word, linkView({ ...NO_TEAM, state: 'device' })], ['LIVE', 'LINK LOST', 'OFF', null]);

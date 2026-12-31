@@ -22,6 +22,8 @@ export const LINKS: Record<T.ExternalLink, { label: string; short: string; url: 
   uex: { label: 'UEX Corp', short: 'UEX', url: 'https://uexcorp.space', title: 'UEX Corp: sign in, then My Apps for a token (opens your browser)' },
   'store-updates': { label: 'Microsoft Store', short: 'Store', url: 'ms-windows-store://downloadsandupdates', title: 'Downloads and updates in the Microsoft Store app' },
   designs: { label: 'Community designs', short: 'Designs', url: DESIGNS_REPO_URL, title: 'Designs made by players, on GitHub (opens your browser)' },
+  'plugin-blocks': { label: 'Stopped plugins', short: 'Stopped', url: 'https://github.com/voidput/starorg-codex/blob/main/docs/plugin-blocks.md', title: 'What StarOrg stopped and why, on GitHub (opens your browser)' },
+  'relay-releases': { label: 'Telemetry relay versions', short: 'Versions', url: 'https://github.com/voidput/starorg-codex-relay/releases', title: 'The versions of the Telemetry relay plugin and their notes, on GitHub (opens your browser)' },
 };
 
 export async function openLink(link: T.ExternalLink): Promise<void> {

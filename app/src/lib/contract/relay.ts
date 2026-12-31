@@ -292,7 +292,7 @@ export interface RelayTeam {
 }
 
 /** Why Need help cannot call now (`HelpOff` in contract/relay.rs). */
-export type RelayHelpOff = 'not_sharing' | 'blocked' | 'not_connected' | 'sign_in' | 'replaced' | 'refused' | 'unsupported';
+export type RelayHelpOff = 'not_sharing' | 'blocked' | 'not_connected' | 'sign_in' | 'replaced' | 'refused' | 'unsupported' | 'no_plugin';
 
 /** Payload of `RELAY_EVENT`. */
 export interface RelayEvent {
@@ -326,8 +326,9 @@ export interface RelayJoinView {
   signed_in: boolean;
 }
 
-/** `not_available`: a build without the relay refuses every link. */
-export type RelayLinkRefusalReason = 'not_a_join_link' | 'unsupported_version' | 'missing' | 'duplicate' | 'bad_relay' | 'bad_room' | 'bad_invite' | 'not_available';
+/** `not_available`: a build without the relay refuses every link. `needs_plugin`: the Telemetry
+ *  relay plugin has to be installed first; `plugin_not_ready`: it is, but may not run now. */
+export type RelayLinkRefusalReason = 'not_a_join_link' | 'unsupported_version' | 'missing' | 'duplicate' | 'bad_relay' | 'bad_room' | 'bad_invite' | 'not_available' | 'needs_plugin' | 'plugin_not_ready';
 
 export interface RelayLinkRefusal {
   reason: RelayLinkRefusalReason;
@@ -347,6 +348,29 @@ export interface RelayPendingLink {
   check: RelayLinkCheck;
 }
 
+/** `relay_slot`: the relay as a plugin the user installs, and what 2.0 to 2.2 left on this PC. All false where the relay is built in or not there. */
+export interface RelaySlot {
+  slot: boolean;
+  /** Show the note that the relay is a plugin now. Once. */
+  note: boolean;
+  /** Ask "Use your saved relay settings?". Once. `relay` is the host. */
+  import: { relay: string; room: string } | null;
+  /** Offer "Remove saved relay sign-in"; nobody looked into the keyring. */
+  saved_sign_in: boolean;
+  /** The sign-in of 2.0 to 2.2 could not be removed from the keyring. */
+  left_in_keyring: boolean;
+}
+
+/** `use_saved` takes the settings and the sign-in over, never sharing or See my team; `forget_address` only after an uninstall. */
+export type RelaySlotAnswer = 'note_seen' | 'use_saved' | 'start_fresh' | 'forget_address';
+
+/** The saved relay is on the user's own network (`private`) or on this PC (`loopback`), and they have not allowed that yet. */
+export interface RelayAddressNeed {
+  origin: string;
+  private: boolean;
+  loopback: boolean;
+}
+
 export interface RelayCommandMap {
   relay_status: [Record<string, never>, RelayStatus];
   set_relay_settings: [{ req: RelaySettingsRequest }, RelayStatus];
@@ -362,6 +386,11 @@ export interface RelayCommandMap {
   relay_team: [Record<string, never>, RelayTeam];
   relay_need_help: [{ req: { on: boolean } }, RelayTeam];
   relay_answer: [{ req: { answer: RelayAnswer } }, RelayStatus];
+  relay_slot: [Record<string, never>, RelaySlot];
+  relay_slot_answer: [{ req: { answer: RelaySlotAnswer } }, RelaySlot];
+  relay_forget_saved: [Record<string, never>, RelaySlot];
+  relay_check_address: [Record<string, never>, RelayAddressNeed];
+  relay_confirm_address: [{ req: RelayAddressNeed }, RelayStatus];
 }
 
 /** Same order as `RELAY_COMMAND_NAMES` in contract/relay.rs (a Rust test compares them). */
@@ -380,6 +409,11 @@ export const RELAY_COMMANDS = [
   'relay_team',
   'relay_need_help',
   'relay_answer',
+  'relay_slot',
+  'relay_slot_answer',
+  'relay_forget_saved',
+  'relay_check_address',
+  'relay_confirm_address',
 ] as const satisfies readonly (keyof RelayCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -410,4 +444,16 @@ export const relayApi = {
   needHelp: (on: boolean) => call('relay_need_help', { req: { on } }),
   /** The answer to the reconnect question (Reconnect, Not now, Dismiss, Try again), or Stay connected. */
   answer: (answer: RelayAnswer) => call('relay_answer', { req: { answer } }),
+};
+
+/** Where the relay is a plugin to install (contract/relay_slot.rs). Apart from [`relayApi`], which the cockpit windows load. */
+export const relaySlotApi = {
+  slot: () => call('relay_slot', none),
+  answerSlot: (answer: RelaySlotAnswer) => call('relay_slot_answer', { req: { answer } }),
+  /** "Remove saved relay sign-in": needs no plugin, ends sharing. */
+  forgetSaved: () => call('relay_forget_saved', none),
+  /** Looks the saved relay's name up; connects to nothing. */
+  checkAddress: () => call('relay_check_address', none),
+  /** Only after the user allowed exactly what `checkAddress` named. */
+  confirmAddress: (need: RelayAddressNeed) => call('relay_confirm_address', { req: need }),
 };

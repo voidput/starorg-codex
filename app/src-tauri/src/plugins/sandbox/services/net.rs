@@ -78,7 +78,7 @@ fn hosts(granted: &Granted) -> Vec<NamedHost> {
         .collect()
 }
 
-fn failed(id: u32, e: PostFailure) -> EventKind {
+pub(in super::super) fn failed(id: u32, e: PostFailure) -> EventKind {
     use HttpFailClass as C;
     let class = match e {
         PostFailure::Refused => C::Refused,

@@ -436,6 +436,7 @@ export function emptyText(part: TeamPart, f: TeamFeed, n: number, o: SquadOpts =
   if (f.state === 'absent') return 'Not in this version';
   if (f.state === 'device') return 'Not shown on this device';
   if (n > 0) return null;
+  if (f.team?.help?.why_off === 'no_plugin') return HELP_OFF.no_plugin;
   const l = f.team?.link ?? 'off';
   if (l === 'unsupported') return 'This relay does not send teammates to an app that shares';
   if (l === 'connecting') return 'Connecting to your room';
@@ -476,6 +477,7 @@ export const HELP_OFF: Readonly<Record<RelayHelpOff, string>> = {
   replaced: 'Another connection with your account took over',
   refused: 'The relay refused the connection',
   unsupported: 'This relay does not carry calls for help',
+  no_plugin: 'Needs the Telemetry relay plugin',
 };
 
 /** The key of the help part: its face, and what a press does. */

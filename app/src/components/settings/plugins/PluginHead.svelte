@@ -9,17 +9,24 @@
   import { Switch } from '@/components/ui/switch';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { PluginInfo } from '@/lib/contract/plugins';
+  import PackageState from './PackageState.svelte';
   import RelayPluginRow from '@/components/settings/RelayPluginRow.svelte';
   import { DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, SESSION_ONLY_TEXT, chipOf, missingProvider, pluginAnchor, stateLine } from '@/lib/plugins';
+  import { NOT_INSTALLED, packageReady, packageView, wantsInstall } from '@/lib/pluginpackage';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
   import { cn } from '@/lib/utils';
 
   let { p, page = false }: { p: PluginInfo; /** On its own page: no link to that page. */ page?: boolean } = $props();
 
   const gone = $derived(p.state.state === 'unavailable');
-  const on = $derived(p.enabled && !gone);
+  /** A package that is not there, stopped or held: nothing of it runs, whatever the switch says. */
+  const ready = $derived(packageReady(p));
+  const install = $derived(!gone && wantsInstall(p));
+  const held = $derived(p.package && !gone ? packageView(p.package, plugins.list?.packages).chip : null);
+  const on = $derived(p.enabled && !gone && ready);
   const needs = $derived(gone ? null : missingProvider(p, plugins.rows));
   const chip = $derived(chipOf(p));
   const line = $derived(plugins.list ? stateLine(p, plugins.list) : null);
@@ -27,13 +34,19 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+  {#if install}
+    <span class="flex min-h-11 items-center font-medium">{p.name}</span>
+  {:else}
   <label class={cn('flex min-h-11 items-center gap-2.5', needs && 'opacity-65')} for={id}>
-    <Switch {id} bind:checked={() => p.enabled || (pluginSwitch.mcpAsk && p.id === MCP_PLUGIN) || (pluginSwitch.devAsk && p.id === DEVTOOLS_PLUGIN), (v) => void pluginSwitch.set(p, v)} disabled={gone || pluginSwitch.busy.has(p.id)} aria-describedby="{id}-about" />
+    <Switch {id} bind:checked={() => p.enabled || (pluginSwitch.mcpAsk && p.id === MCP_PLUGIN) || (pluginSwitch.devAsk && p.id === DEVTOOLS_PLUGIN), (v) => void pluginSwitch.set(p, v)} disabled={gone || (!ready && !p.enabled) || pluginSwitch.busy.has(p.id)} aria-describedby="{id}-about" />
     <span class="font-medium">{p.name}</span>
   </label>
+  {/if}
   {#if p.experimental}<span class="text-muted-foreground rounded border px-1.5 text-[11px]">Experimental</span>{/if}
   {#if on && !needs}<ToneBadge tone={chip.tone} label={chip.label} class="ml-auto" />{/if}
-  {#if !page && on}<Button size="sm" variant="link" class={cn('px-0 pointer-coarse:min-h-11', needs && 'ml-auto')} aria-label="Settings of {p.name}" onclick={() => void revealSetting('addons', pluginAnchor(p.id))}>Settings <ArrowRight aria-hidden="true" /></Button>{/if}
+  {#if held}<ToneBadge tone={held.tone} label={held.label} class="ml-auto" />{:else if install}<span class="text-muted-foreground ml-auto text-[12px]">{NOT_INSTALLED}</span>{/if}
+  {#if install && p.package?.state === 'not_installed'}<Button {id} size="sm" class="min-h-11" disabled={pluginPackages.busy} aria-label="Install {p.name}" aria-describedby="{id}-about" onclick={() => void pluginPackages.start(p.id)}>Install</Button>{/if}
+  {#if !page && (on || p.package?.installed)}<Button size="sm" variant="link" class={cn('px-0 pointer-coarse:min-h-11', (needs || !on) && !held && 'ml-auto')} aria-label="Settings of {p.name}" onclick={() => void revealSetting('addons', pluginAnchor(p.id))}>Settings <ArrowRight aria-hidden="true" /></Button>{/if}
 </div>
 <div id="{id}-about" class="grid gap-0.5 text-[12px]">
   <p class="text-muted-foreground">{p.description}</p>
@@ -45,7 +58,8 @@
     {#if p.session_only}<p class="text-muted-foreground">{SESSION_ONLY_TEXT}</p>{/if}
   {/if}
 </div>
-{#if p.id === RELAY_PLUGIN && !gone && !p.enabled}
+{#if p.package && !gone}<PackageState {p} brief={!page} />{/if}
+{#if p.id === RELAY_PLUGIN && !gone && !p.enabled && !p.package}
   <!-- Off, it has one thing to say: that sharing was on before an update. -->
   <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden busy={pluginSwitch.busy.has(p.id)} />
 {/if}

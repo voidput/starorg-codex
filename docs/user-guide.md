@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # User guide
@@ -2554,6 +2554,20 @@ game running? The time counts from your click.
 The three parts are closed, each with a line that says what is set; the first one that still needs
 something is open.
 
+**Where the relay is a plugin you install** (planned for 2.3; up to 2.2 it is part of the app), all
+of the above stays the same, and:
+
+- **Install** it first under **Settings > Add-ons > Plugins**. The app keeps your choices, the
+  connection and the sign-in; the plugin gets only the data you share, only while you share it.
+- An update, removing it, or a version that StarOrg stopped ends sharing and See my team.
+  Turning the plugin off ends sharing. The app does not ask to reconnect after that: click
+  **Start sharing** again. If the app cannot save that sharing ended, it does not install the update.
+- If the plugin is off or cannot run when the app starts, the app forgets the room it would have
+  reconnected to.
+- **Remove** always deletes the relay sign-in and the room password from this PC, also with "Keep
+  what it saved". The address and room stay unless you tick **Also forget the relay address and
+  room**.
+
 #### Set up the relay
 
 You need a relay your team runs, a room on it and its password (or a join link), and a Discord
@@ -2599,6 +2613,9 @@ is missing. **Back** keeps what you typed. Closing the wizard part way keeps wha
 turns nothing on. After the last step it shows the live status (connecting, sharing, or what
 still stops it). Everything stays editable in the section itself.
 
+Where the relay is a plugin you install there is no step-by-step setup: the page opens at the first
+part that is missing.
+
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
 oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
@@ -2616,7 +2633,8 @@ A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog
 relay's host and room; **Use this relay** saves the address, room and invite and opens the setup
 at what is still missing. It never turns on
 Live telemetry, sharing or a group, and never signs you in: you still do each yourself. If the
-Telemetry relay plugin is off, the dialog says that accepting turns it on too. If
+Telemetry relay plugin is off, the dialog says that accepting turns it on too; it then connects
+to nothing until you start sharing or See my team. If
 sharing is on and the link names another relay or room, accepting it turns sharing off (the
 dialog says so first): turn it on again to share in the new room.
 ([privacy](privacy.md#telemetry-relay-off-by-default))

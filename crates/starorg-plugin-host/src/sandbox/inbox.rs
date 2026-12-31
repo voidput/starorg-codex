@@ -23,6 +23,8 @@ pub const MAX_QUEUED_BYTES: usize = 8 << 20;
 pub(crate) enum Command {
     Stop(StopReason),
     Regrant(Granted),
+    /// A fresh instance with the same grants; the old one is told why.
+    Restart(StopReason),
 }
 
 #[derive(Default)]
@@ -406,6 +408,19 @@ impl Control {
             }
         });
         Ok(())
+    }
+
+    /// A fresh instance with the same grants: from now on nothing of the running one is carried
+    /// out and what is queued for it is dropped. It gets a `stop` with `reason` once its
+    /// services are closed; a running call ends by itself first, within its deadline. A command
+    /// that waits already ends the instance too, so it stands.
+    pub fn restart(&self, reason: StopReason) {
+        self.inbox.change(|s| {
+            s.close();
+            if s.command.is_none() {
+                s.command = Some(Command::Restart(reason));
+            }
+        });
     }
 
     /// After [`Control::stop`]: ends a running call at the engine's next look at its stop flag.

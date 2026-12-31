@@ -46,7 +46,7 @@ pub use runner::{
     Answered, Clock, Ended, Failure, Fault, Guest, Interrupt, Runner, RunnerParts, Step,
     SystemClock, run,
 };
-pub use service::{Counts, Cx, Outcome, Service, StopCause};
+pub use service::{Counts, Cx, Outcome, Service, StartProfile, StopCause};
 pub use status::{STATUS_PER_SECOND, StatusBoard};
 pub use totals::{MAX_TOTAL_WORK, TOTAL_WINDOW, Totals};
 

@@ -187,6 +187,8 @@ const BY_ITSELF = new Set(['connecting', 'waiting_for_game', 'in_lobby']);
 
 export function pluginMark(p: PluginInfo, rows: readonly PluginInfo[]): PluginMark {
   if (p.state.state === 'unavailable') return { mark: 'off', words: 'not in this version' };
+  if (p.package && !p.package.installed) return { mark: 'off', words: 'not installed' };
+  if (p.package && !['ready', 'changing'].includes(p.package.state)) return { mark: 'attention', words: 'needs attention' };
   if (!p.enabled) return { mark: 'off', words: 'off' };
   const needs = missingProvider(p, rows);
   if (needs) return { mark: 'off', words: `on, but needs ${needs.name}` };
@@ -197,7 +199,8 @@ export function pluginMark(p: PluginInfo, rows: readonly PluginInfo[]): PluginMa
 
 /** "3 of 5 plugins on" */
 export function pluginsSummary(rows: readonly PluginInfo[]): string {
-  const here = rows.filter((p) => p.state.state !== 'unavailable');
+  // One that is not installed is not there to be on.
+  const here = rows.filter((p) => p.state.state !== 'unavailable' && (!p.package || p.package.installed));
   return `${here.filter((p) => p.enabled).length} of ${here.length} plugins on`;
 }
 

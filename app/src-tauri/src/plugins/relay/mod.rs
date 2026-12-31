@@ -151,6 +151,19 @@ pub fn readiness_of(f: &RelayFacts) -> Readiness {
     blocked("starting", format!("about to connect to {host}"))
 }
 
+/// What the relay does now, while the row reads as running.
+pub fn activity_of(f: &RelayFacts) -> String {
+    let host = f.host.as_deref().unwrap_or("the relay");
+    match f.mode {
+        Some(Mode::View) => format!("Seeing your team at {host}. Nothing is sent"),
+        _ if !f.settings.enabled => "Not sharing. Nothing is sent".into(),
+        Some(Mode::PublishReceive) => {
+            format!("Sharing with {host}: {}. Seeing your team", f.sends)
+        }
+        _ => format!("Sharing with {host}: {}", f.sends),
+    }
+}
+
 impl Plugin for RelayPlugin {
     fn manifest(&self) -> &'static str {
         RELAY_MANIFEST
@@ -200,16 +213,7 @@ impl Plugin for RelayPlugin {
     fn stop(&self, _why: StopReason) {}
 
     fn activity(&self) -> Option<String> {
-        let f = self.facts()?;
-        let host = f.host.as_deref().unwrap_or("the relay");
-        Some(match f.mode {
-            Some(Mode::View) => format!("Seeing your team at {host}. Nothing is sent"),
-            _ if !f.settings.enabled => "Not sharing. Nothing is sent".into(),
-            Some(Mode::PublishReceive) => {
-                format!("Sharing with {host}: {}. Seeing your team", f.sends)
-            }
-            _ => format!("Sharing with {host}: {}", f.sends),
-        })
+        self.facts().map(|f| activity_of(&f))
     }
 
     fn setup(&self) -> Option<SetupTarget> {

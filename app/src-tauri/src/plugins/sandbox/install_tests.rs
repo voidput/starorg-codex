@@ -20,6 +20,10 @@ use crate::contract::plugins::*;
 use crate::contract::real::{DialogSlot, Dialogs, FileFilter};
 use crate::contract::types::ErrorCode;
 
+#[cfg(feature = "relay-plugin")]
+#[path = "relay/slot_tests.rs"]
+mod relay_slot;
+
 const LIGHTS: &str = "com.example.lights";
 /// Stands for anything a plugin saved.
 const MARKER: &str = "made-up-saved-value";
@@ -87,8 +91,20 @@ impl PluginBackend for App {
 }
 
 fn app(slots: &'static [SlotDef], data: &Path) -> App {
+    app_with(slots, data, Vec::new())
+}
+
+/// [`app`] with built-ins before the slots.
+fn app_with(
+    slots: &'static [SlotDef],
+    data: &Path,
+    built_ins: Vec<Arc<dyn starorg_plugin_api::Plugin>>,
+) -> App {
     let options = Arc::new(MemOptions::default());
     let mut r = app_registry();
+    for p in built_ins {
+        r.register_builtin(p);
+    }
     let link = BackendLink::default();
     let slots = super::super::register(
         &mut r,
@@ -170,7 +186,11 @@ fn now() -> u64 {
 
 /// The official list as a read with a valid statement left it: these packages, these blocks.
 fn list(data: &Path, packages: &[(&str, &[u8])], blocks: &[BlockEntry]) {
-    let id = IndexId::parse(ID).unwrap();
+    list_of(ID, data, packages, blocks);
+}
+
+fn list_of(id: &str, data: &Path, packages: &[(&str, &[u8])], blocks: &[BlockEntry]) {
+    let id = IndexId::parse(id).unwrap();
     let entry = |(version, bytes): &(&str, &[u8])| IndexEntry {
         version: IndexVersion::parse(version).unwrap(),
         sha256: hex(&starorg_plugin_host::package::sha256(bytes)),

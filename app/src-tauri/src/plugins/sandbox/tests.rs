@@ -92,6 +92,24 @@ fn updater_key() -> String {
 
 #[test]
 fn slot_table_fits_the_totals() {
+    assert_eq!(check_charges(SANDBOX_SLOTS), Ok(()));
+    // The relay's row has no key yet (`local-package` brings one of this PC): nothing can be installed for it, and the table is not
+    // one to release.
+    #[cfg(feature = "relay-plugin")]
+    {
+        #[cfg(not(feature = "local-package"))]
+        assert_eq!(
+            check_table(SANDBOX_SLOTS, &updater_key()),
+            Err((0, "a key"))
+        );
+        assert_eq!(SANDBOX_SLOTS[0].charge(), 180 << 20);
+        let with_key = SlotDef {
+            keys: TEST_SLOTS[0].keys,
+            ..SANDBOX_SLOTS[0]
+        };
+        assert_eq!(check_table(&[with_key], &updater_key()), Ok(()));
+    }
+    #[cfg(not(feature = "relay-plugin"))]
     assert_eq!(check_table(SANDBOX_SLOTS, &updater_key()), Ok(()));
     assert_eq!(check_table(TEST_SLOTS, TEST_UPDATER_KEY), Ok(()));
     assert_eq!((MAX_SLOTS, MAX_CHARGES), (8, 256 << 20));
@@ -321,7 +339,14 @@ fn no_key_in_two_rows() {
     );
 }
 
-/// The ten built-ins and one entry per row, in the row's order, whatever the table holds.
+/// How many plugins are compiled in: the relay is a row of the table instead with its feature.
+const BUILT_INS: usize = if cfg!(feature = "relay-plugin") {
+    9
+} else {
+    10
+};
+
+/// The built-ins and one entry per row, in the row's order, whatever the table holds.
 #[test]
 fn every_row_is_registered_after_the_built_ins() {
     let link = BackendLink::default();
@@ -332,14 +357,17 @@ fn every_row_is_registered_after_the_built_ins() {
     for slots in [SANDBOX_SLOTS, TEST_SLOTS] {
         let mut r = builtin_registry(&link, &devices);
         super::register(&mut r, slots, None, None, &link);
-        assert_eq!(r.len(), 10 + slots.len());
+        assert_eq!(r.len(), BUILT_INS + slots.len());
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<_> = sealed.order().iter().map(|i| i.to_string()).collect();
         let rows: Vec<_> = slots.iter().map(|s| s.id.to_string()).collect();
-        assert_eq!(order[10..], rows);
+        assert_eq!(order[BUILT_INS..], rows);
     }
     let rt = PluginRuntime::builtins(Bus::new(), &devices, None, None);
-    assert_eq!(rt.host().list().plugins.len(), 10 + SANDBOX_SLOTS.len());
+    assert_eq!(
+        rt.host().list().plugins.len(),
+        BUILT_INS + SANDBOX_SLOTS.len()
+    );
 }
 
 // --- Guests ----------------------------------------------------------------------------------

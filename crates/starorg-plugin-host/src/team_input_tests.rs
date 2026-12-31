@@ -197,6 +197,11 @@ fn stuffed_team() {
     }
     let mut v = base();
     v["count"] = json!(2);
+    assert_eq!(rebuild(&input(v.clone())), Err(Refused::Count));
+    // Who just left is a row and not in the count.
+    v["members"][2]["row"] = json!("left");
+    assert_eq!(rebuild(&input(v.clone())).unwrap().team.count, 2);
+    v["count"] = json!(1);
     assert_eq!(rebuild(&input(v)), Err(Refused::Count));
 
     // A 1 MB name: too large to parse, and too large when built directly; over 32 bytes it

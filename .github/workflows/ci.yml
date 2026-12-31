@@ -104,6 +104,14 @@ jobs:
           cargo clippy --locked --all-targets -p starorg-codex-app --features sandbox -- -D warnings
           cargo clippy --locked -p starorg-codex-app --features sandbox,store -- -D warnings
           cargo test --locked -p starorg-codex-app --lib --features sandbox -- plugins
+      # The telemetry relay as a sandboxed plugin (spec relay-plugin.md) in place of the built-in
+      # one: the two exclude each other, so without the default features.
+      - name: Relay plugin feature
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: |
+          cargo clippy --locked --all-targets -p starorg-codex-app --no-default-features --features lan,overlay,relay-plugin -- -D warnings
+          cargo clippy --locked -p starorg-codex-app --no-default-features --features lan,overlay,relay-plugin,store -- -D warnings
+          cargo test --locked -p starorg-codex-app --no-default-features --features lan,overlay,relay-plugin
 
   deny:
     runs-on: ubuntu-latest

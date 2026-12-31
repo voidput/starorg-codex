@@ -62,8 +62,8 @@ impl Config {
         }
     }
 
-    /// Write `config.toml` with every table but `[patch_repos]`, `[relay]` and `[mcp]`, which are
-    /// kept as they are on disk: they change only through
+    /// Write `config.toml` with every table but `[patch_repos]`, `[relay]`, `[relay_plugin]`
+    /// ([`crate::relay_plugin`]) and `[mcp]`, which are kept as they are on disk: they change only through
     /// [`update_config`](crate::source::patch_repo::update_config), [`update_relay_prefs`] and
     /// [`update_mcp_design_drafts`], so a copy loaded before someone added or switched a repo,
     /// stopped sharing with the relay, or turned an assistant's drafts off, cannot undo that.
@@ -80,7 +80,7 @@ impl Config {
             }
             if let Ok(disk) = disk {
                 out.patch_repos = disk.patch_repos;
-                for key in [RELAY, MCP] {
+                for key in [RELAY, MCP, crate::relay_plugin::RELAY_PLUGIN] {
                     match disk.extra.get(key) {
                         Some(r) => {
                             out.extra.insert(key.into(), r.clone());

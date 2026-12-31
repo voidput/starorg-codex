@@ -845,10 +845,14 @@ impl RealBackend {
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
             Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
+        let relay_tokens = cfg.ctx.dirs.config.join("starorg-tokens");
+        #[cfg(not(feature = "relay-plugin"))]
         let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
             cfg.ctx.dirs.clone(),
-            cfg.ctx.dirs.config.join("starorg-tokens"),
+            relay_tokens,
         ));
+        #[cfg(feature = "relay-plugin")]
+        let relay = crate::plugins::sandbox::relay::host(&cfg.ctx.dirs, relay_tokens);
         telemetry.set_relay_tap(relay.tap());
         // LAN view (crate::lan): the device list beside config.toml, the one secret in the
         // keyring. Neither is read in a build without LAN view.

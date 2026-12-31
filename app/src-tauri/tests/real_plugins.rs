@@ -155,21 +155,24 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
     assert_eq!(l.api, "1");
     assert_eq!(l.error, None);
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "tools.starorg.telemetry",
-            "tools.starorg.bridge",
-            "tools.starorg.mcp",
-            "tools.starorg.virpil",
-            "tools.starorg.relay",
-            "tools.starorg.joysticks",
-            "tools.starorg.nav",
-            "tools.starorg.settingsbackup",
-            "tools.starorg.devtools",
-            "tools.starorg.dumpers"
-        ]
-    );
+    let mut want = vec![
+        "tools.starorg.telemetry",
+        "tools.starorg.bridge",
+        "tools.starorg.mcp",
+        "tools.starorg.virpil",
+        "tools.starorg.relay",
+        "tools.starorg.joysticks",
+        "tools.starorg.nav",
+        "tools.starorg.settingsbackup",
+        "tools.starorg.devtools",
+        "tools.starorg.dumpers",
+    ];
+    // With `relay-plugin` it is a slot, after the built-ins.
+    if cfg!(feature = "relay-plugin") {
+        want.retain(|id| *id != "tools.starorg.relay");
+        want.push("tools.starorg.relay");
+    }
+    assert_eq!(ids, want);
     // Nothing on in a new config: no grant, nothing started.
     assert!(l.plugins.iter().all(|p| !p.enabled && p.grants.is_empty()));
     assert!(f.backend.plugins_audit().unwrap().entries.is_empty());

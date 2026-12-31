@@ -10,8 +10,8 @@ use starorg_core::source::plugin_index::{
     StateError, VersionRange,
 };
 use starorg_plugin_api::wasm::{
-    Action, Event, EventKind, HttpFailClass, LogItem, LogLevel, Opaque, StatusState, StopReason,
-    StoreFailClass, WasmError, parse_answer,
+    Action, Event, EventKind, HttpFailClass, LogItem, LogLevel, Mode, Opaque, StatusState,
+    StopReason, StoreFailClass, WasmError, parse_answer,
 };
 use starorg_plugin_api::{Manifest, PluginId, Readiness};
 
@@ -1116,6 +1116,84 @@ fn a_stop_closes_the_services_then_tells_the_plugin() {
     s.control.stop(StopReason::Blocked);
     assert_eq!(s.settle(), Step::Ended(Ended::Stopped(StopReason::Blocked)));
     assert!(s.seen().is_empty() && lock(&s.log).is_empty());
+}
+
+/// A restart: the queue goes, the services close, the plugin is told why, and a fresh instance
+/// of the same grants gets the profile of now.
+#[test]
+fn a_restart_tells_the_old_instance_and_starts_a_fresh_one() {
+    struct Relay(Arc<Mutex<Mode>>, Arc<Mutex<Vec<StopCause>>>);
+    impl Service for Relay {
+        fn name(&self) -> &'static str {
+            "relay"
+        }
+        fn grants(&self) -> &'static [&'static str] {
+            &["user_origin", "shared"]
+        }
+        fn start_profile(&self) -> Option<StartProfile> {
+            Some(StartProfile {
+                mode: *lock(&self.0),
+                settings: None,
+                secrets: None,
+            })
+        }
+        fn on_action(&mut self, _: &Action, _: &mut Cx<'_>) -> Outcome {
+            Outcome::NotMine
+        }
+        fn on_stop(&mut self, cause: StopCause) {
+            lock(&self.1).push(cause);
+        }
+    }
+    let clock = TestClock::new();
+    let modes: Arc<Mutex<Vec<Option<Mode>>>> = Arc::default();
+    let got = modes.clone();
+    let mut s = setup(&clock, &Totals::new(), with_socket(), move |e| {
+        if let EventKind::Start { mode, .. } = &e.kind {
+            lock(&got).push(*mode);
+        }
+        Ok(actions(r#"[{"t":"ws_close"}]"#))
+    });
+    let mode = Arc::new(Mutex::new(Mode::Publish));
+    let causes = Arc::new(Mutex::new(Vec::new()));
+    s.runner
+        .services
+        .push(Box::new(Relay(mode.clone(), causes.clone())));
+    s.settle();
+    let old = s.sink();
+    old.push(text(1));
+    *lock(&mode) = Mode::Idle;
+    s.control.restart(StopReason::GroupOff);
+    assert_eq!(old.push(text(1)), Pushed::Over);
+    // The first reason stands; a stop takes its place, and it never takes a stop's.
+    s.control.restart(StopReason::TryAgain);
+    s.settle();
+    assert_eq!(*lock(&modes), [Some(Mode::Publish), Some(Mode::Idle)]);
+    assert_eq!(s.seen()[1], "stop GroupOff");
+    assert_eq!(s.seen().len(), 3);
+    assert_eq!(*lock(&causes), [StopCause::Restarted(StopReason::GroupOff)]);
+    // What the old one answered to its `stop` was not carried out.
+    let closes = lock(&s.log).iter().filter(|l| *l == "ws_close").count();
+    assert_eq!((closes, s.control.counts().late_actions), (2, 1));
+
+    s.control.restart(StopReason::TryAgain);
+    s.control.stop(StopReason::SwitchedOff);
+    s.control.restart(StopReason::TryAgain);
+    assert_eq!(
+        s.settle(),
+        Step::Ended(Ended::Stopped(StopReason::SwitchedOff))
+    );
+    assert_eq!(s.seen()[3..], ["stop SwitchedOff"]);
+}
+
+/// Before the first instance and after a hang, a restart is one fresh start and no more.
+#[test]
+fn a_restart_without_an_instance_is_one_start() {
+    let clock = TestClock::new();
+    let mut s = setup(&clock, &Totals::new(), with_socket(), quiet);
+    s.control.restart(StopReason::ModeChange);
+    s.settle();
+    assert_eq!(s.seen(), ["start shared:frame user_origin:ws"]);
+    assert_eq!(*lock(&s.log), ["start"]);
 }
 
 /// A stop that comes while actions are being carried out counts from the next action on.

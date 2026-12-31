@@ -1,5 +1,7 @@
 //! A slot as a plugin of the host: its switch, may its package run, and the thread it runs on.
 
+#[cfg(feature = "relay-plugin")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -53,6 +55,9 @@ pub struct SlotPlugin {
     options: Option<Arc<dyn OptionStore>>,
     services: Arc<Services>,
     running: Mutex<Option<Arc<Running>>>,
+    /// It failed since its last start ([`Self::sync_relay`]).
+    #[cfg(feature = "relay-plugin")]
+    failed: Arc<AtomicBool>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -76,6 +81,25 @@ impl SlotPlugin {
             options,
             services,
             running: Mutex::default(),
+            #[cfg(feature = "relay-plugin")]
+            failed: Arc::default(),
+        }
+    }
+
+    /// The relay host this slot's plugin works for; `None` for every other plugin.
+    #[cfg(feature = "relay-plugin")]
+    pub fn relay(&self) -> Option<crate::relay::RelayHost> {
+        super::relay::of(self.slot, self.services.app())
+    }
+
+    /// Tells the relay host whether it may work: nothing of it does while the package may not
+    /// run, the switch is off or the plugin failed.
+    #[cfg(feature = "relay-plugin")]
+    fn sync_relay(&self, on: bool) {
+        if let Some(relay) = self.relay() {
+            let state = self.state();
+            let open = on && state == PackageState::Ready && !self.failed.load(Ordering::SeqCst);
+            relay.set_gate(state, open);
         }
     }
 
@@ -105,42 +129,8 @@ impl SlotPlugin {
     pub fn control(&self) -> Option<Control> {
         lock(&self.running).as_ref().map(|r| r.control.clone())
     }
-}
 
-impl Plugin for SlotPlugin {
-    fn manifest(&self) -> &'static str {
-        self.slot.stub
-    }
-
-    fn availability(&self) -> Availability {
-        if super::in_this_flavour() {
-            Availability::Available
-        } else {
-            Availability::Unavailable(Unavailable::StoreBuild)
-        }
-    }
-
-    fn enabled(&self) -> bool {
-        self.options
-            .as_ref()
-            .and_then(|o| o.get(self.slot.id, SWITCH))
-            .unwrap_or(false)
-    }
-
-    fn set_enabled(&self, on: bool) -> Result<SwitchOutcome, PluginError> {
-        self.options
-            .as_ref()
-            .ok_or_else(|| PluginError::new("this app keeps no plugin switches"))?
-            .set(self.slot.id, SWITCH, on)
-            .map_err(PluginError::new)?;
-        Ok(SwitchOutcome::Done)
-    }
-
-    fn readiness(&self) -> Readiness {
-        self.state().readiness(None)
-    }
-
-    fn start(&self, ctx: PluginCtx) -> Result<(), PluginError> {
+    fn start_now(&self, ctx: PluginCtx) -> Result<(), PluginError> {
         let mut running = lock(&self.running);
         if running.as_ref().is_some_and(|r| !r.is_over(Duration::ZERO)) {
             return Err(PluginError::new("the plugin is still stopping"));
@@ -198,12 +188,22 @@ impl Plugin for SlotPlugin {
             }
         };
         let audit = ctx.clone();
+        #[cfg_attr(not(feature = "relay-plugin"), allow(unused_mut))]
+        let mut services = self.services.for_slot(self.slot, start);
+        #[cfg(feature = "relay-plugin")]
+        let relay = self.relay();
+        #[cfg(feature = "relay-plugin")]
+        if let Some(link) = relay.as_ref().and_then(|r| r.slot()) {
+            services.push(Box::new(super::relay::service::RelayService::new(
+                link.clone(),
+            )));
+        }
         let (runner, control) = Runner::new(RunnerParts {
             rank: self.rank,
             totals: self.totals.clone(),
             granted,
             guest: Box::new(EngineGuest::new(Box::new(load))),
-            services: self.services.for_slot(self.slot, start),
+            services,
             status: status.clone(),
             clock: Arc::new(SystemClock),
             random: Box::new(random),
@@ -212,14 +212,32 @@ impl Plugin for SlotPlugin {
         })
         .map_err(refused)?;
 
+        #[cfg(feature = "relay-plugin")]
+        let attached = relay
+            .as_ref()
+            .and_then(|r| r.slot())
+            .map(|l| (l.clone(), l.attach(control.clone(), status.clone())));
+        #[cfg(feature = "relay-plugin")]
+        let failed_now = self.failed.clone();
         let (tx, done) = channel::<()>();
         std::thread::Builder::new()
             .name("sandboxed-plugin".into())
             .spawn(move || {
                 // `run` holds back every panic of the runner, its services and the engine.
                 let ended = run(runner);
+                #[cfg(feature = "relay-plugin")]
+                if let Some((link, no)) = attached {
+                    link.detach(no);
+                }
                 drop(tx);
                 if let Ended::Failed(why) = ended {
+                    #[cfg(feature = "relay-plugin")]
+                    {
+                        failed_now.store(true, Ordering::SeqCst);
+                        if let Some(relay) = relay {
+                            super::relay::failed(&relay, &why);
+                        }
+                    }
                     ctx.report(Report::Failed(why.to_string()));
                 }
             })
@@ -231,6 +249,64 @@ impl Plugin for SlotPlugin {
             reads_log,
         }));
         Ok(())
+    }
+}
+
+impl Plugin for SlotPlugin {
+    fn manifest(&self) -> &'static str {
+        self.slot.stub
+    }
+
+    fn availability(&self) -> Availability {
+        if super::in_this_flavour() {
+            Availability::Available
+        } else {
+            Availability::Unavailable(Unavailable::StoreBuild)
+        }
+    }
+
+    /// Asked at every pass of the plugin host.
+    fn enabled(&self) -> bool {
+        let on = self
+            .options
+            .as_ref()
+            .and_then(|o| o.get(self.slot.id, SWITCH))
+            .unwrap_or(false);
+        #[cfg(feature = "relay-plugin")]
+        {
+            if !on {
+                self.failed.store(false, Ordering::SeqCst);
+            }
+            self.sync_relay(on);
+        }
+        on
+    }
+
+    fn set_enabled(&self, on: bool) -> Result<SwitchOutcome, PluginError> {
+        self.options
+            .as_ref()
+            .ok_or_else(|| PluginError::new("this app keeps no plugin switches"))?
+            .set(self.slot.id, SWITCH, on)
+            .map_err(PluginError::new)?;
+        #[cfg(feature = "relay-plugin")]
+        if !on && let Some(relay) = self.relay() {
+            relay.plugin_switched_off();
+        }
+        Ok(SwitchOutcome::Done)
+    }
+
+    fn readiness(&self) -> Readiness {
+        self.state().readiness(None)
+    }
+
+    fn start(&self, ctx: PluginCtx) -> Result<(), PluginError> {
+        let started = self.start_now(ctx);
+        #[cfg(feature = "relay-plugin")]
+        {
+            self.failed.store(started.is_err(), Ordering::SeqCst);
+            self.sync_relay(true);
+        }
+        started
     }
 
     fn stop(&self, why: StopReason) {
@@ -258,6 +334,10 @@ impl Plugin for SlotPlugin {
         if running.reads_log && !self.services.logs().is_reading() {
             return Some(LOG_IS_OFF.into());
         }
+        #[cfg(feature = "relay-plugin")]
+        if let Some(relay) = self.relay() {
+            return Some(super::relay::activity(&relay));
+        }
         let status = running.status.get()?;
         Some(
             match status.state {
@@ -281,7 +361,7 @@ fn failed(why: Failure) -> PluginError {
 }
 
 /// 32 bytes of the system's secure random numbers, as hex.
-fn random() -> Option<String> {
+pub(super) fn random() -> Option<String> {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).ok()?;
     Some(starorg_plugin_host::package::hex(&b))

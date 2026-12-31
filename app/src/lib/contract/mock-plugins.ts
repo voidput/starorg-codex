@@ -7,7 +7,8 @@
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
  * `&plugins=off|mix|on|nodevices`: the app's own plugins over the other mocks' switches: all
  * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
- * `&plugins=packages`: sandboxed plugins too (mock-plugin-packages.ts).
+ * `&plugins=packages`: sandboxed plugins too (mock-plugin-packages.ts). `&relayplugin=<state>`: the
+ * relay as a plugin to install (mock-relay-slot.ts).
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
  * dependents asks first, Live telemetry needs its setup, a plugin not in this build is
@@ -16,6 +17,7 @@
 import type * as T from './types';
 import type { RelayBlock, RelayStatus } from './relay';
 import { type PackagesSamples, createPackagesMock } from './mock-plugin-packages.ts';
+import { type RelayPluginDemo, relayPluginPackages } from './mock-relay-slot.ts';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
@@ -117,6 +119,8 @@ export interface PluginsMockCtx {
   devtools?: { get(): boolean; set(on: boolean): void };
   /** Dumper's Repo's switch: the settings mock's `network.dumpers`, the same way. */
   dumpers?: { get(): boolean; set(on: boolean): void };
+  /** `?relayplugin=<state>`: the relay is a plugin to install (mock-relay-slot.ts). */
+  relaySlot?: { demo: RelayPluginDemo; samples: PackagesSamples };
   /** `?plugins=packages`: sandboxed plugins, from the Rust samples. */
   packages?: PackagesSamples;
 }
@@ -175,6 +179,8 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       t.enabled = true;
       t.state = { state: 'running' };
     }
+    // Not there or stopped: the switch as it was, whatever the relay says.
+    if (p.package && p.package.state !== 'ready') return settle();
     p.enabled = s.plugin;
     settle();
     if (p.enabled && s.settings.enabled && !(p.state.state === 'waiting' && p.state.cause.kind === 'provider')) p.state = relayRowState(s);
@@ -278,8 +284,12 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
   };
-  const packages = createPackagesMock(() => list.plugins, now, ctx?.packages);
+  const samples = ctx?.relaySlot?.samples ?? ctx?.packages;
+  const plain = createPackagesMock(() => list.plugins, now, samples);
+  const packages = ctx?.relaySlot ? relayPluginPackages(ctx.relaySlot.demo, plain, list, now, (on) => ctx.setRelayPlugin(on)) : plain;
   return {
+    /** The relay's package state now; empty while it is built in. */
+    relayPackage: (): string => byId(RELAY)?.package?.state ?? '',
     handlers: { ...handlers, ...packages },
     onChange(cb: (l: T.PluginList) => void): () => void {
       listeners.add(cb);

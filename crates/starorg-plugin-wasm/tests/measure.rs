@@ -79,6 +79,165 @@ fn a_real_plugin_is_measured() {
     }
 }
 
+/// The most a relay may send the Telemetry relay plugin: a room of 64 with 1024 squad entries of
+/// 1 KiB in one `snap` just under the 4 MiB a receiving socket takes. `dense`: the room for the
+/// rest is many small values instead of a few long texts, which costs a parser the most.
+fn full_room(dense: bool) -> String {
+    let pad = |n: usize| {
+        if dense {
+            let unit = r#"{"k":1,"v":[0.5,true]},"#;
+            format!("[{}0]", unit.repeat(n / unit.len()))
+        } else {
+            format!("\"{}\"", "x".repeat(n))
+        }
+    };
+    let t = 1_000_000;
+    let kind = |name: &str, head: &str| {
+        format!(
+            r#""{name}":{{"ts":{t},"data":{{{head},"pad":{}}}}}"#,
+            pad(15_000)
+        )
+    };
+    let members = (0..64).map(|n| {
+        let frame = kind(
+            "frame",
+            r#""shared":["ship","pilot","flight","location"],"vehicle":{"state":{"class_name":"RSI_Perseus","health":0.5}},"actor":{"vitals":{"health":{"current":50,"max":100}}}"#,
+        );
+        let signals = kind("signals", r#""own_ship":{"display":"RSI Perseus"},"zone":{"text":"Area18"}"#);
+        let session = kind("session", r#""system":"Stanton""#);
+        format!(r#""Pilot{n:03}":{{{frame},{signals},{session}}}"#)
+    });
+    let members: Vec<String> = members.collect();
+    let squads = (0..1024).map(|n| {
+        let (id, data) = if n < 32 {
+            (
+                format!("s:q{n:02}"),
+                format!(
+                    r#""kind":"squad","name":"Squad {n}","type":"flight","parent":"q{:02}""#,
+                    (n + 31) % 32
+                ),
+            )
+        } else {
+            (
+                format!("m:pilot{:03}", n - 32),
+                format!(
+                    r#""kind":"member","name":"Pilot{:03}","squad":"q{:02}","lead":true"#,
+                    n - 32,
+                    n % 32
+                ),
+            )
+        };
+        let rest = pad(1024 - data.len() - 40);
+        format!(r#"{{"id":"{id}","exp":2000000,"data":{{{data},"pad":{rest}}}}}"#)
+    });
+    let squads: Vec<String> = squads.collect();
+    format!(
+        r#"{{"op":"snap","now":{t},"room":{{"owner":"9"}},"members":{{{}}},"topics":{{"squads":[{}]}}}}"#,
+        members.join(","),
+        squads.join(",")
+    )
+}
+
+/// The relay plugin, given `memory` bytes, in the room of [`full_room`].
+fn connected(memory: usize) -> Sandbox {
+    use starorg_plugin_api::wasm::{Mode, Secrets, StartSettings};
+    let path = std::env::var_os("STARORG_PLUGIN_WASM").expect("STARORG_PLUGIN_WASM");
+    let bytes = std::fs::read(path).unwrap();
+    let start = event(EventKind::Start {
+        mode: Some(Mode::PublishReceive),
+        settings: Some(StartSettings {
+            room: Opaque("alpha".into()),
+            name: None,
+            room_id: None,
+        }),
+        secrets: Some(Secrets {
+            // Made up; the account 1 with no end.
+            token: Some(Opaque("e30.eyJzdWIiOiIxIn0.bWFkZS11cA".into())),
+            pass: None,
+            invite: None,
+        }),
+        grants: Vec::new(),
+        data: None,
+        random: Opaque("0".repeat(64)),
+        app_version: "2.3.0".into(),
+        api: "1".into(),
+    });
+    let welcome = r#"{"op":"welcome","v":2,"caps":["recv","help"],"room":"alpha","role":"pub","name":"Pilot000","limits":{"msg":65536,"rate":60,"kinds":16}}"#;
+    let mut sandbox = Sandbox::new(Module::load_capped(&bytes, memory).unwrap());
+    sandbox.start(&start, StopFlag::new()).unwrap();
+    sandbox.send(&event(EventKind::WsOpen {})).unwrap();
+    sandbox.send(&text(welcome)).unwrap();
+    sandbox
+}
+
+fn text(t: &str) -> Event {
+    event(EventKind::WsText {
+        body: Opaque(t.into()),
+    })
+}
+
+/// The relay plugin with [`full_room`]: the time of the message, of the one after it, and the
+/// smallest memory it goes through with.
+#[test]
+#[ignore = "prints timings; needs STARORG_PLUGIN_WASM of the relay plugin"]
+fn a_full_room_is_measured() {
+    for dense in [false, true] {
+        let room = full_room(dense);
+        assert!(room.len() < 4 << 20, "{}", room.len());
+        let mut runs = Vec::new();
+        for _ in 0..5 {
+            let mut sandbox = connected(starorg_plugin_wasm::MAX_MEMORY);
+            let twice = [&room, &room].map(|r| sandbox.send(&text(r)).map(|a| a.ran));
+            runs.push(twice);
+        }
+        println!("dense: {dense}, {} bytes, twice each: {runs:?}", room.len());
+        let least = (4..=64).find(|mib| {
+            let mut sandbox = connected(mib << 20);
+            (0..3).all(|_| {
+                let ok = sandbox.send(&text(&room)).is_ok();
+                ok && sandbox.counters().no_room == 0
+            })
+        });
+        println!("  the least memory it goes through with: {least:?} MiB");
+    }
+}
+
+/// A relay that sends 480 small messages a second into a full room: how much of its budget (2 s of
+/// work in 10 s) the relay plugin needs. The clock it is told is made up, the work is real.
+#[test]
+#[ignore = "prints timings; needs STARORG_PLUGIN_WASM of the relay plugin"]
+fn a_flood_of_small_messages_is_measured() {
+    for changes in [false, true] {
+        let mut sandbox = connected(starorg_plugin_wasm::MAX_MEMORY);
+        sandbox.send(&text(&full_room(false))).unwrap();
+        let mut runs = Vec::new();
+        for n in 0..4800u64 {
+            let health = if changes { n % 90 + 1 } else { 50 };
+            let mut one = text(&format!(
+                r#"{{"op":"state","member":"Pilot{:03}","kind":"frame","ts":{},"data":{{"shared":["pilot"],"actor":{{"vitals":{{"health":{{"current":{health},"max":100}}}}}}}}}}"#,
+                n % 64,
+                1_000_001 + n
+            ));
+            one.now_ms += n * 1000 / 480;
+            one.mono_ms += n * 1000 / 480;
+            match sandbox.send(&one) {
+                Ok(a) => runs.push(a.ran),
+                Err(e) => panic!(
+                    "message {n}: {e}, after {:?}",
+                    runs.iter().sum::<Duration>()
+                ),
+            }
+        }
+        let sum: Duration = runs.iter().sum();
+        runs.sort();
+        println!(
+            "changes: {changes}: {sum:?} of work for 10 s, median {:?}, longest {:?}",
+            runs[runs.len() / 2],
+            runs[runs.len() - 1]
+        );
+    }
+}
+
 /// How far past its deadline a guest gets: the time of one fuel slice, for the instructions
 /// that do the most for their fuel.
 #[test]

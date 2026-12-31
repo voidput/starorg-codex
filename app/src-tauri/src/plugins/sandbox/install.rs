@@ -164,25 +164,40 @@ impl Side for AppSide {
     }
 
     /// Called while `installed.toml` is held: never the plugin host from here.
-    fn consent_ended(&self, id: &PluginId) {
-        if let Some(p) = self.plugin(id) {
-            match p.slot().adapter {
-                // It has nothing beyond its grants.
-                Adapter::None => {}
+    fn consent_ended(&self, id: &PluginId) -> Result<(), String> {
+        let Some(p) = self.plugin(id) else {
+            return Ok(());
+        };
+        match p.slot().adapter {
+            // It has nothing beyond its grants.
+            Adapter::None => Ok(()),
+            #[cfg(feature = "relay-plugin")]
+            Adapter::Relay => {
+                let relay = p.relay().ok_or("The app is still starting. Try again.")?;
+                // The reason is in the log: it can name a folder.
+                relay.plugin_consent_ended().map_err(|_| {
+                    "The settings (config.toml) could not be saved, so sharing would have stayed \
+                     on for the new version. Nothing was installed."
+                        .into()
+                })
             }
         }
     }
 
     fn removed(&self, id: &PluginId) -> Result<(), String> {
-        // Its secrets go here as well once a sandboxed plugin can have some (S9c).
         let off = match self.host.upgrade() {
             Some(host) => host.set_enabled(id.as_str(), false, true).outcome,
             None => return Ok(()),
         };
-        match off {
-            SetOutcome::Refused(why) => Err(format!("The plugin's switch is still on: {why}")),
-            _ => Ok(()),
+        if let SetOutcome::Refused(why) = off {
+            return Err(format!("The plugin's switch is still on: {why}"));
         }
+        // Its secrets and the room id. What the user entered stays for another install.
+        #[cfg(feature = "relay-plugin")]
+        if let Some(relay) = self.plugin(id).and_then(|p| p.relay()) {
+            relay.plugin_removed()?;
+        }
+        Ok(())
     }
 
     fn changed(&self) {
@@ -201,6 +216,11 @@ pub struct Store {
 }
 
 impl Store {
+    #[cfg(all(test, feature = "relay-plugin"))]
+    pub(super) fn plugins(&self) -> &[Arc<SlotPlugin>] {
+        &self.side.plugins
+    }
+
     /// `None`: this app has no slot, or no data folder.
     pub fn new(registered: Registered, host: Weak<Host>) -> Option<Arc<Store>> {
         Store::with(registered, host, Arc::new(GitHub))

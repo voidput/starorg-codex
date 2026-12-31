@@ -41,7 +41,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Runs a write that would hold up the runner's thread; here and now without a thread.
-fn in_background(write: impl FnOnce() + Send + 'static) {
+pub(super) fn in_background(write: impl FnOnce() + Send + 'static) {
     type Write = Box<dyn FnOnce() + Send>;
     let write: Arc<Mutex<Option<Write>>> = Arc::new(Mutex::new(Some(Box::new(write))));
     let run = |w: &Mutex<Option<Write>>| {
@@ -75,6 +75,7 @@ struct Kept {
 /// The services of every slot.
 pub struct Services {
     data: Option<PathBuf>,
+    link: BackendLink,
     logs: Arc<LogHub>,
     resolver: Arc<dyn Resolve>,
     /// Requests of all plugins that are under way.
@@ -101,12 +102,18 @@ impl Services {
         Services {
             free: Arc::new(FreeSpace::new(data.clone().unwrap_or_default())),
             data,
-            logs: LogHub::new(link),
+            logs: LogHub::new(link.clone()),
+            link,
             resolver: Arc::new(SystemResolver),
             requests: Arc::default(),
             values: PluginValues::default(),
             kept: Mutex::default(),
         }
+    }
+
+    /// The app's backend, once it is there.
+    pub fn app(&self) -> &BackendLink {
+        &self.link
     }
 
     pub fn logs(&self) -> &Arc<LogHub> {
