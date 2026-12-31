@@ -20,7 +20,7 @@ pub(crate) mod convert;
 mod design_drafts;
 mod dev;
 mod devices;
-mod diag;
+pub(crate) mod diag;
 pub mod dialogs;
 mod dumpers;
 mod first_seen;

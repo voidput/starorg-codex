@@ -3,7 +3,8 @@
 //!
 //! Pure: no file and no network. A package from the official index and one from a file go
 //! through the same [`review`]; the origin is an argument. Every text is made here from the
-//! manifest's keys: no word comes from the package or the index. The name is the stub's.
+//! manifest's keys: no word comes from the package or the index, except the labels of its links
+//! and buttons, which stand in quotes (section 22.16). The name is the stub's.
 //!
 //! An update is compared with **what was given** (`installed.toml`), never with the old
 //! manifest: a declined log level stays declined.
@@ -11,7 +12,9 @@
 use starorg_core::source::plugin_index::{
     AtBuild, IndexId, IndexState, IndexVersion, PluginState as Listed, ReasonCode,
 };
-use starorg_plugin_api::manifest::net_within;
+use starorg_plugin_api::manifest::{
+    LinkDecl, LinkParam, LinkParamKind, OPEN_SCREENS, OpenDecl, OpenTarget, net_within,
+};
 use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, SettingField, Version};
 
 use crate::content::ContentItem;
@@ -892,7 +895,79 @@ fn lines(
             given.memory().unwrap_or(PLAIN_MEMORY) < bytes,
         );
     }
+    // Against the old package: the grants say only that it has some.
+    let old = old.map(|o| &o.manifest);
+    if asked.has("links") {
+        for l in &package.manifest.links {
+            let had = given.has("links") && old.is_some_and(|o| o.links.contains(l));
+            add("links", link_line(l), !had);
+        }
+    }
+    if asked.has("opens") {
+        for o in &package.manifest.opens {
+            let had = given.has("opens") && old.is_some_and(|old| old.opens.contains(o));
+            add("opens", open_line(o), !had);
+        }
+    }
     out
+}
+
+/// The package's own words, in quotes and in a direction of their own (U+2068 to U+2069), so that
+/// they cannot reorder the app's. The manifest lets no such character into a label.
+fn quoted(label: &str) -> String {
+    format!("\"\u{2068}{label}\u{2069}\"")
+}
+
+/// What a parameter takes, with its limits.
+fn param_text(p: &LinkParam) -> String {
+    let takes = match &p.kind {
+        LinkParamKind::Text { max_chars } => format!("text, at most {max_chars} characters"),
+        LinkParamKind::Number { min, max } => format!("a number from {min} to {max}"),
+        LinkParamKind::Bool => "yes or no".into(),
+        LinkParamKind::Choice { choices } => format!("one of `{}`", choices.join(", ")),
+    };
+    let left_out = if p.required { "" } else { "; may be left out" };
+    format!("`{}` ({takes}{left_out})", p.name)
+}
+
+/// One link the plugin takes, with everything an update could change about it. The label is the
+/// package's.
+fn link_line(l: &LinkDecl) -> String {
+    let (label, name) = (quoted(&l.label), &l.name);
+    if l.opens_page {
+        return format!(
+            "Link: a website or another app can ask to show this plugin's page in StarOrg Codex \
+             ({label}, `{name}`). You are asked first."
+        );
+    }
+    let names: Vec<String> = l.params.iter().map(param_text).collect();
+    let with = match names.is_empty() {
+        true => String::new(),
+        false => format!(" with {}", list(&names)),
+    };
+    format!(
+        "Link: a website or another app can hand this plugin {label} (`{name}`){with}. You \
+         are asked each time and see what it says."
+    )
+}
+
+/// One button on the plugin's page. The label is the package's.
+fn open_line(o: &OpenDecl) -> String {
+    let label = quoted(&o.label);
+    match &o.target {
+        OpenTarget::Web { host, path } => format!(
+            "Button: {label} on this plugin's page opens `https://{host}{path}` in your \
+             browser when you press it."
+        ),
+        OpenTarget::Screen(name) => {
+            let screen = OPEN_SCREENS.iter().find(|(n, _)| n == name);
+            let screen = screen.map_or("", |(_, label)| label);
+            format!(
+                "Button: {label} on this plugin's page shows {screen} in StarOrg Codex when you \
+                 press it."
+            )
+        }
+    }
 }
 
 /// The switches of a private package against those of the installed one.

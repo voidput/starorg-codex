@@ -93,7 +93,7 @@ function installed(over: Partial<T.PluginInstalled> = {}): T.PluginInstalled {
     update: null,
     not_offered: false,
     yanked: false,
-    grants: ['data:209715200', 'log:events', 'net:api.example.org', 'secrets:token', 'sign_in', 'storage:65536'],
+    grants: ['data:209715200', 'links', 'log:events', 'net:api.example.org', 'opens', 'secrets:token', 'sign_in', 'storage:65536'],
     log: { now: 'events', asked: 'redacted' },
     memory: null,
     content: { looks: 0, panels: 0, mfds: 0, overlays: 0 },
@@ -191,6 +191,9 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
       { kind: 'values', text: 'Live values: this plugin can show 1 value of its own in your cockpit windows on this PC.', more: true },
       { kind: 'content', text: 'Cockpit content: 1 theme, 1 widget, 1 layout and 1 overlay template for the designer. They are data that StarOrg Codex draws. An overlay template is only shown once you make an overlay of your own from it.', more: true },
       { kind: 'options', text: 'Options: 1 switch of its own on its page. It is off until you turn it on.', more: true },
+      { kind: 'links', text: 'Link: a website or another app can hand this plugin "\u2068Add to the count\u2069" (`add`) with `count` (a number from 1 to 99). You are asked each time and see what it says.', more: true },
+      { kind: 'links', text: 'Link: a website or another app can ask to show this plugin\'s page in StarOrg Codex ("\u2068Show the counter\u2069", `show`). You are asked first.', more: true },
+      { kind: 'opens', text: 'Button: "\u2068Where to mine\u2069" on this plugin\'s page shows Mining in StarOrg Codex when you press it.', more: true },
     ];
   }
   return { ...samples, no_answer, sign_in_ends, keys_back: back, list: { ...samples.list, plugins: rows, packages }, review: file, keys: scenario === 'store' ? undefined : keys, kept: scenario === 'keys' ? { items: [{ id: rows[0]!.id, bytes: 3 * MIB }] } : { items: [] } };

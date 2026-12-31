@@ -24,12 +24,14 @@ use starorg_plugin_host::sandbox::PackageState;
 use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
 use starorg_plugin_host::{Host, SetOutcome, bundle};
 
+use super::links::AlwaysLinks;
 use super::packages::Packages;
 use super::plugin::SlotPlugin;
 use super::services::signin::{ClickError, SignInPhase};
 use super::slots::{Adapter, SlotDef};
 use super::{Registered, files_in_this_flavour};
 use crate::contract::packs::{PackDocument, PackKind};
+use crate::contract::plugin_links::PluginLinkHost;
 use crate::contract::plugin_packages::*;
 use crate::contract::plugins::PluginOption;
 use crate::contract::real::{DialogSlot, FileFilter};
@@ -102,6 +104,8 @@ struct AppSide {
     plugins: Vec<Arc<SlotPlugin>>,
     host: Weak<Host>,
     online: Arc<dyn Online>,
+    /// The links that need no question any more.
+    always: AlwaysLinks,
     /// Without one every dialog is a "Cancel".
     dialogs: OnceLock<DialogSlot>,
 }
@@ -200,7 +204,9 @@ impl Side for AppSide {
             }
             _ => Ok(()),
         };
-        let steps = [signed_out, switches, off];
+        let links = self.always.forget(id.as_str());
+        let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
+        let steps = [signed_out, switches, off, links];
         let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
         match failed.is_empty() {
             true => Ok(()),
@@ -258,6 +264,7 @@ impl Store {
             keys.on_late_answer(move || tell());
         }
         let side = Arc::new(AppSide {
+            always: AlwaysLinks::new(packages.data().map(Into::into)),
             packages,
             plugins,
             host,
@@ -282,7 +289,14 @@ impl Store {
         let _ = self.side.dialogs.set(dialogs);
     }
 
-    #[cfg(test)]
+    pub(super) fn plugins(&self) -> &[Arc<SlotPlugin>] {
+        &self.side.plugins
+    }
+
+    pub(super) fn always(&self) -> &AlwaysLinks {
+        &self.side.always
+    }
+
     pub(super) fn packages(&self) -> &Packages {
         &self.side.packages
     }
@@ -802,5 +816,9 @@ impl PluginPackages for Store {
         self.private()?;
         let done = self.installer.start_keys_anew(req.saved.into());
         done.map_err(refused)
+    }
+
+    fn links(&self) -> &dyn PluginLinkHost {
+        self
     }
 }

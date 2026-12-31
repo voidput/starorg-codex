@@ -758,4 +758,6 @@ pub trait PluginPackages: Send + Sync {
     fn private_key_remove(&self, req: PrivateKeyRemoveRequest) -> CmdResult<()>;
     /// Asks first.
     fn private_keys_start_anew(&self, req: PrivateKeysAnewRequest) -> CmdResult<()>;
+    /// The links these plugins take and the buttons on their pages.
+    fn links(&self) -> &dyn super::plugin_links::PluginLinkHost;
 }

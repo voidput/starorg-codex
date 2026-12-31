@@ -86,7 +86,7 @@ installed first.
 notice. It asks for the game's events without names, and 4 KiB to keep its number. It has no
 internet access. It also brings one theme (**Ember desk**), one widget that shows its count (**Event
 counter**), one screen (**Counter desk**), one overlay template (**Ember strip**) and one option of its
-own (**Start at zero**).
+own (**Start at zero**). It takes [two links and has one button](#links-and-buttons).
 
 After installing it, turn it on and look at the line under its name:
 
@@ -112,6 +112,7 @@ overlays. Put **Event counter** on a page of yours, or use a copy of **Counter d
 | `data` | A database of up to 10 GiB; it starts with 50 MiB until you allow more |
 | `values` | 32 live values of its own, shown in widgets on this PC |
 | `content` | Any of `"looks"`, `"panels"`, `"mfds"`, `"overlays"`: 24 documents, 256 KiB each and 2 MiB together |
+| `links`, `opens` | 8 links that websites and programs can open, and 8 buttons on its page ([below](#links-and-buttons)) |
 
 Besides these it may have up to 8 [options of its own](#options-of-its-own).
 
@@ -184,7 +185,8 @@ keys = ["IDLE", "BUSY"]
 
 In a widget, write `"plugin.self.queue"` where a signal's name goes. The app puts the plugin's real
 name there when it reads the file. A file that names a value you did not declare, or another plugin's,
-is refused: by `check` and `pack`, and by the app. The code sets values with `{"t":"value_set","values":[{"name":"queue","v":12}]}`.
+is refused: by `check` and `pack`, and by the app. The code sets values with
+`{"t":"value_set","values":[{"name":"queue","v":12}]}`.
 
 When there is nothing to show, the widget says why, and never shows 0 or the last number instead:
 
@@ -209,11 +211,61 @@ help = "Off: it goes on from the number it had."
 default = false
 ```
 
-At most 8, on/off only, and always off at first. They are on the plugin's page under **Sharing**, marked
+At most 8, on/off only, and always off at first. A label and a help text have the same signs as a
+[link's label](#links-and-buttons). They are on the plugin's page under **Sharing**, marked
 as the plugin's own words. The code gets them in `start` (`"options":{"sharing":false,"from_zero":true}`);
 changing one starts the plugin anew. A plugin without code cannot have any. An option is kept over
 updates while its label and help stay as they are. A new one, or one with other words, is off after the
 update, and the review says so. They are taken away with the plugin.
+
+## Links and buttons
+
+A plugin can take links, for example from a page of your server. The sample takes this one, which
+adds 5 to its count:
+
+```text
+starorg-codex://plugin/com.example.logcounter/add?count=5
+```
+
+The id is the one in your `plugin.toml`. Each link is declared, with what it may carry:
+
+```toml
+[capabilities]
+links = true
+opens = true
+
+[links.show]
+label      = "Show the counter"   # the words you see, in quotes
+opens_page = true                 # only shows the plugin's page
+
+[links.add]
+label = "Add to the count"
+[links.add.params.count]
+type     = "number"               # or "text" (max_length), "bool", "choice" (choices)
+min      = 1
+max      = 99
+required = true
+
+[opens.mining]
+label  = "Where to mine"
+screen = "mining"                 # or: url = "https://docs.example.org/notes"
+```
+
+- StarOrg Codex asks you before the plugin gets anything, and shows every value, in the order your
+  `plugin.toml` has them. A link that does not fit its declaration is ignored. After your yes
+  the plugin gets the event `link` with the name and the values, not the link itself.
+- The plugin must be on. A link never turns it on, installs or signs in anything.
+- **Always allow this link** is there only with `opens_page = true`; the plugin does not hear of
+  those. An update asks again. **Ask me again** on the plugin's page takes it back.
+- **Links** on the plugin's page lists them, with **Copy example link**, and has the buttons of
+  `[opens]`. Only your press opens one. The address is fixed: no port, `?` or `#` in it.
+
+In a link, write a space as `%20` and encode everything that is not a letter or digit. The names
+are in small letters. Six links a minute and 15 in ten minutes are looked at, and one question waits
+at a time.
+
+A label has letters and digits of any script, spaces, and `. , ' ( ) - / & : ! ? + %`. A plugin of
+cockpit content only, without code, can have buttons, but no links, live values or options.
 
 ## What the code looks like
 
@@ -228,8 +280,8 @@ The module imports nothing. It exports its `memory` and three functions:
 The first event is always `start`; it has your options (`"options":{"sharing":true}`), and with
 `log` whether the game runs. The sample's [`plugin.wat`](../examples/private-plugin/plugin.wat) is a
 whole plugin with comments. Every event and action, and all limits, are in the
-[specification](plans/specs/plugin-sandbox.md): section 4 for the interface, 22.4 for the services
-and 22.15 for private plugins.
+[specification](plans/specs/plugin-sandbox.md): section 4 for the interface, 22.4 for the services,
+22.15 for private plugins and 22.16 for links.
 
 ## Updating
 

@@ -92,8 +92,8 @@
             <ul class="m-0 grid list-none gap-1.5 p-0">
               {#each options as o, i (i)}
                 <li class="border-border border-l-2 pl-3">
-                  "{o.label}" {#if r.previous}<span class="text-muted-foreground text-[12px]">{o.change === 'changed' ? 'says something else than before: switched off' : changeWord(o.change)}</span>{/if}
-                  {#if o.help}<span class="text-muted-foreground block text-[12px]">"{o.help}"</span>{/if}
+                  "<bdi>{o.label}</bdi>" {#if r.previous}<span class="text-muted-foreground text-[12px]">{o.change === 'changed' ? 'says something else than before: switched off' : changeWord(o.change)}</span>{/if}
+                  {#if o.help}<span class="text-muted-foreground block text-[12px]">"<bdi>{o.help}</bdi>"</span>{/if}
                 </li>
               {/each}
             </ul>

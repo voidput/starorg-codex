@@ -24,6 +24,7 @@ use std::fmt;
 use std::io::{Cursor, Read};
 
 use sha2::{Digest, Sha256};
+use starorg_plugin_api::manifest::plain_label;
 use starorg_plugin_api::{
     CeilingError, Manifest, PluginId, Rule, SettingField, Version, names_its_sign_in,
     within_ceiling, within_private_maximum,
@@ -557,6 +558,12 @@ impl Package {
         if caps.values.unwrap_or_default() as usize != manifest.values.len() {
             return Err(PackageError::Manifest(Rule::Values));
         }
+        if caps.links == manifest.links.is_empty() {
+            return Err(PackageError::Manifest(Rule::Links));
+        }
+        if caps.opens == manifest.opens.is_empty() {
+            return Err(PackageError::Manifest(Rule::Opens));
+        }
         if !content::check_kinds(&caps.content, &files.content) {
             return Err(PackageError::ContentKinds);
         }
@@ -591,9 +598,10 @@ impl Package {
     }
 }
 
-/// The label and help of a private plugin's option are shown as they are: nothing hidden in them.
+/// The label and help of a private plugin's option stand in quotes in the review, as a link's label
+/// does: the same signs.
 fn plain_words(f: &SettingField) -> bool {
-    let plain = |s: &str| clean(s, s.len()) == s;
+    let plain = |s: &str| plain_label(s) && clean(s, s.len()) == s;
     plain(&f.label) && f.help.as_deref().is_none_or(plain)
 }
 

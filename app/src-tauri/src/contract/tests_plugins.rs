@@ -4,6 +4,8 @@
 //! `starorg-plugin-host`.
 
 use super::mock::MockBackend;
+use super::open::OpenScreen;
+use super::plugin_links::*;
 use super::plugins::*;
 use super::tests::{app_src, names, ts_union};
 use serde_json::{Value, json};
@@ -58,6 +60,42 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
         ("plugin_review_update", json!(review(Some("1.1.0")))),
         ("plugin_review_private", json!(private_review())),
         ("private_keys", json!(private_keys())),
+        ("plugin_link_event", json!(PLUGIN_LINK_EVENT)),
+        ("plugin_link_pending", json!(Some(link_question()))),
+        (
+            "plugin_link_pending_off",
+            json!(PluginLinkPending::Off {
+                ticket: 4,
+                id: "tools.starorg.private1".into(),
+                plugin: "Private plugin 1".into(),
+                own_id: Some("org.example.notes".into()),
+            }),
+        ),
+        (
+            "plugin_link_pending_page",
+            json!(PluginLinkPending::Page {
+                id: "tools.starorg.private1".into()
+            }),
+        ),
+        (
+            "plugin_link_pending_ignored",
+            json!(PluginLinkPending::Ignored),
+        ),
+        ("plugin_link_pending_none", json!(None::<PluginLinkPending>)),
+        (
+            "plugin_link_answer",
+            json!(PluginLinkAnswered {
+                page: Some("tools.starorg.private1".into())
+            }),
+        ),
+        ("plugin_links", json!(links_and_buttons())),
+        (
+            "plugin_open",
+            json!(PluginOpened {
+                screen: Some(OpenScreen::Mining)
+            }),
+        ),
+        ("plugin_open_web", json!(PluginOpened { screen: None })),
         ("plugin_values", json!(value_sources())),
         (
             "plugins_kept_data",
@@ -366,6 +404,115 @@ fn private_keys() -> PrivateKeys {
     }
 }
 
+fn link_question() -> PluginLinkPending {
+    let value = |name: &str, text: &str| PluginLinkValue {
+        name: name.into(),
+        text: text.into(),
+    };
+    PluginLinkPending::Ask {
+        ticket: 3,
+        id: "tools.starorg.private1".into(),
+        plugin: "Private plugin 1".into(),
+        own_id: Some("org.example.notes".into()),
+        link: "add_note".into(),
+        label: "Add a note".into(),
+        values: vec![
+            value("note", "Meet at the test station"),
+            value("count", "2"),
+        ],
+        opens_page: false,
+    }
+}
+
+fn links_and_buttons() -> PluginLinks {
+    let param = |name: &str, required, kind| PluginLinkParam {
+        name: name.into(),
+        required,
+        kind,
+    };
+    let link = |name: &str, label: &str, params: Vec<PluginLinkParam>| PluginLink {
+        name: name.into(),
+        label: label.into(),
+        opens_page: params.is_empty(),
+        always: false,
+        params,
+    };
+    let choices = vec!["short".into(), "long".into()];
+    PluginLinks {
+        file: "7a".repeat(32),
+        links: vec![
+            link(
+                "add_note",
+                "Add a note",
+                vec![
+                    param("note", true, PluginLinkParamKind::Text { max_length: 80 }),
+                    param(
+                        "count",
+                        false,
+                        PluginLinkParamKind::Number {
+                            min: 0.0,
+                            max: 99.0,
+                        },
+                    ),
+                    param("kind", false, PluginLinkParamKind::Choice { choices }),
+                    param("loud", false, PluginLinkParamKind::Bool),
+                ],
+            ),
+            link("show", "Show the notes", Vec::new()),
+        ],
+        opens: vec![
+            PluginOpen {
+                name: "manual".into(),
+                label: "Read the manual".into(),
+                address: Some("docs.example.org/notes".into()),
+                screen: None,
+            },
+            PluginOpen {
+                name: "mining".into(),
+                label: "Where to mine".into(),
+                address: None,
+                screen: Some(OpenScreen::Mining),
+            },
+        ],
+    }
+}
+
+/// The TypeScript side has the same commands, answers and screen names, and the plugin crate the
+/// same screens.
+#[test]
+fn plugin_links_are_mirrored() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib");
+    let ts = std::fs::read_to_string(src.join("contract/pluginlinks.ts")).unwrap();
+    let answers = [
+        PluginLinkAnswer::Cancel,
+        PluginLinkAnswer::Open,
+        PluginLinkAnswer::Always,
+    ];
+    assert_eq!(ts_union(&ts, "PluginLinkAnswer"), names(&answers));
+    let list = PLUGIN_LINK_COMMAND_NAMES
+        .iter()
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(
+        ts.contains(&format!("PLUGIN_LINK_COMMANDS = [{list}]")),
+        "{list}"
+    );
+    assert!(ts.contains(&format!("PLUGIN_LINK_EVENT = '{PLUGIN_LINK_EVENT}'")));
+    for n in PLUGIN_LINK_COMMAND_NAMES {
+        assert!(super::COMMAND_NAMES.contains(n), "{n}");
+        for window in ["telemetry-display", crate::game_overlay::LABEL] {
+            assert!(!crate::display::display_may_call(window, n), "{n}");
+        }
+    }
+    let labels = std::fs::read_to_string(src.join("openlink.ts")).unwrap();
+    let ours = OpenScreen::ALL.map(|s| (s.name(), s.label()));
+    assert_eq!(ours, starorg_plugin_api::manifest::OPEN_SCREENS);
+    for (name, label) in ours {
+        assert!(labels.contains(&format!("  {name}: '{label}',")), "{name}");
+    }
+}
+
 /// No shipped build has a sandboxed plugin: the list says nothing of any, and every command
 /// for them answers so. No display and no overlay window may call one.
 #[test]
@@ -408,6 +555,15 @@ fn without_sandboxed_plugins_nothing_is_said_of_them() {
             json!({ "key_id": "0123456789ABCDEF", "saved": "keep" }),
         ),
         ("private_keys_start_anew", json!({ "saved": "keep" })),
+        ("plugin_links", json!({ "id": "com.example.feed" })),
+        (
+            "plugin_link_ask_again",
+            json!({ "id": "com.example.feed", "name": "show" }),
+        ),
+        (
+            "plugin_open",
+            json!({ "id": "com.example.feed", "name": "show", "file": "" }),
+        ),
     ] {
         let e = super::tests::ipc(command, json!({ "req": req })).unwrap_err();
         assert_eq!(e["code"], "invalid", "{command}");

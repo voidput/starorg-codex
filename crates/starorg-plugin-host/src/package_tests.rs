@@ -793,6 +793,15 @@ fn content_only_package() {
         PackageError::MissingFile
     );
     assert_eq!(read("", false, &[]).unwrap_err(), PackageError::MissingFile);
+    // The app opens a button's address itself; a link needs code that takes it.
+    let button = "\nopens = true\n[opens.a]\nlabel = \"A\"\nscreen = \"mining\"";
+    let p = read(&format!("{looks}{button}"), false, one).unwrap();
+    assert_eq!(p.manifest.opens.len(), 1);
+    let link = "\nlinks = true\n[links.a]\nlabel = \"A\"\nopens_page = true";
+    assert_eq!(
+        read(&format!("{looks}{link}"), false, one).unwrap_err(),
+        PackageError::MissingFile
+    );
     // A package names each live value it counts; only the app's own manifest has a bare count.
     let named = "values = 1\n[values.a]\nkind = \"bool\"";
     assert_eq!(read(named, true, &[]).unwrap().manifest.values.len(), 1);
@@ -1025,13 +1034,30 @@ fn a_private_package_brings_content_values_and_options() {
         read(&(ALL.to_string() + &option("Loud")), false, all).map(drop),
         settings
     );
-    for hidden in ["Lo\u{202e}ud", "Lo\u{200b}ud", "Lo  ud"] {
-        assert_eq!(
-            read(&option(hidden), true, &[]).map(drop),
-            settings,
-            "{hidden:?}"
-        );
+    // Nothing hidden, and nothing that looks like the end of the quotes they stand in.
+    for bad in [
+        "Lo\u{202e}ud",
+        "Lo\u{200b}ud",
+        "Lo  ud",
+        "Lo\u{201d}ud",
+        "Lo''ud",
+        "Lo;ud",
+        "...",
+    ] {
+        let help = format!("{}help = \"{bad}\"\n", option("Loud"));
+        for caps in [option(bad), help] {
+            assert_eq!(read(&caps, true, &[]).map(drop), settings, "{bad:?}");
+        }
     }
+    // Content alone may have buttons, which the app carries out, and no link: nothing takes one.
+    let opens = "opens = true\n[opens.mine]\nlabel = \"Mining\"\nscreen = \"mining\"\n";
+    let p = read(&format!("{ALL}{opens}"), false, all).unwrap();
+    assert_eq!(p.manifest.opens.len(), 1);
+    let links = "links = true\n[links.show]\nlabel = \"Show\"\nopens_page = true\n";
+    assert_eq!(
+        read(&format!("{ALL}{links}"), false, all).map(drop),
+        Err(PackageError::MissingFile)
+    );
     // A kind that is not named, one that is named and not there, and one there is not.
     assert_eq!(
         read("content = [\"looks\"]\n", true, all).map(drop),
