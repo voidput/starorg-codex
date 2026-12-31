@@ -3,13 +3,13 @@
    * `ship`: the ship from above. An arc per shield face with its level beside it, the hull as the
    * ship's own fill from the bottom up, and warning marks down the sides while they are on.
    */
-  import { LOW } from '@/lib/overlay/items';
-  import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/graphic';
+  import { LOW } from '@/lib/overlay/low';
+  import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/arcs';
   import type { ShipEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { defOf } from '@/lib/designer/pluginValues';
   import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
-  import { signalWords } from '@/lib/designer/catalog';
+  import { signalWords } from '@/lib/designer/signalWords';
   import { textWidth, wordPx } from '@/lib/designer/fit';
   import { Glide, Hit } from '@/lib/designer/glide';
   import { facePart, type Instrument } from '@/lib/designer/instrumentStyle';

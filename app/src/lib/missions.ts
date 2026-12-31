@@ -13,7 +13,8 @@
  */
 import type { StatusTone } from './format';
 import type { FarmRow, FarmSession, HealthLevel, LeftReason, MissionCooldown, MissionFarm, MissionResult, MissionRun, ReadyStage, TelemetryStint } from './contract/telemetry';
-import { clock, durationText } from './telemetry.ts';
+import { clock } from './telemetryFormat.ts';
+import { durationText } from './telemetryFormat.ts';
 
 export const RESULT_VIEW: Record<MissionResult, { label: string; tone: StatusTone; hint: string }> = {
   complete: { label: 'Complete', tone: 'success', hint: 'Completed' },

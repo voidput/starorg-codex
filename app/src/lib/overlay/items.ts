@@ -4,8 +4,10 @@
  * hydrogen added. Never the wallet balance: the projection has none.
  */
 import { auec, objectivesText } from '../missions.ts';
-import { barWidth, clockText, durationText, fixed, isLow, pct } from '../telemetry.ts';
+import { barWidth, clockText, durationText, fixed, isLow, pct } from '../telemetryFormat.ts';
 import type { BarData, MissionData, SessionData } from './types';
+import { LOW } from './low.ts';
+export { LOW } from './low.ts';
 
 /** A part of the ship bar placed alone (the `shields`, `hull-fuel` and `speed` presets). */
 export type BarPart = 'all' | 'shields' | 'hull_fuel' | 'speed';
@@ -16,9 +18,6 @@ const PART_IDS: Record<Exclude<BarPart, 'all'>, readonly string[]> = {
 };
 
 export { barWidth };
-
-/** Low marks (as the glance bar's: lib/telemetry.ts gauge table). Health is 0..1 here. */
-export const LOW = { hull: 0.3, shield: 0.1, hydrogen: 0.15, quantum_fuel: 0.15, health: 0.3, oxygen: 0.2 } as const;
 
 export interface OverlayItem {
   id: string;

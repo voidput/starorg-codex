@@ -1,5 +1,5 @@
 /** Mirai: slanted plates with a two-part rail that runs into the slant, glowing figures in a wide face, closed rings. */
-import { mixHex } from '../../../makerTheme.ts';
+import { mixHex } from '../../../hexColour.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 

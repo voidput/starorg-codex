@@ -9,7 +9,7 @@ import type { Card } from '../overlay/cards.ts';
 import type { AlertData } from '../overlay/types.ts';
 import { EMPTY_DESIGN, designPage, type DesignPageDoc, type DesignPageView, type PagePart } from './designOverlay.ts';
 import { hasTeamPart } from './panel.ts';
-import { QUIET_MS } from './panelOverlay.ts';
+import { QUIET_MS } from './streamValues.ts';
 
 /** A save the app refused, as the bar shows it; a new object each time. */
 export interface ArrangeRefused {

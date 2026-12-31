@@ -6,9 +6,10 @@
    * and says LOW (a solid tag), and the fill pulses a few times (opacity, finite; off with
    * anim=off and reduced motion); the LOW tag fades in and out (lib/overlay/motion.ts). Off the pilot seat fuel reads "unknown" with an empty tank.
    */
-  import { clamp01, levelTone, pctText, showLowMark } from '@/lib/overlay/graphic';
+  import { pctText, showLowMark } from '@/lib/overlay/graphic';
+  import { clamp01, levelTone } from '@/lib/overlay/arcs';
   import { part } from '@/lib/overlay/motion';
-  import { isLow } from '@/lib/telemetry';
+  import { isLow } from '@/lib/telemetryFormat';
 
   let { label, value, low, kind, known = true }: { label: string; value: number | null; low: number; kind: 'hull' | 'tank'; known?: boolean } = $props();
 

@@ -5,7 +5,7 @@
  * screens (Stay On Target, MIT, "Manufacturer themes"; credited in lib/legal.ts). The app's Appearance setting, LAN view and
  * the stream overlay's frames keep their ten. Pure; checked by tests/designerbuiltins.test.ts.
  */
-import { MAKER_IDS, MAKER_STYLES, makerOfClass, type MakerId } from '../makerTheme.ts';
+import { MAKER_IDS, MAKER_STYLES, makerOfClass, type MakerId } from '../makerStyles.ts';
 
 const MORE = {
   aopoa: { name: 'Aopoa', color: '#B4D95F', codes: ['XNAA', 'XIAN'] },

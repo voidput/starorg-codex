@@ -11,7 +11,7 @@
   import OverlayAlertsPart from './OverlayAlertsPart.svelte';
   import { partMotion } from '@/lib/designer/partMotion';
   import { designLook, type DesignPageView, type PagePart } from '@/lib/designer/designOverlay';
-  import { overlayScale, partScale } from '@/lib/designer/overlayDesigns';
+  import { overlayScale, partScale } from '@/lib/designer/overlayCanvas';
   import { NO_TEAM, type TeamFeed } from '@/lib/designer/team';
   import { toRuleValues } from '@/lib/designer/values';
   import type { Card } from '@/lib/overlay/cards';
