@@ -31,7 +31,7 @@ export const GROUP_LABEL: Record<RelayGroup, string> = {
 
 export const GROUP_HINT: Record<RelayGroup, string> = {
   ship: 'Your ship type and name, hull, shields, power and fuel.',
-  pilot: 'Your health, oxygen, heart rate and seat. While See my team is on, also whether you are incapacitated or dead.',
+  pilot: 'Your health, oxygen, heart rate and seat. While See my team is on, also whether you are down, incapacitated or dead.',
   flight: 'Speed, boost, master mode, landed and landing gear.',
   location: 'The star system and the zone you are in. Needs "Read Game.log events" on.',
   crime: 'Your CrimeStat.',
@@ -102,7 +102,7 @@ export function publisherView(p: RelayPublisher): PublisherView {
 export const TEAM_NOTE =
   "Shows your teammates in the panel parts Party, Fleet list, Called target and Need help. It connects to your relay's room while the game streams, also without sharing: then nothing of your game is sent, but everyone in the room sees you there, with your Discord user id and server nickname. Teammates' data stays in memory and is gone when you stop.";
 /** The one thing that is sent more with it (shown only while sharing). */
-export const TEAM_LIFE_NOTE = 'While you share Pilot, your team also sees when you are incapacitated or dead.';
+export const TEAM_LIFE_NOTE = 'While you share Pilot, your team also sees when you are down, incapacitated or dead.';
 
 type TeamStatus = Pick<RelayStatus, 'publisher' | 'blocked_by' | 'team'>;
 

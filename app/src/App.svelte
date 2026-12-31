@@ -76,6 +76,8 @@
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { seeTeam } from '@/lib/designer/team';
+  import { team } from '@/lib/stores/team.svelte';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { relaySlot } from '@/lib/stores/relaySlot.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
@@ -192,6 +194,10 @@
 
   // The keyboard's place, after a button that takes itself away.
   onMount(() => keepFocus(() => main));
+  // The team parts say when See my team is off; this window alone may read the relay's status.
+  $effect(() => {
+    team.see = seeTeam(relay.status);
+  });
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());

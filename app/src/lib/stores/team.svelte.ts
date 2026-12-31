@@ -9,11 +9,15 @@
  */
 import { api, getTransport, toContractError } from '@/lib/contract/client';
 import { relayApi } from '@/lib/contract/relay';
-import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
+import { NO_TEAM, type HelpHost, type SeeTeam, type TeamFeed } from '@/lib/designer/team';
 
 class TeamState implements HelpHost {
   feed = $state.raw<TeamFeed>(NO_TEAM);
   now = $state(Date.now());
+  /** See my team's switch: only the app window may read it, and sets it (App.svelte). */
+  see = $state<SeeTeam | undefined>(undefined);
+  /** What a part is given: the teammates and the switch. */
+  readonly shown = $derived<TeamFeed>(this.see ? { ...this.feed, see: this.see } : this.feed);
 
   #holds = 0;
   /** One more at every start and stop: an answer or a listener of an older run does nothing. */
