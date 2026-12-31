@@ -67,7 +67,7 @@
 
   /** What the press began with: its release sends only that. */
   let pin: { plan: PressPlan; at: number } | null = null;
-  const hp = new HoldPress(() => ({ mode: plan?.mode ?? 'tap', inert: off !== null || pending, target: `${key}|${controls.shipClass}` }), {
+  const hp = new HoldPress(() => ({ swiped: true, mode: plan?.mode ?? 'tap', inert: off !== null || pending, target: `${key}|${controls.shipClass}` }), {
     begin: () => {
       pin = plan && { plan, at: Date.now() };
       guard = guardDown(guard, performance.now());
@@ -106,8 +106,8 @@
   const does = $derived(plan ? pressDoes(plan, halfOff) : '');
   const spoken = $derived([`${kept ?? reading.text}.`, does, off ? `${off}.` : ''].filter(Boolean).join(' '));
 
-  /** The words along the bottom: what a press under way will send, a hint, the answer, or (by keyboard) what it does. */
-  const line = $derived.by((): { text: string; tone?: 'ok' | 'warn' | 'danger' } | null => {
+  /** The words along the bottom: what a press under way will send, a hint, the answer, or (by keyboard, where there is room beside the reading) what it does. */
+  const line = $derived.by((): { text: string; tone?: 'ok' | 'warn' | 'danger'; still?: true } | null => {
     if (!plan || !pressable) return null;
     if (hp.pressing) {
       if (hp.armed) return { text: `Let go: ${humanName((plan.mode === 'arm' ? plan.tap : plan.hold)!)}`, tone: plan.mode === 'arm' ? 'danger' : undefined };
@@ -118,7 +118,7 @@
     const busy = views.find((v) => v.word || v.phase);
     const said = busy ? keyLine(busy, { said: '', off: off !== null, hint: '', asks: controls.kind === 'local' }) : null;
     if (said?.answer) return { text: said.answer, tone: said.tone ?? undefined };
-    return focused ? { text: off ?? does } : null;
+    return focused ? { text: off ?? does, still: true } : null;
   });
   const noMenu = (e: Event) => e.preventDefault();
 </script>
@@ -165,7 +165,7 @@
     onclick={hp.click}
   >
     {@render marks()}
-    {#if line}<span class="cp-press-say" data-tone={line.tone} aria-hidden="true">{line.text}</span>{/if}
+    {#if line}<span class="cp-press-say" data-tone={line.tone} data-still={line.still} aria-hidden="true">{line.text}</span>{/if}
     {#if hp.pressing && hp.hs.ring}<HoldRing progress={hp.progress} danger={plan?.mode === 'arm'} />{/if}
   </button>
   <span class="cp-sr" role="status">{note}</span>

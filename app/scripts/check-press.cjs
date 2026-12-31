@@ -76,6 +76,25 @@ const PANEL = {
     await p.waitForTimeout(1500); // the wait between two presses of one action
     return got;
   };
+  // By keyboard on low ones: what it does never stands over the reading.
+  for (const size of [900, 300]) {
+    await p.setViewportSize({ width: 1600, height: size });
+    await p.waitForTimeout(300);
+    for (const name of ['Both', 'Held', 'Lamp', 'Danger']) {
+      await p.keyboard.press('Tab');
+      await key(p, name).focus();
+      await p.waitForTimeout(60);
+      const r = await key(p, name).evaluate((e) => {
+        const s = e.querySelector('.cp-press-say');
+        const shown = !!s && getComputedStyle(s).display !== 'none';
+        return { h: Math.round(e.getBoundingClientRect().height), say: shown ? Math.round(s.getBoundingClientRect().height) : 0 };
+      });
+      ok(`focus on ${name}, ${r.h} px high`, r.h > 100 ? r.say > 0 && r.say < r.h / 2 : r.say === 0, `words ${r.say} px`);
+    }
+  }
+  await p.setViewportSize({ width: 1600, height: 900 });
+  await p.locator('body').click({ position: { x: 2, y: 2 } });
+  await p.waitForTimeout(300);
   const shot = (name) => (out ? p.screenshot({ path: path.join(out, `${name}.png`) }) : null);
   ok('five indicators press', (await p.locator('button.cp-press').count()) === 5, (await p.locator('button.cp-press').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))).join(' | '));
   await shot('rest');
@@ -95,6 +114,22 @@ const PANEL = {
   is('dangerous: 0.7 s sends nothing', await press('Danger', 700), '');
   is('dangerous: slid off when armed, nothing', await press('Danger', 1200, { slide: true }), '');
   is('dangerous: armed and let go, confirmed, once', await press('Danger', 1200, { mid: () => shot('armed') }), 'v_self_destruct!');
+
+  // A second key during a press is no press: neither its going down nor its release counts.
+  const n1 = (await sent()).length;
+  await key(p, 'Both').focus();
+  await p.keyboard.down('Space');
+  await p.waitForTimeout(500);
+  await p.keyboard.down('Enter');
+  await p.waitForTimeout(40);
+  await p.keyboard.up('Enter');
+  await p.waitForTimeout(300);
+  const early = (await sent()).length - n1;
+  await p.keyboard.up('Space');
+  await p.waitForTimeout(250);
+  is('Space held, Enter in between: the hold of Space only', `${early} ${(await sent()).slice(n1).join()}`, '0 v_invoke_ping');
+  // The ping reports no state: while its answer is waited for, the indicator takes no press.
+  await p.waitForTimeout(4000);
 
   // Keyboard: Enter taps, held it does the hold; Escape takes it back.
   const byKey = async (name, ms, escape = false) => {
@@ -128,6 +163,41 @@ const PANEL = {
   is('a finger: its tap, once', (await touch.sent()).join(), 'v_lights');
   await touch.ctx.close();
 
+  // A finger that swipes between the design's two pages, begun on an indicator.
+  const pages = await open('touch');
+  const cdp = await pages.ctx.newCDPSession(pages.p);
+  const at = () => pages.p.getByRole('tab', { selected: true }).innerText();
+  const swipe = async (name, dx, ms, { wait = 0, back = true } = {}) => {
+    const n = (await pages.sent()).length;
+    const b = await key(pages.p, name).boundingBox();
+    const [x, y] = [b.x + b.width - 14, b.y + b.height / 2];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    if (wait) await pages.p.waitForTimeout(wait);
+    // Quick ones in few steps: on a busy PC more would take longer than a fling.
+    const steps = ms < 100 ? 3 : 8;
+    for (let i = 1; i <= steps; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / steps, y }] });
+      if (ms >= 100) await pages.p.waitForTimeout(ms / steps);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pages.p.waitForTimeout(350);
+    const r = { page: (await at()).trim(), got: (await pages.sent()).slice(n).join() };
+    if (back && r.page !== 'Flight') await pages.p.getByRole('tab', { name: 'Flight' }).click();
+    await pages.p.waitForTimeout(1500);
+    return r;
+  };
+  ok('two pages, on the first', (await at()).trim() === 'Flight', await at());
+  const both = (what, r, page, got) => ok(what, r.page === page && r.got === got, `page ${r.page}, sent "${r.got}"`);
+  for (const [name, kind] of [['Lamp', 'tap'], ['Both', 'tap and hold'], ['Danger', 'dangerous']]) {
+    both(`quick swipe on ${kind}: the page, nothing sent`, await swipe(name, -110, 60), 'Systems', '');
+    both(`20 px on ${kind}: neither`, await swipe(name, -20, 60), 'Flight', '');
+  }
+  both('a slow swipe past the hold time: nothing sent', await swipe('Both', -150, 1000), 'Flight', '');
+  both('held to ready, then drifted: the hold, and the page stays', await swipe('Both', -120, 60, { wait: 750 }), 'Flight', 'v_invoke_ping');
+  both('armed, then drifted off: nothing, and the page stays', await swipe('Danger', -400, 60, { wait: 1150 }), 'Flight', '');
+  both('a finger held in place: the hold', await swipe('Both', -4, 60, { wait: 750 }), 'Flight', 'v_invoke_ping');
+  await pages.ctx.close();
+
   const view = await open('view');
   ok('view-only: no button and no mark', (await view.p.locator('.cp-press').count()) === 0);
   const [vx, vy] = await centre(view.p.locator('.cp-lamps li').first());
@@ -149,6 +219,14 @@ const PANEL = {
   for (const allowed of [false, true]) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, reducedMotion: 'reduce' });
     const d = await ctx.newPage();
+    // No ready-made panel presses: the gear of the Landing screen does for this check.
+    await d.route('**/builtins/panels/flight.ts*', async (r) => {
+      const res = await r.fetch();
+      const src = await res.text();
+      const text = src.replace(/map:\s*GEAR,/, "map: GEAR, press: { tap: 'v_toggle_landing_system' },");
+      if (text === src) throw new Error('the gear was not found in flight.ts');
+      await r.fulfill({ response: res, body: text });
+    });
     d.on('pageerror', (e) => errors.push(String(e)));
     await d.goto(`${base}/remote.html?backend=mock&state=ready&theme=dark&telemetry=triggers&screens=1&view=screens&screen=builtin-design-landing${allowed ? '&actions=ready' : ''}`);
     const g = key(d, 'Gear').first();

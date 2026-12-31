@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { ARM_MS, OFF_HOLD_MS, TAP_MAX_MS, holdStep, idleHold, type HoldEvent } from '../src/lib/cockpit/hold.ts';
 import { changeKind, editorIssues, canSave } from '../src/lib/designer/editor.ts';
-import { DANGEROUS_ACTIONS, MAX_LAMPS, PANEL_FORMAT, PANEL_VERSION, PRESS_KINDS, actionsOf, buttonsOf, parsePanel, signalsOf, toStored, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
+import { DANGEROUS_ACTIONS, MAX_LAMPS, PANEL_FORMAT, PANEL_VERSION, PRESS_KINDS, actionsOf, buttonsOf, isPressPath, parsePanel, signalsOf, toStored, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
 import { pressDoes, pressPlan, pressReading, pressSends, type PressPlan } from '../src/lib/designer/press.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
+import { swipeStep } from '../src/lib/designer/viewer.ts';
 import { buildPreview, exportPanel, readShareText } from '../src/lib/designer/share.ts';
 import { mockSignals } from '../src/lib/contract/mock-signals.ts';
 
@@ -143,6 +144,63 @@ test('tap and hold: one press never sends both, whenever it is let go', () => {
   for (const p of [both, plan({ tap: 'v_lights' })!, plan({ hold: 'v_lights' })!, plan({ tap: BAD })!]) for (const ms of [100, 700, 1200]) for (const end of ['off', 'escape'] as const) assert.deepEqual(run(p, ms, end), [], `${p.mode} ${ms} ${end}`);
 });
 
+/** A finger pressed at x 180 of a 200 px indicator that goes to `dx` in `ms`, a move every 16 ms: what it sends, and the page step. */
+function swipe(p: PressPlan, dx: number, ms: number, from = 0): { sent: string[]; step: number } {
+  const rect = { left: 0, top: 0, right: 200, bottom: 100 };
+  const sent: string[] = [];
+  let hs = idleHold(p.mode);
+  let took = false;
+  const step = (event: { kind: HoldEvent['kind'] } & Record<string, unknown>, now: number) => {
+    const r = holdStep(hs, { ...event, now } as HoldEvent);
+    hs = r.state;
+    took ||= hs.ready || hs.phase === 'armed';
+    const s = r.send && pressSends(p, r.send, now);
+    if (s) sent.push(s.action);
+  };
+  step({ kind: 'down', by: 'pointer' }, 0);
+  for (let t = 16; t < from; t += 16) step({ kind: 'tick' }, t);
+  for (let t = from + 16; t <= from + ms; t += 16) {
+    const x = (dx * (t - from)) / ms;
+    step({ kind: 'move', x: 180 + x, y: 50, rect, travel: Math.abs(x), still: true }, t);
+  }
+  step({ kind: 'move', x: 180 + dx, y: 50, rect, travel: Math.abs(dx), still: true }, from + ms);
+  step({ kind: 'up', by: 'pointer' }, from + ms);
+  return { sent, step: took ? 0 : swipeStep(dx, 0, 800, from + ms) };
+}
+
+test('a swipe that begins on an indicator turns the page or sends, never both', () => {
+  const plans = { tap: plan({ tap: 'v_lights' })!, both: plan({ tap: 'v_lights', hold: 'v_starmap' })!, hold: plan({ hold: 'v_starmap' })!, dangerous: plan({ tap: BAD })! };
+  for (const [name, p] of Object.entries(plans)) {
+    for (const from of [0, 200, 400, 700, 1100]) for (const ms of [80, 150, 290, 700, 1500]) for (let dx = -170; dx <= 15; dx += 5) {
+      const r = swipe(p, dx, ms, from);
+      assert.ok(!(r.sent.length && r.step), `${name}: ${dx} px in ${ms} ms after ${from} ms sent ${r.sent} and turned the page`);
+    }
+    // The quick fling of the viewer: a page, nothing sent.
+    assert.deepEqual(swipe(p, -120, 150), { sent: [], step: 1 }, name);
+    // A slow drag that lasts past the hold's own time is a swipe too, not a hold.
+    assert.deepEqual(swipe(p, -170, 1500), { sent: [], step: 1 }, name);
+    // Below the viewer's 32 px nothing turns; past 12 px nothing is sent either.
+    assert.deepEqual(swipe(p, -20, 150), { sent: [], step: 0 }, name);
+  }
+  // Held to ready in place, then drifting: the hold is sent, the page stays.
+  assert.deepEqual(swipe(plans.both, -170, 200, 700), { sent: ['v_starmap'], step: 0 });
+  assert.deepEqual(swipe(plans.dangerous, -170, 200, 1100), { sent: [BAD], step: 0 });
+  // A small wobble is still a press.
+  assert.deepEqual(swipe(plans.tap, -8, 100).sent, ['v_lights']);
+});
+
+test('wiring: a press gives its travel, and a hold that was ready keeps the page', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(read('components/designer/elements/PressKey.svelte'), /swiped: true/);
+  assert.match(read('components/designer/DesignViewer.svelte'), /\|\| e\.defaultPrevented\) return;/);
+  for (const f of ['components/telemetry/controls/ActionButton.svelte', 'components/telemetry/controls/CockpitButton.svelte']) assert.doesNotMatch(read(f), /swiped/, f);
+});
+
+test('kept dangerous ones: a button and an indicator are told apart', () => {
+  const p = stored([{ kind: 'button', at: [0, 0, 24, 12], action: BAD }, { ...lamp({ tap: BAD }), at: [0, 12, 24, 12] }]).panel;
+  assert.deepEqual(buttonsOf(p).map((b) => isPressPath(b.path)), [false, true]);
+});
+
 test('hold alone: a tap sends nothing; a dangerous tap only by arming', () => {
   const hold = plan({ hold: 'v_starmap' })!;
   assert.deepEqual([run(hold, 100), run(hold, 700).map((x) => x.action)], [[], ['v_starmap']]);
@@ -183,12 +241,8 @@ test('the editor: a press goes with the element to another kind that has one, an
   assert.deepEqual(touchIssues(grid as never, 80).map((x) => x.path), ['elements.0.items.0']);
 });
 
-test('ready-made panels press only actions their keys press, none dangerous', () => {
-  const keys = new Set<string>();
-  const presses = new Set<string>();
-  for (const p of Object.values(BUILTIN_PANELS)) for (const b of buttonsOf(p)) (b.path.includes('.press.') ? presses : keys).add(b.action);
-  assert.ok(presses.size > 0);
-  for (const a of presses) assert.ok(keys.has(a) && !DANGEROUS_ACTIONS.includes(a), a);
+test('no ready-made panel presses: a cockpit in use gains no live control in an update', () => {
+  for (const [id, p] of Object.entries(BUILTIN_PANELS)) assert.deepEqual(buttonsOf(p).filter((b) => isPressPath(b.path)), [], id);
 });
 
 test('pages that take no press do not load it: only CustomPanel names PressKey', () => {

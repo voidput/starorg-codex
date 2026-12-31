@@ -39,7 +39,7 @@
   {#if view.removed || keep}
     <label class="flex min-h-8 cursor-pointer items-start gap-2 text-[13px]">
       <input type="checkbox" class="mt-0.5 size-4 accent-current" bind:checked={keep} />
-      <span>Keep the dangerous buttons (they still ask every time, naming the real action).</span>
+      <span>Keep the dangerous ones (a button asks every time, naming the real action; an indicator has to be held for 1 second first).</span>
     </label>
   {/if}
   {#if over?.newer}<p class="text-warning flex items-start gap-1.5 text-[12.5px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Yours has parts made by a newer version of the app, which Replace would lose: save the draft as new.</p>{/if}

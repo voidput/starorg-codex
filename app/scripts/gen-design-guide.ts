@@ -62,6 +62,10 @@ export interface Field {
   t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'at' | 'object' | 'list' | 'elements';
   req?: true;
   one?: true;
+  /** `object`: at least one of these fields, or it is dropped. */
+  some?: readonly string[];
+  /** `action`: never a dangerous one; it is dropped, kept or not. */
+  mild?: true;
   /** `null` says something here (elsewhere it is a value the parser refuses). */
   null?: true;
   about?: string;
@@ -103,11 +107,11 @@ const marks = (about: string) => list(MAX_MARKS, { at: req(number(-1e9, 1e9)), t
 const enabled = object({ when: req(rule()), reason: text(MAX_BANNER_TEXT, 'Why it cannot be pressed now.') }, 'Pressable only while the rule holds.');
 const format = oneOf(FORMATS);
 /** An indicator's own press (PRESS_KINDS, and each lamp of `lamps`). */
-const press = object({
+const press: Field = { some: ['tap', 'hold'], ...object({
   tap: { ...action, about: 'Sent by a tap. A dangerous one is held 1 s to arm instead and leaves no `hold`.' },
-  hold: { ...action, about: 'Sent by letting go after 0.6 s. Never a dangerous one.' },
+  hold: { ...action, mild: true, about: 'Sent by letting go after 0.6 s. Never a dangerous one.' },
   enabled,
-}, 'The indicator is also a button: `tap`, `hold` or both, one action a press. It shows its reading as before, with a thin edge and a corner mark; at least 44 px each way for touch. Never pressed on a stream, over the game or in a draft. Prefer a `button` where nothing is read.');
+}, 'The indicator is also a button: `tap`, `hold` or both, one action a press. It shows its reading as before, with a thin edge and a corner mark; at least 44 px each way for touch. Never pressed on a stream, over the game or in a draft. Prefer a `button` where nothing is read.') };
 const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
 
 /** Every element kind this build draws: what it is for, and its own fields. */

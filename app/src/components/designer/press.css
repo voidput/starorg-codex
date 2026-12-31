@@ -143,6 +143,12 @@
     font-size: 11px;
   }
 }
+/* What it does stays while it has the focus: only where the reading has room above it. */
+@container (max-height: 100px) {
+  .cp-press-say[data-still] {
+    display: none;
+  }
+}
 .cp-press .cb-ring rect {
   color: var(--look-accent);
 }

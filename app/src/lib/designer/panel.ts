@@ -1631,6 +1631,9 @@ const pressEntry = (kind: string, how: 'tap' | 'hold') => (action: string, label
   label: `${label ?? kind[0]!.toUpperCase() + kind.slice(1)}: ${how}`,
 });
 
+/** Whether a `ButtonEntry`'s path is an indicator's press: a dangerous one is held to arm there, a button asks. */
+export const isPressPath = (path: string): boolean => /\.press\.(tap|hold)$/.test(path);
+
 /** Every press on an element: its own, or its lamps', each with its path. */
 export function pressesOf(e: Element, path = ''): { press: Press; label?: string; path: string }[] {
   if (e.kind === 'lamps') return e.items.flatMap((x, i) => (x.press ? [{ press: x.press, label: x.label, path: `${path}.items.${i}.press` }] : []));

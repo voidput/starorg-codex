@@ -3,7 +3,7 @@
    * Pick a button's action (docs/plans/specs/v2-panel-designer.md 3.1): the game's own list while
    * it answers, else the actions this app knows; only names that pass the gate's rule. A
    * dangerous action is marked and takes a second, confirming click (ConfirmButton, the app's
-   * two-click pattern); on screen it still asks every time it is pressed, with its real name.
+   * two-click pattern); on screen it still asks every time it is pressed, with its real name (`armed`: it is held for 1 second first).
    * A name typed by hand is checked by the same rule.
    */
   import * as Dialog from '@/components/ui/dialog';
