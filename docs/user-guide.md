@@ -2262,7 +2262,7 @@ looks and stream overlays. Turn on **Let an assistant draft cockpit designs** (S
 Local MCP server; off by default), then reconnect the assistant once.
 
 The names and texts you typed into your designs go to that assistant. It only hands in drafts: it
-cannot save, replace or delete one, open a display or press a button.
+cannot save, replace or delete one, open a display or press a button. Your comments on a draft go to it too.
 
 A draft waits on the **Cockpits** page, under **Draft from your assistant**; a dot beside Cockpits in
 the sidebar says that one is there. You see:
@@ -2278,7 +2278,8 @@ For a stream overlay, CrimeStat and alert sounds stay as you set them: a draft c
 
 **Save as new** adds it beside yours. **Replace** writes it over the one it is a change of; it asks
 first when your designs were saved after the assistant read them. **Discard** throws it away. While
-you look, a newer version of the draft does not come in by itself: **Show the newer version** does that.
+you look at the card, a newer version of the draft does not come in by itself: **Show the newer version** does
+that. The live view follows by itself.
 
 After a Replace the page keeps the version before it: **Bring it back** swaps the two, also after a
 restart of the app, and again if you change your mind. One such version is kept. When
@@ -2289,6 +2290,42 @@ have now. **Forget it** removes the kept version, and Undo keeps it again.
 
 The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
 sample values, never from your screen, and only while its window is open.
+
+#### Steer it while it works: the live view
+
+**Open live view** on the draft's card shows the draft large and follows your assistant: each new version
+takes the place of the one before, the parts that changed are outlined for four seconds, and the
+changes are listed under the drawing. It never changes under your pointer, while you write or while a question is
+open: then it says that a newer version is here, with **Show it now**. **Follow changes** off keeps
+each version until you ask for the next. **Live values** draws it with your own telemetry while that
+runs: an open display or overlay keeps it running while you are on this page.
+
+**Say what should be different.** Click a panel or a part of it, or drag over an area, and write.
+**Bigger**, **Smaller**, **Move it**, **Other colour**, **Remove it** and **Another version** start the
+sentence for you. On a touch screen press **Draw an area** before you drag. With the keyboard, **Parts of
+this page** lists every part (arrow keys, then Enter), and **Draw an area** gives a box that the arrow keys move
+and Shift with the arrow keys sizes; Ctrl+Enter sends the comment. Each comment has a number in the
+drawing and in the list, where you see whether your assistant has read it and what it answered.
+**Open again** asks once more; you can edit and delete each one. A comment stays with its part from
+version to version, and says so when that part is gone, or when it is not sure that it is the same one. A draft has room for 40.
+
+**Your assistant reads comments only while it runs and asks.** The live view says when it is waiting for
+them. When it is not, say "check my comments" in its chat; **Copy** beside that line copies the
+words. If it cannot find your comments, restart its program, so that it uses this version of the app.
+
+**Earlier versions.** The five before the newest are under **Versions**. Picking one only shows it;
+**Go back to version 3** makes it the newest again, and your assistant is told. When a newer version came
+meanwhile, look at that one first (**Show it now**). **Compare** puts another
+version, or for a change the one you have now, beside it (on a narrower window, in the same place).
+
+**On one of your displays.** **Show on…** puts the draft on Display 1, 2 or 3 to try it at its real size, and it
+follows the new versions there. A line over it says that it is a draft, and none of its buttons does
+anything. **Stop**, there or in the live view, brings back what the display showed before; a display that
+was closed closes again. It also ends when you save or discard the draft, open another cockpit on
+that display or restart the app. A draft never goes to your stream, the overlay over the game or a phone.
+
+Saving is as on the card: **Save as new** and **Replace** save the version you see, never one that
+arrived a moment ago.
 
 #### Overlays over the game from your assistant
 

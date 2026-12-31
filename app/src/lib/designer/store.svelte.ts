@@ -108,6 +108,13 @@ class DesignerStore {
     });
   }
 
+  /** Loaded once, or after five seconds without it: a draft is read against what is there. */
+  async ready(): Promise<void> {
+    if (this.loaded) return;
+    this.ensure();
+    for (let i = 0; i < 100 && !this.loaded; i++) await new Promise((r) => setTimeout(r, 50));
+  }
+
   /**
    * Save `next` (built from what was loaded). Throws the contract error; on `stale` the file is
    * read again first. `send`: another command that saves the same (an assistant's draft).

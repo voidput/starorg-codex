@@ -23,7 +23,7 @@ import type { SettingsBackupCommandMap } from './settingsbackup';
 import type { RefineryCommandMap } from './refinery';
 import type { TimersCommandMap } from './timers';
 import type { PacksCommandMap } from './packs';
-import type { DesignDraftCommandMap } from './designDrafts';
+import type { DesignDraftCommandMap, DesignDraftCommentsEvent, DesignDraftDisplayEvent } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import type { OpenCommandMap, OpenLink } from './open';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
@@ -543,6 +543,15 @@ export const COMMANDS = [
   'design_draft_answer',
   'design_draft_save',
   'design_picture_answer',
+  'design_draft_round',
+  'design_draft_go_back',
+  'design_draft_comments',
+  'design_draft_comment_put',
+  'design_draft_comment_reopen',
+  'design_draft_comments_delete',
+  'design_draft_show',
+  'design_draft_hide',
+  'design_draft_on_display',
   'refinery_orders_get',
   'refinery_orders_save',
   'timers_get',
@@ -588,6 +597,10 @@ export interface Transport {
   onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
   /** Subscribe to "an assistant's drafts changed, or their switch went off" (no payload; read them again). */
   onDesignDrafts(cb: () => void): Promise<() => void>;
+  /** Subscribe to "a draft's comments changed, or an assistant began or stopped waiting". */
+  onDesignDraftComments(cb: (e: DesignDraftCommentsEvent) => void): Promise<() => void>;
+  /** Subscribe to "a draft came on a display, went off, or has a new round there" (every slot's). */
+  onDesignDraftDisplay(cb: (e: DesignDraftDisplayEvent) => void): Promise<() => void>;
   /** Subscribe to "a content pack was added, removed or switched" (no payload). */
   onPacks(cb: () => void): Promise<() => void>;
   /** Subscribe to the game overlay's status, on each change. */
@@ -685,6 +698,12 @@ async function tauriTransport(): Promise<Transport> {
     async onDesignDrafts(cb) {
       // designDrafts.ts `DESIGN_DRAFTS_EVENT` (not imported: designDrafts.ts imports this module).
       return listen<null>('design-drafts', () => cb());
+    },
+    async onDesignDraftComments(cb) {
+      return listen<DesignDraftCommentsEvent>('design-draft-comments', (ev) => cb(ev.payload));
+    },
+    async onDesignDraftDisplay(cb) {
+      return listen<DesignDraftDisplayEvent>('design-draft-display', (ev) => cb(ev.payload));
     },
     async onPacks(cb) {
       // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
@@ -952,6 +971,10 @@ export const api = {
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
   /** An assistant's drafts changed, or their switch went off. */
   onDesignDrafts: async (cb: () => void) => (await getTransport()).onDesignDrafts(cb),
+  /** A draft's comments changed, or an assistant began or stopped waiting. */
+  onDesignDraftComments: async (cb: (e: DesignDraftCommentsEvent) => void) => (await getTransport()).onDesignDraftComments(cb),
+  /** A draft came on a display, went off, or has a new round there (every slot's). */
+  onDesignDraftDisplay: async (cb: (e: DesignDraftDisplayEvent) => void) => (await getTransport()).onDesignDraftDisplay(cb),
   /** A content pack was added, removed or switched (the designer reads the pack items again). */
   onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
   /** A timer changed in some window (the Timers page reads them again). */

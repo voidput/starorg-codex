@@ -302,7 +302,10 @@ assistant on your computer ask read-only questions about your game data ([detail
   no names of your devices or screens. What it hands in waits in the app's data folder
   (`design-drafts/`, 16 at most) until you save or discard it, also while the switch is off. Drafts
   older than 14 days, and the app's answers to them, are deleted when the app starts, when you turn the switch
-  off and when a new draft comes in. Times of day in a drawing are UTC, not your time zone. An assistant
+  off and when a new draft comes in. Your comments on a draft (40 at most) wait in the same folder,
+  with the part you pointed at and the assistant's answers, and the assistant reads them when it asks. The
+  five rounds before the current one are kept there too. The rounds go when you save or discard the draft,
+  the comments with the app's answer about it, after 14 days. Times of day in a drawing are UTC, not your time zone. An assistant
   that runs in the cloud sends what it read to its provider.
 - It makes no network request, unless you start the command-line server with `--online`
   (below). The app's server listens on `127.0.0.1` only (other computers cannot reach it) and

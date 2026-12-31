@@ -60,6 +60,7 @@ import {
 import { readSaved, savedFrame, savePlaced } from '@/lib/displayWindow';
 import { app } from '@/lib/stores/app.svelte';
 import { displayWin } from '@/lib/stores/displayWin.svelte';
+import { draftDisplay } from '@/lib/stores/draftDisplay.svelte';
 import { lan } from '@/lib/stores/lan.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
 
@@ -142,6 +143,8 @@ class Displays {
 
   /** What a display shows from now on (an open one switches at once). `name`: for when it is gone. False when it was not kept (storage blocked). */
   setScreen(slot: DisplaySlot, id: string, name: string | null = null): boolean {
+    // An assistant's draft on it makes room first.
+    draftDisplay.makeRoom(slot);
     writeScreen(viewWin(slot), id, name);
     this.#read();
     return this.shows[slot] === id && this.#chosen.includes(slot);

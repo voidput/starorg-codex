@@ -308,8 +308,10 @@ test('a display nobody picked a screen for opens with Full dashboard once; every
   assert.match(s, /this\.setScreen\(slot, screenOf\(e\)\.id, screenOf\(e\)\.name\)/);
   assert.match(s, /toast\('warning', `The display opens with \$\{FIRST_SCREEN\.name\}`, NOT_KEPT\)/);
   assert.match(s, /opensWith = \(slot: DisplaySlot\): string => this\.shows\[slot\] \|\| FIRST_SCREEN\.id;/);
-  // Only an open display says it was used.
-  assert.match(read('DisplayApp.svelte'), /^  publishUsed\(\);$/m);
+  // Only an open display says it was used, and only once it shows its own cockpit: one opened for an
+  // assistant's draft alone is still new.
+  assert.match(read('DisplayApp.svelte'), /^  \$effect\(\(\) => \{\n    if \(draftHere\.on !== null \|\| started\) return;\n    started = true;\n    \/\/[^\n]*\n    publishUsed\(\);$/m);
+  assert.equal(read('DisplayApp.svelte').match(/publishUsed\(\)/g)?.length, 1);
   assert.doesNotMatch(read('components/telemetry/displays/DisplaySettings.svelte'), /publishUsed/);
   // Display settings shows what a display opens with.
   assert.match(read('components/telemetry/displays/DisplaySettings.svelte'), /<ScreenSelect [^\n]*value=\{opensWith\}[^\n]*pickScreen\(slot, id, name\)/);

@@ -4,12 +4,22 @@
 //! 2025-03-26 and 2024-11-05), no SDK: the official Rust SDK needs an async runtime and,
 //! for HTTP, a web framework; this server only ever answers one local client's requests in
 //! order. Transports ([`crate::stdio`], `http`) hand each message to [`Server::handle`].
+//!
+//! One tool takes its time: `design_draft_wait` (up to 45 seconds). A transport asks
+//! [`Server::start_wait`] about each message first and runs such a call beside the others with
+//! [`Server::handle_wait`]; `notifications/cancelled` from the same session ends it.
 
+use crate::designs::wait::{self, Patience, Waiting};
 use crate::store::{ToolError, ToolResult};
 use crate::tools::Tools;
 use serde_json::{Map, Value, json};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
+
+/// Waits for the player that run at once, whatever the transport.
+pub const MAX_WAITS: usize = 2;
 
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 pub const SERVER_NAME: &str = "starorg-codex";
@@ -35,6 +45,30 @@ pub struct Handled {
 pub struct Server {
     pub tools: Tools,
     instructions: String,
+    waits: Mutex<Vec<RunningWait>>,
+}
+
+/// A wait for the player that runs now.
+struct RunningWait {
+    /// The client that asked; none: it cannot be told from others, so it cannot cancel by id.
+    session: Option<String>,
+    request: Value,
+    cancelled: Arc<AtomicBool>,
+}
+
+/// One call of `design_draft_wait` with its place among the running ones, until it is dropped.
+pub struct WaitTicket<'a> {
+    server: &'a Server,
+    patience: Patience,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Drop for WaitTicket<'_> {
+    fn drop(&mut self) {
+        self.server
+            .waits()
+            .retain(|w| !Arc::ptr_eq(&w.cancelled, &self.cancelled));
+    }
 }
 
 fn error(id: Value, code: i64, message: &str) -> Value {
@@ -67,6 +101,73 @@ impl Server {
                  and only present when the UEX files are in the app cache."
             ),
             tools,
+            waits: Mutex::default(),
+        }
+    }
+
+    fn waits(&self) -> MutexGuard<'_, Vec<RunningWait>> {
+        self.waits.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether `msg` is a call that may take its time; if so its place among the running ones (at
+    /// most `max` of them, else it answers at once that the server is busy). Taken on the thread
+    /// that reads the messages, so a cancel right behind the call finds it.
+    pub fn start_wait(
+        &self,
+        session: Option<&str>,
+        msg: &Value,
+        max: usize,
+    ) -> Option<WaitTicket<'_>> {
+        let request = msg.get("id")?;
+        if msg.get("method")? != "tools/call" || msg.pointer("/params/name")? != wait::TOOL {
+            return None;
+        }
+        // Switched off: an unknown tool like any other, answered in its turn.
+        self.tools.designs()?;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let mut waits = self.waits();
+        let free = waits.len() < max.min(MAX_WAITS);
+        if free {
+            waits.push(RunningWait {
+                session: session.map(Into::into),
+                request: request.clone(),
+                cancelled: cancelled.clone(),
+            });
+        }
+        Some(WaitTicket {
+            server: self,
+            patience: if free { Patience::Wait } else { Patience::Busy },
+            cancelled,
+        })
+    }
+
+    /// Answers a call [`Self::start_wait`] gave a ticket for, taking its time. `gone`: nobody hears
+    /// the answer any more. `None` when the wait was cancelled: then there is no answer to send.
+    pub fn handle_wait(
+        &self,
+        msg: &Value,
+        ticket: WaitTicket<'_>,
+        gone: &(dyn Fn() -> bool + Sync),
+        log: &mut Vec<Handled>,
+    ) -> Option<Value> {
+        let cancelled = || ticket.cancelled.load(Ordering::SeqCst) || gone();
+        let waiting = Waiting {
+            patience: ticket.patience,
+            cancelled: &cancelled,
+        };
+        self.one(msg, None, &waiting, log).filter(|_| !cancelled())
+    }
+
+    /// Ends every wait of a client that is gone.
+    pub fn end_waits(&self, session: &str) {
+        self.cancel(session, None);
+    }
+
+    fn cancel(&self, session: &str, request: Option<&Value>) {
+        for w in self.waits().iter() {
+            if w.session.as_deref() == Some(session) && request.is_none_or(|r| *r == w.request) {
+                w.cancelled.store(true, Ordering::SeqCst);
+            }
         }
     }
 
@@ -81,14 +182,29 @@ impl Server {
 
     /// Answer one JSON-RPC message (or batch). `None` for notifications and responses.
     pub fn handle(&self, msg: &Value, log: &mut Vec<Handled>) -> Option<Value> {
+        self.handle_from(None, msg, log)
+    }
+
+    /// [`Self::handle`] for a message of the client `session`, which may cancel its own waits. No
+    /// call takes its time here: that is [`Self::handle_wait`]'s.
+    pub fn handle_from(
+        &self,
+        session: Option<&str>,
+        msg: &Value,
+        log: &mut Vec<Handled>,
+    ) -> Option<Value> {
+        let look = Waiting::look();
         if let Value::Array(batch) = msg {
             if batch.is_empty() {
                 return Some(error(Value::Null, code::INVALID_REQUEST, "empty batch"));
             }
-            let out: Vec<Value> = batch.iter().filter_map(|m| self.one(m, log)).collect();
+            let out: Vec<Value> = batch
+                .iter()
+                .filter_map(|m| self.one(m, session, &look, log))
+                .collect();
             return (!out.is_empty()).then_some(Value::Array(out));
         }
-        self.one(msg, log)
+        self.one(msg, session, &look, log)
     }
 
     /// Parse and answer one line of text (stdio framing).
@@ -105,10 +221,18 @@ impl Server {
 
     /// The tool's answer. A panic in a tool is that call's error, not the end of a server
     /// that other questions still go to (over stdio it would take the process down).
-    fn call(&self, name: &str, args: &Map<String, Value>) -> ToolResult<Value> {
+    fn call(
+        &self,
+        name: &str,
+        args: &Map<String, Value>,
+        waiting: &Waiting<'_>,
+    ) -> ToolResult<Value> {
         // Unwind safe: every lock of the store and the tools is taken poison or not, and
         // holds values that are replaced whole.
-        catch_unwind(AssertUnwindSafe(|| self.tools.call(name, args))).unwrap_or_else(|_| {
+        catch_unwind(AssertUnwindSafe(|| {
+            self.tools.call_with(name, args, waiting)
+        }))
+        .unwrap_or_else(|_| {
             Err(ToolError(format!(
                 "{name} failed with an internal error; other questions still work. Please report it with the question that caused it"
             )))
@@ -120,7 +244,13 @@ impl Server {
         error(Value::Null, code::PARSE, &format!("parse error: {why}"))
     }
 
-    fn one(&self, msg: &Value, log: &mut Vec<Handled>) -> Option<Value> {
+    fn one(
+        &self,
+        msg: &Value,
+        session: Option<&str>,
+        waiting: &Waiting<'_>,
+        log: &mut Vec<Handled>,
+    ) -> Option<Value> {
         let Some(obj) = msg.as_object() else {
             return Some(error(Value::Null, code::INVALID_REQUEST, "not an object"));
         };
@@ -136,6 +266,11 @@ impl Server {
                     code::INVALID_REQUEST,
                     "no method",
                 ));
+            }
+            if method == Some("notifications/cancelled")
+                && let (Some(s), Some(r)) = (session, msg.pointer("/params/requestId"))
+            {
+                self.cancel(s, Some(r));
             }
             return None;
         };
@@ -184,7 +319,7 @@ impl Server {
                     entry.ok = false;
                     error(id, code::INVALID_PARAMS, &format!("unknown tool {name:?}"))
                 } else {
-                    match self.call(name, args) {
+                    match self.call(name, args, waiting) {
                         Ok(v) => result(
                             id,
                             json!({"content": crate::designs::content(name, v), "isError": false}),

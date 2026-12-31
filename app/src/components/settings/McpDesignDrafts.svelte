@@ -41,7 +41,7 @@
   <SwitchRow
     id="mcp-design-drafts"
     label="Let an assistant draft cockpit designs"
-    hint="The names and texts you typed into your designs go to the assistant you connected. It only hands in drafts: nothing is saved until you do it on the Cockpits page."
+    hint="The names and texts in your designs and your comments on a draft go to the assistant you connected. It only hands in drafts: nothing is saved until you do it on the Cockpits page."
     checked={on ?? false}
     disabled={busy || on === null}
     onchange={(v) => void set(v)}
@@ -49,6 +49,7 @@
     {#snippet details()}
       <p>The assistant can read your designs, panels and looks and the ready-made ones, hand in a new or a changed one, and ask for a drawing of it with made-up values. It cannot save, replace or delete a design, open a display or press a button, and it gets no live values and no names of your devices or screens.</p>
       <p class="mt-1">Reconnect your assistant once after you turn this on (in Claude Code: /mcp): it reads the list of tools when it connects. It works with the command line server too, with the server above switched off.</p>
+      <p class="mt-1">In a draft's live view you follow its changes, comment on any part, and can show it on one of your displays with dead keys. The assistant reads comments only while it runs and asks: say "check my comments" in its chat when it has stopped.</p>
       <p class="mt-1">Drafts wait on the Cockpits page, which is in the sidebar while Live telemetry is on.</p>
     {/snippet}
   </SwitchRow>

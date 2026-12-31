@@ -10510,7 +10510,206 @@
     "title": "Short component labels (copy)"
   },
   "design_draft_answer": false,
+  "design_draft_comment_put": {
+    "changed": 1767000030,
+    "id": "c-0a1b2c3d",
+    "made": 1767000000,
+    "on": {
+      "page": {
+        "at": 0,
+        "name": "Flight"
+      },
+      "panel": {
+        "box": [
+          0,
+          0,
+          400,
+          1000
+        ],
+        "name": "Speed",
+        "ref": "u0"
+      },
+      "part": {
+        "at": [
+          0,
+          0,
+          12,
+          10
+        ],
+        "kind": "gauge",
+        "name": "Gauge: Speed",
+        "reads": "ship.speed"
+      },
+      "shape": "strip",
+      "what": "part"
+    },
+    "round": 1,
+    "state": "open",
+    "text": "Bigger, please"
+  },
+  "design_draft_comment_reopen": true,
+  "design_draft_comments": {
+    "comments": [
+      {
+        "changed": 1767000030,
+        "id": "c-0a1b2c3d",
+        "made": 1767000000,
+        "on": {
+          "page": {
+            "at": 0,
+            "name": "Flight"
+          },
+          "panel": {
+            "box": [
+              0,
+              0,
+              400,
+              1000
+            ],
+            "name": "Speed",
+            "ref": "u0"
+          },
+          "part": {
+            "at": [
+              0,
+              0,
+              12,
+              10
+            ],
+            "kind": "gauge",
+            "name": "Gauge: Speed",
+            "reads": "ship.speed"
+          },
+          "shape": "strip",
+          "what": "part"
+        },
+        "round": 1,
+        "state": "open",
+        "text": "Bigger, please"
+      },
+      {
+        "changed": 1767000030,
+        "id": "c-1a1b2c3d",
+        "made": 1767000000,
+        "on": {
+          "area": [
+            100,
+            200,
+            300,
+            400
+          ],
+          "page": {
+            "at": 0,
+            "name": "Flight"
+          },
+          "what": "area"
+        },
+        "round": 1,
+        "state": "seen",
+        "text": "Bigger, please"
+      },
+      {
+        "answer": {
+          "at": 1767000060,
+          "round": 2,
+          "text": "Amber now"
+        },
+        "changed": 1767000030,
+        "id": "c-2a1b2c3d",
+        "made": 1767000000,
+        "on": {
+          "what": "all"
+        },
+        "round": 1,
+        "state": "answered",
+        "text": "Bigger, please"
+      }
+    ],
+    "state": "ok",
+    "waiting": true
+  },
+  "design_draft_comments_delete": true,
+  "design_draft_comments_event": {
+    "id": "draft-00112233445566aa"
+  },
+  "design_draft_display_event": {
+    "showing": true,
+    "slot": 1
+  },
+  "design_draft_go_back": null,
+  "design_draft_hide": true,
+  "design_draft_on_display": {
+    "draft": {
+      "answered": false,
+      "comments": {
+        "answered": 0,
+        "open": 0,
+        "seen": 0
+      },
+      "created": 1767000000,
+      "document": {
+        "format": "starorg-codex-layout",
+        "kind": "look",
+        "looks": [
+          {}
+        ],
+        "name": "Night",
+        "version": 1
+      },
+      "id": "draft-00112233445566aa",
+      "kind": "look",
+      "name": "Night",
+      "own": {},
+      "replaces": null,
+      "restored": null,
+      "round": 1,
+      "rounds": [],
+      "updated": 1767000000,
+      "waiting": false
+    },
+    "id": "draft-00112233445566aa",
+    "live": false,
+    "opened": true,
+    "round": 1,
+    "slot": 1
+  },
+  "design_draft_round": {
+    "answered": true,
+    "comments": {
+      "answered": 0,
+      "open": 0,
+      "seen": 0
+    },
+    "created": 1767000000,
+    "document": {
+      "format": "starorg-codex-layout",
+      "kind": "look",
+      "looks": [
+        {}
+      ],
+      "name": "Night",
+      "version": 1
+    },
+    "id": "draft-00112233445566aa",
+    "kind": "look",
+    "name": "Night",
+    "own": {},
+    "replaces": null,
+    "restored": null,
+    "round": 1,
+    "rounds": [],
+    "updated": 1767000000,
+    "waiting": false
+  },
   "design_draft_save": null,
+  "design_draft_show": {
+    "draft": null,
+    "id": "draft-00112233445566aa",
+    "live": false,
+    "opened": true,
+    "round": 1,
+    "slot": 1
+  },
   "design_drafts_event": "design-drafts",
   "design_drafts_get": {
     "drafts": [],
@@ -10522,6 +10721,11 @@
     "drafts": [
       {
         "answered": true,
+        "comments": {
+          "answered": 1,
+          "open": 1,
+          "seen": 1
+        },
         "created": 1767000000,
         "document": {
           "format": "starorg-codex-layout",
@@ -10542,8 +10746,17 @@
           "id": "look-1",
           "rev": 3
         },
+        "restored": null,
         "round": 2,
-        "updated": 1767000060
+        "rounds": [
+          {
+            "name": "Night",
+            "round": 1,
+            "updated": 1767000000
+          }
+        ],
+        "updated": 1767000060,
+        "waiting": true
       }
     ],
     "on": true,

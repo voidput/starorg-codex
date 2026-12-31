@@ -317,7 +317,7 @@
       {#each items as { k, e } (k)}
         <!-- Its own reading: another signal of the panel does not redraw it. -->
         {@const b = boundOf(e)}
-        <div class="cp-el" data-kind={e.kind} data-size={sizeOf(e)} style={place(e)}>
+        <div class="cp-el" data-kind={e.kind} data-at={e.at.join(' ')} data-reads={'signal' in e ? e.signal : 'action' in e ? e.action : undefined} data-size={sizeOf(e)} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} wide={cellWide} />
           {:else if e.kind === 'text'}

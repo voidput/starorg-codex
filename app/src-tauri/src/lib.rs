@@ -8,6 +8,7 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod draft_display;
 pub mod fleetlink;
 pub mod game_overlay;
 pub mod gpu;
@@ -60,6 +61,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(openlink::PendingOpen::<contract::open::FleetLink>::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
+        // An assistant's draft on one of the player's displays, before it is saved.
+        .manage(draft_display::DraftDisplay::default())
         // A telemetry display and the game overlay's window may call only their own commands
         // (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![

@@ -308,6 +308,17 @@ interface Samples {
   design_draft_save: T.CockpitLayoutsView | null;
   design_picture_answer: boolean;
   design_drafts_event: string;
+  design_draft_round: T.DesignDraft | null;
+  design_draft_go_back: T.DesignDraft | null;
+  design_draft_comments: T.DesignDraftComments;
+  design_draft_comment_put: T.DesignComment | null;
+  design_draft_comment_reopen: boolean;
+  design_draft_comments_delete: boolean;
+  design_draft_show: T.DesignDraftOnDisplay | null;
+  design_draft_hide: boolean;
+  design_draft_on_display: T.DesignDraftOnDisplay | null;
+  design_draft_comments_event: T.DesignDraftCommentsEvent;
+  design_draft_display_event: T.DesignDraftDisplayEvent;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;
   telemetry_bridge_triggers: T.TelemetryBridgeStatus;

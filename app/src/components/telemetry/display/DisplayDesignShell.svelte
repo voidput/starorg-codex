@@ -19,7 +19,7 @@
   import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
 
-  let { bar, children }: { bar: Snippet<[ShellBar]>; children: Snippet } = $props();
+  let { bar, children, canStart = true }: { bar: Snippet<[ShellBar]>; children: Snippet; /** False: it neither starts nor joins a stream yet. */ canStart?: boolean } = $props();
   /** This display's "Place and destination" switch covers the bar's place too. */
   const places = viewPlaces(viewWin(mySlot()));
 
@@ -29,6 +29,7 @@
   let joined = '';
   $effect(() => {
     void streamKey;
+    if (!canStart) return;
     untrack(() => {
       const step = joinStep(joined, st?.streaming);
       joined = step.joined;
@@ -40,7 +41,7 @@
   const targetNow = $derived(v.targetKey);
   let started = '';
   $effect(() => {
-    const o = { canStart: true, enabled: enabledNow, target: targetNow, replay: replayNow };
+    const o = { canStart, enabled: enabledNow, target: targetNow, replay: replayNow };
     untrack(() => {
       const step = displayStartStep({ ...o, streaming: streamKey, started });
       started = step.started;
