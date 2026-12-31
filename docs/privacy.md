@@ -70,7 +70,11 @@ no crash upload and no account of its own.**
   list stays in this computer's memory only, until you close the dialog (or, if you edited it, the app)
   or 10 minutes pass while it waits. It is not sent anywhere, and Activity notes the number of
   entries, never a ship. The relay's join link (`starorg-codex://relay/join`) does nothing in this version but add a line to Activity
-  ([below](#telemetry-relay-off-by-default)). Three links from a program on
+  ([below](#telemetry-relay-off-by-default)). A plugin link (`starorg-codex://plugin/...`, for a
+  sandboxed plugin, which no released version has) brings the app forward and asks you before
+  the plugin gets its values. Whoever sent the link learns nothing: the app does the same whether or
+  not you have such a plugin. Activity notes the plugin and the name of the link, never a value.
+  The links you always allow are in `plugins/links.json` in the app's data folder. Three links from a program on
   this PC, such as the OBS plugin (`overlay/sample`, `overlay/sample-off`, `overlay/test-alert`),
   press the stream overlay's **Sample data** and **Test alert** and nothing else, only while the
   overlay is on ([stream overlay](telemetry-overlay.md#links-from-another-program)). The

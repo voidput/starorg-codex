@@ -7,6 +7,8 @@
 ;;                for the number it saved the last time.
 ;;   store_value  the saved number: adds it. When there is one, says "connected".
 ;;   log_events   adds the events in it, says "connected" and saves the new number.
+;;   link         the user said yes to starorg-codex://plugin/com.example.logcounter/add?count=5:
+;;                adds that number and saves the new one.
 ;;
 ;; The state it says is what its page in Settings shows. A real plugin is written in a language
 ;; that can read JSON; this one looks for the few pieces of text it needs.
@@ -24,6 +26,8 @@
   (data (i32.const 224) "[{\"t\":\"status\",\"state\":\"connected\"}]")
   (data (i32.const 272) "[{\"t\":\"status\",\"state\":\"connected\"},{\"t\":\"store_set\",\"key\":\"events\",\"value\":\"")
   (data (i32.const 352) "\"}]")
+  (data (i32.const 368) "\"t\":\"link\"")
+  (data (i32.const 384) "\"count\":")
 
   ;; The answer with the number in it is put together here.
   (global $answer i32 (i32.const 4096))
@@ -156,6 +160,16 @@
             (call $add (i32.const 1))
             (br $item)))
         (return (call $save))))
+
+    ;; A link. StarOrg Codex has checked it: the count is there, and it is 1 to 99.
+    (if (call $after (local.get $head) (local.get $end) (i32.const 368) (i32.const 10))
+      (then
+        (local.set $at
+          (call $after (local.get $head) (local.get $end) (i32.const 384) (i32.const 8)))
+        (if (local.get $at)
+          (then
+            (call $add (call $number (local.get $at)))
+            (return (call $save))))))
 
     ;; The number of the last time. There is none at the very first start.
     (if (call $after (local.get $head) (local.get $end) (i32.const 48) (i32.const 17))

@@ -12,8 +12,14 @@ use std::fmt;
 use starorg_signals::{Family, Selector, SelectorError, Source, Sources};
 use toml::{Table, Value};
 
+mod links;
 mod values;
 
+pub use links::{
+    LinkDecl, LinkParam, LinkParamKind, MAX_LINK_CHOICES, MAX_LINK_LABEL, MAX_LINK_NAME,
+    MAX_LINK_NUMBER, MAX_LINK_PARAMS, MAX_LINK_TEXT, MAX_LINKS, MAX_OPENS, OPEN_SCREENS, OpenDecl,
+    OpenTarget, valid_link_name,
+};
 pub use values::{
     MAX_VALUE_CHARS, MAX_VALUE_KEY, MAX_VALUE_KEYS, MAX_VALUE_NAME, ValueDecl, ValueKind,
     valid_value_name,
@@ -102,10 +108,14 @@ pub enum Rule {
     /// A `[sign_in]` table without the capability, beside `user_origin`, to a host or path that
     /// `net` does not hold, or with a value outside its grammar.
     SignIn,
+    /// A `[links.<name>]` table without the capability, too many, or one that breaks a rule.
+    Links,
+    /// The same for an `[opens.<name>]` table.
+    Opens,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 35] = [
+    pub const ALL: [Rule; 37] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -141,6 +151,8 @@ impl Rule {
         Rule::Content,
         Rule::Memory,
         Rule::SignIn,
+        Rule::Links,
+        Rule::Opens,
     ];
 }
 
@@ -595,6 +607,10 @@ pub struct Capabilities {
     pub content: Vec<ContentGrant>,
     /// The memory it would like, in bytes; `None`: the default. First-party only.
     pub memory: Option<u64>,
+    /// Takes the links of its `[links.<name>]` tables, after the user's yes to each.
+    pub links: bool,
+    /// Has the buttons of its `[opens.<name>]` tables on its page.
+    pub opens: bool,
     selector: Selector,
 }
 
@@ -622,6 +638,8 @@ impl Default for Capabilities {
             values: None,
             content: Vec::new(),
             memory: None,
+            links: false,
+            opens: false,
             selector: Selector::of(Vec::new()),
         }
     }
@@ -726,6 +744,11 @@ pub struct Manifest {
     /// Where it signs in, when that is a host it names. `None`: the address the user typed, or
     /// nowhere.
     pub sign_in: Option<SignIn>,
+    /// The links it takes, in name order.
+    pub links: Vec<LinkDecl>,
+    /// The buttons on its page, in name order. In the app's own manifest: the addresses a package
+    /// may name.
+    pub opens: Vec<OpenDecl>,
 }
 
 impl Manifest {
@@ -746,6 +769,8 @@ impl Manifest {
                 "provides",
                 "values",
                 "sign_in",
+                "links",
+                "opens",
             ],
         )?;
 
@@ -827,6 +852,8 @@ impl Manifest {
         let values = values::parse(table(&doc, "", "values")?, capabilities.values)?;
 
         let sign_in = parse_sign_in(table(&doc, "", "sign_in")?, &capabilities)?;
+        let links = links::parse_links(&doc, capabilities.links)?;
+        let opens = links::parse_opens(&doc, capabilities.opens)?;
 
         if let Some(provides) = table(&doc, "", "provides")?
             && let Some(key) = provides.keys().next()
@@ -854,6 +881,8 @@ impl Manifest {
             settings,
             values,
             sign_in,
+            links,
+            opens,
         })
     }
 
@@ -1109,6 +1138,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "values",
             "content",
             "memory",
+            "links",
+            "opens",
         ],
     )?;
 
@@ -1294,6 +1325,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         values,
         content,
         memory,
+        links: opt_bool(t, AT, "links")?.unwrap_or(false),
+        opens: opt_bool(t, AT, "opens")?.unwrap_or(false),
         selector,
     })
 }

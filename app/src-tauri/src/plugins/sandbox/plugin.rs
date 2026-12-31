@@ -19,6 +19,7 @@ use starorg_plugin_host::sandbox::{
 use super::engine::EngineGuest;
 use super::packages::Packages;
 use super::services::data::DataStart;
+use super::services::links::HandError;
 use super::services::signin::{ClickError, SignInPhase};
 use super::services::{Services, Start};
 use super::slots::{SWITCH, SlotDef};
@@ -159,6 +160,20 @@ impl SlotPlugin {
             control.sign_in_changed();
         }
         gone
+    }
+
+    /// The user said yes to a link: the running plugin gets its name and checked values.
+    pub fn hand_link(
+        &self,
+        name: &str,
+        values: crate::pluginlink::Values,
+    ) -> Result<(), HandError> {
+        self.services.hand_link(self.slot, name, values)
+    }
+
+    /// The user pressed a button of the plugin's page that leads to a web address.
+    pub fn open_in_browser(&self, url: &str) -> Result<(), String> {
+        self.services.open_in_browser(url)
     }
 
     /// What reads the game's log for the plugins.

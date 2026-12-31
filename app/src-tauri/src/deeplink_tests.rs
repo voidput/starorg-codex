@@ -747,3 +747,66 @@ fn open_and_place_links_still_go_their_own_way() {
     assert_eq!(s.list(), None);
     assert!(s.log().iter().all(|l| !l.contains("ship list")));
 }
+
+// ---------------------------------------------------------------------------------------
+// A plugin link through the app shell (crate::pluginlink)
+// ---------------------------------------------------------------------------------------
+
+/// This build has no sandboxed plugin, so no link finds one. What can be seen from outside is
+/// the same for every link that is counted: the window comes forward before one is looked for.
+#[test]
+fn a_plugin_link_is_one_arrival_and_leaves_one_quiet_line() {
+    use crate::contract::plugin_links::{PLUGIN_LINK_EVENT, PluginLinkPending};
+    use crate::pluginlink::{LinkDesk, PER_MINUTE};
+    use std::sync::mpsc::channel;
+    use tauri::{Listener, Manager};
+    let s = Shell::new();
+    let (tx, rx) = channel();
+    let tx = std::sync::Mutex::new(tx);
+    s.app.listen_any(PLUGIN_LINK_EVENT, move |e| {
+        tx.lock().unwrap().send(e.payload().to_string()).unwrap();
+    });
+    let wait = || rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    let desk = s.app.state::<LinkDesk>().inner().clone();
+    for link in [
+        "starorg-codex://plugin/org.example.secret/show?a=secret",
+        "starorg-codex://plugin/x/../org.example.secret/show",
+        "starorg-codex://user@plugin/org.example.secret/show",
+        "starorg-codex://plugin:80/org.example.secret/show",
+    ] {
+        s.second_instance(link);
+        assert_eq!(wait(), "null", "the event says nothing");
+        assert_eq!(
+            desk.pending(Instant::now()),
+            Some(PluginLinkPending::Ignored)
+        );
+        let log = s.log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("Link: a ") && !log[0].contains("secret"),
+            "{log:?}"
+        );
+    }
+    assert_eq!(s.events(), (0, 0));
+    // More than a few in a minute do nothing at all; one line says so.
+    for _ in 4..PER_MINUTE {
+        s.second_instance("starorg-codex://plugin/org.example.a/show");
+        wait();
+    }
+    s.log();
+    for _ in 0..20 {
+        s.second_instance("starorg-codex://plugin/org.example.a/show");
+    }
+    assert_eq!(s.log(), [crate::pluginlink::OVER_LINE]);
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+}
+
+/// The strict check needs the text as it was sent: the URL parser would repair it first.
+#[test]
+fn a_plugin_link_is_read_as_it_was_sent() {
+    let raw = "starorg-codex://plugin/x/../org.example.a/show";
+    let url = tauri::Url::parse(raw).unwrap();
+    assert_eq!(url.as_str(), "starorg-codex://plugin/org.example.a/show");
+    assert!(command_line_only(raw) && command_line_only(url.as_str()));
+    assert_eq!(first_links(raw.into(), Some(vec![url])), [raw]);
+}

@@ -13,6 +13,7 @@
 
 pub mod engine;
 pub mod install;
+pub mod links;
 pub mod packages;
 pub mod plugin;
 pub mod private;

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use starorg_core::source::plugin_index::PluginSource;
 use starorg_plugin_api::Manifest;
-use starorg_plugin_api::manifest::net_entry;
+use starorg_plugin_api::manifest::{OpenTarget, net_entry};
 use starorg_plugin_host::package::PluginKeys;
 use starorg_plugin_host::sandbox::values::slug;
 use starorg_plugin_net::is_shared_host;
@@ -137,6 +137,13 @@ pub fn check_table(slots: &[SlotDef], updater_key: &str) -> Result<(), (usize, &
                     .is_some_and(|(host, prefix)| prefix.is_some() || !is_shared_host(host))
             }),
             "a shared host without a path",
+        )?;
+        rule(
+            stub.opens.iter().all(|o| match &o.target {
+                OpenTarget::Web { host, path } => path != "/" || !is_shared_host(host),
+                OpenTarget::Screen(_) => true,
+            }),
+            "a button to a shared host without a path",
         )?;
         rule(
             asks.log.is_none()

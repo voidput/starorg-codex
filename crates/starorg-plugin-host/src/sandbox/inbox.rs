@@ -127,7 +127,8 @@ fn carried(kind: &EventKind) -> usize {
         | EventKind::SignInResult { .. }
         | EventKind::SqlDone { .. }
         | EventKind::SqlFailed { .. }
-        | EventKind::StoreFailed { .. } => 0,
+        | EventKind::StoreFailed { .. }
+        | EventKind::Link { .. } => 0,
     }
 }
 

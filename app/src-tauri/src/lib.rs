@@ -23,6 +23,7 @@ pub mod navlive;
 pub mod openlink;
 pub mod overlay;
 pub mod packs;
+pub mod pluginlink;
 pub mod plugins;
 pub mod relay;
 pub mod served_assets;
@@ -60,6 +61,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(openlink::PendingOpen::<contract::open::OpenLink>::default())
         // The ship list of a `starorg-codex://fleet/import` link, likewise (crate::fleetlink).
         .manage(openlink::PendingOpen::<contract::open::FleetLink>::default())
+        // The question of a `starorg-codex://plugin/...` link (crate::pluginlink).
+        .manage(pluginlink::LinkDesk::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
         // An assistant's draft on one of the player's displays, before it is saved.

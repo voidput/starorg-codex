@@ -160,6 +160,7 @@ impl Service for Probe {
 }
 
 const ALL_KINDS: &[&str] = &[
+    "links",
     "shared",
     "user_origin",
     "sign_in",
@@ -303,6 +304,8 @@ fn grant_strings() {
         "values:32",
         "content:looks+panels+mfds",
         "memory:67108864",
+        "links",
+        "opens",
     ]);
     assert_eq!(g.log(), Some(LogGrant::Redacted));
     assert!(LogGrant::Events < LogGrant::Redacted && LogGrant::Redacted < LogGrant::Raw);
@@ -687,6 +690,13 @@ fn event_without_its_grant_is_never_sent() {
             },
             &["storage:1024"],
         ),
+        (
+            EventKind::Link {
+                name: "show".into(),
+                values: Default::default(),
+            },
+            &["links"],
+        ),
         (frame("{}"), &["shared:frame"]),
         (EventKind::Signals { data: None }, &["shared:signals"]),
         (EventKind::Session { data: None }, &["shared:session"]),
@@ -723,7 +733,8 @@ fn event_without_its_grant_is_never_sent() {
             &["sign_in"],
         ),
     ];
-    const EVERY: [&str; 10] = [
+    const EVERY: [&str; 11] = [
+        "links",
         "shared:frame",
         "shared:signals",
         "shared:session",

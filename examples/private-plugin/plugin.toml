@@ -13,3 +13,21 @@ requires = ["tools.starorg.telemetry"]
 [capabilities]
 log = "events"     # what happens in the game, without the text of the log and without names
 storage = "4KiB"   # the count
+links = true       # the links below; you are asked before it gets one
+opens = true       # the button below
+
+[links.show]
+label = "Show the counter"
+opens_page = true
+
+[links.add]
+label = "Add to the count"
+[links.add.params.count]
+type = "number"
+min = 1
+max = 99
+required = true
+
+[opens.mining]
+label = "Where to mine"
+screen = "mining"

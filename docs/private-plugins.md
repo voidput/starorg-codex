@@ -105,6 +105,7 @@ because a private plugin cannot bring cockpit panels or live values.
 | `sign_in`, `secrets = ["token"]` | A sign-in at one of those hosts, started by your press of Connect |
 | `storage` | 1 MiB of small values |
 | `data` | A database of up to 10 GiB; it starts with 50 MiB until you allow more |
+| `links`, `opens` | 8 links that websites and programs can open, and 8 buttons on its page ([below](#links-and-buttons)) |
 
 `kind` is `["sink"]`, and `[depends]` may name Live telemetry (`tools.starorg.telemetry`) alone. The
 code may have 1 MiB and use 16 MiB of memory, and it may send 16 MiB a day. Anything else is refused
@@ -128,6 +129,51 @@ callback   = "/api/demo/callback"  # the way back on this PC; left out: "/cb"
 token_body = "form"                # or "json"
 ```
 
+## Links and buttons
+
+A plugin can take links, for example from a page of your server. The sample takes this one, which
+adds 5 to its count:
+
+```text
+starorg-codex://plugin/com.example.logcounter/add?count=5
+```
+
+The id is the one in your `plugin.toml`. Each link is declared, with what it may carry:
+
+```toml
+[capabilities]
+links = true
+opens = true
+
+[links.show]
+label      = "Show the counter"   # the words you see, in quotes
+opens_page = true                 # only shows the plugin's page
+
+[links.add]
+label = "Add to the count"
+[links.add.params.count]
+type     = "number"               # or "text" (max_length), "bool", "choice" (choices)
+min      = 1
+max      = 99
+required = true
+
+[opens.mining]
+label  = "Where to mine"
+screen = "mining"                 # or: url = "https://docs.example.org/notes"
+```
+
+- StarOrg Codex asks you before the plugin gets anything, and shows every value. A link that does
+  not fit its declaration is ignored. After your yes the plugin gets the event `link` with the name
+  and the values, not the link itself.
+- The plugin must be on. A link never turns it on, installs or signs in anything.
+- **Always allow this link** is there only with `opens_page = true`; the plugin does not hear of
+  those. An update asks again. **Ask me again** on the plugin's page takes it back.
+- **Links** on the plugin's page lists them, with **Copy example link**, and has the buttons of
+  `[opens]`. Only your press opens one. The address is fixed: no port, `?` or `#` in it.
+
+In a link, write a space as `%20` and encode everything that is not a letter or digit. The names
+are in small letters. Six links a minute are looked at, and one question waits at a time.
+
 ## What the code looks like
 
 The module imports nothing. It exports its `memory` and three functions:
@@ -141,8 +187,8 @@ The module imports nothing. It exports its `memory` and three functions:
 The first event is always `start`; it has your options (`"options":{"sharing":true}`), and with
 `log` whether the game runs. The sample's [`plugin.wat`](../examples/private-plugin/plugin.wat) is a
 whole plugin with comments. Every event and action, and all limits, are in the
-[specification](plans/specs/plugin-sandbox.md): section 4 for the interface, 22.4 for the services
-and 22.15 for private plugins.
+[specification](plans/specs/plugin-sandbox.md): section 4 for the interface, 22.4 for the services,
+22.15 for private plugins and 22.16 for links.
 
 ## Updating
 

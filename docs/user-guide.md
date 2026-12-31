@@ -4034,7 +4034,7 @@ and try the sample.
   it asks for, and what it may read of the game's log, which you pick. Your system asks before
   anything is installed. Two private plugins fit. A new one is off until you switch it on.
 - They are called Private plugin 1 and 2, with your name for the key. No text of the plugin's own is
-  shown but its id.
+  shown but its id and, in quotes, the names of its links and buttons.
 - Each has a page, also while it is off: its state and what to do about it, **Connect** and
   **Disconnect** when it signs in somewhere, its options, what it may read of the log, what it has
   saved and the most its database may take, what it was allowed, **Update from a file** and
@@ -4042,6 +4042,14 @@ and try the sample.
   under **Data of removed plugins**.
 - **Sharing**, an option that is off at first, tells the plugin whether you want it to send
   anything. What holds a plugin back is its own switch and what you allowed.
+- **Links**: a website or another program can open a link for a plugin
+  (`starorg-codex://plugin/<plugin id>/<link>`). The app comes forward and asks you, with the plugin,
+  what it calls the link, and every value in it. The plugin gets nothing before you say yes. **Always
+  allow this link** is offered only for a link that shows the plugin's page and nothing else; **Ask
+  me again** under **Links** on that page takes it back. For a plugin that is off, or that you do not
+  have, nothing is done.
+- **Links** on the plugin's page also has the plugin's buttons, each with the address or the screen
+  it opens. Only your press opens one.
 - **Remove** at a key also uninstalls what it signed. Turning Developer tools off stops private
   plugins and deletes nothing; your keys and saved data still show, so that you can remove them.
 - They need your system's password store (GNOME Keyring, KWallet, Windows Credential Manager). While

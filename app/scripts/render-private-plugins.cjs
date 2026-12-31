@@ -1,7 +1,7 @@
 // Headless renders of private plugins on Settings > Add-ons (docs/plans/specs/plugin-sandbox.md,
 // sections 13 and 22.15): the keys and the add form, the review with its log question, the
 // plugin's own page in every state of PluginPackage.state, the questions of Uninstall and Remove
-// a key, the two damaged lists, and a build without private plugins. Each step also checks what
+// a key, the two damaged lists, links and their question, and a build without private plugins. Each step also checks what
 // it did. Mock backend (&plugins=private&private=<scenario>); dark and light, SIZES=WxH,...
 // (default 1280x800). Never opens a window; nothing is downloaded.
 // Output: $RENDER_DIR/private-plugins (default ../../.tmp/renders/private-plugins).
@@ -25,6 +25,11 @@ const openPlugin = async (p, id = ONE) => {
   await p.locator('[data-package]').waitFor();
 };
 const dialog = (p) => p.getByRole('dialog');
+/** A plugin link from outside, as mock-plugin-links.ts makes them. */
+const link = async (p, kind) => {
+  await p.evaluate((k) => window.__pluginLink(k), kind);
+  await dialog(p).waitFor();
+};
 const must = (ok, why) => {
   if (!ok) throw new Error(why);
 };
@@ -207,6 +212,64 @@ const shots = [
     await dialog(p).getByRole('button', { name: 'Uninstall' }).click();
     await p.locator('[data-kept]').waitFor();
     must((await p.locator(`[data-plugin="${ONE}"]`).count()) === 0, 'the row stayed');
+  }, own('on')],
+  ['page-links', async (p) => {
+    await openPlugin(p);
+    await show(p.locator('[data-plugin-opens]'));
+    must((await p.getByText('docs.example.org/notes').count()) === 1, 'the address is not shown');
+    must((await p.getByRole('button', { name: /^Copy example link/ }).count()) === 2, 'no example link');
+  }, own('on')],
+  ['page-links-button', async (p) => {
+    await openPlugin(p);
+    await p.getByRole('button', { name: 'Where to mine' }).click();
+    await p.waitForFunction(() => document.getElementById('page-title')?.textContent?.includes('Mining'));
+  }, own('on')],
+  ['page-links-always', async (p) => {
+    await openPlugin(p);
+    await link(p, 'page');
+    await dialog(p).getByText('Always allow this link').click();
+    await dialog(p).getByRole('button', { name: 'Open the page' }).click();
+    await p.waitForFunction(() => !document.querySelector('[role=dialog]'));
+    await show(p.locator('[data-link="show"]'));
+    await p.getByRole('button', { name: 'Ask me again' }).waitFor();
+  }, own('on')],
+  ['link-question', async (p) => {
+    await link(p, 'ask');
+    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Cancel');
+    must((await dialog(p).getByText('Always allow').count()) === 0, 'always is offered for a link the plugin hears of');
+    must(await dialog(p).getByRole('button', { name: 'Give it to the plugin' }).isDisabled(), 'a yes counts at once');
+    await p.waitForTimeout(900);
+    must(await dialog(p).getByRole('button', { name: 'Give it to the plugin' }).isEnabled(), 'a yes never counts');
+  }, own('on')],
+  ['link-question-page', async (p) => {
+    await link(p, 'page');
+    await dialog(p).getByText('Always allow this link').waitFor();
+    await p.waitForTimeout(900);
+  }, own('on')],
+  ['link-question-enter-cancels', async (p) => {
+    await link(p, 'ask');
+    await p.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Cancel');
+    await p.keyboard.press('Enter');
+    await dialog(p).waitFor({ state: 'detached' });
+    must((await p.getByText('got the link').count()) === 0, 'Enter was a yes');
+  }, own('on')],
+  ['link-given', async (p) => {
+    await link(p, 'ask');
+    await dialog(p).getByRole('button', { name: 'Give it to the plugin' }).click();
+    await p.getByText('got the link').waitFor();
+  }, own('on')],
+  ['link-off', async (p) => {
+    await link(p, 'off');
+    await p.waitForTimeout(900);
+  }, own('on')],
+  ['link-off-shown', async (p) => {
+    await link(p, 'off');
+    await dialog(p).getByRole('button', { name: 'Show it in Plugins' }).click();
+    await p.locator('[data-package]').waitFor();
+  }, own('on')],
+  ['link-ignored', async (p) => {
+    await p.evaluate(() => window.__pluginLink('ignored'));
+    await p.getByText('A plugin link was ignored').waitFor();
   }, own('on')],
   ['page-official-update', async (p) => openPlugin(p, 'com.example.feed'), '&plugins=packages&dev=1', true],
   ['page-official-withdrawn', async (p) => openPlugin(p, 'com.example.fromfile'), '&plugins=packages&dev=1'],

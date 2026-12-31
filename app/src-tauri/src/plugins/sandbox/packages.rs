@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use starorg_core::source::plugin_index::{AtBuild, IndexState, StateError, state_path};
-use starorg_plugin_api::manifest::{SignIn, ValueDecl};
+use starorg_plugin_api::manifest::{LinkDecl, OpenDecl, SignIn, ValueDecl};
 use starorg_plugin_api::{Manifest, PluginId, Version, within_ceiling};
 use starorg_plugin_host::content::ContentItem;
 use starorg_plugin_host::installed::{self, Installed, InstalledError, installed_path};
@@ -321,6 +321,16 @@ impl Checked {
     /// The live values it declares, in name order.
     pub fn values(&self) -> &[ValueDecl] {
         &self.manifest.values
+    }
+
+    /// The links it takes, in name order.
+    pub fn links(&self) -> &[LinkDecl] {
+        &self.manifest.links
+    }
+
+    /// The buttons on its page, in name order.
+    pub fn opens(&self) -> &[OpenDecl] {
+        &self.manifest.opens
     }
 
     /// Its cockpit content, sorted by kind and name.

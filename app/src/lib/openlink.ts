@@ -19,6 +19,18 @@ export const OPEN_SCREEN_ID: Record<OpenScreen, ScreenId> = {
   navigation: 'nav',
 };
 
+/** Their names, as src-tauri/src/contract/open.rs has them (a Rust test compares them). */
+export const OPEN_SCREEN_LABEL: Record<OpenScreen, string> = {
+  blueprints: 'Blueprints',
+  mining: 'Mining',
+  commodities: 'Commodities',
+  loot: 'Loot',
+  wikelo: 'Wikelo',
+  shops: 'Shops',
+  missions: 'Missions & stats',
+  navigation: 'Navigation',
+};
+
 /** The longest search a link fills in (the backend's limit too). */
 export const MAX_OPEN_QUERY = 200;
 /** Navigation takes a whole place link (`starorg-codex://nav/go?...`). */
