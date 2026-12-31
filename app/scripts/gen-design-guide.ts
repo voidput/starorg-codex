@@ -19,6 +19,7 @@
  * throws when a field is dropped or changed, or when the parser asks for one a table lacks.
  * Erasable TypeScript only, so plain `node` runs it (type stripping).
  */
+import { INSTRUMENTS } from '../src/lib/designer/instrumentStyle.ts';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -209,7 +210,7 @@ export const DESIGN: Fields = {
   id: { t: 'id', about: 'Any; the app gives its own.', ex: 'd0' },
   name: req(text(MAX_NAME)),
   made_for: oneOf(INPUT_KINDS, 'A hint only.'),
-  hints: req(object({ shape: oneOf(SHAPES), look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' }, follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true } })),
+  hints: req(object({ shape: oneOf(SHAPES), look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' }, follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true } , instrument: oneOf(INSTRUMENTS.filter((x) => x !== 'classic'), 'The form of its scales (gauges, bars, shields, tapes) over any look. Left out: the look\'s own.') })),
   pages: req(list(MAX_PAGES, {
     id: { t: 'id', ex: 'page-1' },
     name: req(text(MAX_NAME)),
@@ -230,6 +231,7 @@ export const OVERLAY: Fields = {
   h: { ...int(CANVAS_H[0], CANVAS_H[1]), ex: 1080 },
   look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' },
   follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true },
+  instrument: oneOf(INSTRUMENTS.filter((x) => x !== 'classic'), 'The form of its scales (gauges, bars, shields, tapes) over any look. Left out: the look\'s own.'),
   crime_stat: bool('Only the player turns this on; not in a shared file.'),
   sound: bool('Only the player turns this on; not in a shared file.'),
   pages: req(list(MAX_OVERLAY_PAGES, {

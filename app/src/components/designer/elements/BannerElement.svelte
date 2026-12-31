@@ -30,11 +30,13 @@
   const text = $derived(b.t === 'on' ? b.item.text : b.t === 'partly' ? PARTLY_WORDS : (why ?? el.calm ?? ''));
   const tone = $derived(b.t === 'on' ? (b.item.tone ?? 'warn') : null);
   const icon = $derived(tone === 'danger' || tone === 'warn');
-  const iconW = $derived(icon && h >= 34 && w >= 170 ? Math.min(h * 0.5, w * 0.16, 72) : 0);
+  /** In a cell that is not wide the icon stands above the words, and they get its whole width. */
+  const stack = $derived(icon && h >= 90 && w < h * 2.4);
+  const iconW = $derived(stack ? Math.min(h * 0.24, w * 0.3, 72) : icon && h >= 34 && w >= 170 ? Math.min(h * 0.5, w * 0.16, 72) : 0);
   /** A row across a page: its words fill the height it has. */
   const line = $derived(b.t === 'on' && !b.item.note && h > 0 && w / h >= 9);
   const swaps = new Swap<{ text: string; px: number | undefined }>();
-  const fit = $derived(bannerFit({ w: w - 24 - (iconW ? iconW + 10 : 0), h: line ? h : h < 44 ? h - 2 : h - 10, text, note: b.t === 'on' && !!b.item.note, wide, line: line ? { goal, caps } : undefined }));
+  const fit = $derived(bannerFit({ w: w - 24 - (iconW && !stack ? iconW + 10 : 0), h: line ? h : h < 44 ? h - 2 : h - 10 - (stack ? iconW + 6 : 0), text, note: b.t === 'on' && !!b.item.note, wide, line: line ? { goal, caps } : undefined }));
   /** Calm words in a low line are set by the stylesheet (at least 14 px, the look's label size), at the start with an "ok" dot. */
   const calmLine = $derived(b.t !== 'on' && h > 0 && h < 60);
   /**
@@ -56,7 +58,7 @@
   const swap = $derived(swaps.of(`${b.t} ${text}`, { text, px }));
 </script>
 
-<div class="cp-banner" data-tone={tone ?? undefined} data-calm={b.t !== 'on' || undefined} data-line={calmLine || undefined} data-wrap={calmWrap !== null || undefined} data-ok={b.t === 'calm' || undefined} style:--cp-line-h={calmLine ? `${calmWrap ?? Math.max(11, h - 2)}px` : undefined} bind:clientWidth={w} bind:clientHeight={h} role="status">
+<div class="cp-banner" data-stack={stack || undefined} data-tone={tone ?? undefined} data-calm={b.t !== 'on' || undefined} data-line={calmLine || undefined} data-wrap={calmWrap !== null || undefined} data-ok={b.t === 'calm' || undefined} style:--cp-line-h={calmLine ? `${calmWrap ?? Math.max(11, h - 2)}px` : undefined} bind:clientWidth={w} bind:clientHeight={h} role="status">
   {#if b.t === 'missing' && !why}
     <MissingFace r={b.r} compact />
   {:else}

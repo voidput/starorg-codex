@@ -190,6 +190,7 @@ const FIELDS: &[&str] = &[
     "shape",
     "look",
     "follow_maker",
+    "instrument",
     "pages",
     "panels",
     "panel",

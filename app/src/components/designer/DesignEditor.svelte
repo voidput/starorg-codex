@@ -7,6 +7,9 @@
    * until customised, Reset to go back), a panel may be left out of a shape. Preview frames show
    * the page on each named screen. Undo / Redo 50 steps; Save through the designer store.
    */
+  import StageGrip from './StageGrip.svelte';
+  import { stage } from '@/lib/designer/stageSize.svelte';
+  import type { Sides } from '@/lib/cockpit/grid';
   import { onDestroy, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -31,6 +34,8 @@
   import DesignPage from './DesignPage.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import LookOptions from './LookOptions.svelte';
+  import InstrumentOptions from './InstrumentOptions.svelte';
+  import { inInstrument, parseInstrument } from '@/lib/designer/instrumentStyle';
   import PageLogicEditor from './PageLogicEditor.svelte';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import {
@@ -52,7 +57,7 @@
     removePanel,
     renamePage,
     resetShape,
-    resizePanel,
+    stretchPanel,
     shapeArrangement,
     type Design,
   } from '@/lib/designer/designs';
@@ -99,7 +104,7 @@
   const arrangement = $derived(shapeArrangement(page, shape, ranges));
   const automatic = $derived(!page.forms[shape]);
   const left = $derived(page.panels.filter((p) => !arrangement.items.some((it) => it.p === p.id)));
-  const look = $derived(lookFor(page.look ?? d.hints.look, designer.looks));
+  const look = $derived(inInstrument(lookFor(page.look ?? d.hints.look, designer.looks), d.hints.instrument));
   const sample = sampleValues('ship', 40);
   const dirty = $derived(savedId === null ? canUndo(hist) : !sameJson(d, origin));
   const DRAFT = 'This design';
@@ -138,7 +143,16 @@
     selected = pid;
   }
   const move = (pid: string, x: number, y: number) => commit(movePanel(d, pi, shape, pid, x, y, ranges), '', `mv-${pid}`) && ((say = `${names(pid)} moved.`), true);
-  const size = (pid: string, w: number, h: number) => commit(resizePanel(d, pi, shape, pid, w, h, ranges), 'No room, or outside the panel’s size range.', `sz-${pid}`);
+  function size(pid: string, sides: Sides, dx: number, dy: number): boolean {
+    const next = stretchPanel(d, pi, shape, pid, sides, dx, dy, ranges);
+    const [lo, hi] = [ranges[pid]?.min ?? [1, 1], ranges[pid]?.max ?? [24, 12]];
+    const ok = commit(next, next ? '' : `${names(pid)} goes from ${lo.join(' by ')} to ${hi.join(' by ')} cells, and its neighbours have no more room to give.`, `sz-${pid}`);
+    const it = next?.pages[pi]?.forms[shape]?.find((x) => x.p === pid);
+    if (ok && it) say = `${names(pid)}: ${it.w} by ${it.h} cells.`;
+    return ok;
+  }
+  /** What the canvas may take: the height the player dragged, or what fits the window. */
+  const stageH = $derived(stage.h ?? Math.max(220, Math.min(760, Math.round(winH * (stage.wide ? 0.62 : 0.52)))));
 
   // Catalogue drag onto the page (pointer events).
   let carry = $state<{ label: string; x: number; y: number } | null>(null);
@@ -274,7 +288,7 @@
     <Button size="sm" variant="ghost" disabled={d.pages.length >= MAX_PAGES} onclick={() => { const n = addPage(d, `Page ${d.pages.length + 1}`); if (commit(n, 'Page added.')) pi = d.pages.length - 1; }}><Plus aria-hidden="true" /> Page</Button>
   </div>
 
-  <div class="dz-shell">
+  <div class="dz-shell" data-wide={stage.wide || undefined}>
     <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
       <OverlayPartsList list={catalogue} place="cockpit" used={onPage} headingId="{uid}-cat-h" title="Panels" hint="Click to add, or drag onto the page." noun={['panel', 'panels']} ongrab={(e, c) => grab(e, c.ref, c.panel)} onpick={(c) => (dragged ? (dragged = false) : add(c.ref, c.panel))} />
     </aside>
@@ -308,12 +322,14 @@
         input={previewInput}
         {sample}
         {selected}
-        maxHeight={Math.max(220, Math.min(480, Math.round(winH * 0.45)))}
+        {ranges}
+        maxHeight={stageH}
         onselect={(s) => (selected = s)}
         onmove={move}
         onresize={size}
         onremove={(pid) => { commit(removePanel(d, pi, pid), `${names(pid)} taken off the page. Undo brings it back.`); selected = null; }}
       />
+      <StageGrip height={stageH} />
       <p class="sr-only" aria-live="polite">{say}</p>
       <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say}</p>
       {#if arrangement.dropped.length || left.length}
@@ -384,9 +400,14 @@
       <LookOptions current={d.hints.look} design={d} />
     </select>
     <label class="flex items-start gap-2 text-[12.5px]">
-      <input type="checkbox" class="mt-0.5" checked={!!d.hints.follow_maker} onchange={(e) => commit({ ...d, hints: { shape: d.hints.shape, look: d.hints.look, ...(e.currentTarget.checked ? { follow_maker: true } : {}) } })} />
+      <input type="checkbox" class="mt-0.5" checked={!!d.hints.follow_maker} onchange={(e) => commit({ ...d, hints: { shape: d.hints.shape, look: d.hints.look, ...(d.hints.instrument ? { instrument: d.hints.instrument } : {}), ...(e.currentTarget.checked ? { follow_maker: true } : {}) } })} />
       <span>Follow the ship's maker<span class="text-muted-foreground block text-[11.5px]">In a ship of a maker that has a look, the pages without a look of their own are drawn in it; otherwise in the look above.</span></span>
     </label>
+    <label for="{uid}-inst" class="mt-1 text-[12px] font-medium">Instruments</label>
+    <select id="{uid}-inst" class={sel} value={d.hints.instrument ?? ''} onchange={(e) => { const { instrument: _i, ...hints } = d.hints; const instrument = parseInstrument(e.currentTarget.value); commit({ ...d, hints: instrument ? { ...hints, instrument } : hints }); }}>
+      <InstrumentOptions />
+    </select>
+    <p class="text-muted-foreground text-[11.5px]">The shape of gauges, bars, shields and scales, drawn in the colours of whatever theme is on.</p>
     {#if !lookThere(d.hints.look, designer.looks)}<p class="text-warning text-[11.5px]" role="status">{missingLabel(d, d.hints.look)}. Drawn in the HUD look until it is back or you pick another.</p>{/if}
   </div>
   <h3 class="mt-2 border-t pt-3 text-[14px] font-semibold">This page</h3>
@@ -412,7 +433,7 @@
 
 {#snippet chosen(pid: string)}
   <h3 class="text-[14px] font-semibold">{names(pid)}</h3>
-  <p class="text-muted-foreground text-[12px]">From {(ranges[pid]?.min ?? [1, 1]).join(" by ")} to {(ranges[pid]?.max ?? [24, 12]).join(" by ")} cells. Arrows move it, Shift and arrows resize it.</p>
+  <p class="text-muted-foreground text-[12px]">From {(ranges[pid]?.min ?? [1, 1]).join(" by ")} to {(ranges[pid]?.max ?? [24, 12]).join(" by ")} cells. Drag a side or corner to size it: its neighbours make room. Arrows move it, Shift and arrows resize it.</p>
   <div class="grid gap-1.5">
     <Button size="sm" variant="outline" onclick={() => { commit(leaveOut(d, pi, shape, pid, ranges), `${names(pid)} left out of ${SHAPE_LABEL[shape]}.`); selected = null; }}><EyeOff aria-hidden="true" /> Leave out of {SHAPE_LABEL[shape].split(' ')[0]}</Button>
     <Button size="sm" variant="outline" onclick={() => { commit(removePanel(d, pi, pid), `${names(pid)} taken off the page. Undo brings it back.`); selected = null; }}><Trash2 aria-hidden="true" /> Take off the page</Button>

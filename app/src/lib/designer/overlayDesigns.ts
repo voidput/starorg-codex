@@ -13,6 +13,7 @@
  *
  * Pure; node tests (tests/overlaydesigns.test.ts).
  */
+import { parseInstrument, type Instrument } from './instrumentStyle.ts';
 import { MAX_NAME, type Panel } from './panel.ts';
 import { dropPageRefs, parseLogic, type PageLogic } from './pageLogic.ts';
 import { validateRule, type Rule } from './rules.ts';
@@ -107,6 +108,8 @@ export interface OverlayDesign {
   look: string;
   /** Pages without a look of their own are drawn in the look of the flown ship's maker, when it has one. */
   follow_maker?: boolean;
+  /** Its own instruments, whatever the theme; absent: the theme's. */
+  instrument?: Instrument;
   /** CrimeStat values on this overlay (off unless turned on). */
   crime_stat: boolean;
   /** The overlay plays the sounds of the alerts it shows (off unless turned on). */
@@ -235,6 +238,7 @@ export function parseOverlay(v: unknown, id?: string): { design: OverlayDesign; 
   if (!o || own(o, 'kind') !== OVERLAY_KIND) return null;
   const issues: OverlayIssue[] = [];
   const given = own(o, 'id');
+  const instrument = parseInstrument(own(o, 'instrument'));
   const d: OverlayDesign = {
     kind: OVERLAY_KIND,
     id: id ?? (isId(given) ? given : 'overlay'),
@@ -243,6 +247,7 @@ export function parseOverlay(v: unknown, id?: string): { design: OverlayDesign; 
     h: int(own(o, 'h'), CANVAS_H, 1080),
     look: isId(own(o, 'look')) ? (own(o, 'look') as string) : 'hud',
     ...(own(o, 'follow_maker') === true ? { follow_maker: true } : {}),
+    ...(instrument ? { instrument } : {}),
     crime_stat: own(o, 'crime_stat') === true,
     sound: own(o, 'sound') === true,
     pages: [],

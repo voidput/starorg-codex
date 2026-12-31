@@ -51,7 +51,8 @@
     "readout": "boxed",
     "lamp": "tile",
     "button": "flat",
-    "tape": "ticks"
+    "tape": "ticks",
+    "instrument": "tick"
   },
   "floor": "on"
 }

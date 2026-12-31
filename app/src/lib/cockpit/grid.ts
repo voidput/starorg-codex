@@ -216,6 +216,86 @@ export function resize(items: readonly GridItem[], p: string, w: number, h: numb
   return place(items, p, (it) => ({ ...it, w, h }), opts);
 }
 
+/** Which sides of a rectangle a drag moves: -1 left or top, 1 right or bottom, 0 neither. */
+export interface Sides {
+  x: -1 | 0 | 1;
+  y: -1 | 0 | 1;
+}
+export interface StretchResult {
+  items: GridItem[];
+  /** It stopped short of the wish: its own size range, the grid's edge, or neighbours with no more to give. */
+  limited: boolean;
+}
+
+/**
+ * One panel sized by its sides, `dx` and `dy` cells, the opposite sides kept. The panels in its way
+ * make room: each gives up size first, down to its least, then moves on, pushing the next one. Where
+ * the wish does not fit, the nearest size that does. Panels that overlapped it before are left alone.
+ */
+export function stretch(items: readonly GridItem[], p: string, sides: Sides, dx: number, dy: number, opts: GridOpts): StretchResult {
+  const from = items.find((it) => it.p === p);
+  if (!from) return { items: [...items], limited: true };
+  const wx = sides.x ? whole(dx, 0) : 0;
+  const wy = sides.y ? whole(dy, 0) : 0;
+  const most = Math.abs(wx) + Math.abs(wy);
+  // Nearest first: one cell less in all, shared between the two ways, until it fits.
+  for (let less = 0; less <= most; less++) {
+    for (let lx = Math.max(0, less - Math.abs(wy)); lx <= Math.min(less, Math.abs(wx)); lx++) {
+      const tx = Math.sign(wx) * (Math.abs(wx) - lx);
+      const ty = Math.sign(wy) * (Math.abs(wy) - (less - lx));
+      const out = tryStretch(items, from, sides, tx, ty, opts);
+      if (out) return { items: out, limited: less > 0 };
+    }
+  }
+  return { items: [...items], limited: most > 0 };
+}
+
+function tryStretch(items: readonly GridItem[], from: GridItem, sides: Sides, dx: number, dy: number, opts: GridOpts): GridItem[] | null {
+  const cols = colsOf(opts);
+  const rows = rowsOf(opts);
+  const to = { ...from, x: sides.x < 0 ? from.x + dx : from.x, y: sides.y < 0 ? from.y + dy : from.y, w: from.w + sides.x * dx, h: from.h + sides.y * dy };
+  const r = rangeOf(opts, from.p);
+  // Only the ways it is dragged are held to its range: a panel saved outside it can still be sized the other way.
+  if (to.x < 0 || to.y < 0 || to.x + to.w > cols || to.y + to.h > rows || to.w < 1 || to.h < 1) return null;
+  if (dx && (to.w < whole(r?.min[0], 1) || to.w > whole(r?.max[0], cols)) && Math.abs(to.w - from.w) > 0) return null;
+  if (dy && (to.h < whole(r?.min[1], 1) || to.h > whole(r?.max[1], rows)) && Math.abs(to.h - from.h) > 0) return null;
+  const at = new Map(items.map((it) => [it.p, { ...it }]));
+  at.set(from.p, to);
+  const settled = new Set(items.filter((it) => it.p === from.p || collides(it, from)).map((it) => it.p));
+  /** `it` out of the way of `edge`, along one axis; false when there is no room. */
+  const yieldTo = (it: GridItem, axis: 'x' | 'y', dir: 1 | -1, edge: number): boolean => {
+    const size = axis === 'x' ? 'w' : 'h';
+    const least = clampN(whole(rangeOf(opts, it.p)?.min[axis === 'x' ? 0 : 1], 1), 1, it[size]);
+    const far = dir > 0 ? it[axis] + it[size] : it[axis];
+    const len = Math.max(least, dir > 0 ? far - edge : edge - far);
+    const start = dir > 0 ? edge : edge - len;
+    if (start < 0 || start + len > (axis === 'x' ? cols : rows)) return false;
+    it[axis] = start;
+    it[size] = len;
+    return clear(it, axis, dir);
+  };
+  const clear = (mover: GridItem, axis: 'x' | 'y', dir: 1 | -1): boolean => {
+    for (const o of at.values()) {
+      if (o.p === mover.p || !collides(o, mover)) continue;
+      if (settled.has(o.p)) {
+        if (mover.p === from.p) continue;
+        return false;
+      }
+      if (!yieldTo(o, axis, dir, dir > 0 ? mover[axis] + (axis === 'x' ? mover.w : mover.h) : mover[axis])) return false;
+    }
+    return true;
+  };
+  for (const it of items) {
+    const o = at.get(it.p)!;
+    if (settled.has(o.p) || !collides(o, to)) continue;
+    const beside = it.x >= from.x + from.w ? 1 : it.x + it.w <= from.x ? -1 : 0;
+    const above = it.y >= from.y + from.h ? 1 : it.y + it.h <= from.y ? -1 : 0;
+    const ok = beside && beside === sides.x ? yieldTo(o, 'x', beside, beside > 0 ? to.x + to.w : to.x) : above ? yieldTo(o, 'y', above as 1 | -1, above > 0 ? to.y + to.h : to.y) : false;
+    if (!ok) return null;
+  }
+  return items.map((it) => at.get(it.p)!);
+}
+
 /**
  * An arrangement derived from another: reading order (top row first, then left), each width
  * times `scale` (a narrower screen gives a panel more of its columns), then clamped to the

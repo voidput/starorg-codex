@@ -3,13 +3,14 @@
    * The design editor's page canvas (docs/plans/specs/v2-panel-designer.md 5.4; cockpit 4.3): one
    * page in one shape's arrangement at that shape's representative size, scaled to fit, with an
    * overlay of the 24-column, 12-row page grid. Each placed panel is a focusable box: drag to
-   * move, drag the corner to resize (pointer events; a red ghost where it would overlap, and the
-   * drop snaps back), arrows move one cell, Shift + arrows resize, Delete takes it off the page.
+   * move, drag a side or corner to resize: its neighbours make room, and it stops at its own limit; a move
+   * onto another panel shows red and snaps back (pointer events), arrows move one cell, Shift + arrows resize, Delete takes it off the page.
    * The drawing under it is inert: nothing presses.
    */
   import DesignPage from './DesignPage.svelte';
-  import type { GridItem } from '@/lib/cockpit/grid';
-  import { PAGE_ROWS, SHAPE_SIZE, type DesignPage as Page } from '@/lib/designer/designs';
+  import SizeGrips from './SizeGrips.svelte';
+  import { stretch, type GridItem, type Sides, type SizeRange } from '@/lib/cockpit/grid';
+  import { PAGE_GRID, PAGE_ROWS, SHAPE_SIZE, type DesignPage as Page } from '@/lib/designer/designs';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
   import type { InputKind, Shape } from '@/lib/designer/shapes';
@@ -26,6 +27,7 @@
     input,
     sample,
     selected,
+    ranges = {},
     maxHeight = 460,
     onselect,
     onmove,
@@ -43,10 +45,13 @@
     input: InputKind;
     sample: TelemetrySignals | null | undefined;
     selected: string | null;
+    /** Each panel's least and largest size, cells. */
+    ranges?: Record<string, SizeRange>;
     maxHeight?: number;
     onselect: (id: string | null) => void;
     onmove: (id: string, x: number, y: number) => boolean;
-    onresize: (id: string, w: number, h: number) => boolean;
+    /** Sized by its sides; the neighbours make room (cockpit/grid.ts `stretch`). */
+    onresize: (id: string, sides: Sides, dx: number, dy: number) => boolean;
     onremove: (id: string) => void;
   } = $props();
 
@@ -56,9 +61,10 @@
   const scale = $derived(stageW > 0 ? Math.min((stageW - 24) / size[0], maxHeight / size[1]) : 0.3);
   const COLS = 24;
 
-  type Drag = { kind: 'move' | 'resize'; id: string; px: number; py: number; it: GridItem; moved: boolean; pid: number };
+  type Drag = { sides: Sides | null; id: string; px: number; py: number; it: GridItem; moved: boolean; pid: number };
   let drag = $state<Drag | null>(null);
-  let ghost = $state<{ it: GridItem; bad: boolean } | null>(null);
+  let ghost = $state<{ it: GridItem; bad: boolean; dx: number; dy: number; limited: boolean; others: GridItem[] } | null>(null);
+  const chosen = $derived(items.find((it) => it.p === selected) ?? null);
 
   const pctX = (v: number) => `${(v / COLS) * 100}%`;
   const pctY = (v: number) => `${(v / PAGE_ROWS) * 100}%`;
@@ -69,11 +75,11 @@
     return { ...it, w, h, x: Math.max(0, Math.min(COLS - w, it.x)), y: Math.max(0, Math.min(PAGE_ROWS - h, it.y)) };
   }
 
-  function down(e: PointerEvent, it: GridItem, kind: Drag['kind']) {
+  function down(e: PointerEvent, it: GridItem, sides: Sides | null) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag = { kind, id: it.p, px: e.clientX, py: e.clientY, it, moved: false, pid: e.pointerId };
+    drag = { sides, id: it.p, px: e.clientX, py: e.clientY, it, moved: false, pid: e.pointerId };
     if (selected !== it.p) onselect(it.p);
   }
   function movePtr(e: PointerEvent) {
@@ -85,8 +91,14 @@
     d.moved = true;
     const dx = Math.round(((e.clientX - d.px) / r.width) * COLS);
     const dy = Math.round(((e.clientY - d.py) / r.height) * PAGE_ROWS);
-    const it = clampIt(d.kind === 'move' ? { ...d.it, x: d.it.x + dx, y: d.it.y + dy } : { ...d.it, w: d.it.w + dx, h: d.it.h + dy });
-    ghost = { it, bad: items.some((o) => o.p !== d.id && hit(o, it)) };
+    if (d.sides) {
+      const r = stretch(items, d.id, d.sides, dx, dy, { ...PAGE_GRID, ranges });
+      const others = r.items.filter((o, i) => o.p !== d.id && (o.x !== items[i]!.x || o.y !== items[i]!.y || o.w !== items[i]!.w || o.h !== items[i]!.h));
+      ghost = { it: r.items.find((o) => o.p === d.id)!, bad: false, dx, dy, limited: r.limited, others };
+      return;
+    }
+    const it = clampIt({ ...d.it, x: d.it.x + dx, y: d.it.y + dy });
+    ghost = { it, bad: items.some((o) => o.p !== d.id && hit(o, it)), dx, dy, limited: false, others: [] };
   }
   function up(e: PointerEvent) {
     const d = drag;
@@ -95,8 +107,8 @@
     const g = ghost;
     ghost = null;
     if (!d.moved || !g) return;
-    if (d.kind === 'move') onmove(d.id, g.it.x, g.it.y);
-    else onresize(d.id, g.it.w, g.it.h);
+    if (d.sides) onresize(d.id, d.sides, g.dx, g.dy);
+    else onmove(d.id, g.it.x, g.it.y);
   }
   function key(e: KeyboardEvent, it: GridItem) {
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -104,7 +116,7 @@
     if (s) {
       e.preventDefault();
       if (selected !== it.p) onselect(it.p);
-      if (e.shiftKey) onresize(it.p, it.w + s[0], it.h + s[1]);
+      if (e.shiftKey) onresize(it.p, { x: s[0] ? 1 : 0, y: s[1] ? 1 : 0 }, s[0], s[1]);
       else onmove(it.p, it.x + s[0], it.y + s[1]);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
@@ -151,7 +163,7 @@
           style:top={pctY(it.y)}
           style:width={pctX(it.w)}
           style:height={pctY(it.h)}
-          onpointerdown={(e) => down(e, it, 'move')}
+          onpointerdown={(e) => down(e, it, null)}
           onpointermove={movePtr}
           onpointerup={up}
           onpointercancel={() => ((drag = null), (ghost = null))}
@@ -159,15 +171,17 @@
           onclick={() => onselect(it.p)}
         >
           <span class="dz-el-tag" aria-hidden="true">{names(it.p)}</span>
-          {#if selected === it.p}
-            <span class="dz-handle" data-dz-handle="" role="presentation" aria-hidden="true" onpointerdown={(e) => down(e, it, 'resize')} onpointermove={movePtr} onpointerup={up} onpointercancel={() => ((drag = null), (ghost = null))}>
-              <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M9 1 1 9M9 5 5 9" stroke="currentColor" stroke-width="1.4" /></svg>
-            </span>
-          {/if}
         </button>
       {/each}
+      {#if chosen && !ghost}
+        {@const it = chosen}
+        <SizeGrips left={pctX(it.x)} top={pctY(it.y)} width={pctX(it.w)} height={pctY(it.h)} ondown={(e, s) => down(e, it, s)} onmove={movePtr} onup={up} oncancel={() => ((drag = null), (ghost = null))} />
+      {/if}
+      {#each ghost?.others ?? [] as o (o.p)}
+        <div class="dz-ghost" data-other style:left={pctX(o.x)} style:top={pctY(o.y)} style:width={pctX(o.w)} style:height={pctY(o.h)} aria-hidden="true"></div>
+      {/each}
       {#if ghost}
-        <div class="dz-ghost" data-bad={ghost.bad || undefined} style:left={pctX(ghost.it.x)} style:top={pctY(ghost.it.y)} style:width={pctX(ghost.it.w)} style:height={pctY(ghost.it.h)} aria-hidden="true"></div>
+        <div class="dz-ghost" data-bad={ghost.bad || undefined} style:left={pctX(ghost.it.x)} style:top={pctY(ghost.it.y)} style:width={pctX(ghost.it.w)} style:height={pctY(ghost.it.h)} aria-hidden="true">{#if drag?.sides}<span class="dz-ghost-size" data-limit={ghost.limited || undefined}>{ghost.it.w} by {ghost.it.h}{ghost.limited ? ', the limit' : ''}</span>{/if}</div>
       {/if}
     </div>
   </div>

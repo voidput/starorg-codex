@@ -16,7 +16,7 @@ export default makerLook(
     type: { face: 'inter', label_size: 13, value_size: 24, caps: true },
     effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
     frame: { frame: 'box', title_at: 'inside', rail: 'right', rail_colors: [C, dim(0.35), C, dim(0.35), C], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'segments', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
+    variants: { instrument: 'slab', bar: 'segments', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
   },
   { warn: '#fff04d' },
 );

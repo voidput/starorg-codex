@@ -68,6 +68,7 @@ const STREAM_FIELDS: &[&str] = &[
     "h",
     "look",
     "follow_maker",
+    "instrument",
     "pages",
     "logic",
 ];

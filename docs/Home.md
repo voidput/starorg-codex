@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex
 tags: [docs]
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # StarOrg Codex
@@ -96,6 +96,7 @@ updated: 2026-12-27
 - [[plans/specs/nav-game-overlay|Navigation and in-game overlays, Lab and Snares links]] ([plain](plans/specs/nav-game-overlay.md))
 - [[plans/specs/v2-2-v2-3-roadmap|2.2 and 2.3: gaps from a companion-app comparison]] ([plain](plans/specs/v2-2-v2-3-roadmap.md))
 - [[plans/specs/ore-targets|Ore targets: from the Blueprints plan to Mining (2.1)]] ([plain](plans/specs/ore-targets.md))
+- [[plans/specs/cockpit-controls|Cockpit controls: header row, app switches, page groups and wheel menus (2.3)]] ([plain](plans/specs/cockpit-controls.md))
 - [[plans/specs/radial-wheel|Radial wheel element and wheel pack (2.1)]] ([plain](plans/specs/radial-wheel.md))
 - [[plans/specs/on-foot-hud|On-foot HUD panel pack (already shipped as the On foot design)]] ([plain](plans/specs/on-foot-hud.md))
 - [[plans/specs/ops-calendar|Ops calendar on StarOrg (2.3)]] ([plain](plans/specs/ops-calendar.md))

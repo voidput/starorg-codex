@@ -17,9 +17,18 @@
   .dz [data-slot='select-trigger'] {
     min-height: 44px;
   }
-  .dz [data-dz-handle] {
-    width: 44px !important;
-    height: 44px !important;
+  /* A box on a canvas is as large as what it stands for, never padded to a target. */
+  .dz .dz-el {
+    min-height: 0;
+  }
+  .dz .dz-grip::before {
+    inset: -15px;
+  }
+  .dz .dz-stage-grip {
+    height: 44px;
+  }
+  .dz .dz-stage-grip::after {
+    top: 20px;
   }
 }
 
@@ -53,6 +62,18 @@
   max-height: calc(100dvh - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* Wide canvas: the lists go under it, as on a narrow window. */
+.dz-shell[data-wide] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'canvas canvas'
+    'insp cat';
+}
+.dz-shell[data-wide] > :is(.dz-cat, .dz-insp) {
+  position: static;
+  max-height: 70dvh;
 }
 
 /* Narrow: canvas first, then inspector and catalogue side by side, then one column. */
@@ -176,19 +197,66 @@
   text-overflow: ellipsis;
   pointer-events: none;
 }
-.dz-handle {
+.dz-grips {
   position: absolute;
-  right: -7px;
-  bottom: -7px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
+  z-index: 3;
+  pointer-events: none;
+}
+.dz-grip {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
   border: 1px solid var(--background);
+  border-radius: 3px;
   background: var(--primary);
-  cursor: nwse-resize;
+  pointer-events: auto;
   touch-action: none;
+}
+.dz-grip[data-side='x'] {
+  height: 22px;
+  margin-top: -11px;
+  width: 7px;
+  margin-left: -3.5px;
+}
+.dz-grip[data-side='y'] {
+  width: 22px;
+  margin-left: -11px;
+  height: 7px;
+  margin-top: -3.5px;
+}
+/* Held larger than drawn. */
+.dz-grip::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.dz-stage-grip {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  border-radius: 6px;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+.dz-stage-grip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 64px;
+  height: 4px;
+  margin-left: -32px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+.dz-stage-grip:hover::after,
+.dz-stage-grip:focus-visible::after {
+  background: var(--primary);
+}
+.dz-stage-grip:focus-visible {
+  outline: 2px solid var(--ring);
 }
 .dz-ghost {
   position: absolute;
@@ -196,6 +264,28 @@
   border-radius: 3px;
   background: color-mix(in oklab, var(--primary) 18%, transparent);
   pointer-events: none;
+  z-index: 2;
+}
+/* A neighbour making room. */
+.dz-ghost[data-other] {
+  border-color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  background: transparent;
+}
+.dz-ghost-size {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dz-ghost-size[data-limit] {
+  color: var(--warning);
 }
 .dz-ghost[data-bad] {
   border-color: var(--destructive);

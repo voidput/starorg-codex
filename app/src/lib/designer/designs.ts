@@ -17,7 +17,8 @@
  * The page grid is `fit: 'height'`, 12 rows that fill the screen (cockpit 4.2, display pages).
  * Pure; node tests (tests/designerdesigns.test.ts).
  */
-import { GRID_COLS, compact, firstFree, move, resize, type GridItem, type GridOpts, type SizeRange } from '../cockpit/grid.ts';
+import { parseInstrument, type Instrument } from './instrumentStyle.ts';
+import { GRID_COLS, compact, firstFree, move, resize, type GridItem, type GridOpts, type SizeRange, stretch, type Sides } from '../cockpit/grid.ts';
 import { MAX_NAME, type PanelSize } from './panel.ts';
 import { INPUT_KINDS, SHAPES, arrangementFor, isShape, type Arrangement, type InputKind, type Shape } from './shapes.ts';
 import { cleanText } from './text.ts';
@@ -56,7 +57,7 @@ export interface Design {
   /** A hint only: the input kind it was made for (a note on import; changes nothing). */
   made_for?: InputKind;
   /** `follow_maker`: draw in the look of the ship being flown, `look` without one (viewer.ts `makerLook`). */
-  hints: { shape: Shape; look: string; follow_maker?: boolean };
+  hints: { shape: Shape; look: string; follow_maker?: boolean; /** Its own instruments, whatever the theme (instrumentStyle.ts); absent: the theme's. */ instrument?: Instrument };
   pages: DesignPage[];
   /** Page logic (section 8): which page shows from what the player is doing. Absent: the page stays where it is picked. */
   logic?: PageLogic;
@@ -198,7 +199,8 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
   const hints = obj(own(o, 'hints')) ?? {};
   const shape = isShape(own(hints, 'shape')) ? (own(hints, 'shape') as Shape) : 'wide';
   const look = isId(own(hints, 'look')) ? (own(hints, 'look') as string) : 'hud';
-  const d: Design = { kind: DESIGN_KIND, id, name: name(own(o, 'name'), 'Design', 'name', issues), hints: { shape, look, ...(own(hints, 'follow_maker') === true ? { follow_maker: true } : {}) }, pages: [] };
+  const instrument = parseInstrument(own(hints, 'instrument'));
+  const d: Design = { kind: DESIGN_KIND, id, name: name(own(o, 'name'), 'Design', 'name', issues), hints: { shape, look, ...(own(hints, 'follow_maker') === true ? { follow_maker: true } : {}), ...(instrument ? { instrument } : {}) }, pages: [] };
   const mf = own(o, 'made_for');
   if ((INPUT_KINDS as readonly unknown[]).includes(mf)) d.made_for = mf as InputKind;
   const raw = own(o, 'pages');
@@ -447,6 +449,15 @@ export function resizePanel(d: Design, pi: number, shape: Shape, id: string, w: 
   const r = resize(d1.pages[pi]?.forms[shape] ?? [], id, w, h, { ...PAGE_GRID, ranges });
   if (!r.ok) return null;
   return withPage(d1, pi, (p) => ({ ...p, forms: { ...p.forms, [shape]: r.items } }));
+}
+
+/** A panel sized by its sides in one shape's arrangement, its neighbours making room (cockpit/grid.ts `stretch`); null when nothing changes. */
+export function stretchPanel(d: Design, pi: number, shape: Shape, id: string, sides: Sides, dx: number, dy: number, ranges: Record<string, SizeRange> = {}): Design | null {
+  const d1 = customiseShape(d, pi, shape, ranges);
+  const before = d1.pages[pi]?.forms[shape] ?? [];
+  const { items } = stretch(before, id, sides, dx, dy, { ...PAGE_GRID, ranges });
+  if (items.every((it, i) => it.x === before[i]!.x && it.y === before[i]!.y && it.w === before[i]!.w && it.h === before[i]!.h)) return null;
+  return withPage(d1, pi, (p) => ({ ...p, forms: { ...p.forms, [shape]: items } }));
 }
 
 export function addPage(d: Design, name: string): Design | null {
