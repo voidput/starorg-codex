@@ -272,6 +272,8 @@ jobs:
           persist-credentials: false
       - name: Asset guard fixtures
         run: scripts/tests/check-release-assets.test.sh
+      - name: Issue closer
+        run: scripts/tests/close-issues.test.sh
       - name: Voice pack tool
         run: |
           sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null || true
