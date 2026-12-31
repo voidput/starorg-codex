@@ -76,7 +76,8 @@ const EVERY_KIND = [
   { kind: 'toggle', at: [8, 12, 4, 4], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights', icon: 'lightbulb', enabled: { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' } },
   { kind: 'selector', at: [12, 12, 4, 4], label: 'Mode', items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' }, icon: 'swords' }, { label: 'NAV', action: 'v_master_mode_set_nav' }] },
   { kind: 'stepper', at: [16, 12, 4, 4], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', signal: 'ship.speed', label: 'Focus', unit: 'x', format: 'int' },
-  { kind: 'page', at: [20, 12, 4, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
+  { kind: 'page', at: [20, 12, 2, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
+  { kind: 'pages', at: [22, 12, 2, 4], go: 'overview', label: 'Pages', icon: 'layers' },
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
   { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
   { kind: 'map', at: [16, 16, 2, 4], label: 'Go there' },
@@ -97,8 +98,8 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 45 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 45);
+test('all 46 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 46);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

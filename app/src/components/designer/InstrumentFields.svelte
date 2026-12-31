@@ -14,7 +14,7 @@
   import RuleBuilder from './RuleBuilder.svelte';
   import SignalPicker from './SignalPicker.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
+  import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PAGES_GOES, PAGE_GOES, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
   import { defOf } from '@/lib/designer/pluginValues';
   import { signalWords } from '@/lib/designer/catalog';
   import { SWITCH_ABOUT, SWITCH_IDS, SWITCH_LABEL } from '@/lib/designer/appSwitch';
@@ -260,8 +260,8 @@
   {@render action('Plus sends', el.plus, (a) => a && onpatch({ plus: a }))}
   {@render signal('Value between them', el.signal, 'readout', (id) => onpatch({ signal: id }), true)}
   {@render pressable(el.enabled)}
-{:else if el.kind === 'page'}
-  {@render choose(`${uid}-go`, 'Goes to', el.go, ['next', 'previous', 'follow', 'named'], (v) => onpatch({ go: v ?? 'next', page: v === 'named' ? (el.page ?? 'Main') : undefined }), { next: 'The next page', previous: 'The previous page', follow: 'Following again', named: 'A page by its name' }, 'The next page')}
+{:else if el.kind === 'page' || el.kind === 'pages'}
+  {@render choose(`${uid}-go`, 'Goes to', el.go, [...PAGE_GOES, ...PAGES_GOES], (v) => onpatch({ kind: PAGES_GOES.some((x) => x === v) ? 'pages' : 'page', go: v ?? 'next', page: v === 'named' ? ((el.kind === 'page' && el.page) || 'Main') : undefined }), { next: 'The next page', previous: 'The previous page', follow: 'Following again', named: 'A page by its name', overview: 'All pages, to pick one', back: 'Back to the page above' }, 'The next page')}
   {#if el.go === 'named'}{@render words(`${uid}-page`, 'Page name', el.page, MAX_NAME, (v) => onpatch({ page: v ?? ' ' }, 'page'))}{/if}
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   {@render choose(`${uid}-icon`, 'Icon', el.icon, ICONS, (v) => onpatch({ icon: v }), {}, 'Default')}

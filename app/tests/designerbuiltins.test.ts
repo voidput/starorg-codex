@@ -31,7 +31,6 @@ const ACTIONS = new Set(Object.values(FULL_ACTIONS).flat());
  * shown here" anywhere else, so a new one is a decision, never a side effect.
  */
 const PC_PANELS: Readonly<Record<string, readonly string[]>> = {
-  'builtin-header': ['pc.place'],
   'builtin-place': ['pc.place', 'pc.destination'],
   'builtin-qt-climb': ['pc.qt.floor', 'pc.qt.body', 'pc.qt.air', 'pc.qt.min', 'pc.qt.read'],
 };
@@ -124,7 +123,7 @@ test("this PC's own values: only in the designs for its screens, never in the ar
 
 test("a paired device: the panels of this PC's own values are left out in every arrangement, and leave no hole", () => {
   const own = (ref: string) => isPcOnly(BUILTIN_PANELS[ref]!);
-  assert.deepEqual(Object.keys(BUILTIN_PANELS).filter(own).sort(), Object.keys(PC_PANELS).filter((id) => id !== 'builtin-header').sort());
+  assert.deepEqual(Object.keys(BUILTIN_PANELS).filter(own).sort(), Object.keys(PC_PANELS).sort());
   let held = 0;
   for (const b of BUILTIN_DESIGNS) for (const p of b.design.pages) {
     const to = pageWithout(p, own);

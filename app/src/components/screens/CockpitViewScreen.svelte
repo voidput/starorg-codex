@@ -20,7 +20,7 @@
   import { designer } from '@/lib/designer/store.svelte';
   import { missingScreen, showInView } from '@/lib/designer/show';
   import { groupKey, groupLabel, packGroups } from '@/lib/designer/packItems';
-  import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
+  import { MAX_DESIGNS, SHAPE_LABEL, designPanelRefs, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
@@ -112,10 +112,10 @@
   const packs = $derived(packGroups(designer.packItems, 'screen'));
   /** The signals of every panel on it (for the log watches it needs). */
   const signalIds = $derived(
-    design ? design.pages.flatMap((p) => p.panels.flatMap((x) => {
-      const panel = panelFor(x.panel, designer.panels);
+    design ? designPanelRefs(design).flatMap((ref) => {
+      const panel = panelFor(ref, designer.panels);
       return panel ? signalsOf(panel) : [];
-    })) : [],
+    }) : [],
   );
   const readyMade = $derived(!!design && !!builtinDesignOf(design.id) && !designer.designs.some((d) => d.id === design.id));
   const noRoom = $derived.by(() => {

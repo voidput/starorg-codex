@@ -597,6 +597,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "jump_view",
         "qt_floor",
         "emotes",
+        "pages",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -737,7 +738,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
         // where the player is, or a part made to show it.
         // So are the keys of the emotes: nothing presses there and none has a state to show.
-        "page" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
+        "page" | "pages" | "sounds" | "emotes" | "map" | "nav_strip" | "nav_radar" | "daylight" => {
             return None;
         }
         // What the app does is the player's own business, and nothing presses there.
@@ -1815,6 +1816,26 @@ mod tests {
     }
 
     #[test]
+    fn an_indicators_press_is_never_served() {
+        let press = json!({"tap": "v_lights", "hold": "v_starmap", "enabled": {"when": {"signal": "game.running", "is": true}, "reason": "Not now"}});
+        let p = project_panel(&panel(json!([
+            {"kind": "lamp", "at": [0, 0, 12, 12], "signal": "control.lights", "label": "Lights", "press": press},
+            {"kind": "gauge", "at": [12, 0, 12, 12], "signal": "ship.hull", "press": press},
+            {"kind": "lamps", "at": [0, 12, 24, 12], "items": [{"signal": "control.gear", "label": "Gear", "press": press}]},
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        for word in ["press", "v_lights", "v_starmap", "Not now"] {
+            assert!(!text.contains(word), "{word}: {text}");
+        }
+        // The indicators are drawn as ever.
+        let kinds: Vec<_> = (0..3)
+            .map(|i| p.panel["elements"][i]["kind"].clone())
+            .collect();
+        assert_eq!(kinds, ["lamp", "gauge", "lamps"]);
+    }
+
+    #[test]
     fn identity_bindings_keep_their_place_and_are_never_served() {
         let p = project_panel(&panel(json!([
             {"kind": "readout", "at": [0, 0, 12, 12], "signal": "identity.balance"},
@@ -2010,6 +2031,7 @@ mod tests {
             ]},
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
+            {"kind": "pages", "at": [12, 12, 6, 6], "go": "overview"},
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
             {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "relay", "label": "Relay"},

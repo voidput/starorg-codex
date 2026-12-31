@@ -19,15 +19,16 @@ const HEAD = '[aria-label="Header row"]';
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium' });
   const errors = [];
-  const open = async (url, { w = 1707, h = 480, look = null, input = 'touch', win = 'display' } = {}) => {
+  const open = async (url, { w = 1707, h = 480, look = null, input = 'touch', win = 'display', design = null } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: input === 'touch' });
     const p = await ctx.newPage();
     p.setDefaultTimeout(25000);
     p.on('pageerror', (e) => errors.push(String(e)));
-    await p.addInitScript(([win, look, input]) => {
+    await p.addInitScript(([win, look, input, design]) => {
+      if (design) localStorage.setItem(`starorg.cockpit.${win}.design`, design);
       if (look) localStorage.setItem(`starorg.cockpit.${win}.theme`, look);
       localStorage.setItem(`starorg.cockpit.${win}.input`, input);
-    }, [win, look, input]);
+    }, [win, look, input, design]);
     await p.goto(`${base}${url}`);
     return p;
   };
@@ -91,6 +92,58 @@ const HEAD = '[aria-label="Header row"]';
   ok('page follow: off, and the bar says so', (await until(p, 'page_follow', 'false')) && (await p.getByText('Following is off').count()) === 1);
   await p.getByRole('button', { name: 'Follow again' }).click();
   ok('page follow: on again from the bar', await until(p, 'page_follow', 'true'));
+  await p.context().close();
+
+  // One that cannot be switched now: a finger's press says why for some seconds, and switches nothing.
+  p = await open(display().replace('relay=sharing', 'relay=off'));
+  await key(p, 'relay').waitFor();
+  await until(p, 'relay', 'false');
+  const why = 'Turn on its plugin in the app first';
+  const face = p.locator(`${HEAD} [data-app-switch="relay"] .why`);
+  ok('not available: dimmed, off, its name says why', (await p.locator(`${HEAD} [data-app-switch="relay"] .cp-key[data-dim]`).count()) === 1 && (await key(p, 'relay').getAttribute('aria-disabled')) === 'true' && (await key(p, 'relay').getAttribute('aria-label')).includes(why));
+  ok('not available: no words on it at rest', (await face.count()) === 0);
+  await key(p, 'relay').tap({ force: true });
+  await p.waitForTimeout(300);
+  const cut = await face.evaluate((e) => ({ text: e.textContent, seen: e.getBoundingClientRect().height > 8, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })).catch(() => null);
+  ok('a press shows the reason, whole', cut?.text === why && cut.seen && !cut.cut, JSON.stringify(cut));
+  await shot(p, 'display-reason');
+  ok('and switches nothing', (await state(p, 'relay')) === 'false');
+  await p.waitForTimeout(2200);
+  ok('it stays long enough to read', (await face.count()) === 1);
+  await p.waitForTimeout(2000);
+  ok('then it goes', (await face.count()) === 0);
+  await p.context().close();
+
+  // With page groups: under the page row, no swipe of the pages from it, the overview beside it.
+  p = await open(display('&designer=groups&context=flight'), { w: 1600, h: 900, design: 'design-groups01' });
+  await p.locator(HEAD).waitFor();
+  const box = async (s) => p.locator(s).first().boundingBox();
+  const [rowBox, headBox, pageBox] = [await box('.dz-view [role=tablist]'), await box(HEAD), await box('.dz-page')];
+  ok('page row, header row, page: from top to bottom', rowBox.y + rowBox.height <= headBox.y && headBox.y + headBox.height <= pageBox.y);
+  ok('the page row still has every tab and All pages', (await p.locator('.dz-view [role=tab]').count()) > 3 && (await p.getByRole('button', { name: /^All pages/ }).first().isVisible()));
+  await shot(p, 'groups-wide');
+  const cdp = await p.context().newCDPSession(p);
+  const shown = () => p.locator('.dz-view [role=tab][aria-selected=true]:not(.dz-tab)').textContent();
+  const swipe = async (y, x) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - i * 60, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await p.waitForTimeout(300);
+  };
+  const [first, sounds] = [await shown(), await state(p, 'alert_sounds')];
+  const s = await key(p, 'alert_sounds').boundingBox();
+  await swipe(s.y + s.height / 2, s.x + s.width * 0.8);
+  await swipe(s.y + s.height / 2, 1500);
+  ok('a swipe along the header turns no page and switches nothing', (await shown()) === first && (await state(p, 'alert_sounds')) === sounds, `${first} to ${await shown()}`);
+  await swipe(pageBox.y + pageBox.height - 30, 1500);
+  ok('the same swipe on the page does', (await shown()) !== first, `${first} to ${await shown()}`);
+  await p.getByRole('button', { name: /^All pages/ }).first().click();
+  const over = await p.getByRole('dialog').boundingBox();
+  ok('the overview covers the page and not the header', over.y >= headBox.y + headBox.height - 1 && over.height > pageBox.height * 0.8, `${Math.round(over.y)} under ${Math.round(headBox.y + headBox.height)}`);
+  // Chromium gives no click to a tap that ends a fling.
+  await p.waitForTimeout(1200);
+  await key(p, 'alert_sounds').tap();
+  ok('the header works beside the open overview', await until(p, 'alert_sounds', sounds === 'true' ? 'false' : 'true'));
   await p.context().close();
 
   // Refused: back to what holds, with the reason. Slow: on its way, not on.
@@ -175,7 +228,9 @@ const HEAD = '[aria-label="Header row"]';
   await p.waitForTimeout(400);
   ok('phone: the header row is there', await p.locator(HEAD).isVisible());
   ok('phone: no switch can be pressed', (await p.locator(`${HEAD} button`).count()) === 0);
-  ok('phone: it says where', /Set on the PC/.test(await p.locator(HEAD).textContent()));
+  ok('phone: no title takes its height', (await p.locator(`${HEAD} .cp-clock`).boundingBox()).height > 38);
+  ok('phone: the time fills the row', (await p.locator(`${HEAD} .cp-clock`).boundingBox()).width > 300);
+  ok('phone: no app switch in it, the time is', (await p.locator(`${HEAD} [data-app-switch]`).count()) === 0 && (await p.locator(`${HEAD} .cp-clock`).count()) === 1);
   await shot(p, 'phone');
   await p.context().close();
 

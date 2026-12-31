@@ -28,7 +28,7 @@ import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { FAMILY_LABEL, kindWords, signalWords } from '../src/lib/designer/catalog.ts';
-import { DESIGN_KIND, MAX_DESIGNS, MAX_PAGES, MAX_PAGE_PANELS, PAGE_ROWS, SHAPE_LABEL, SHAPE_SIZE, parseDesign } from '../src/lib/designer/designs.ts';
+import { DESIGN_KIND, MAX_DESIGNS, MAX_PAGES, MAX_PAGE_PANELS, MAX_TABS, PAGE_ROWS, SHAPE_LABEL, SHAPE_SIZE, parseDesign } from '../src/lib/designer/designs.ts';
 import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
@@ -38,8 +38,8 @@ import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
-  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
+  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
+  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PRESS_KINDS, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
@@ -57,12 +57,16 @@ import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
 /**
  * One field. `t` says what it holds; `req`: the part is dropped without it; `one`: exactly one of
  * the fields with this mark; `ex`: the value the check of the tables uses when the first allowed one
- * will not do.
+ * will not do (`undefined`: none does alone; tests/pagegroups.test.ts reads it).
  */
 export interface Field {
-  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'at' | 'object' | 'list' | 'elements';
+  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'ids' | 'at' | 'object' | 'list' | 'elements';
   req?: true;
   one?: true;
+  /** `object`: at least one of these fields, or it is dropped. */
+  some?: readonly string[];
+  /** `action`: never a dangerous one; it is dropped, kept or not. */
+  mild?: true;
   /** `null` says something here (elsewhere it is a value the parser refuses). */
   null?: true;
   about?: string;
@@ -103,6 +107,12 @@ const tones = list(MAX_TONES, {
 const marks = (about: string) => list(MAX_MARKS, { at: req(number(-1e9, 1e9)), tone: oneOf(TONES) }, about);
 const enabled = object({ when: req(rule()), reason: text(MAX_BANNER_TEXT, 'Why it cannot be pressed now.') }, 'Pressable only while the rule holds.');
 const format = oneOf(FORMATS);
+/** An indicator's own press (PRESS_KINDS, and each lamp of `lamps`). */
+const press: Field = { some: ['tap', 'hold'], ...object({
+  tap: { ...action, about: 'Sent by a tap. A dangerous one is held 1 s to arm instead and leaves no `hold`.' },
+  hold: { ...action, mild: true, about: 'Sent by letting go after 0.6 s. Never a dangerous one.' },
+  enabled,
+}, 'The indicator is also a button: `tap`, `hold` or both, one action a press. It shows its reading as before, with a thin edge and a corner mark; at least 44 px each way for touch. Never pressed on a stream, over the game or in a draft. Prefer a `button` where nothing is read.') };
 const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
 
 /** Every element kind this build draws: what it is for, and its own fields. */
@@ -114,7 +124,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   tape: { about: 'A moving scale (heading, speed, height).', fields: { signal: req(signal('tape')), step: number(0.1, 10_000), span: number(1, 100_000, 'How much of the scale shows.') } },
   compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
   lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },
-  lamps: { about: 'Several lamps in columns.', fields: { items: req(list(MAX_LAMPS, lamp, undefined, 1)), columns: int(1, 8) } },
+  lamps: { about: 'Several lamps in columns.', fields: { items: req(list(MAX_LAMPS, { ...lamp, press }, undefined, 1)), columns: int(1, 8) } },
   shield: { about: 'The shield faces around the ship.', fields: { signal: req(signal('shield')), total: bool('Also the total.'), recharge: bool('false hides the seconds until each face starts to recharge after a hit. Shown without it, where the part is large enough.') } },
   spark: { about: 'One value over time, small.', fields: { signal: req(signal('spark')), window_s: int(10, 3600) } },
   timer: { about: 'Time left or a moment.', fields: { signal: req(signal('timer')), label, done_text: text(MAX_LABEL) } },
@@ -148,6 +158,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   stepper: { about: 'Minus and plus with the value between.', fields: { minus: req(action), plus: req(action), signal: signal('readout'), label, unit: text(MAX_UNIT), format, enabled } },
   wheel: { about: 'Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.', fields: { items: req(list(MAX_SLICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, MIN_SLICES)), label, enabled } },
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
+  pages: { about: 'Opens the overview of all pages, or goes back to the page above. Sends nothing to the game.', fields: { go: req(oneOf(PAGES_GOES)), label, icon } },
   emotes: { about: 'Every emote the game lists (its own category of emotes), by name, as keys of at least 44 px: as many as fit, with Previous, Next and "2 / 5" where they do not all. One press sends one emote. While the list is not read it says what it waits for. Nothing over the game and on a stream. Binds no signal; for a few chosen ones use button or wheel.', fields: {} },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   app_switch: { about: 'Turns one part of the app on or off on the player\'s PC. The app names it and says its state; give it no words. Starting to share with a relay always asks there first. Sends nothing to the game.', fields: { switch: req(oneOf(SWITCH_IDS)), icon } },
@@ -166,6 +177,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   qt_floor: { about: 'How high to climb before quantum travel can start: in SCM a quiet line ("QT min 21 km est."), in NAV the climb left with a bar and why no jump starts ("Too low", "Blocked by atmosphere (est.)"), "QT clear est." above it. An estimate from the game data this PC read. This PC\'s own windows only: "Not shown here" on a paired device, over the game and on a stream, and "Hidden on this window" where the player turned places off. Binds no signal.', fields: {} },
   jump_view: { about: 'A quantum jump as a picture, from `ship.quantum.*` (binds no signal): while the drive calibrates a dot draws a portal\'s outline (the spool fills its faint track first); calibrated, it closes and flares once ("Ready to jump"); on engage it opens into a tunnel with the time left under it, and distance and progress where the build sends them; in the last 12 seconds a marker grows in the middle; in the cooldown it dims. Drive off or no data: the quiet face, no portal. Moves only while calibrating or in quantum, at most 30 frames a second, never over the game, on a stream, in a look without motion or under reduced motion: there it is a still picture with the same words.', fields: { style: oneOf(JUMP_STYLES, 'The portal\'s shape: `auto` (or absent) the maker\'s of a ship maker look and a neutral ring for any other look; `ring` or a maker id for that one always.') } },
 };
+
+for (const k of PRESS_KINDS) ELEMENTS[k].fields.press = press;
 
 /** The fields every element has. */
 export const COMMON: Fields = {
@@ -217,7 +230,9 @@ export const DESIGN: Fields = {
     id: { t: 'id', ex: 'page-1' },
     name: req(text(MAX_NAME)),
     look: { t: 'id', about: 'For this page only.', ex: 'hud' },
-    panels: req(list(MAX_PAGE_PANELS, { id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'p1' }), panel: req({ t: 'id', about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-gear-key' }) })),
+    parent: { t: 'id', about: 'The page it belongs under, one level deep: it leaves the top row of tabs.', ex: undefined },
+    shared: { ...bool('Always one press away, whatever the player does. Top level only.'), ex: true },
+    panels: req(list(MAX_PAGE_PANELS, { id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'p1' }), panel: req({ t: 'id', about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-gear-key' }), tabs: { t: 'ids', max: MAX_TABS - 1, about: 'More panels in the same place, as tabs, by id.', ex: ['builtin-speed'] } })),
     forms: req(object(Object.fromEntries(SHAPES.map((s) => [s, place])), 'Where each panel sits, per screen shape. A shape left out is reflowed from the nearest one.')),
   }, undefined, 1)),
   logic: object({ on: bool('Follow what the player does.'), rules: list(MAX_LOGIC_RULES, { when: req(rule()), page: req({ t: 'id', about: 'A page\'s id.', ex: 'page-1' }) }, 'The first that holds picks the page.'), default: { t: 'id', null: true, about: 'The page otherwise; null: the page stays.', ex: 'page-1' }, wait_ms: int(0, WAIT_MS_MAX) }, 'Page logic.'),
@@ -233,7 +248,7 @@ export const OVERLAY: Fields = {
   h: { ...int(CANVAS_H[0], CANVAS_H[1]), ex: 1080 },
   look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' },
   follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true },
-  instrument: oneOf(INSTRUMENTS.filter((x) => x !== 'classic'), 'The form of its scales (gauges, bars, shields, tapes) over any look. Left out: the look\'s own.'),
+  instrument: oneOf(INSTRUMENTS.filter((x) => x !== 'classic'), 'The form of its scales, over any look.'),
   crime_stat: bool('Only the player turns this on; not in a shared file.'),
   sound: bool('Only the player turns this on; not in a shared file.'),
   pages: req(list(MAX_OVERLAY_PAGES, {
@@ -268,7 +283,7 @@ const RULE = { signal: 'game.in_ship', is: true };
 
 /** A value for a field, every field of an object filled in; `seen` gets each key the parser asks for. */
 function sample(f: Field, seen: Seen, path: string): unknown {
-  if (f.ex !== undefined) return structuredClone(f.ex);
+  if (Object.hasOwn(f, 'ex')) return structuredClone(f.ex);
   switch (f.t) {
     case 'text': return 'Words';
     case 'enum': return f.of![0];
@@ -538,7 +553,7 @@ export function guide(): Record<string, unknown> {
         size: `A page cell of a panel's own size is about 50 px on a 1920 by 1080 canvas: a panel of 8 by 6 cells is ${[partSize({ w: 1920, h: 1080 }, [8, 6])].map((s) => `w ${s.w}, h ${s.h}`)[0]}.`,
         logic: `Page logic as for a design: the first rule that holds picks the page, else default. Pages and parts come and go in ${EFFECT_MS} ms, or at once where the PC asks for less motion.`,
         advice: [
-          'Leave the picture free: the middle and the lower middle belong to the game. Little and in the corners reads best.',
+          'Leave the middle and the lower middle free. Little and in the corners reads best.',
           `Keep ${safePx({ w: 1920, h: 1080 })} px (3 % of the shorter side) from every edge.`,
           'Everybody who watches reads it. Values that name the player are never sent; CrimeStat and sounds stay off until the player turns them on.',
           'Nothing presses on a stream: buttons are drawn as lamps, so take panels that show values.',
@@ -546,13 +561,13 @@ export function guide(): Record<string, unknown> {
         ],
         game_advice: [
           'The canvas is the monitor\'s pixels, so a part is where it is drawn: x 0.02 on a 5120 wide canvas is 102 px from the edge.',
-          'Keep the middle free (about the centre 30 % across and 40 % down): aim, landing and what is ahead are there. Keep clear of the game\'s own HUD: the visor and the ship\'s screens in the lower middle and the chat and notices at the left and the top. The sides between them are best.',
-          'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so on a 4K or ultrawide canvas parts read as on a 1080 p screen. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Make its box larger or smaller by the same factor.',
+          'Keep the middle free (about the centre 30 % across and 40 % down): aim, landing and what is ahead are there. Keep clear of the game\'s own HUD: the visor and the ship\'s screens in the lower middle and the chat and notices at the left and the top. The sides are best.',
+          'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so parts read the same on 4K. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Size its box by the same factor.',
           `Keep 3 % of the shorter side from every edge: ${safePx({ w: 1920, h: 1080 })} px on 1080, ${safePx({ w: 3840, h: 2160 })} px on 2160.`,
-          'Six parts a page or fewer, few and large; give the rest a show rule (in a ship, on foot, an alert, fuel low) or a page of its own with page logic.',
+          'Six parts a page or fewer, large; give the rest a show rule or a page of its own with page logic.',
           'Parts only over the game: the team panels (builtin-party, builtin-party-compact, builtin-party-strip, builtin-my-squad, builtin-fleet, builtin-called-target, builtin-need-help, or a panel with a party, squad, fleet, target or help element). On a stream and on the LAN view they are never drawn. They are empty until the player turns on "See my team" in a relay room, and the app offers them in its parts lists only while the player is in a relay room (the Navigation parts only while Navigation is on); a design may still hold them. hide_me on a party element leaves the player\'s own row out; squads, my_squad_first and my_squad_only group it by the room\'s squads.',
           'CrimeStat and alert sounds stay the player\'s switches, on the Game overlay page: leave crime_stat and sound out.',
-          'design_draft answers with advice for the game (a part over the centre or at the edge, text too small, too many parts): follow it unless the player wants otherwise. Then look at design_picture: a large canvas comes out smaller there, so judge the places, not the type.',
+          'design_draft answers with advice for the game: follow it unless the player wants otherwise. Then look at design_picture for the places, not the type size.',
           'Only the player saves it, shows it over the game and arranges it on the monitor: design_draft_status says how.',
         ],
         game_example: GAME_EXAMPLE,
@@ -643,6 +658,10 @@ export function exportFixture(): Record<string, unknown> {
   src.pages[1]!.panels[0]!.panel = 'panel-7f3a';
   src.pages[1]!.panels[1]!.panel = 'panel-gone';
   src.pages[1]!.look = 'look-9c';
+  // Page groups and tabs in one place: their ids are renamed too.
+  src.pages[2]!.parent = src.pages[0]!.id;
+  src.pages[3]!.shared = true;
+  src.pages[3]!.panels[1]!.tabs = ['panel-7f3a', 'builtin-speed', 'panel-b2'];
   const read = parseDesign(src);
   if (!read || read.issues.length) throw new Error(`the design fixture: ${JSON.stringify(read?.issues)}`);
   const d = read.design;

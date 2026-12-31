@@ -354,7 +354,9 @@ centred), so this stays simple:
 for all displays, and per window (`display`, `display-2`..., `main`, `device`) another one or `null` for none.
 Absent: no header, as before. `DesignViewer.svelte` draws it under the page tabs (`HeaderRow.svelte`), never on the
 Live telemetry page; the display's own bar stays above it. A panel that is gone is no header
-(`lib/designer/headers.ts`).
+(`lib/designer/headers.ts`). It lies outside the swiped page: a drag on it turns no page, and the page overview
+leaves it in sight. A paired device draws it without app switches and values of this PC (`forDevice`), and not at
+all when nothing else is in it.
 
 ## Tests and checks
 

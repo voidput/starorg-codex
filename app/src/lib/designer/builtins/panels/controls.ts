@@ -31,9 +31,8 @@ const three = ([a, b, c]: readonly [Key, Key, Key], y: number): Element[] => [
 const plain = ({ icon: _, ...k }: Key): Key => k;
 /** What the app does, one key each, then the time and the place. */
 const HEADER: Element[] = [
-  ...(['telemetry', 'alert_sounds', 'game_overlay', 'page_follow', 'relay'] as const).map((s, i): Element => ({ kind: 'app_switch', at: [i * 3, 0, 3, 24], switch: s })),
-  { kind: 'clock', at: [15, 0, 3, 24] },
-  { kind: 'readout', at: [18, 0, 6, 24], signal: 'pc.place', label: 'Place' },
+  ...(['telemetry', 'alert_sounds', 'game_overlay', 'page_follow', 'relay'] as const).map((s, i): Element => ({ kind: 'app_switch', at: [i * 4, 0, 4, 24], switch: s })),
+  { kind: 'clock', at: [20, 0, 4, 24] },
 ];
 const heading = (text: string, at: Rect): Element => ({ kind: 'text', at, text, role: 'title' });
 

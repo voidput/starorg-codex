@@ -5,7 +5,7 @@
  * nothing there no display has one. Pure; node tests (tests/headers.test.ts).
  */
 import type { CockpitObject } from '../contract/cockpit.ts';
-import { isPcOnly, type Element, type Panel, type Rect } from './panel.ts';
+import { isPcOnly, pressesOf, type Element, type Panel, type Rect } from './panel.ts';
 import { panelFor } from './viewer.ts';
 
 export const HEADER_ID = 'builtin-header';
@@ -51,15 +51,70 @@ export function withHeader(h: CockpitObject | null, win: string | null, to: stri
 /** Whether a panel can be a header: it may be one row high. */
 export const isRow = (p: Panel): boolean => (p.size.min?.[1] ?? p.size.default[1]) === 1;
 
-/** A header without the parts that show only where the player is and other values of this PC: for a paired device, and a window that hides them. Null when nothing else is in it. */
+/** The header with these parts only, the row filled again. Null when none is left: no header, and no room taken. */
+function withParts(p: Panel, kept: readonly Element[]): Panel | null {
+  if (!kept.length) return null;
+  const columns = columnsOf(kept);
+  return spread({ ...p, elements: [...kept] }, columns, columns.map((c) => c.to - c.x));
+}
+
+/** A header without the parts that show only where the player is and other values of this PC: for a window that hides them. */
 export function withoutPlace(p: Panel): Panel | null {
   const kept = p.elements.filter((e) => !isPcOnly({ ...p, elements: [e], shapes: undefined }));
-  return kept.length === p.elements.length ? p : kept.length ? { ...p, elements: kept, shapes: undefined } : null;
+  return kept.length === p.elements.length ? p : withParts(p, kept);
+}
+
+/** An element without the app switches in it; null: nothing else was there. */
+function withoutSwitch(e: Element): Element | null {
+  if (e.kind === 'app_switch') return null;
+  if (e.kind !== 'stack') return e;
+  const strip = (els: readonly Element[]) => els.flatMap((x) => withoutSwitch(x) ?? []);
+  const out = { ...e, cases: e.cases.map((c) => ({ ...c, elements: strip(c.elements) })), ...(e.else ? { else: strip(e.else) } : {}) };
+  return [...out.cases.map((c) => c.elements), out.else ?? []].some((els) => els.length) ? out : null;
+}
+
+/** The header of a paired device: without what it is never sent, and without app switches, which only the PC has. */
+export function forDevice(p: Panel): Panel | null {
+  const q = withoutPlace(p);
+  if (!q || !JSON.stringify(q).includes('"app_switch"')) return q;
+  const kept = q.elements.flatMap((e) => withoutSwitch(e) ?? []);
+  return kept.length === q.elements.length ? { ...q, elements: kept, shapes: undefined } : withParts(q, kept);
 }
 
 /** Least width of a part, CSS px: a key's name and state beside its icon still read; never under a finger's 44. */
 export const PART_PX = 106;
-const PRESSED: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'app_switch', 'map', 'emotes', 'wheel']);
+const PRESSED: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 'stepper', 'page', 'pages', 'sounds', 'app_switch', 'map', 'emotes', 'wheel']);
+
+type Column = { x: number; to: number; first: number; els: { e: Element; i: number }[] };
+/** The parts from left to right; parts over each other are one column. */
+function columnsOf(elements: readonly Element[]): Column[] {
+  const columns: Column[] = [];
+  for (const { e, i } of elements.map((e, i) => ({ e, i })).sort((a, b) => a.e.at[0] - b.e.at[0])) {
+    const last = columns.at(-1);
+    if (last && e.at[0] < last.to) {
+      last.els.push({ e, i });
+      last.to = Math.max(last.to, e.at[0] + e.at[2]);
+      last.first = Math.min(last.first, i);
+    } else columns.push({ x: e.at[0], to: e.at[0] + e.at[2], first: i, els: [{ e, i }] });
+  }
+  return columns;
+}
+/** These columns over the whole row, each as wide as its share of `px`, on whole cells. */
+function spread(panel: Panel, columns: readonly Column[], px: readonly number[]): Panel {
+  const all = px.reduce((a, b) => a + b, 0);
+  let sum = 0;
+  const edge = [0, ...px.map((p) => Math.round(((sum += p) / all) * 24))];
+  const elements = columns.flatMap((c, k) => {
+    const [x, w] = [edge[k]!, Math.max(1, edge[k + 1]! - edge[k]!)];
+    const by = w / (c.to - c.x);
+    return c.els.map(({ e, i }) => {
+      const from = x + Math.round((e.at[0] - c.x) * by);
+      const to = x + Math.round((e.at[0] + e.at[2] - c.x) * by);
+      return { i, e: { ...e, at: [from, e.at[1], Math.max(1, to - from), e.at[3]] as Rect } as Element };
+    });
+  });
+  return { ...panel, elements: elements.sort((a, b) => a.i - b.i).map((x) => x.e), shapes: undefined };
+}
 
 /**
  * A header's parts for a row `width` px wide. Where they would be narrower than a finger needs, the
@@ -68,17 +123,8 @@ const PRESSED: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 's
  */
 export function fitHeader(panel: Panel, width: number): Panel {
   if (!(width > 0) || !panel.elements.length) return panel;
-  type Column = { x: number; to: number; first: number; els: { e: Element; i: number }[] };
-  const columns: Column[] = [];
-  for (const { e, i } of panel.elements.map((e, i) => ({ e, i })).sort((a, b) => a.e.at[0] - b.e.at[0])) {
-    const last = columns.at(-1);
-    if (last && e.at[0] < last.to) {
-      last.els.push({ e, i });
-      last.to = Math.max(last.to, e.at[0] + e.at[2]);
-      last.first = Math.min(last.first, i);
-    } else columns.push({ x: e.at[0], to: e.at[0] + e.at[2], first: i, els: [{ e, i }] });
-  }
-  const least = (c: Column): number => Math.max(...c.els.map(({ e }) => ((PRESSED.has(e.kind) ? PART_PX : PART_PX / 2) * (c.to - c.x)) / e.at[2]));
+  const columns = columnsOf(panel.elements);
+  const least = (c: Column): number => Math.max(...c.els.map(({ e }) => ((PRESSED.has(e.kind) || pressesOf(e).length ? PART_PX : PART_PX / 2) * (c.to - c.x)) / e.at[2]));
   const fits = (cs: readonly Column[], px: number): boolean => cs.every((c) => (c.to - c.x) * px >= least(c));
   // As it was made, when it fits so and nothing was taken out of its end.
   if (columns.at(-1)!.to >= 23 && fits(columns, width / 24)) return panel;
@@ -92,17 +138,5 @@ export function fitHeader(panel: Panel, width: number): Panel {
   const spare = Math.max(0, width - need.reduce((a, b) => a + b, 0));
   const asked = kept.reduce((n, c) => n + c.to - c.x, 0);
   const px = kept.map((c, k) => need[k]! + (spare * (c.to - c.x)) / asked);
-  const all = px.reduce((a, b) => a + b, 0);
-  let sum = 0;
-  const edge = [0, ...px.map((p) => Math.round(((sum += p) / all) * 24))];
-  const elements = kept.flatMap((c, k) => {
-    const [x, w] = [edge[k]!, Math.max(1, edge[k + 1]! - edge[k]!)];
-    const by = w / (c.to - c.x);
-    return c.els.map(({ e, i }) => {
-      const from = x + Math.round((e.at[0] - c.x) * by);
-      const to = x + Math.round((e.at[0] + e.at[2] - c.x) * by);
-      return { i, e: { ...e, at: [from, e.at[1], Math.max(1, to - from), e.at[3]] as Rect } as Element };
-    });
-  });
-  return { ...panel, elements: elements.sort((a, b) => a.i - b.i).map((x) => x.e), shapes: undefined };
+  return spread(panel, kept, px);
 }

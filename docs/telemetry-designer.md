@@ -150,7 +150,32 @@ Start from a template at the top of *Controls* and change its words, action and 
   shown. With none, the button shows its label and sends its own action.
 - **Mode switch**: two to eight choices, the one in force lit.
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
-  what you do. It sends nothing to the game, so it also works on a view-only screen.
+  what you do. It can also open the overview of all pages, or go **Back to the page above**. It sends
+  nothing to the game, so it also works on a view-only screen.
+
+#### Indicators that press
+
+A lamp, a lamp of a grid, a readout, bar, gauge, tape, compass, dial, rings and bars, shield, ship diagram,
+timer, steps or progress can also be a button. Choose it and set **Press**: a **Tap action**, a **Hold
+action**, or both, and if you like a rule for when it can be pressed. It still shows its reading, and its
+colour is only ever what it reads.
+
+- **What you see**: a thin edge and a mark at the lower right: a filled corner for a tap, a ring for a hold,
+  a ring with "!" for a dangerous action. A dashed edge means it cannot be pressed now; one dashed mark, that
+  this one action cannot be sent.
+- **Tap and hold**: a hold takes 0.6 seconds and is sent when you let go. Let go earlier, slide off or
+  press Escape and nothing is sent. A finger that swipes to another page sends nothing either; once a hold is
+  ready the page no longer turns. With only a hold action a tap sends nothing and says what to hold for.
+- **Dangerous actions** can only be the tap action. They are then held for 1 second and sent when you let
+  go, and leave no hold action beside them.
+- **Shields, weapons and G-safe off, doors open and unlocked** are held, not tapped, as on a button. Beside a
+  hold action a tap leaves that half out: use the "on" action as the tap and the "off" action as the hold.
+- **Keyboard**: Tab to it, Enter or Space for the tap, held down for the hold. A screen reader says the
+  reading, then what a press does.
+- A view-only screen, a stream, the overlay over the game and a draft show the indicator alone. A paired
+  device needs its own permission to press, as for buttons.
+- For touch make it at least 44 px each way; the editor says when it is smaller. An older version of the app
+  shows the indicator without its press.
 
 **Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
 one in force is lit. On and Critical only also choose In app + sound under
@@ -296,7 +321,7 @@ edge, and lamps without a fault step back. Colour starts at caution; a lamp in d
 
 ## Screens
 
-A screen design is a named set of pages (8 at most, 24 panels a page) for one screen. Each has the
+A screen design is a named set of pages (24 at most, with 24 places for panels on each) for one screen. Each has the
 shape it is made for, a look (and a look per page if you like) and a "made for" note (touch,
 pointer or view only) that only tells someone importing it what you had in mind: every screen
 keeps its own input kind.
@@ -310,6 +335,36 @@ to size it: the panels in its way give up size first and then move along, so a f
 rearranged; it stops at the panel's own least and largest size. **On each screen**
 previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
 **Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
+
+### Pages in groups
+
+With many pages, put some under another one: select the page, then **Belongs under**. Such a page
+leaves the main row of tabs and shows once you are in its group: there the tabs are the pages of the
+group, with a key back to the page above. Groups are one level deep. Swiping, Page Up / Page Down and
+the next and previous page buttons stay within the row you are in. Page logic can still pick a page
+of a group.
+
+**Always one press away** is for pages like missions or stats: their tabs come last in the row,
+whatever you are doing, and in a group too. Opened, such a page stays until you go back or press
+**Follow again**. Behind it the design goes on following you, so Back leads to the page for what you
+do now.
+
+The key with four squares at the end of the row, or a page button set to **All pages**, opens the
+**overview**: every page by group, as large tiles, the one you are on with a thick edge and the word
+Here. Escape or Back closes it; on a phone its own Back does too. Tabs that do not fit the row are
+not squeezed: the key says how many more there are, and the overview has them.
+
+### Tabs in one place
+
+One place on a page can hold up to six panels, with a strip of tabs to pick between them. Select the
+panel on the page, press **Add a tab** and click another panel in the list. The place takes the sizes
+all its panels can take, so a panel that shares no size with them is refused. The strip is 44 px high
+on a touch screen: give the place room for it. Each window remembers the open tab until it closes.
+A tab that is not open and shows a caution or a warning gets a **!**; it never opens by itself.
+Overlays have no tabs.
+
+An older version of the app shows the first panel of such a place, all pages in one row, and the first
+ten pages at most.
 
 **Page logic** picks the page from what you do: rows of "When ... show ..." (the first that holds
 wins), a page for otherwise, and a wait before switching so the page does not flicker. A new
@@ -358,10 +413,12 @@ One panel can stand above every page of every cockpit: the **header row**. None 
 whose previews show it.
 - **On all displays** is the one everybody gets, paired devices too. **On display 1** (2, 3...) can have the same, its own
   or none.
-- The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow, relay sharing,
-  the time and the place. Any panel that may be one row high can be a header: make your own, or duplicate that one.
-- On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. The place is left out
-  on a device and in a window with *Place and destination* off.
+- The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow, relay sharing
+  and the time. Any panel that may be one row high can be a header: make your own, or duplicate that one.
+- On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. A window with
+  *Place and destination* off leaves out the place, if you added it.
+- A phone or tablet leaves out app switches and the place, and shows the rest. With nothing left it has no header.
+- A switch that cannot be used now is dimmed. Press it to read why.
 - The window's own bar (move, window mode, Close) always stays above it. If you delete the panel, there is no header.
 
 ## Notifications
@@ -396,9 +453,9 @@ choice is kept on this PC only.
 about your screens; a design carries the panels and the look of yours it uses.
 
 **Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
-shows what it holds before anything is saved: every button, and every state and choice of one, as what
+shows what it holds before anything is saved: every button and every press of an indicator, and every state and choice of one, as what
 it shows beside the action it really presses (relabelled ones marked), dangerous actions removed unless you tick to keep them
-(they still ask every time), signals about who you are (shown as "Not shown here" on every
+(a button still asks every time, an indicator has to be held for 1 second first), signals about who you are (shown as "Not shown here" on every
 screen), anything that needs a newer version, and a look's contrast failures. An import is always
 added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
 turns on Allow game actions or any other switch.

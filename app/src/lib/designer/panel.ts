@@ -76,7 +76,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'pages'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -98,6 +98,11 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
 export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'app_switch'];
+/**
+ * The indicators that may have a press of their own (`press`); each lamp of `lamps` has its own instead.
+ * An element or lamp stays what it reads: a press is something it also has (docs/plans/specs/cockpit-controls.md).
+ */
+export const PRESS_KINDS: readonly ElementKind[] = ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'shield', 'timer', 'levels', 'dial', 'steps', 'progress', 'ship'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -111,6 +116,8 @@ export const MIN_SLICES = 2;
 export const MAX_SLICES = 12;
 export const KEY_LOOKS = ['on', 'off', 'moving'] as const;
 export const PAGE_GOES = ['next', 'previous', 'follow', 'named'] as const;
+/** What the `pages` key does. A kind of its own: a build that does not know it keeps its place. */
+export const PAGES_GOES = ['overview', 'back'] as const;
 // The instruments (step U7): their fixed lists and caps.
 export const LEVEL_STYLES = ['nested', 'row', 'columns'] as const;
 export const PROGRESS_STYLES = ['ring', 'bar'] as const;
@@ -187,6 +194,18 @@ interface Base {
   show?: Rule;
   /** SIZED_KINDS only. */
   size?: TextSize;
+  /** PRESS_KINDS only. */
+  press?: Press;
+}
+
+/**
+ * What a press on an indicator sends: `tap` one game action, `hold` another, at least one of them.
+ * A dangerous action is only ever the `tap`, which is then armed by holding, and has no `hold` beside it.
+ */
+export interface Press {
+  tap?: string;
+  hold?: string;
+  enabled?: Enabled;
 }
 
 export interface ReadoutEl extends Base {
@@ -243,6 +262,8 @@ export interface LampItem {
   label?: string;
   icon?: IconName;
   map?: Record<string, string>;
+  /** A lamp of a grid only (`lamps`); a ship's marks have none. */
+  press?: Press;
 }
 export interface LampEl extends Base, LampItem {
   kind: 'lamp';
@@ -389,6 +410,13 @@ export interface PageEl extends Base {
   label?: string;
   icon?: IconName;
 }
+/** Opens the overview of every page of the design it is on, or goes back to the page above. It sends nothing to the game. */
+export interface PagesEl extends Base {
+  kind: 'pages';
+  go: (typeof PAGES_GOES)[number];
+  label?: string;
+  icon?: IconName;
+}
 /** How the alerts sound on this PC: On, Critical only, Off (soundMode.ts). It sends nothing to the game. */
 export interface SoundsEl extends Base {
   kind: 'sounds';
@@ -425,7 +453,7 @@ export interface EmotesEl extends Base {
   kind: 'emotes';
 }
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | EmotesEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | EmotesEl | PagesEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -536,7 +564,7 @@ export interface ShipEl extends Base {
   hull?: string;
   marks?: LampItem[];
 }
-interface TeamBase extends Omit<Base, 'size'> {
+interface TeamBase extends Omit<Base, 'size' | 'press'> {
   label?: string;
   /** Draw nothing while there is no team, target or call. */
   hide_empty?: boolean;
@@ -587,7 +615,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -987,9 +1015,9 @@ function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
 }
 
 /** On an import: a dangerous action is listed as removed and what sends it goes. */
-function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts): boolean {
+function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts, entry = actionEntry): boolean {
   if (!opts.strip || !opts.dangerous.includes(action)) return false;
-  opts.removed.push(actionEntry(action, label, path, opts.dangerous));
+  opts.removed.push(entry(action, label, path, opts.dangerous));
   issue(ctx, { path, code: 'dangerous_removed', detail: action });
   return true;
 }
@@ -1005,6 +1033,36 @@ function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
   if (when) return reason ? { when, reason } : { when };
   // Dropping it would make a guarded control pressable: it stays, held shut by a rule nothing meets.
   return { when: { signal: 'game.running', is: 'never' }, reason: reason ?? 'Its rule cannot be read' };
+}
+
+/**
+ * An indicator's `press`. What cannot be used is said and left out, and with nothing left there is no
+ * press: the indicator itself always stays. A dangerous action is never a `hold`, and leaves none beside it.
+ */
+function press(o: Raw, kind: ElementKind, path: string, ctx: Ctx, opts: ElOpts): Press | undefined {
+  const raw = own(o, 'press');
+  if (raw === undefined) return undefined;
+  const p = `${path}.press`;
+  const po = obj(raw);
+  const bad = (key: string, detail?: string) => issue(ctx, { path: key, code: 'bad_value', ...(detail ? { detail } : {}) });
+  if (!po) return void bad(p);
+  const read = (how: 'tap' | 'hold'): string | undefined => {
+    const a = own(po, how);
+    if (a === undefined) return undefined;
+    if (!validActionName(a)) return void bad(`${p}.${how}`);
+    const goes = opts.strip && opts.dangerous.includes(a) && dangerousGoes(a, cleanText(own(o, 'label'), MAX_LABEL)?.text, `${p}.${how}`, ctx, opts, pressEntry(kind, how));
+    return goes ? undefined : a;
+  };
+  const tap = read('tap');
+  let hold = read('hold');
+  if (hold && (opts.dangerous.includes(hold) || (tap && opts.dangerous.includes(tap)))) {
+    bad(`${p}.hold`, opts.dangerous.includes(hold) ? 'a dangerous action can only be the tap, armed by holding' : 'a dangerous tap leaves no hold');
+    hold = undefined;
+  }
+  const on = enabled(po, p, ctx);
+  if (tap || hold) return { ...(tap ? { tap } : {}), ...(hold ? { hold } : {}), ...(on ? { enabled: on } : {}) };
+  if (own(po, 'tap') === undefined && own(po, 'hold') === undefined) bad(p);
+  return undefined;
 }
 
 /** Limits on a scale: numbers in the signal's own unit. */
@@ -1061,7 +1119,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     show = r;
   }
   const textSize = SIZED_KINDS.includes(kind) ? pick(o, 'size', SIZES, path, ctx) : undefined;
-  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}) };
+  const presses = PRESS_KINDS.includes(kind) ? press(o, kind, path, ctx, opts) : undefined;
+  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}), ...(presses ? { press: presses } : {}) };
   const label = () => text(o, 'label', MAX_LABEL, path, ctx);
   const sig = (use: SignalUse) => signal(o, 'signal', use, path, ctx);
   const set = <T extends object>(el: T, extra: Record<string, unknown>): T => {
@@ -1124,7 +1183,9 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
           }
           const io = obj(raw[i]);
           const it = io ? lampItem(io, `${path}.items.${i}`, ctx) : null;
-          if (it) items.push(it);
+          if (!it) continue;
+          const pr = press(io!, 'lamp', `${path}.items.${i}`, ctx, opts);
+          items.push(pr ? { ...it, press: pr } : it);
         }
       }
       if (!items.length) {
@@ -1253,6 +1314,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       const page = text(o, 'page', MAX_NAME, path, ctx);
       if (!go || (go === 'named' && !page)) return none(ctx, `${path}.${go ? 'page' : 'go'}`);
       return set({ kind, ...base, go } as PageEl, { page: go === 'named' ? page : undefined, label: label(), icon: icon(o, path, ctx) });
+    }
+    case 'pages': {
+      const go = pick(o, 'go', PAGES_GOES, path, ctx);
+      return go ? set({ kind, ...base, go } as PagesEl, { label: label(), icon: icon(o, path, ctx) }) : none(ctx, `${path}.go`);
     }
     case 'sounds':
       return set({ kind, ...base } as SoundsEl, { label: label() });
@@ -1585,6 +1650,22 @@ function actionEntry(action: string, label: string | undefined, path: string, da
   return { path, action, actionName, label: label ?? actionName, relabelled: isRelabelled(label, action), dangerous: dangerous.includes(action) };
 }
 
+/** The same for an indicator's press: its own name (its kind without one) and how it is pressed. Without a name it claims nothing. */
+const pressEntry = (kind: string, how: 'tap' | 'hold') => (action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry => ({
+  ...actionEntry(action, label, path, dangerous),
+  label: `${label ?? kind[0]!.toUpperCase() + kind.slice(1)}: ${how}`,
+});
+
+/** Whether a `ButtonEntry`'s path is an indicator's press: a dangerous one is held to arm there, a button asks. */
+export const isPressPath = (path: string): boolean => /\.press\.(tap|hold)$/.test(path);
+
+/** Every press on an element: its own, or its lamps', each with its path. */
+export function pressesOf(e: Element, path = ''): { press: Press; label?: string; path: string }[] {
+  if (e.kind === 'lamps') return e.items.flatMap((x, i) => (x.press ? [{ press: x.press, label: x.label, path: `${path}.items.${i}.press` }] : []));
+  if (!('press' in e) || !e.press) return [];
+  return [{ press: e.press, label: 'label' in e ? e.label : undefined, path: `${path}.press` }];
+}
+
 /** Every action one element can send, each with what the key shows then: a state cannot hide one. */
 export function actionsOf(e: Element, path = '', dangerous: readonly string[] = DANGEROUS_ACTIONS): ButtonEntry[] {
   const at = (action: string, label: string | undefined, p: string) => actionEntry(action, label, p, dangerous);
@@ -1599,7 +1680,7 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
     case 'stepper':
       return [at(e.minus, `${e.label ?? ''} \u2212`.trim(), `${path}.minus`), at(e.plus, `${e.label ?? ''} +`.trim(), `${path}.plus`)];
     default:
-      return [];
+      return pressesOf(e, path).flatMap((x) => (['tap', 'hold'] as const).flatMap((how) => (x.press[how] ? [pressEntry(e.kind === 'lamps' ? 'lamp' : e.kind, how)(x.press[how], x.label, `${x.path}.${how}`, dangerous)] : [])));
   }
 }
 
@@ -1636,7 +1717,7 @@ function onlyPcWords(els: readonly Element[]): boolean {
 export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel, 'size'>>): boolean {
   if (!p.elements.length) return false;
   if (!p.title && p.size?.default[1] === 1 && (onlyPcWords(p.elements) || p.elements.some((e) => e.kind === 'app_switch'))) return true;
-  return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+  return p.elements.every((e) => e.kind === 'page' || e.kind === 'pages') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
 }
 
 /**
@@ -1657,6 +1738,7 @@ export function signalsOf(panel: Panel): string[] {
   };
   for (const [els] of arrangements(panel)) walk(els, '', (e) => {
     if ('show' in e && e.show) ruleSignals(e.show).forEach(add);
+    for (const x of pressesOf(e)) if (x.press.enabled) ruleSignals(x.press.enabled.when).forEach(add);
     switch (e.kind) {
       case 'button':
         add(e.state);
@@ -1677,6 +1759,7 @@ export function signalsOf(panel: Panel): string[] {
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
       case 'page':
+      case 'pages':
       case 'sounds':
       case 'app_switch':
       case 'map':

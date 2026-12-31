@@ -32,7 +32,7 @@
   import { SHAPE_LABEL, parseDesign, type Design } from '@/lib/designer/designs';
   import { emptyLayouts, loadLayouts } from '@/lib/designer/layouts';
   import { signalsForDesign } from '@/lib/designer/deviceSignals';
-  import { headerFor } from '@/lib/designer/headers';
+  import { forDevice, headerFor } from '@/lib/designer/headers';
   import { MAKER_NAME, readTheme, themeGroups, writeTheme } from '@/lib/designer/themes';
   import { THEME_MAKER } from '@/lib/designer/viewer';
   import { shapeOf } from '@/lib/designer/shapes';
@@ -104,7 +104,8 @@
   let error = $state<string | null>(null);
   let loads = 0;
   function show(d: Design) {
-    api.want(signalsForDesign(d, designer.panels, theme, headerFor(designer.data.headers, 'device', designer.panels)));
+    const header = headerFor(designer.data.headers, 'device', designer.panels);
+    api.want(signalsForDesign(d, designer.panels, theme, header && forDevice(header)));
     design = d;
   }
   /** What the PC sent, read as strictly as a file. */

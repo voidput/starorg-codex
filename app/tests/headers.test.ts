@@ -1,7 +1,7 @@
 // The header row over a cockpit's pages (src/lib/designer/headers.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HEADER_ID, defaultHeader, fitHeader, headerFor, headerRef, isRow, ownHeader, withHeader, withoutPlace } from '../src/lib/designer/headers.ts';
+import { HEADER_ID, defaultHeader, fitHeader, forDevice, headerFor, headerRef, isRow, ownHeader, withHeader, withoutPlace } from '../src/lib/designer/headers.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { docForSave, dropPanel, emptyLayouts, loadLayouts, putHeader, putPanel } from '../src/lib/designer/layouts.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
@@ -96,10 +96,36 @@ test('a device reads the header row signals with its screen', () => {
   assert.ok(signalsForDesign(d, {}, null, p).includes('ship.boost'));
 });
 
-test('a device, and a window that hides the place, get the row without it, and it is filled', () => {
-  const p = withoutPlace(row)!;
-  assert.deepEqual(p.elements.map((e) => e.kind), ['app_switch', 'app_switch', 'app_switch', 'app_switch', 'app_switch', 'clock']);
-  const last = fitHeader(p, 1280).elements.at(-1)!;
-  assert.equal(last.at[0] + last.at[2], 24);
-  assert.equal(withoutPlace({ ...row, elements: [row.elements.at(-1)!] }), null);
+const of = (...elements: unknown[]) => ({ ...row, elements }) as Panel;
+const place = (at: number[]) => ({ kind: 'readout', at, signal: 'pc.place' });
+const sw = (at: number[]) => ({ kind: 'app_switch', at, switch: 'relay' });
+
+test('the ready-made one shows no place: the cockpits under it do', () => {
+  assert.deepEqual(row.elements.map((e) => e.kind), ['app_switch', 'app_switch', 'app_switch', 'app_switch', 'app_switch', 'clock']);
+  assert.equal(withoutPlace(row), row);
+});
+
+test('a window that hides the place gets the row without it, and it is filled', () => {
+  const p = withoutPlace(of(place([0, 0, 12, 24]), sw([12, 0, 6, 24]), { kind: 'clock', at: [18, 0, 6, 24] }))!;
+  assert.deepEqual(p.elements.map((e) => e.at), [[0, 0, 12, 24], [12, 0, 12, 24]]);
+  assert.equal(withoutPlace(of(place([0, 0, 24, 24]))), null);
+});
+
+test('a device gets no app switch in its header; with nothing left there is none', () => {
+  assert.deepEqual(forDevice(row)!.elements, [{ kind: 'clock', at: [0, 0, 24, 24] }]);
+  assert.equal(forDevice(of(sw([0, 0, 12, 24]), place([12, 0, 12, 24]))), null);
+  const plain = of({ kind: 'clock', at: [0, 0, 8, 24] }, { kind: 'page', at: [16, 0, 8, 24], go: 'next' });
+  assert.equal(forDevice(plain), plain);
+  // In a stack too, and in an arrangement for one shape.
+  const stack = { kind: 'stack', at: [0, 0, 12, 24], cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw([0, 0, 24, 24])] }] };
+  const text = { kind: 'text', at: [0, 0, 24, 24], text: 'On foot' };
+  assert.equal(forDevice(of(stack)), null);
+  assert.deepEqual(forDevice(of({ ...stack, else: [text] }))!.elements, [{ ...stack, cases: [{ ...stack.cases[0], elements: [] }], else: [text] }]);
+  assert.equal(forDevice({ ...plain, shapes: { strip: { elements: [sw([0, 0, 24, 24])] } } } as unknown as Panel)!.shapes, undefined);
+});
+
+test('an indicator with a press of its own keeps a finger of room', () => {
+  const lamp = (x: number, press?: object) => ({ kind: 'lamp', at: [x, 0, 12, 24], when: { signal: 'ship.boost', is: true }, label: 'Boost', ...(press ? { press } : {}) });
+  assert.equal(fitHeader(of(lamp(0), lamp(12)), 150).elements.length, 2);
+  assert.equal(fitHeader(of(lamp(0), lamp(12, { tap: 'v_lights' })), 150).elements.length, 1);
 });

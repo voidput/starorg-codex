@@ -7,6 +7,7 @@
    * `now` and `stale` come from the caller. Buttons and history lines need the app (its press
    * book, its history ring): the caller passes `button` / `spark`; without them a button draws as
    * its state lamp and a history line as N/A.
+   * An indicator with a `press` gets the caller's `press` laid over it, else it is only read.
    *
    * - `elementsFor(panel, rule, shape)` decides what shows (rules, stacks, the arrangement for the
    *   tile's own shape); each element sits on the 24 by 24 inner grid, drawn by its own component
@@ -33,7 +34,7 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type LampItem, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { BODY_SIGNALS } from '@/lib/designer/body';
   import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
   import { QT_FLOOR_PC } from '@/lib/designer/qtFloorPart';
@@ -108,12 +109,14 @@
     own = 1,
     turn = 0,
     button = undefined,
+    press = undefined,
     spark = undefined,
     history = undefined,
     team = NO_TEAM,
     teamNow = undefined,
     help = null,
     game = null,
+    row = false,
     class: klass = '',
   }: {
     panel: Panel;
@@ -134,6 +137,8 @@
     own?: number;
     turn?: number;
     button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
+    /** The press laid over an indicator (or a lamp of a grid) that has one; without it, and on a view-only screen, the indicator alone is drawn. */
+    press?: Snippet<[DrawElement | LampItem, { rule: RuleValues; now: number; pressable: boolean; preview: boolean }]>;
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
     history?: ChartHistory | null;
@@ -149,6 +154,8 @@
      * player gave the panel a title of its own (lib/designer/nav.ts `navGone`, `ownNavTitle`).
      */
     game?: 'live' | 'made_up' | null;
+    /** The header row (HeaderRow.svelte): no title and no plate without a title of its own, whatever is in it. */
+    row?: boolean;
     class?: string;
   } = $props();
 
@@ -197,6 +204,8 @@
   /** The title too, where even 11 px of the wide face would cut it. */
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
+  /** Indicators take a press here, or (a preview) show that they would. */
+  const presses = $derived(!!press && (pressable || preview));
 
   /** Its text size; a team part's `size` is how much of a member it shows, not a text size. */
   const sizeOf = (e: DrawElement): TextSize | undefined => ('size' in e && e.kind !== 'party' && e.kind !== 'fleet' ? e.size : undefined);
@@ -261,7 +270,7 @@
     wasAway = away;
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part, and a quiet message panel. */
-  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway);
+  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway || (row && !panel.title));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
@@ -272,6 +281,10 @@
   const stillParts = $derived(vars['--look-motion'] === 'none' || game !== null || !!team.quiet);
   const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e })));
 </script>
+
+{#snippet over(e: DrawElement | LampItem)}
+  {#if press && presses && 'press' in e && e.press}{@render press(e, { rule, now, pressable: pressable && !preview, preview })}{/if}
+{/snippet}
 
 <section
   class={['cp', klass]}
@@ -324,7 +337,7 @@
       {#each items as { k, e } (k)}
         <!-- Its own reading: another signal of the panel does not redraw it. -->
         {@const b = boundOf(e)}
-        <div class="cp-el" data-kind={e.kind} data-at={e.at.join(' ')} data-reads={'signal' in e ? e.signal : 'action' in e ? e.action : undefined} data-size={sizeOf(e)} style={place(e)}>
+        <div class="cp-el" data-kind={e.kind} data-at={e.at.join(' ')} data-reads={'signal' in e ? e.signal : 'action' in e ? e.action : undefined} data-size={sizeOf(e)} data-press={(presses && 'press' in e && !!e.press) || undefined} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} wide={cellWide} />
           {:else if e.kind === 'text'}
@@ -340,7 +353,7 @@
           {:else if e.kind === 'lamp'}
             <LampFace label={e.label ?? e.signal.split('.').at(-1) ?? ''} icon={e.icon} map={e.map} r={b.r} def={b.def} tone={toneFor(b.r, undefined, b.def)} wrong={b.wrong} />
           {:else if e.kind === 'lamps'}
-            <LampsElement el={e} {values} wide={cellWide} />
+            <LampsElement el={e} {values} wide={cellWide} over={presses ? over : undefined} />
           {:else if e.kind === 'shield'}
             <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} {values} {instrument} />
           {:else if e.kind === 'spark'}
@@ -371,7 +384,7 @@
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? defOf(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'app_switch'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: typeOf(e).label * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'Set on the PC' }} />{/if}
-          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
+          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'pages' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
             <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} {instrument} labelPx={typeOf(e).label} wide={cellWide} />
@@ -400,6 +413,7 @@
           {:else}
             <PlaceholderElement el={e} />
           {/if}
+          {@render over(e)}
         </div>
       {/each}
     {/if}

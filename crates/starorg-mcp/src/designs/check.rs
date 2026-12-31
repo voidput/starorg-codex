@@ -401,6 +401,17 @@ impl Check<'_> {
             }
             "bool" if !v.is_boolean() => bad(self, "true or false".into()),
             "signal" => self.signal(path, v, f["use"].as_str()),
+            // A press's hold: the parser drops a dangerous one, whatever the player ticks.
+            "action"
+                if f["mild"] == true
+                    && part("dangerous").as_array().is_some_and(|a| a.contains(v)) =>
+            {
+                self.say(
+                    path,
+                    "dangerous_action",
+                    format!("{}: dropped, also when the player keeps dangerous ones; only the tap may be dangerous", shown(v)),
+                );
+            }
             "action" => self.action(path, v),
             "icon" => {
                 if !part("icons").as_array().is_some_and(|a| a.contains(v)) {
@@ -451,9 +462,36 @@ impl Check<'_> {
             "id" if !v.as_str().is_some_and(valid_id) => {
                 bad(self, "an id (letters, digits, - and _)".into());
             }
+            "ids" => match v.as_array() {
+                None => bad(self, "a list of ids".into()),
+                Some(a) => {
+                    if f["max"].as_u64().is_some_and(|m| a.len() as u64 > m) {
+                        self.say(path, "too_many", format!("at most {}", f["max"]));
+                    }
+                    if !a.iter().all(|x| x.as_str().is_some_and(valid_id)) {
+                        self.say(path, "bad_value", "ids (letters, digits, - and _)");
+                    }
+                }
+            },
             // Said by `elements`, which knows what it has to be inside of.
             "at" => {}
-            "object" if f["fields"].is_object() => self.object(path, v, table(&f["fields"])),
+            "object" if f["fields"].is_object() => {
+                self.object(path, v, table(&f["fields"]));
+                let some = f["some"].as_array().map_or(&[][..], Vec::as_slice);
+                if let Some(o) = v.as_object()
+                    && !some.is_empty()
+                    && !some
+                        .iter()
+                        .any(|k| k.as_str().is_some_and(|k| o.contains_key(k)))
+                {
+                    let names: Vec<&str> = some.iter().filter_map(Value::as_str).collect();
+                    self.say(
+                        path,
+                        "missing",
+                        format!("at least one of {}: dropped without", names.join(", ")),
+                    );
+                }
+            }
             "list" => self.list(path, v, f),
             "elements" => self.elements(path, v, 0, [0, 0, 24, 24]),
             _ => {}
@@ -753,6 +791,9 @@ impl Check<'_> {
             let panels = p["panels"].as_array().map_or(&[][..], Vec::as_slice);
             for (k, x) in panels.iter().enumerate() {
                 self.panel_ref(&format!("{path}.panels.{k}.panel"), &x["panel"]);
+                for (n, t) in x["tabs"].as_array().into_iter().flatten().enumerate() {
+                    self.panel_ref(&format!("{path}.panels.{k}.tabs.{n}"), t);
+                }
             }
             for (s, items) in p["forms"].as_object().into_iter().flatten() {
                 let mut taken: Vec<Rect> = Vec::new();
@@ -784,6 +825,22 @@ impl Check<'_> {
                         );
                     }
                 }
+            }
+        }
+        let all = l["pages"].as_array().map_or(&[][..], Vec::as_slice);
+        for (i, p) in all.iter().enumerate() {
+            // One that is there, is not this one, and is under none itself.
+            if p["parent"].is_string()
+                && !all
+                    .iter()
+                    .enumerate()
+                    .any(|(k, x)| k != i && x["id"] == p["parent"] && !x["parent"].is_string())
+            {
+                self.say(
+                    &format!("layouts.0.pages.{i}.parent"),
+                    "unknown_page",
+                    format!("{}: not another page of the top level", shown(&p["parent"])),
+                );
             }
         }
         self.page_refs("layouts.0", &l["logic"], &pages);

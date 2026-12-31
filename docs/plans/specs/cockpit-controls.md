@@ -15,7 +15,7 @@ that are also buttons, or push-and-hold buttons.
 
 1. **Header row.** One row above the page on a display, the same on every page and design. It is an
    ordinary panel one row high, so it is made, themed and shared like any other. One for all displays, and
-   a display may have its own. Codex's own bar (move, window mode, Close) stays beside it.
+   a display may have its own. A phone draws it without app switches. Codex's own bar (move, window mode, Close) stays beside it.
 2. **App switches.** A new part that switches something in the app and shows whether it is on: telemetry,
    alert sounds, game overlay, stream overlay, page follow, sharing to the relay, a plugin.
 3. **Page groups.** A page can belong under another. It leaves the row of tabs and opens from a key, a
@@ -43,6 +43,30 @@ that are also buttons, or push-and-hold buttons.
 - `actionsOf` lists both, so an import shows them, and strips the dangerous ones. View-only screens, streams,
   the game overlay and drafts draw the indicator and take no press.
 - An older build ignores the field: it shows the indicator and nothing can be pressed.
+
+## Not only for ships
+
+One ready-made cockpit, "Everywhere", whose main page follows what the player does, each with its own pages
+under it and the shared ones always one press away (owner, 2026-12-30: "on ground, in a turret, other tabs
+and sub panels for things like stats, missions").
+
+| Situation | Main page | Under it |
+|---|---|---|
+| Pilot | flight, shields, fuel, switches | Combat, Quantum, Landing, Power, Systems |
+| Turret | guns large, ammunition and heat by gun, shields of the ship, own health | Targets, Ship, Actions |
+| On foot | body, health, oxygen, air and heat, light | Actions, Emotes, Surroundings, Way to a place |
+| Ground vehicle | speed, heading, slope, fuel, lamps | Guns, Way to a place |
+| Mining, salvage | the tool's own controls and hold | Refinery, Ship |
+| Passenger | where the ship is and how it does | Team, Way to a place |
+
+Always there, whatever the situation: **Missions** (contract and its steps, all active, cooldowns), **Stats** (this
+session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and server**.
+
+- The main page changes with the situation; a shared page the player opened stays until they go back.
+- An instrument with nothing to read in this seat leaves its room to the others. The turret's threats area is
+  empty most of the time today: it shows the ship's shields until there is a threat.
+- Missing today: a turret page with the guns large, the steps of a contract as a list, all active contracts, earlier
+  sessions. First check which of them the game link and Game.log really give.
 
 ## Rules
 

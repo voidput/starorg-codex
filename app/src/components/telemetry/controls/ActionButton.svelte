@@ -37,6 +37,7 @@
   import { isKeyRepeat, type ButtonView } from '@/lib/cockpit/press';
   import { HINT_MS } from '@/lib/cockpit/cockpitPress.svelte';
   import { HoldPress } from '@/lib/cockpit/holdPress.svelte';
+  import { onSwipedPage } from '@/lib/cockpit/swipePage';
   import { offHold } from '@/lib/cockpit/offHold';
   import HoldRing from './HoldRing.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
@@ -144,7 +145,8 @@
   $effect(() => () => {
     if (tappedTimer) clearTimeout(tappedTimer);
   });
-  const hp = new HoldPress(() => ({ mode: 'tap_on_hold_off', off: !held, inert, target: `${one}|${does}|${controls.shipClass}` }), {
+  const swiped = onSwipedPage();
+  const hp = new HoldPress(() => ({ swiped, mode: 'tap_on_hold_off', off: !held, inert, target: `${one}|${does}|${controls.shipClass}` }), {
     result: ({ send }) => {
       if (!send || !held || inert) return;
       if (send.kind === 'tap') {

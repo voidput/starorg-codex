@@ -6,6 +6,7 @@
    * (today's Follow table, every row to the first page). lib/designer/pageLogic.ts evaluates it.
    * An overlay design has the same logic (`surface`), worked out by the app for its stream.
    */
+  import { pageWords } from '@/lib/designer/pageGroups';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
@@ -67,7 +68,7 @@
             <span class="flex-1"></span>
             <label for="{uid}-p-{i}" class="text-[12.5px]">show</label>
             <select id="{uid}-p-{i}" class={sel} value={r.page} onchange={(e) => set({ rules: logic.rules.map((x, k) => (k === i ? { ...x, page: e.currentTarget.value } : x)) })}>
-              {#each design.pages as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+              {#each design.pages as p (p.id)}<option value={p.id}>{pageWords(design.pages, p.id)}</option>{/each}
             </select>
             <Button size="icon-sm" variant="ghost" aria-label="Move row {i + 1} up" disabled={i === 0} onclick={() => move(i, -1)}><ChevronUp aria-hidden="true" /></Button>
             <Button size="icon-sm" variant="ghost" aria-label="Move row {i + 1} down" disabled={i === logic.rules.length - 1} onclick={() => move(i, 1)}><ChevronDown aria-hidden="true" /></Button>
@@ -94,7 +95,7 @@
       <div class="grid gap-1">
         <label for="{uid}-def" class="text-[12px] font-medium">Otherwise show</label>
         <select id="{uid}-def" class={sel} value={logic.default ?? first} onchange={(e) => set({ default: e.currentTarget.value })}>
-          {#each design.pages as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+          {#each design.pages as p (p.id)}<option value={p.id}>{pageWords(design.pages, p.id)}</option>{/each}
         </select>
       </div>
       <div class="grid gap-1">

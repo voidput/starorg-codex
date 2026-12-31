@@ -77,7 +77,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
       const crime = ids.filter((id) => CRIME_STAT_SIGNALS.includes(id));
       const sparks = count(panel, ['spark']);
       const charts = count(panel, ['chart']);
-      const pages = count(panel, ['page']);
+      const pages = count(panel, ['page', 'pages']);
       const extra = [
         ...theirs,
         ...server.map((w) => `${w} never goes to a stream: it reads "Not shown here". Over the game it shows`),
