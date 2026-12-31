@@ -122,6 +122,10 @@ const KEYS = {
   is('hold only: a hold sends it', await press('Held', 800), 'v_lights');
   is('a lamp of a grid: its tap', await press('Lamp', 60), 'v_lights');
   is('an action the game does not take: nothing', await press('Half', 800), '');
+  // All pages opens over the page while a finger, or the mouse, still holds a key there.
+  const allPages = () => p.evaluate(() => document.querySelector('button[title="All pages"]').click());
+  is('held while All pages opens over it', await press('Held', 200, { mid: async () => (await allPages(), await p.waitForTimeout(900)) }), '');
+  await allPages();
   ok('and it is said before', /not_in_this_game|Not in this game/i.test(await key(p, 'Half').getAttribute('aria-label')) && (await key(p, 'Half').locator('[data-out]').count()) === 1, await key(p, 'Half').getAttribute('aria-label'));
   is('its other action still works', await press('Half', 60), 'v_lights');
   is('dangerous: a tap sends nothing', await press('Danger', 60), '');

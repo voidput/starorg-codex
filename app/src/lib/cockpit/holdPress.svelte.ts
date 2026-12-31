@@ -7,10 +7,12 @@
  * - Pointer and touch events both feed the machine through one press gate (`gateStep`): one finger
  *   is one press, however the engine reports it.
  * - Turned inert mid-press, or what it presses changed: cancelled, nothing is sent. So do Escape
- *   (wherever focus is, before the window's own Escape), the window losing focus or hidden.
+ *   (wherever focus is, before the window's own Escape), the window losing focus or hidden, and All
+ *   pages opening over the page (`COVERED`).
  * - Made while a component initialises (it owns effects).
  */
 import { onDestroy, untrack } from 'svelte';
+import { COVERED } from './swipePage';
 import { HoldDriver, gateStep, holdProgress, idleGate, idleHold, isPrimaryPress, keyEvent, travel, type CancelReason, type GateInput, type GatePass, type HoldMode, type HoldResult, type HoldState, type Rect } from './hold';
 
 export interface HoldPressInput {
@@ -89,11 +91,14 @@ export class HoldPress {
     $effect(() => {
       const blur = () => this.cancel('blur');
       const hidden = () => document.visibilityState !== 'visible' && this.cancel('hidden');
+      const covered = () => this.cancel('hidden');
       window.addEventListener('blur', blur);
+      window.addEventListener(COVERED, covered);
       window.addEventListener('keydown', this.#escape, true);
       document.addEventListener('visibilitychange', hidden);
       return () => {
         window.removeEventListener('blur', blur);
+        window.removeEventListener(COVERED, covered);
         window.removeEventListener('keydown', this.#escape, true);
         document.removeEventListener('visibilitychange', hidden);
       };

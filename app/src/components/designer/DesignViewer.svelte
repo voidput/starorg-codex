@@ -18,7 +18,7 @@
    * or not, the "Following what you do" words are for screen readers only.
    */
   import { setContext, tick, untrack, type Snippet } from 'svelte';
-  import { keepDragsQuiet, setSwipedPage } from '@/lib/cockpit/swipePage';
+  import { COVERED, keepDragsQuiet, setSwipedPage } from '@/lib/cockpit/swipePage';
   import type { PageNav } from '@/lib/designer/keys';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -82,6 +82,9 @@
   const paused = $derived(isPaused(view));
   const nameOf = (id: string | null) => design.pages.find((p) => p.id === id)?.name ?? '';
   let all = $state(false);
+  $effect(() => {
+    if (all) window.dispatchEvent(new Event(COVERED));
+  });
   // The maker of the ship being flown, for a design that follows it (kept on foot, forgotten with the stream).
   let maker = $state.raw<MakerSeen | null>(null);
   $effect(() => {

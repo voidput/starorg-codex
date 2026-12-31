@@ -21,7 +21,7 @@ export default builtinDesign({
     page({
       id: 'foot',
       name: 'On foot',
-      panels: { line: 'builtin-alert-line', body: 'builtin-body-figure', vitals: 'builtin-vitals-large', actions: 'builtin-foot-actions', air: 'builtin-air', law: 'builtin-zone', signals: 'builtin-signals', contract: 'builtin-contract', warn: 'builtin-body-warnings', emotes: 'builtin-emotes-all', more: 'builtin-foot-more' },
+      panels: { line: 'builtin-alert-line', body: 'builtin-body-figure', vitals: 'builtin-vitals-large', actions: 'builtin-foot-actions', air: 'builtin-air', law: 'builtin-zone', signals: 'builtin-signals', contract: 'builtin-contract', warn: 'builtin-body-warnings', emotes: 'builtin-emotes', more: 'builtin-foot-more' },
       forms: {
         strip: { line: [0, 0, 24, 1], body: [0, 1, 3, 7], vitals: [3, 1, 6, 4], warn: [3, 5, 6, 3], signals: [0, 8, 9, 4], actions: [9, 1, 9, 5], emotes: [9, 6, 9, 6], air: [18, 1, 6, 3], law: [18, 4, 3, 4], more: [21, 4, 3, 4], contract: [18, 8, 6, 4] },
         wide: { line: [0, 0, 24, 1], body: [0, 1, 5, 5], vitals: [5, 1, 8, 5], actions: [13, 1, 11, 4], air: [0, 8, 13, 2], law: [0, 10, 6, 2], contract: [6, 10, 7, 2], warn: [0, 6, 13, 2], signals: [13, 5, 11, 3], emotes: [13, 8, 11, 2], more: [13, 10, 11, 2] },
