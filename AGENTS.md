@@ -56,9 +56,8 @@ cargo test --release --locked -p starorg-cli --test worker    # release profile,
 (cd app/src-tauri && cargo clippy --all-targets --locked --features virpil -- -D warnings \
   && cargo test --locked --features virpil --lib)   # Virpil lights (HID on); then the device crates:
 cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid
-(cd app/src-tauri && cargo clippy --all-targets --locked --features sandbox -- -D warnings \
-  && cargo clippy --locked --features sandbox,store -- -D warnings \
-  && cargo test --locked --features sandbox --lib -- plugins)   # plugins from packages
+(cd app/src-tauri && cargo clippy --all-targets --locked --no-default-features -- -D warnings \
+  && cargo test --locked --no-default-features --lib)   # without LAN view, the overlay and plugins from a file
 (cd app/src-tauri && cargo clippy --all-targets --locked --no-default-features --features lan,overlay,relay-plugin -- -D warnings \
   && cargo test --locked --no-default-features --features lan,overlay,relay-plugin)   # the relay as a plugin
 cargo deny --workspace --all-features check

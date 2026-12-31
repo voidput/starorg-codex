@@ -40,12 +40,10 @@ The `#[ignore]` hardware tests never run. `deny` and `cargo-audit` pass `--all-f
 plain run does not see `hidapi`. `cli-deps` also fails if the default or `store` app tree holds
 `hidapi`. Local: the `virpil` lines in [AGENTS.md](../AGENTS.md#gates-what-ci-runs).
 
-The `sandbox` app feature (plugins from packages, off by default and in no shipped build yet) has
-its own `rust` step too, `Sandbox feature (plugins from packages)`: clippy with warnings denied
-over the app with `sandbox` (all targets) and with `sandbox,store`, then the app lib tests whose
-name holds `plugins`. The sandbox crates need no feature and are tested with the workspace. On
-Windows it is the only place that builds SQLite with MSVC and tests the free-space reading on a
-real disk (2026-12-29).
+The `sandbox` app feature (plugins from a file) is in `default` since 2.3, so the `Tauri crate checks`
+step lints and tests it, `Store flavour` lints it for the Store, and `--no-default-features` keeps the
+app without it building. On Windows these are the only steps that build SQLite with MSVC and test the
+free-space reading on a real disk.
 
 ## Discord notifications
 `notify` jobs in CI and Security, and `notify-release` in Release, call `notify-discord.yml`. They never run on
