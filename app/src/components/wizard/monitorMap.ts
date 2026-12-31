@@ -2,7 +2,7 @@
  * The player's screens in setup: drawn to scale, numbered, and named by where each sits, so a
  * screen can be told apart without its model name. Pure (tests/monitormap.test.ts).
  */
-import { monitorPixels, type MonitorInfo } from '../../lib/display.ts';
+import { monitorName, monitorPixels, type MonitorInfo } from '../../lib/display.ts';
 
 /** The desktop's main screen, else the one at the origin, else the first. */
 export const mainOf = (list: readonly MonitorInfo[]): MonitorInfo | null => list.find((m) => m.primary) ?? list.find((m) => m.x === 0 && m.y === 0) ?? list[0] ?? null;
@@ -48,11 +48,15 @@ export function placeWord(m: MonitorInfo, main: MonitorInfo | null): string {
   return `${dy < 0 ? 'Above' : 'Below'} the main screen`;
 }
 
+/** Its model or name; null for one known only by a Windows device path, whose number is not the screen's here. */
+const nameOf = (m: MonitorInfo): string | null => (m.model || (m.name && !m.name.startsWith('\\\\')) ? monitorName(m) : null);
+
 /** "Screen 2: above the main screen, 2560 x 720, XENEON EDGE". */
 export function screenLabel(list: readonly MonitorInfo[], m: MonitorInfo): string {
   const { w, h } = monitorPixels(m);
   const where = placeWord(m, mainOf(list));
-  return [`Screen ${screenNumber(list, m)}: ${where[0]!.toLowerCase()}${where.slice(1)}`, `${w} x ${h}`, ...(m.name ? [m.name] : [])].join(', ');
+  const name = nameOf(m);
+  return [`Screen ${screenNumber(list, m)}: ${where[0]!.toLowerCase()}${where.slice(1)}`, `${w} x ${h}`, ...(name ? [name] : [])].join(', ');
 }
 
 /** The same, short, inside a sentence: "the main screen", "screen 2". */

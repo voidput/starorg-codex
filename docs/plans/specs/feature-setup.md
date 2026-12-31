@@ -87,7 +87,7 @@ Pure rules in `suggest.ts`, all changeable in the step.
 - **Other screens**, from their shape first: a wide strip gets Full dashboard (Combat first for
   combat), a small 4:3 screen the Tactical MFD, an upright one Pocket. Any other shape, and a cockpit
   already used on another screen, takes the next one for the activity.
-- The main screen is left to the game. At most three displays, as everywhere in the app.
+- The main screen is left to the game. At most six displays, as everywhere in the app; the first three are ticked.
 - One screen only: setup says a display would cover the game and offers a phone or tablet.
 
 ## Starting with the PC

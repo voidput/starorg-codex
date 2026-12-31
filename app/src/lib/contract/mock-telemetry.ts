@@ -299,6 +299,8 @@ export interface TelemetryMockCtx {
   wayland?: boolean;
   /** Which screens are connected (`&monitors=desk` or `one`). */
   desk?: string | null;
+  /** How many monitors the PC has (`&monitors=1` to `6`): a desk as Windows names it, two of one model; else two mock ones. */
+  monitors?: number;
 }
 
 type H<A, R> = (args: A) => R | Promise<R>;
@@ -354,6 +356,18 @@ export interface TelemetryHandlers {
   telemetry_bridge_configure: H<{ req: L.TelemetryBridgeSettings }, L.TelemetryBridgeStatus>;
   telemetry_bridge_triggers: H<{ req: L.TelemetryBridgeTriggers }, L.TelemetryBridgeStatus>;
 }
+
+/** A desk as Windows tells it: device paths for names, the model apart, two of one model, one nobody names. */
+const WINDOWS_DESK: readonly (readonly [string | null, number, number, number, number])[] = [
+  ['ULTRAGEAR', 0, 0, 2560, 1440],
+  ['DELL U2412M', -1920, 200, 1920, 1200],
+  ['ULTRAGEAR', 2560, 0, 2560, 1440],
+  ['XENEON EDGE', 0, 1440, 2560, 720],
+  [null, 0, -1080, 1920, 1080],
+  ['ULTRAGEAR', 5120, 0, 2560, 1440],
+];
+const windowsDesk = (n: number): L.DisplayMonitor[] =>
+  WINDOWS_DESK.slice(0, n).map(([model, x, y, width, height], i) => ({ name: `\\\\.\\DISPLAY${i + 1}`, model, x, y, width, height, scale: 1, primary: i === 0, pixel_width: width, pixel_height: height }));
 
 /** The port the telemetry bridge uses unless set otherwise (`BRIDGE_PORT` in starorg-core). */
 export const BRIDGE_DEFAULT_PORT = 8765;
@@ -653,7 +667,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     desk: [monitor('MOCK-ULTRAWIDE', 1152, 720, 4096, 1728, true), monitor('MOCK-EDGE', 1920, 0, 2560, 720), monitor('MOCK-LEFT', 0, 560, 1152, 2048), monitor('MOCK-RIGHT', 5248, 560, 1152, 2048)],
     one: [monitor('MOCK-MAIN', 0, 0, 2560, 1440, true)],
   };
-  const MONITORS: L.DisplayMonitor[] = DESKS[ctx.desk ?? ''] ?? [
+  const MONITORS: L.DisplayMonitor[] = ctx.monitors ? windowsDesk(ctx.monitors) : DESKS[ctx.desk ?? ''] ?? [
     { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true, pixel_width: 2560, pixel_height: 1440 },
     { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false, pixel_width: 2560, pixel_height: 720 },
   ];
@@ -1152,7 +1166,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (!win) return tellDisplay(slot);
       const name = req.on?.name ?? req.monitor;
       const frame = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
-      const monitor = MONITORS.find((m) => m.name === name) ?? MONITORS[0]!;
+      const { x, y } = req;
+      const monitor = MONITORS.find((m) => m.name === name && (!req.on || (m.x === req.on.x && m.y === req.on.y))) ?? MONITORS.find((m) => x !== null && y !== null && x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height) ?? MONITORS[0]!;
       displays.set(slot, { win, mode: req.fullscreen ? 'fullscreen' : frame, monitor });
       return tellDisplay(slot);
     },

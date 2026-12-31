@@ -6,7 +6,7 @@
  *   its phones and tablets, a line on a monitor that is not connected or on none, and a second
  *   line on the same screen. A line that stays keeps its place, so the display keeps its number.
  */
-import type { DisplayMode, MonitorInfo } from '../../lib/display.ts';
+import { monitorName, type DisplayMode, type MonitorInfo } from '../../lib/display.ts';
 import { MAX_SET_NAME, MAX_SET_WINDOWS, devicesOf, findMonitor, refOf, screenOf, windowsOf, type DisplaySet, type MonitorRef, type SetEntry, type WindowEntry } from '../../lib/displaySets.ts';
 import { mainOf, screenOrder, shortScreen } from './monitorMap.ts';
 import { screenSuggestions, type Activity } from './suggest.ts';
@@ -80,7 +80,7 @@ type NameOf = (id: string) => string | null;
 const cockpit = (e: WindowEntry, nameOf: NameOf): string => nameOf(screenOf(e).id) ?? screenOf(e).name ?? 'a cockpit';
 const whereOf = (e: WindowEntry, monitors: readonly MonitorInfo[]): string => {
   const m = e.monitor ? findMonitor(e.monitor, monitors) : null;
-  return m ? shortScreen(monitors, m) : (e.monitor?.name ?? 'any screen');
+  return m ? shortScreen(monitors, m) : (e.monitor ? monitorName(e.monitor) : 'any screen');
 };
 /** "Pocket on screen 3", for each display of a set. */
 export const windowWords = (entries: readonly SetEntry[], monitors: readonly MonitorInfo[], nameOf: NameOf): string[] => windowsOf({ entries }).map((e) => `${cockpit(e, nameOf)} on ${whereOf(e, monitors)}`);

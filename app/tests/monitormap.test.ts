@@ -36,6 +36,9 @@ test('says where a screen sits', () => {
   assert.equal(screenLabel(DESK, STRIP), 'Screen 3: above the main screen, 2560 x 720, STRIP');
   const unnamed = { ...MAIN, name: null };
   assert.equal(screenLabel([unnamed], unnamed), 'Screen 1: main screen, 4096 x 1728');
+  const path = { ...STRIP, name: '\\\\.\\DISPLAY4' };
+  assert.equal(screenLabel([MAIN, path], path), 'Screen 2: above the main screen, 2560 x 720', 'a Windows device path is never shown');
+  assert.equal(screenLabel([MAIN, path], { ...path, model: 'XENEON EDGE' }).endsWith(', XENEON EDGE'), true);
   assert.equal(shortScreen(DESK, MAIN), 'the main screen');
   assert.equal(shortScreen(DESK, RIGHT), 'screen 4');
 });

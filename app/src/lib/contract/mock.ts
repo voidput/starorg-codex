@@ -1155,6 +1155,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       // The display page with the same mock parameters, in a popup of its last size.
       wayland: params.get('session') === 'wayland',
       desk: params.get('monitors'),
+      monitors: Math.min(6, Number(params.get('monitors')) || 0),
       openDisplay: (req, slot) => {
         if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
         const q = new URLSearchParams(window.location.search);

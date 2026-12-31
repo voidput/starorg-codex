@@ -4,7 +4,6 @@
  * (tests/setupsuggest.test.ts); every suggestion can be changed in the step.
  */
 import { monitorPixels, type MonitorInfo } from '../../lib/display.ts';
-import { MAX_SET_WINDOWS } from '../../lib/displaySets.ts';
 import { shapeOf, type Shape } from '../../lib/designer/shapes.ts';
 import { mainOf, screenOrder } from './monitorMap.ts';
 
@@ -44,10 +43,13 @@ export interface ScreenSuggestion {
   /** A ready-made cockpit's id. */
   screen: string;
   why: string;
-  /** Ticked at first; false past the most displays there can be. */
+  /** Ticked at first ([`TICKED`]). */
   use: boolean;
   mode: 'fullscreen';
 }
+
+/** Screens ticked at first: each display costs memory, so more than three are the player's own choice. */
+const TICKED = 3;
 
 /** One for each screen but the main one, left to right, then top to bottom. */
 export function screenSuggestions(monitors: readonly MonitorInfo[], a: Activity): ScreenSuggestion[] {
@@ -61,6 +63,6 @@ export function screenSuggestions(monitors: readonly MonitorInfo[], a: Activity)
       const first = shapeFirst(shapeOf(w, h), a);
       const pick = [...first.ids, ...LIST[a], 'dashboard'].find((id) => !used.has(id)) ?? 'dashboard';
       used.add(pick);
-      return { monitor: m, screen: builtin(pick), why: first.ids.includes(pick) ? first.why : `for ${words}`, use: i < MAX_SET_WINDOWS, mode: 'fullscreen' };
+      return { monitor: m, screen: builtin(pick), why: first.ids.includes(pick) ? first.why : `for ${words}`, use: i < TICKED, mode: 'fullscreen' };
     });
 }

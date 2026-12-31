@@ -10,7 +10,7 @@ import { BUILTIN_OVERLAYS } from '@/lib/designer/builtins/overlays';
 import { MAX_OVERLAYS } from '@/lib/designer/overlayDesigns';
 import { gate, overlayNeeds } from '@/lib/designer/partConditions';
 import { designer } from '@/lib/designer/store.svelte';
-import { monitorLabel, type MonitorInfo } from '@/lib/display';
+import { monitorLabel, monitorName, type MonitorInfo } from '@/lib/display';
 import { chosenMonitor } from '@/lib/gameOverlayCard';
 import { LIVE_DESIGN_KEY } from '@/lib/liveRoom';
 import { app } from '@/lib/stores/app.svelte';
@@ -48,6 +48,12 @@ function liveDesign(): string | null {
   } catch {
     return null;
   }
+}
+
+/** What a screen that is not connected is called; never its Windows device path. */
+function goneName(key: string, none: string): string {
+  const name = monitorOf(key)?.monitor_name;
+  return name ? monitorName({ name }) : none;
 }
 
 export class SetupState {
@@ -130,13 +136,13 @@ export class SetupState {
   /** "the main screen", "screen 2", or the name of one that is not connected. */
   screenWords = (key: string): string => {
     const m = this.monitors.find((x) => monitorKey(x) === key);
-    return key === MAIN_MONITOR ? 'the main screen' : m ? shortScreen(this.monitors, m) : (monitorOf(key)?.monitor_name ?? 'a screen that is not connected');
+    return key === MAIN_MONITOR ? 'the main screen' : m ? shortScreen(this.monitors, m) : goneName(key, 'a screen that is not connected');
   };
 
   /** The screens to pick from for the overlay over the game. */
   overlayScreens(chosen: string): { id: string; label: string }[] {
-    const list = [{ id: MAIN_MONITOR, label: 'The main screen' }, ...this.monitors.map((m, i) => ({ id: monitorKey(m), label: monitorLabel(m, i) }))];
-    return list.some((o) => o.id === chosen) ? list : [...list, { id: chosen, label: `${monitorOf(chosen)?.monitor_name ?? 'A screen'} (not connected)` }];
+    const list = [{ id: MAIN_MONITOR, label: 'The main screen' }, ...this.monitors.map((m, i) => ({ id: monitorKey(m), label: monitorLabel(m, i, this.monitors, this.mons?.can_place) }))];
+    return list.some((o) => o.id === chosen) ? list : [...list, { id: chosen, label: `${goneName(chosen, 'A screen')} (not connected)` }];
   }
 
   readCockpit(): void {

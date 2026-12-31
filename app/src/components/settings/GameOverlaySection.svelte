@@ -35,6 +35,7 @@
   import { MAX_OVERLAYS, freeOverlaySlot, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
   import { designer } from '@/lib/designer/store.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
+  import { monitorName as nameOfMonitor } from '@/lib/display';
   import { chosenMonitor, desktopLine, gameOverlayLine, gameScreen, monitorOptions, pickMonitor, type StatusStep } from '@/lib/gameOverlayCard';
   import { onWindows } from '@/lib/platform';
   import { app } from '@/lib/stores/app.svelte';
@@ -45,11 +46,13 @@
   designer.ensure();
 
   let monitors = $state.raw<readonly DisplayMonitor[]>([]);
+  let canPlace = $state(true);
   async function look() {
     void gameOverlay.read();
     try {
       const m = await telemetryApi.displayMonitors();
       monitors = Array.isArray(m?.monitors) ? m.monitors : [];
+      canPlace = !!m?.can_place;
     } catch {
       /* the list stays as it was */
     }
@@ -65,9 +68,10 @@
   const p = $derived(s?.prefs ?? null);
   const chosen = $derived(designer.overlays.find((d) => d.id === p?.design) ?? null);
   const at = $derived(p ? chosenMonitor(p, monitors) : null);
-  const monitorName = $derived((at !== null ? monitors[at] : monitors.find((m) => m.primary))?.name ?? null);
+  const nameAt = (i: number) => (monitors[i] ? nameOfMonitor(monitors[i], i) : null);
+  const monitorName = $derived(nameAt(at ?? monitors.findIndex((m) => m.primary)));
   const line = $derived(s ? gameOverlayLine(s, { design: (s.arrange ? designer.overlays.find((d) => d.id === s.arrange?.slot) : chosen)?.name ?? null, monitor: monitorName }) : null);
-  const mon = $derived(p ? monitorOptions(p, monitors) : null);
+  const mon = $derived(p ? monitorOptions(p, monitors, canPlace) : null);
   /** The monitor it shows on, the main one while the chosen one is not connected. */
   const screenSize = $derived.by(() => {
     const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
