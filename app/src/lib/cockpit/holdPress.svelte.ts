@@ -21,6 +21,13 @@ export interface HoldPressInput {
   target: string;
   /** This button is not held at all: touches are left alone, its own click handler presses. */
   off?: boolean;
+  /**
+   * It lies on a page that a finger swipes (DesignViewer), over a wide place: a touch or pen that
+   * travels more than `SLOP_PX` is a swipe and sends nothing, also inside the control and in every
+   * mode, until a hold is ready. Once ready the finger is the press's: its release is marked
+   * (`preventDefault`) and turns no page.
+   */
+  swiped?: boolean;
 }
 
 export class HoldPress {
@@ -41,6 +48,8 @@ export class HoldPress {
   /** Where the touch press began (touch events: a pan is told apart by how far it went). */
   #from: { x: number; y: number } | null = null;
   #scrollWatched = false;
+  /** This press got as far as ready or armed: with `swiped` the page does not take its release. */
+  #took = false;
 
   /** `begin`: a press starts (pin what it presses); `result`: something is sent or said. */
   constructor(get: () => HoldPressInput, on: { begin?: () => void; result: (r: HoldResult) => void }) {
@@ -111,6 +120,7 @@ export class HoldPress {
 
   #sync(s: HoldState) {
     this.hs = s;
+    if (s.ready || s.phase === 'armed') this.#took = true;
     this.now = Date.now();
   }
   #step(ev: Parameters<HoldDriver['dispatch']>[0]) {
@@ -129,7 +139,11 @@ export class HoldPress {
     if (this.hs.phase !== 'idle') this.#step({ kind: 'cancel', reason });
   }
   #begin(by: 'pointer' | 'key') {
-    this.#onBegin();
+    // A second input during a press is not a press (hold.ts `down`): what the first one pinned stays.
+    if (this.hs.phase === 'idle' || (by === 'pointer' && this.hs.by === 'pointer')) {
+      this.#took = false;
+      this.#onBegin();
+    }
     this.#step({ kind: 'down', by });
   }
   #startAt(t: HTMLElement, at: { x: number; y: number } | null = null) {
@@ -142,6 +156,7 @@ export class HoldPress {
 
   readonly down = (e: PointerEvent) => {
     if (!isPrimaryPress(e)) return;
+    this.#took = false;
     const input: GateInput = { kind: 'pointerdown', pointerType: e.pointerType ?? '', now: Date.now() };
     // Not held (any more): a new press ends the debt, a touch's own late pointer events do not.
     if (this.#get().off) return gateStep(this.#gate, input).pass === 'down' ? this.free() : undefined;
@@ -154,16 +169,23 @@ export class HoldPress {
     } catch {
       /* the pointer is gone already */
     }
-    this.#startAt(t);
+    this.#startAt(t, this.#get().swiped && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY } : null);
   };
+  #moved(at: { x: number; y: number }) {
+    if (this.hs.phase === 'idle' || !this.#rect) return;
+    this.#step({ kind: 'move', x: at.x, y: at.y, rect: this.#rect, travel: this.#from ? travel(this.#from, at) : undefined, still: this.#get().swiped });
+  }
   readonly move = (e: PointerEvent) => {
     if (this.#gated({ kind: 'pointermove', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'move') return;
-    if (this.hs.phase === 'idle' || !this.#rect) return;
-    this.#step({ kind: 'move', x: e.clientX, y: e.clientY, rect: this.#rect });
+    this.#moved({ x: e.clientX, y: e.clientY });
   };
   readonly up = (e: PointerEvent) => {
     if (!isPrimaryPress(e)) return;
+    if (this.#get().swiped && this.#took) e.preventDefault();
+    this.#took = false;
     if (this.#gated({ kind: 'pointerup', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'up') return;
+    // A quick swipe may report where it ended with the release only.
+    if (this.#get().swiped) this.#moved({ x: e.clientX, y: e.clientY });
     this.#step({ kind: 'up', by: 'pointer' });
   };
   readonly pcancel = (e: PointerEvent) => {
@@ -210,23 +232,29 @@ export class HoldPress {
     if (this.hs.phase === 'idle' || !this.#rect || !t) return;
     // A tap's move the engine will not let us cancel: it is panning already.
     if (mode === 'tap' && !e.cancelable) return this.#step({ kind: 'cancel', reason: 'scrolled' });
-    this.#step({ kind: 'move', x: t.clientX, y: t.clientY, rect: this.#rect, travel: this.#from ? travel(this.#from, { x: t.clientX, y: t.clientY }) : undefined });
+    this.#moved({ x: t.clientX, y: t.clientY });
   };
   #tend = (e: TouchEvent) => {
     this.#watchScroll(false);
     const pass = this.#gated({ kind: e.type === 'touchcancel' ? 'touchcancel' : 'touchend', ids: this.#ids(e), now: Date.now() });
+    const t = e.changedTouches?.[0];
+    if (pass === 'up' && t && this.#get().swiped) this.#moved({ x: t.clientX, y: t.clientY });
     if (pass === 'up') this.#step({ kind: 'up', by: 'pointer' });
     else if (pass === 'cancel') this.cancel('pointercancel');
   };
 
   /** A key went down here as a hold: its release is ours too, whatever the button became. */
   #keyed = false;
+  /** That key: another one going up during its press is not its release. */
+  #key = '';
   readonly key = (e: KeyboardEvent) => {
     if (this.#get().off && !(e.type === 'keyup' && this.#keyed)) return this.free();
     const k = keyEvent({ type: e.type === 'keyup' ? 'keyup' : 'keydown', key: e.key, repeat: e.repeat }, 0);
     if (k.prevent) e.preventDefault();
     if (!k.event || k.event.kind === 'cancel') return; // Escape: the window's listener
+    if (this.hs.phase !== 'idle' && this.hs.by === 'key' && this.#keyed && e.key !== this.#key) return;
     this.#keyed = k.event.kind === 'down';
+    this.#key = this.#keyed ? e.key : '';
     if (k.event.kind === 'down') {
       if (this.#get().inert) this.#step({ kind: 'touch', by: 'key' });
       else this.#begin('key');

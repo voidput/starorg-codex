@@ -258,6 +258,10 @@ const FIELDS: &[&str] = &[
     "state",
     "states",
     "enabled",
+    // an indicator's own press: names of actions, which the page sends like any key's
+    "press",
+    "tap",
+    "hold",
     "reason",
     "off",
     "minus",
@@ -354,6 +358,7 @@ fn names_watch(o: &Map<String, Value>) -> bool {
     let rule = |v: Option<&Value>| v.is_some_and(|v| rule_reads_watch(v, 0));
     o.values().any(watch_id)
         || ["when", "show", "enabled"].iter().any(|k| rule(o.get(*k)))
+        || o.get("press").is_some_and(|p| rule(p.get("enabled")))
         || ["cases", "states"].iter().any(|k| {
             o.get(*k)
                 .and_then(Value::as_array)

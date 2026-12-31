@@ -127,7 +127,8 @@
   function up(e: PointerEvent) {
     const s = start;
     start = null;
-    if (!s || s.id !== e.pointerId) return;
+    // Prevented: an indicator's hold was ready under this finger (holdPress.svelte.ts `swiped`), so it is no swipe.
+    if (!s || s.id !== e.pointerId || e.defaultPrevented) return;
     const step = swipeStep(e.clientX - s.x, e.clientY - s.y, (e.currentTarget as HTMLElement).clientWidth, e.timeStamp - s.t);
     if (step) go(pi + step);
   }
