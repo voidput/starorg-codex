@@ -68268,6 +68268,13 @@
         "objectives_done": 0,
         "objectives_total": 1,
         "shared": false,
+        "steps": [
+          {
+            "kind": null,
+            "state": "now",
+            "text": "Reach the wreck near Mock Harbor"
+          }
+        ],
         "title": "Mock Salvage Job",
         "tracked": false
       },
@@ -68700,6 +68707,13 @@
           "unsure": 0
         },
         "shared": false,
+        "steps": [
+          {
+            "kind": null,
+            "state": "now",
+            "text": "Reach the wreck near Mock Harbor"
+          }
+        ],
         "title": "Mock Salvage Job",
         "tracked": true
       },
