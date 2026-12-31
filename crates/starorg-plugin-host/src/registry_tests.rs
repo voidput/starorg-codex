@@ -406,3 +406,53 @@ fn sandbox_keys_at_their_default_are_not_a_grant() {
     r.register(Scripted::new(text, &log), PluginOrigin::Loaded);
     assert!(r.seal().is_ok());
 }
+
+fn private_slot(id: &str, caps: &str) -> Result<Vec<PluginOrigin>, Vec<SealError>> {
+    let log = Log::default();
+    let telemetry = Scripted::new(
+        manifest("tools.starorg.telemetry", "provider", &[], false, ""),
+        &log,
+    );
+    let text = format!(
+        "[plugin]\nid = \"{id}\"\nname = \"Private plugin 1\"\ndescription = \"S.\"\n\
+         version = \"0.0.0\"\napi = \"1\"\nkind = [\"sink\"]\nparty = \"first\"\n\
+         [depends]\nrequires = [\"tools.starorg.telemetry\"]\n[capabilities]\n{caps}\n"
+    );
+    let mut r = reg(&[telemetry]);
+    r.register_private(Scripted::new(text, &log) as Arc<dyn Plugin>);
+    match r.seal() {
+        Ok(s) => Ok(s.nodes.iter().map(|n| n.origin()).collect()),
+        Err(e) => Err(e.0),
+    }
+}
+
+/// Spec 22.15: the row is the app's, what runs in it is not, so the window groups it with what
+/// StarOrg does not run, whatever the stub says; and the stub holds no more than a private
+/// plugin may have.
+#[test]
+fn a_private_slot_reads_as_third_party() {
+    use starorg_plugin_api::Party;
+    let most = "log = \"redacted\"\nsign_in = true\nsecrets = [\"token\"]\nstorage = \"1MiB\"\n\
+                data = \"10240MiB\"";
+    assert_eq!(
+        private_slot("tools.starorg.private1", most).unwrap(),
+        [PluginOrigin::BuiltIn, PluginOrigin::PrivateSlot]
+    );
+    for stated in [None, Some(Party::First), Some(Party::Third)] {
+        assert_eq!(PluginOrigin::PrivateSlot.party(stated), Party::Third);
+    }
+    assert_eq!(PluginOrigin::PrivateSlot.tier(), "Private");
+    for (id, caps) in [
+        ("tools.starorg.private1", "log = \"raw\""),
+        ("tools.starorg.private1", "team = true"),
+        ("tools.starorg.private1", "user_origin = [\"ws\"]"),
+        ("tools.starorg.other", "storage = \"1MiB\""),
+        ("com.example.other", "storage = \"1MiB\""),
+    ] {
+        let got = private_slot(id, caps).unwrap_err();
+        assert!(
+            matches!(&got[..], [SealError::PrivateSlot { .. }]),
+            "{id} {caps}: {got:?}"
+        );
+    }
+}

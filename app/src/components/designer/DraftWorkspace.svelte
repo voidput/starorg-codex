@@ -38,8 +38,9 @@
   import { toContractError } from '@/lib/contract/client';
   import { designDraftsApi, type DesignComment, type DesignCommentOn, type DesignDraft, type DesignDraftComments } from '@/lib/contract/designDrafts';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { KIND_WORD, goneWords, locate, perhapsWords, placeName, sceneOf, type Scene } from '@/lib/designer/anchors';
-  import { SHAPE_LABEL } from '@/lib/designer/designs';
+  import { KIND_WORD, goneWords, locate, perhapsWords, placeName, sceneOf, type Scene, type ScenePanel } from '@/lib/designer/anchors';
+  import { SHAPE_LABEL, panelsIn } from '@/lib/designer/designs';
+  import { openTabs } from '@/lib/designer/openTabs.svelte';
   import { readDraft } from '@/lib/designer/drafts';
   import { onArea, onPage, readSpots, spotOf, spotOfMark, widened, type Rect, type Spot } from '@/lib/designer/draftSpots';
   import { createDraftView } from '@/lib/designer/draftView.svelte';
@@ -366,6 +367,18 @@
   let frame = $state<HTMLElement | null>(null);
   let drawArea = $state<HTMLElement | null>(null);
   let spots = $state.raw<readonly Spot[]>([]);
+  /** The places with tabs of a page as drawn, and what is open in them: a comment opens the tab of its panel. */
+  const tabsOf = `${uid}-draft`;
+  const opened = $derived.by(() => {
+    const pg = next?.design?.pages[page];
+    return pg ? pg.panels.map((x) => (x.tabs ? openTabs.get(`${tabsOf}|${pg.id}`, x.id) : '')).join() : '';
+  });
+  function openFor(panel: ScenePanel | undefined, at = page) {
+    const pg = next?.design?.pages[at];
+    const place = panel?.tab && pg?.panels.find((x) => x.id === panel.tab!.place);
+    const ref = place && panelsIn(place)[panel!.tab!.at];
+    if (ref) openTabs.set(`${tabsOf}|${pg!.id}`, place.id, ref);
+  }
   function measure(): readonly Spot[] {
     spots = frame && scene && frame.offsetWidth ? readSpots(frame, scene, page) : [];
     return spots;
@@ -376,6 +389,7 @@
     void page;
     void values;
     void view.panels;
+    void opened;
     if (!f) return;
     let stop = false;
     let raf = 0;
@@ -517,6 +531,11 @@
     box = { comment: null, round: drawn.round, on, wider: scene ? widened(on, scene) : [on], text: was };
     toBox();
   }
+  /** What is commented on is in sight: a tab that was picked opens. */
+  function pickSpot(s: Spot | null, on: DesignCommentOn) {
+    if (s?.behind && !rule.mayPick()) openFor(s.panel);
+    write(on);
+  }
   function toDrawing() {
     drawing = false;
     if (box && !box.text.trim()) box = null;
@@ -564,6 +583,7 @@
     box = { comment: c.id, round: c.round, on: c.on, wider: [c.on], text: c.text };
     const at = whereIs(c.on, c.round);
     if (at?.page != null) page = at.page;
+    openFor(at?.panel);
     toBox();
   }
   function showComment(c: DesignComment) {
@@ -571,6 +591,7 @@
     flip = false;
     const at = whereIs(c.on, c.round);
     if (at?.page != null) page = at.page;
+    openFor(at?.panel);
     if (!wide) tab = 'drawing';
   }
   async function markClicked(cid: string) {
@@ -770,10 +791,10 @@
         <figure bind:this={drawArea} tabindex="-1" class="grid min-w-0 content-start gap-1 outline-none" hidden={flipped} data-draft-drawn={drawn.round}>
           <figcaption class="text-muted-foreground text-[12px]">Version {drawn.round}{next?.design ? ` · ${SHAPE_LABEL[next.design.hints.shape]}` : next?.overlay ? ` · ${next.overlay.w} x ${next.overlay.h}` : ''} · {live && streaming ? 'live values' : 'sample values'}</figcaption>
           {#if view.reading.ok}
-            <DraftDrawing {...pieces} {page} panels={view.panels} looks={view.looks} sample={values} {max} large bind:frame>
+            <DraftDrawing {...pieces} {page} panels={view.panels} looks={view.looks} sample={values} {max} large {tabsOf} bind:frame>
               {#snippet layer()}
                 {#if !gone}
-                  <CommentLayer {spots} {changed} {picked} tint={!!looked || !!box} comments={marks} {drawing} {measure} onpick={(s) => write(s ? s.on : scene?.pages[page]?.name ? onPage(scene, page) : { what: 'all' })} onarea={(r) => scene && write(scene.kind === 'look' ? { what: 'all' } : onArea(scene, page, r))} oncomment={(c) => void markClicked(c)} oncancel={() => ((drawing = false), void back())} />
+                  <CommentLayer {spots} {changed} {picked} tint={!!looked || !!box} comments={marks} {drawing} {measure} onpick={(s) => pickSpot(s, s ? s.on : scene?.pages[page]?.name ? onPage(scene, page) : { what: 'all' })} onarea={(r) => scene && write(scene.kind === 'look' ? { what: 'all' } : onArea(scene, page, r))} oncomment={(c) => void markClicked(c)} oncancel={() => ((drawing = false), void back())} />
                 {/if}
               {/snippet}
             </DraftDrawing>
@@ -794,7 +815,7 @@
             {#if draft.kind !== 'look'}<Button size="sm" variant={drawing ? 'secondary' : 'outline'} class="pointer-coarse:min-h-11" aria-pressed={drawing} onclick={() => { if (!drawing) opener = document.activeElement as HTMLElement; drawing = !drawing; }}><SquareDashed aria-hidden="true" /> Draw an area</Button>{/if}
             {#if drawing}<span class="text-muted-foreground text-[12.5px]" role="status">Drag over the drawing, or use the arrow keys and Enter. Escape cancels.</span>{/if}
           </div>
-          <PartsList {spots} title={draft.kind === 'panel' ? 'Parts of this panel' : 'Parts of this page'} onlook={(s) => (looked = s)} onpick={(s) => write(s.on)} />
+          <PartsList {spots} title={draft.kind === 'panel' ? 'Parts of this panel' : 'Parts of this page'} onlook={(s) => (looked = s)} onpick={(s) => pickSpot(s, s.on)} />
         {/if}
       {/if}
       {#if !wide}

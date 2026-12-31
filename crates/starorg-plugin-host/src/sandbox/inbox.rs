@@ -1,7 +1,7 @@
 //! One plugin's queue: what sources and services put in, what its runner takes out, and the
 //! commands from outside.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
@@ -36,6 +36,10 @@ struct State {
     /// Kept free for answers to come ([`Room`]): how many events, and their bytes.
     held: (usize, usize),
     command: Option<Command>,
+    /// Other options, for a fresh instance. Beside the command, so neither is lost to the other.
+    options: Option<BTreeMap<String, bool>>,
+    /// A fresh instance is asked for; the running one is told this. Kept like the options.
+    restart: Option<StopReason>,
     interrupt: Option<Arc<dyn Interrupt>>,
     /// [`Control::stop`] was called; stays when the runner has taken the command.
     stopping: bool,
@@ -115,6 +119,7 @@ fn carried(kind: &EventKind) -> usize {
         | EventKind::Stop { .. }
         | EventKind::Timer { .. }
         | EventKind::Help { .. }
+        | EventKind::Game { .. }
         | EventKind::WsOpen {}
         | EventKind::WsClosed { .. }
         | EventKind::HttpFailed { .. }
@@ -141,6 +146,7 @@ fn json(v: &Value) -> usize {
 fn replaces(new: &EventKind, waiting: &EventKind) -> bool {
     match (new, waiting) {
         (EventKind::Frame { .. }, EventKind::Frame { .. }) => true,
+        (EventKind::Game { .. }, EventKind::Game { .. }) => true,
         (EventKind::Timer { slot: a }, EventKind::Timer { slot: b }) => a == b,
         _ => false,
     }
@@ -256,8 +262,18 @@ impl Inbox {
         lock(&self.state).command.take()
     }
 
+    pub fn take_options(&self) -> Option<BTreeMap<String, bool>> {
+        lock(&self.state).options.take()
+    }
+
+    pub fn take_restart(&self) -> Option<StopReason> {
+        lock(&self.state).restart.take()
+    }
+
+    /// Is the instance to end, for whatever reason?
     pub fn has_command(&self) -> bool {
-        lock(&self.state).command.is_some()
+        let s = lock(&self.state);
+        s.command.is_some() || s.options.is_some() || s.restart.is_some()
     }
 
     pub fn changes(&self) -> u64 {
@@ -406,6 +422,25 @@ impl Control {
             }
         });
         Ok(())
+    }
+
+    /// Other options: what is queued is dropped and no action carried out any more, the instance
+    /// gets its `stop` with `settings_change`, and a fresh one starts with these.
+    pub fn set_options(&self, options: BTreeMap<String, bool>) {
+        self.inbox.change(|s| {
+            s.close();
+            s.options = Some(options);
+        });
+    }
+
+    /// The sign-in the host kept is gone or another: what is queued is dropped and no action
+    /// carried out any more, the instance gets its `stop` with `sign_in_change`, and a fresh one
+    /// starts with what is stored then.
+    pub fn sign_in_changed(&self) {
+        self.inbox.change(|s| {
+            s.close();
+            s.restart = Some(StopReason::SignInChange);
+        });
     }
 
     /// After [`Control::stop`]: ends a running call at the engine's next look at its stop flag.

@@ -171,6 +171,10 @@ impl CtxBackend for CtxLink {
         if !self.live() {
             return;
         }
+        // Before the count: any report that is queued already brings it about.
+        if report == Report::PageChanged {
+            self.shared.republish.store(true, Ordering::SeqCst);
+        }
         let queued = &self.shared.reports[self.idx];
         if queued.fetch_add(1, Ordering::SeqCst) >= crate::host::REPORTS_QUEUED {
             queued.fetch_sub(1, Ordering::SeqCst);

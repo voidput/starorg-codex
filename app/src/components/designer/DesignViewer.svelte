@@ -27,7 +27,7 @@
   import { signals } from '@/lib/stores/signals.svelte';
   import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import DesignPage from './DesignPage.svelte';
-  import { pageWithout, type Design } from '@/lib/designer/designs';
+  import { pageLeft, pageWithout, type Design } from '@/lib/designer/designs';
   import { isPcOnly } from '@/lib/designer/panel';
   import type { InputKind } from '@/lib/designer/shapes';
   import { nextMaker, pageLook, type MakerSeen, panelFor, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
@@ -54,7 +54,9 @@
   // Page logic (section 8): the page follows the design's rules; a page picked by hand pauses
   // following until what you do changes, or "Follow again".
   const ids = $derived(design.pages.map((p) => p.id));
-  let view = $state.raw<PageView>(untrack(() => startView(design.pages, design.pages[Math.min(readPage(), design.pages.length - 1)]?.id ?? design.pages[0]!.id)));
+  /** No page controls while the page follows: a shared page opened there would never go (pageGroups.ts). */
+  const loose = $derived(input === 'view' && !embedded && !!design.logic?.on);
+  let view = $state.raw<PageView>(untrack(() => startView(design.pages, design.pages[Math.min(readPage(), design.pages.length - 1)]?.id ?? design.pages[0]!.id, loose)));
   /** "Page follow" was switched off in this window (an app switch): the page stays until it is on again. Not kept: a window opens following. */
   let held = $state(false);
   $effect(() => signals.hold());
@@ -63,9 +65,10 @@
     const values = signals.liveRule;
     const now = signals.now;
     const pages = ids;
+    const free = loose;
     if (!l || held) return;
     untrack(() => {
-      const next = stepView(view, l, values, pages, now);
+      const next = stepView(view, l, values, pages, now, free);
       if (next !== view) view = next;
     });
   });
@@ -113,8 +116,30 @@
   });
   const more = $derived(row.tabs.length - fit.size);
 
+  let root = $state<HTMLDivElement | null>(null);
+  let area = $state<HTMLDivElement | null>(null);
+  /** The focus back on what had it, once the page is drawn and no longer inert; else on the tab shown, else on the page. */
+  const refocus = (before: Element | null) =>
+    void tick().then(() => {
+      if (!root || (document.activeElement !== root && root.contains(document.activeElement))) return;
+      for (const el of [before, tabs?.querySelector('[aria-selected=true]'), area]) {
+        if (el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
+        if (el && document.activeElement === el) return;
+      }
+    });
+  /** While the overview is open these close it, wherever in this view the focus is, and nothing behind it. */
+  function closeAll(e: KeyboardEvent) {
+    if (!all || (e.key !== 'Escape' && e.key !== 'BrowserBack')) return;
+    if (e.target !== document.body && !root?.contains(e.target as Node)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    all = false;
+  }
+
   /** The page shown, by the player's own hand. */
   function show(next: PageView) {
+    // The key pressed may go with its page. (Out of the overview: `refocus` by itself.)
+    if (!all && root?.contains(document.activeElement)) refocus(null);
     view = next;
     all = false;
     try {
@@ -131,6 +156,7 @@
   const back = () => show(goBack(view, design.pages, design.logic, signals.liveRule));
   const again = () => {
     held = false;
+    refocus(null);
     view = followAgain(view);
     all = false;
   };
@@ -190,8 +216,10 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={closeAll} />
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="dz-view @container/dv flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey} bind:clientWidth={vw} bind:clientHeight={vh}>
+<div bind:this={root} class="dz-view @container/dv flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey} bind:clientWidth={vw} bind:clientHeight={vh}>
   {#if controls || bar}
     <div class={cn('flex shrink-0 items-center gap-2 px-2 py-1.5', input === 'touch' && 'py-2')} style:background="color-mix(in srgb, {look.colour.surface.slice(0, 7)} 85%, transparent)" style:color={look.colour.text}>
       {#if controls}
@@ -238,10 +266,10 @@
   {/if}
   {#if header && vw}<HeaderRow panel={header} {look} {input} {context} w={vw} h={vh} hidePc={!places.on} />{/if}
   <div class="relative min-h-0 flex-1">
-  <div {@attach keepDragsQuiet} id="{uid}-page" inert={all} role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="h-full p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
+  <div {@attach keepDragsQuiet} bind:this={area} tabindex="-1" id="{uid}-page" inert={all} role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="h-full p-1.5 outline-none" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} hidePc={!places.on} tabsOf="{win}|{design.id}|{page.id}" bind:dropped />
   </div>
-  {#if all}<PageOverview pages={design.pages} current={ids[pi]!} {look} name={design.name} history={win === 'device'} onpick={(id) => open(id)} onclose={() => (all = false)} />{/if}
+  {#if all}<PageOverview pages={win === 'device' ? design.pages.map((p) => pageLeft(p, pcOnly)) : design.pages} current={ids[pi]!} {look} name={design.name} history={win === 'device'} onpick={(id) => open(id)} onclose={() => (all = false)} onclosed={refocus} />{/if}
   </div>
   {#if dropped}
     <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Overlays & screens > Designer > Screens.</p>

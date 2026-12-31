@@ -10,9 +10,11 @@
   import type { InputKind } from '@/lib/designer/shapes';
   import { TAB_STRIP_PX, tabAlarm, type Alarm } from '@/lib/designer/placeTabs';
   import { withPcHidden } from '@/lib/designer/pcValues';
+  import { seatNow } from '@/lib/designer/seat';
+  import type { FollowPage } from '@/lib/followPage';
   import { signals } from '@/lib/stores/signals.svelte';
 
-  let { refs, open, look, input, panelOf, missing, live, hidePc = false, onopen, children }: {
+  let { refs, open, look, input, panelOf, missing, live, hidePc = false, context = null, onopen, children }: {
     refs: readonly string[];
     open: string;
     look: Look;
@@ -24,6 +26,8 @@
     live: boolean;
     /** This window hides place, destination and climb height. */
     hidePc?: boolean;
+    /** What the player does: a panel that is not for it now gets no mark. */
+    context?: FollowPage | null;
     onopen?: (ref: string) => void;
     children: Snippet;
   } = $props();
@@ -37,7 +41,7 @@
   const values = $derived(!live || signals.stale ? null : hidePc ? withPcHidden(signals.live) : signals.live);
   const alarmOf = (ref: string): Alarm | null => {
     const p = values && ref !== open ? panelOf(ref) : null;
-    return p ? tabAlarm(p, values, signals.liveRule) : null;
+    return p ? tabAlarm(p, values, signals.liveRule, context, seatNow(values)) : null;
   };
   function key(e: KeyboardEvent) {
     const i = refs.indexOf(open);

@@ -9,10 +9,10 @@
 //! gave back; it never looks the name up again, never follows a redirect and never uses a
 //! proxy from the environment (a proxy would connect to an address nobody checked).
 
-use crate::signin::{PendingExchange, ct_eq, pkce_challenge, valid_verifier};
+use crate::signin::PendingExchange;
 use crate::target::{CheckError, Checked, Policy, Resolve, check_target};
 use crate::{Window, lock};
-use starorg_share::{ClientToken, RelayAddress};
+use starorg_share::{ClientToken, RelayAddress, Secret};
 use std::fmt;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -77,6 +77,11 @@ pub(crate) fn agent(https_only: bool, checked: &Checked, limit: Duration) -> ure
         DefaultConnector::new(),
         Fixed(checked.addrs().to_vec()),
     )
+}
+
+/// The JSON body of an exchange.
+pub(crate) fn exchange_json(code: &Secret, verifier: &str) -> String {
+    serde_json::json!({ "code": code.expose_secret(), "verifier": verifier }).to_string()
 }
 
 /// The request a plugin may have the host send. Nothing else can be expressed.
@@ -221,21 +226,10 @@ impl PostService {
         // What goes out, decided before anything is connected.
         let (body, bearer) = match post {
             Post::Exchange { sign_in, verifier } => {
-                if sign_in.origin != relay.origin()
-                    || !valid_verifier(verifier)
-                    || !ct_eq(
-                        pkce_challenge(verifier).as_bytes(),
-                        sign_in.challenge.as_bytes(),
-                    )
-                {
-                    return Err(PostFailure::Refused);
-                }
-                let body = serde_json::json!({
-                    "code": sign_in.code.expose_secret(),
-                    "verifier": verifier,
-                })
-                .to_string();
-                (Some(body), None)
+                let code = sign_in
+                    .open(relay.origin(), verifier)
+                    .ok_or(PostFailure::Refused)?;
+                (Some(exchange_json(&code, verifier)), None)
             }
             Post::Refresh {
                 token,
@@ -283,7 +277,6 @@ pub(crate) mod tests {
     use super::*;
     use crate::signin::SignInStart;
     use crate::target::Confirmed;
-    use starorg_share::Secret;
     use starorg_share::secret::tests::fake_token;
     use std::io::{Read, Write};
     use std::net::TcpListener;

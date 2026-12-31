@@ -24,9 +24,13 @@ use std::fmt;
 use std::io::{Cursor, Read};
 
 use sha2::{Digest, Sha256};
-use starorg_plugin_api::{CeilingError, Manifest, PluginId, Rule, Version, within_ceiling};
+use starorg_plugin_api::{
+    CeilingError, Manifest, PluginId, Rule, Version, names_its_sign_in, within_ceiling,
+    within_private_maximum,
+};
 
 use crate::content::{self, ContentItem};
+use crate::private::PRIVATE_SLOTS;
 
 /// Largest package file, packed (repo structure section 4).
 pub const MAX_PACKED: u64 = 8 * 1024 * 1024;
@@ -260,6 +264,32 @@ impl std::error::Error for KeyError {}
 #[derive(Clone, Debug)]
 pub struct PluginKeys {
     keys: Vec<(minisign_verify::PublicKey, KeyId)>,
+    private: bool,
+}
+
+/// A minisign public key by its parts, whatever comment came with it.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct PublicKeyLine {
+    pub(crate) id: KeyId,
+    pub(crate) key: Vec<u8>,
+    /// The second line of its `.pub` file.
+    pub(crate) text: String,
+}
+
+impl PublicKeyLine {
+    /// The key line, a whole `.pub` text, or that text wrapped once in base64: the `.pub` file
+    /// `tauri signer generate` writes, as it wraps its signatures.
+    pub(crate) fn parse(text: &str) -> Option<PublicKeyLine> {
+        let wrapped = unbase64(text.trim()).and_then(|t| String::from_utf8(t).ok());
+        let text = match &wrapped {
+            Some(inner) if inner.starts_with("untrusted comment:") => inner,
+            _ => text,
+        };
+        let (_, id) = public_key(text).ok()?;
+        let text = key_line(text).to_string();
+        let key = unbase64(&text)?.get(10..)?.to_vec();
+        Some(PublicKeyLine { id, key, text })
+    }
 }
 
 /// A minisign key id as minisign and the plugin index write it: 16 upper-case hex digits.
@@ -291,13 +321,19 @@ impl fmt::Display for KeyId {
 pub enum Signer {
     /// A key of the id's slot row.
     StarOrg { key_id: KeyId },
+    /// A key the user added on this PC (`crate::private`). StarOrg has not seen the package.
+    Private { key_id: KeyId },
 }
 
 impl Signer {
     pub fn key_id(&self) -> KeyId {
         match self {
-            Signer::StarOrg { key_id } => *key_id,
+            Signer::StarOrg { key_id } | Signer::Private { key_id } => *key_id,
         }
+    }
+
+    pub fn is_private(&self) -> bool {
+        matches!(self, Signer::Private { .. })
     }
 }
 
@@ -344,7 +380,31 @@ impl PluginKeys {
         if keys.is_empty() {
             return Err(KeyError::NoPluginKey);
         }
-        Ok(PluginKeys { keys })
+        Ok(PluginKeys {
+            keys,
+            private: false,
+        })
+    }
+
+    /// The user's keys (`crate::private`, which refuses this app's own among them).
+    pub(crate) fn private(lines: &[&str]) -> Result<PluginKeys, KeyError> {
+        let keys: Result<Vec<_>, _> = lines.iter().map(|l| public_key(l)).collect();
+        let keys = keys?;
+        if keys.is_empty() {
+            return Err(KeyError::NoPluginKey);
+        }
+        Ok(PluginKeys {
+            keys,
+            private: true,
+        })
+    }
+
+    fn signer(&self, key_id: KeyId) -> Signer {
+        if self.private {
+            Signer::Private { key_id }
+        } else {
+            Signer::StarOrg { key_id }
+        }
     }
 
     pub fn ids(&self) -> Vec<KeyId> {
@@ -352,14 +412,15 @@ impl PluginKeys {
     }
 }
 
+/// The key line alone, or a `.pub` text whose second line it is.
+fn key_line(text: &str) -> &str {
+    let text = text.trim();
+    text.lines().nth(1).unwrap_or(text).trim()
+}
+
 fn public_key(text: &str) -> Result<(minisign_verify::PublicKey, KeyId), KeyError> {
-    // The key line alone, or a `.pub` text whose second line it is. Parsed without its
-    // comment so two copies of one key compare equal.
-    let line = match text.trim().lines().nth(1) {
-        Some(second) => second,
-        None => text.trim(),
-    };
-    let line = line.trim();
+    // Parsed without its comment so two copies of one key compare equal.
+    let line = key_line(text);
     let key = minisign_verify::PublicKey::from_base64(line).map_err(|_| KeyError::BadKey)?;
     // Two bytes of algorithm, eight of key id (little-endian), the key.
     let raw = unbase64(line).ok_or(KeyError::BadKey)?;
@@ -394,6 +455,9 @@ pub struct Package {
     pub bytes: Vec<u8>,
     /// Whose key verified it.
     pub signer: Signer,
+    /// A private package's own id. Its `manifest` has the slot's instead, and no word of the
+    /// package, so that nothing that reads it can tell the plugin by its id or name.
+    own: Option<PluginId>,
     files: Files,
 }
 
@@ -419,6 +483,19 @@ impl fmt::Debug for Package {
 impl Package {
     pub fn id(&self) -> &PluginId {
         &self.manifest.id
+    }
+
+    /// The id inside a private package: for the key list, the review and the plugin's own page.
+    pub fn own_id(&self) -> Option<&PluginId> {
+        self.own.as_ref()
+    }
+
+    /// A private package in the slot it goes to, or was installed in.
+    pub(crate) fn in_slot(mut self, slot: &PluginId) -> Package {
+        if self.own.is_some() {
+            self.manifest.id = slot.clone();
+        }
+        self
     }
 
     pub fn version(&self) -> Version {
@@ -453,7 +530,14 @@ impl Package {
     /// The zip and manifest checks, which no package is spared.
     fn open(bytes: &[u8], sha256: [u8; 32], signer: Signer) -> Result<Package, PackageError> {
         let files = read_archive(bytes)?;
-        let manifest = manifest_of(&files.members)?;
+        let mut manifest = manifest_of(&files.members)?;
+        let own = signer.is_private().then(|| {
+            manifest.name = "Private plugin".into();
+            manifest.description.clear();
+            manifest.settings.clear();
+            let slot = PluginId::parse(PRIVATE_SLOTS[0]).unwrap_or_else(|_| manifest.id.clone());
+            std::mem::replace(&mut manifest.id, slot)
+        });
         let caps = &manifest.capabilities;
         // The count is what the user agrees to: a package names each one.
         if caps.values.unwrap_or_default() as usize != manifest.values.len() {
@@ -466,6 +550,7 @@ impl Package {
             sha256,
             bytes: bytes.to_vec(),
             signer,
+            own,
             files,
             manifest,
         };
@@ -572,6 +657,54 @@ pub fn read_file_package(
     Ok(package)
 }
 
+/// A package from a file that a key of the user's signed (section 22.15): the same checks, then
+/// the compiled maximum of a private plugin and `max_wasm` in place of a slot's ceiling. Which
+/// slot it goes to is not known yet ([`Package::in_slot`]); whether its id may be one of a
+/// private plugin is the key list's to say.
+pub fn read_private_package(
+    bytes: &[u8],
+    signature: &[u8],
+    keys: &PluginKeys,
+    limits: &PrivateLimits,
+) -> Result<Package, PackageError> {
+    if bytes.len() as u64 > MAX_PACKED {
+        return Err(PackageError::TooBigPacked);
+    }
+    let (signed, signer) = verify_signature(bytes, signature, keys)?;
+    if !signer.is_private() {
+        return Err(PackageError::UnknownKey);
+    }
+    let package = Package::open(bytes, sha256(bytes), signer)?;
+    if package.version() != signed {
+        return Err(PackageError::SignedVersionDiffersFromManifest);
+    }
+    limits.check(&package)?;
+    Ok(package)
+}
+
+/// What is the same for every private plugin.
+#[derive(Clone, Copy)]
+pub struct PrivateLimits {
+    /// The largest `plugin.wasm`, in bytes.
+    pub max_wasm: u64,
+    /// Is it a host anybody can have a place on ([`within_private_maximum`])?
+    pub shared_host: fn(&str) -> bool,
+}
+
+impl PrivateLimits {
+    /// At install, and at every start.
+    pub fn check(&self, package: &Package) -> Result<(), PackageError> {
+        within_private_maximum(&package.manifest, self.shared_host)
+            .map_err(PackageError::Ceiling)?;
+        names_its_sign_in(&package.manifest).map_err(PackageError::Ceiling)?;
+        let code = package.member(Member::Wasm).map_or(0, <[u8]>::len);
+        if code as u64 > self.max_wasm {
+            return Err(PackageError::CodeTooBig);
+        }
+        Ok(())
+    }
+}
+
 /// Opens a package already installed (its hash was checked against `installed.toml` by the
 /// caller): the zip and manifest checks again, no signature (it was checked at install, by
 /// `signer`).
@@ -599,7 +732,7 @@ pub fn verify_signature(
 ) -> Result<(Version, Signer), PackageError> {
     let (sig, key_id) = verify_minisign(bytes, signature, keys)?;
     let version = signed_version(sig.trusted_comment())?;
-    Ok((version, Signer::StarOrg { key_id }))
+    Ok((version, keys.signer(key_id)))
 }
 
 /// The minisign part of [`verify_signature`]: base64-decode, `Signature::decode`,

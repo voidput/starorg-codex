@@ -1,6 +1,6 @@
 /**
  * An assistant's drafts in the in-browser mock (contract/design_drafts.rs), for renders:
- * `&drafts=new` (a new design), `change` (of the demo design, with `&designer=demo`), `danger`
+ * `&drafts=new` (a new design), `tabs` (it with three panels in one place), `change` (of the demo design, with `&designer=demo`), `danger`
  * (with a dangerous and a relabelled button), `panel`, `overlay` (a new stream overlay), `unreadable`, `round` (a second round
  * arrives after a moment), `twice` (a second change comes once the first is saved), `many`, `crowded`; each turns the switch on. Synthetic documents only.
  */
@@ -71,6 +71,13 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
   if (mode === 'new' || mode === 'round' || mode === 'many') add(1, document('new'));
   if (mode === 'change' || mode === 'many' || mode === 'twice') add(2, document('change'), { ...change, round: 3 });
   if (mode === 'danger') add(3, document('danger'));
+  if (mode === 'tabs') {
+    // Three panels in the first place; the last is the draft's own.
+    const d = document('new');
+    d.panels.push({ ...structuredClone(d.panels[0]!), name: 'Second face', title: 'Second face' });
+    d.layouts[0]!.pages[0].panels[0].tabs = ['builtin-fuel', `u${d.panels.length - 1}`];
+    add(8, d);
+  }
   if (mode === 'panel' || mode === 'many') add(4, JSON.parse(exportPanel(demo().panels['panel-demo0001']!.panel, '2.1.0').text), { kind: 'panel' });
   if (mode === 'overlay') add(7, JSON.parse(exportOverlay({ ...BUILTIN_OVERLAYS[1]!.design, name: 'Friday stream' }, '2.1.0', () => null, () => null).text), { kind: 'overlay' });
   if (mode === 'unreadable') add(5, { format: 'starorg-codex-layout', version: 7, kind: 'mfd', name: 'From the future' });

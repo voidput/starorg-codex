@@ -8,7 +8,8 @@
 //!
 //! The relay's services ([`crate::PostService`], [`crate::WsService`]) are not these.
 
-use crate::http::{HttpAnswer, PostFailure, agent, failure};
+use crate::http::{HttpAnswer, MAX_HTTP_ANSWER, PostFailure, agent, exchange_json, failure};
+use crate::signin::{PendingExchange, named_origin};
 use crate::target::{Checked, Policy, Resolve, Target, check_target};
 use crate::{Window, lock};
 use std::fmt;
@@ -134,6 +135,8 @@ pub enum Method {
 pub enum BodyType {
     Json,
     Text,
+    /// Only the host's own: the exchange of a sign-in.
+    Form,
 }
 
 impl BodyType {
@@ -141,6 +144,7 @@ impl BodyType {
         match self {
             Self::Json => "application/json",
             Self::Text => "text/plain",
+            Self::Form => "application/x-www-form-urlencoded",
         }
     }
 }
@@ -200,14 +204,7 @@ impl NamedRequest {
 
     /// Is its shape right, and is it to a granted host under a granted prefix?
     pub fn is_allowed(&self, granted: &[NamedHost]) -> bool {
-        let entry = |g: &NamedHost| {
-            g.host == self.host
-                && g.prefix
-                    .as_ref()
-                    .is_none_or(|p| self.path.starts_with(p.as_str()))
-        };
-        granted.iter().any(entry)
-            && is_plain_path(&self.path)
+        is_granted(granted, &self.host, &self.path)
             && self.authorization.as_ref().is_none_or(|a| {
                 (1..=MAX_AUTHORIZATION).contains(&a.len())
                     && a.bytes().all(|b| (0x20..0x7f).contains(&b))
@@ -216,6 +213,17 @@ impl NamedRequest {
                 self.method == Method::Post && b.len() <= MAX_BODY
             })
     }
+}
+
+/// Is `path` on `host` plain, and under one of `granted`?
+pub fn is_granted(granted: &[NamedHost], host: &str, path: &str) -> bool {
+    let entry = |g: &NamedHost| {
+        g.host == host
+            && g.prefix
+                .as_ref()
+                .is_none_or(|p| path.starts_with(p.as_str()))
+    };
+    granted.iter().any(entry) && is_plain_path(path)
 }
 
 /// A path that means the same to every server: no step up or down, no empty part, and no such
@@ -279,6 +287,8 @@ impl fmt::Debug for NamedService {
 /// A request that may go out. It counts as under way until it is dropped.
 pub struct Ticket {
     request: NamedRequest,
+    /// The largest answer it takes, in bytes.
+    most: usize,
     resolver: Arc<dyn Resolve>,
     _slots: [Slot; 2],
     #[cfg(test)]
@@ -325,18 +335,70 @@ impl NamedService {
             .ok_or(PostFailure::RateLimited)?;
         Ok(Ticket {
             request,
+            most: MAX_ANSWER,
             resolver: self.resolver.clone(),
             _slots: [own, all],
             #[cfg(test)]
             instead: self.instead,
         })
     }
+
+    /// The one exchange of `sign_in` at `to`, with the code the host kept. Refused, and the
+    /// sign-in used up, for another host than the one it was started with or a `verifier` its
+    /// challenge was not made of. The same checks and limits as [`Self::begin`].
+    pub fn begin_exchange(
+        &self,
+        sign_in: PendingExchange,
+        verifier: &str,
+        to: ExchangeAt<'_>,
+        granted: &[NamedHost],
+        now: Instant,
+    ) -> Result<Ticket, PostFailure> {
+        let code = sign_in
+            .open(&named_origin(to.host), verifier)
+            .ok_or(PostFailure::Refused)?;
+        let (body_type, body) = if to.form {
+            let mut form = url::form_urlencoded::Serializer::new(String::new());
+            form.append_pair("code", code.expose_secret());
+            form.append_pair("verifier", verifier);
+            (BodyType::Form, form.finish())
+        } else {
+            (BodyType::Json, exchange_json(&code, verifier))
+        };
+        let request = NamedRequest {
+            host: to.host.into(),
+            method: Method::Post,
+            path: to.path.into(),
+            body_type: Some(body_type),
+            authorization: None,
+            body: Some(body),
+        };
+        let ticket = self.begin(request, granted, now)?;
+        Ok(Ticket {
+            most: MAX_HTTP_ANSWER,
+            ..ticket
+        })
+    }
+}
+
+/// Where a sign-in at a named host trades its code.
+#[derive(Debug, Clone, Copy)]
+pub struct ExchangeAt<'a> {
+    pub host: &'a str,
+    pub path: &'a str,
+    /// As a form; else as JSON.
+    pub form: bool,
 }
 
 impl Ticket {
     /// [`NamedRequest::wire_len`].
     pub fn wire_len(&self) -> u64 {
         self.request.wire_len()
+    }
+
+    /// What goes out. For tests of the app; an exchange has the code in its body.
+    pub fn request(&self) -> &NamedRequest {
+        &self.request
     }
 
     /// Checks the address and sends. Blocking, up to [`NAMED_TIMEOUT`].
@@ -382,12 +444,12 @@ impl Ticket {
         let bytes = answer
             .body_mut()
             .with_config()
-            .limit(MAX_ANSWER as u64)
+            .limit(self.most as u64)
             .read_to_vec()
             .map_err(|e| failure(&e))?;
         let body = String::from_utf8_lossy(&bytes).into_owned();
         // Replaced bytes can make it longer.
-        if body.len() > MAX_ANSWER {
+        if body.len() > self.most {
             return Err(PostFailure::TooBig);
         }
         Ok(HttpAnswer { status, body })

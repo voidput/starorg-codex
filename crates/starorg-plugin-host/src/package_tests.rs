@@ -8,8 +8,8 @@ use starorg_plugin_api::{PluginId, Rule, Version};
 
 use crate::package::{
     Expected, KeyError, KeyId, MAX_FILES, MAX_PACKED, MAX_WASM, Member, Package, PackageError,
-    PluginKeys, Signer, Slot, read_archive, read_file_package, read_package, read_package_within,
-    reread_installed, sha256, verify_signature,
+    PluginKeys, PrivateLimits, Signer, Slot, read_archive, read_file_package, read_package,
+    read_package_within, read_private_package, reread_installed, sha256, verify_signature,
 };
 
 pub(crate) const PACKAGE: &[u8] =
@@ -704,7 +704,7 @@ fn key_of_one_slot_does_not_sign_another() {
     let read = |slots: &[Slot]| read_file_package(PACKAGE, SIG, slots);
     let good = slot_of("com.example.lights", &[PLUGIN_KEY]);
     let p = read(std::slice::from_ref(&good)).unwrap();
-    let Signer::StarOrg { key_id } = p.signer;
+    let key_id = p.signer.key_id();
     // The id minisign writes into the comment line of the key file.
     assert!(PLUGIN_KEY.contains(&key_id.to_string()), "{key_id}");
     assert!(read(&[slot_of("com.example.other", &[SPARE_KEY]), good]).is_ok());
@@ -859,4 +859,131 @@ fn content_only_package() {
         read(looks, true, &[("content/looks/a.json", &large)]).unwrap_err(),
         PackageError::MemberTooBig
     );
+}
+
+// --- Private packages (spec 22.15) -----------------------------------------------------------
+
+use crate::testkeys::TestKey;
+
+fn user_keys(keys: &[&TestKey]) -> PluginKeys {
+    let lines: Vec<String> = keys.iter().map(|k| k.line()).collect();
+    PluginKeys::private(&lines.iter().map(String::as_str).collect::<Vec<_>>()).unwrap()
+}
+
+const LIMITS: PrivateLimits = PrivateLimits {
+    max_wasm: 1 << 20,
+    shared_host: |h| h == "shared.example.com",
+};
+
+fn compiled_slot(id: &str, key: &str) -> Slot {
+    Slot {
+        stub: starorg_plugin_api::Manifest::parse(&manifest(id, "0.0.0")).unwrap(),
+        keys: PluginKeys::new(&[key], UPDATER_KEY).unwrap(),
+        max_wasm: MAX_WASM,
+    }
+}
+
+#[test]
+fn a_private_package_reads_by_its_own_key() {
+    let mine = TestKey::new();
+    let read = |bytes: &[u8], sig: &[u8]| {
+        read_private_package(bytes, sig, &user_keys(&[&TestKey::new(), &mine]), &LIMITS)
+    };
+    let zip = with_extra(&[]);
+    let p = read(&zip, &mine.sign(&zip, "1.2.0")).unwrap();
+    let key_id = KeyId::of_public_key(&mine.line()).unwrap();
+    assert_eq!(p.signer, Signer::Private { key_id });
+    // From here on it goes by a slot's id; its own is asked for by name.
+    assert_eq!(p.id().as_str(), crate::private::PRIVATE_SLOTS[0]);
+    assert_eq!(p.own_id().unwrap().as_str(), "com.example.lights");
+    let two = PluginId::parse(crate::private::PRIVATE_SLOTS[1]).unwrap();
+    let p = p.in_slot(&two);
+    assert_eq!(p.id(), &two);
+    let shown = format!("{p:?} {:?}", p.manifest);
+    assert!(
+        !shown.contains("example") && !shown.contains("Lights"),
+        "{shown}"
+    );
+
+    assert_eq!(
+        read(&zip, &mine.sign(&zip, "1.3.0")).unwrap_err(),
+        PackageError::SignedVersionDiffersFromManifest
+    );
+    assert_eq!(
+        read(&zip, &TestKey::new().sign(&zip, "1.2.0")).unwrap_err(),
+        PackageError::UnknownKey
+    );
+    let above = |caps: &str| {
+        let m = manifest("com.example.lights", "1.2.0") + "[capabilities]\n" + caps;
+        let zip = zip_of(&[
+            ("plugin.toml", m.as_bytes()),
+            ("plugin.wasm", b"\0asm\x01\0\0\0"),
+            ("LICENSE", b"MIT (made up)\n"),
+            ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+        ]);
+        read(&zip, &mine.sign(&zip, "1.2.0")).map(|_| ())
+    };
+    assert_eq!(above("net = [\"api.example.org\"]\n"), Ok(()));
+    for caps in [
+        "team = true\n",
+        "net = [\"shared.example.com\"]\n",
+        "user_origin = [\"ws\"]\n",
+    ] {
+        assert!(
+            matches!(above(caps), Err(PackageError::Ceiling(_))),
+            "{caps}"
+        );
+    }
+    let small = PrivateLimits {
+        max_wasm: 7,
+        ..LIMITS
+    };
+    let sig = mine.sign(&zip, "1.2.0");
+    assert_eq!(
+        read_private_package(&zip, &sig, &user_keys(&[&mine]), &small).unwrap_err(),
+        PackageError::CodeTooBig
+    );
+}
+
+/// The compiled-in rows and the user's keys are two lists, and no reader takes both.
+#[test]
+fn key_of_a_compiled_slot_never_signs_private() {
+    let (theirs, mine) = (TestKey::new(), TestKey::new());
+    let zip = with_extra(&[]);
+    let (by_slot, by_user) = (theirs.sign(&zip, "1.2.0"), mine.sign(&zip, "1.2.0"));
+    let slots = [compiled_slot("com.example.lights", &theirs.line())];
+    let private = |sig: &[u8]| read_private_package(&zip, sig, &user_keys(&[&mine]), &LIMITS);
+
+    assert!(read_file_package(&zip, &by_slot, &slots).is_ok());
+    assert!(private(&by_user).is_ok());
+    // A user's key signs nothing for a compiled-in row, and the other way round.
+    assert_eq!(
+        read_file_package(&zip, &by_user, &slots).unwrap_err(),
+        PackageError::UnknownKey
+    );
+    assert_eq!(private(&by_slot).unwrap_err(), PackageError::UnknownKey);
+    // Nor when a caller mixes the lists up.
+    let wrong = PluginKeys::new(&[&theirs.line()], UPDATER_KEY).unwrap();
+    assert_eq!(
+        read_private_package(&zip, &by_slot, &wrong, &LIMITS).unwrap_err(),
+        PackageError::UnknownKey
+    );
+    assert_eq!(PluginKeys::private(&[]).unwrap_err(), KeyError::NoPluginKey);
+}
+
+#[test]
+fn unsigned_is_still_refused() {
+    let mine = TestKey::new();
+    let zip = with_extra(&[]);
+    let sig = mine.sign(&zip, "1.2.0");
+    let read = |bytes: &[u8], sig: &[u8]| {
+        read_private_package(bytes, sig, &user_keys(&[&mine]), &LIMITS).unwrap_err()
+    };
+    for none in [&b""[..], b" \n"] {
+        assert_eq!(read(&zip, none), PackageError::Unsigned);
+    }
+    assert_eq!(read(&zip, b"x"), PackageError::BadSignature);
+    // Other bytes under a good signature.
+    let other = with_extra(&[("assets/icon.svg", b"<svg/>")]);
+    assert_eq!(read(&other, &sig), PackageError::BadSignature);
 }

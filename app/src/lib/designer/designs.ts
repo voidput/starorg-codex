@@ -289,8 +289,9 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
  * The `layouts` array read: designs parsed (duplicate ids renamed), every other object kept as it
  * came (a later cockpit layout this build does not edit), 16 at most.
  */
-export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; others: Raw[]; issues: DesignIssue[] } {
+export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; /** Each design as the file has it. */ raws: Raw[]; others: Raw[]; issues: DesignIssue[] } {
   const designs: Design[] = [];
+  const raws: Raw[] = [];
   const others: Raw[] = [];
   const issues: DesignIssue[] = [];
   const ids = new Set<string>();
@@ -301,16 +302,21 @@ export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; 
       if (o) others.push(o);
       continue;
     }
-    if (ids.has(r.design.id)) r.design.id = unusedId(r.design.id.slice(0, 56), ids);
+    let raw = l as Raw;
+    if (ids.has(r.design.id)) {
+      r.design.id = unusedId(r.design.id.slice(0, 56), ids);
+      raw = { ...raw, id: r.design.id };
+    }
+    raws.push(raw);
     ids.add(r.design.id);
     designs.push(r.design);
     issues.push(...r.issues.map((x) => ({ ...x, path: `layouts.${i}.${x.path}` })));
   }
-  return { designs, others, issues };
+  return { designs, raws, others, issues };
 }
 
 /** The `layouts` array to save: designs then the other objects, 16 at most. */
-export function layoutsFor(designs: readonly Design[], others: readonly Raw[]): Raw[] {
+export function layoutsFor(designs: readonly (Design | Raw)[], others: readonly Raw[]): Raw[] {
   return [...designs.map((d) => JSON.parse(JSON.stringify(d)) as Raw), ...others].slice(0, MAX_DESIGNS);
 }
 
@@ -403,6 +409,12 @@ export function pageWithout(p: DesignPage, own: (ref: string) => boolean): Desig
     if (items) forms[s] = items.every((i) => gone.has(i.p)) ? items : closeUp(items, gone);
   }
   return { ...p, forms };
+}
+
+/** `pageWithout`, its list of panels too: for counting what is there, never for drawing (a panel's turn in a look's palette is its place in the list). */
+export function pageLeft(p: DesignPage, own: (ref: string) => boolean): DesignPage {
+  const q = pageWithout(p, own);
+  return q.forms === p.forms ? q : { ...q, panels: q.panels.filter((x) => !panelsIn(x).every(own)) };
 }
 
 /** The arrangement a page shows on a screen `w` by `h` (its shape's own, or reflowed and marked automatic). */

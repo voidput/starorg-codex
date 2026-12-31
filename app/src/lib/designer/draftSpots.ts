@@ -21,6 +21,8 @@ export interface Spot extends Rect {
   panel: ScenePanel;
   /** Absent: the panel as a whole. */
   part?: ScenePart;
+  /** The panel is behind a tab that is not open: this is its tab. */
+  behind?: true;
   /** What a comment on it is about. */
   on: DesignCommentOn;
   label: string;
@@ -86,11 +88,18 @@ export function readSpots(frame: HTMLElement, s: Scene, page: number): Spot[] {
   const out: Spot[] = [];
   for (const el of boxes) {
     const id = s.kind === 'panel' ? 'u0' : (el.dataset.panelId ?? el.dataset.facePart);
-    const panel = pg.panels.find((p) => p.id === id);
+    const here = pg.panels.filter((p) => (p.tab?.place ?? p.id) === id);
+    const panel = here.find((p) => (p.tab?.at ?? 0) === Number(el.dataset.tab ?? 0));
     const r = panel && cut(el.getBoundingClientRect(), f);
     if (!panel || !r) continue;
+    const strip = here.length > 1 ? [...el.querySelectorAll<HTMLElement>('.dz-tab')] : [];
     const on = s.kind === 'panel' ? ({ what: 'all' } as const) : onPanel(s, page, panel);
     out.push({ key: panel.id, panel, on, label: s.kind === 'panel' ? 'The whole panel' : panel.name, ...r });
+    for (const p of here) {
+      const e = p === panel ? undefined : strip[p.tab!.at];
+      const q = e && cut(e.getBoundingClientRect(), f);
+      if (q) out.push({ key: p.id, panel: p, on: onPanel(s, page, p), label: `${p.name}, tab`, behind: true, ...q });
+    }
     for (const [i, e] of [...el.querySelectorAll<HTMLElement>('.cp-el[data-at]')].entries()) {
       const part = partBehind({ kind: e.dataset.kind ?? '', at: e.dataset.at ?? '', reads: e.dataset.reads ?? null, text: e.textContent ?? '' }, panel.parts);
       const q = part && panel.ref !== null && cut(e.getBoundingClientRect(), f);
@@ -119,8 +128,8 @@ export function spotOf(spots: readonly Spot[], p: Pick<Place, 'panel' | 'part' |
   return (part && mine.find((s) => s.part && s.part.kind === part.kind && s.part.reads === part.reads && s.part.name === part.name && s.part.at.join() === part.at.join())) || mine.find((s) => !s.part) || null;
 }
 
-/** Where a mark of a round's changes is drawn (rounds.ts). */
+/** Where a mark of a round's changes is drawn (rounds.ts); one behind a tab that is not open, on the tab. */
 export function spotOfMark(spots: readonly Spot[], m: { panel: string; part?: { kind: string; at: readonly number[] } }): Rect | null {
   const mine = spots.filter((s) => s.panel.id === m.panel);
-  return (m.part ? mine.find((s) => s.part?.kind === m.part!.kind && s.part.at.join() === m.part!.at.join()) : mine.find((s) => !s.part)) ?? null;
+  return (m.part ? mine.find((s) => s.part?.kind === m.part!.kind && s.part.at.join() === m.part!.at.join()) : mine.find((s) => !s.part)) ?? mine.find((s) => s.behind) ?? null;
 }

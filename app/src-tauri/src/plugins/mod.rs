@@ -173,6 +173,11 @@ impl PluginRuntime {
         let slots = sandbox::register(
             &mut registry,
             sandbox::slots::SANDBOX_SLOTS,
+            Some(sandbox::PrivateRows {
+                slots: sandbox::private::PRIVATE_ROWS,
+                safe: Arc::new(sandbox::private::SystemSafe::new()),
+                sign_in: sandbox::services::signin::SignInParts::system(),
+            }),
             storage_dir
                 .as_deref()
                 .and_then(std::path::Path::parent)

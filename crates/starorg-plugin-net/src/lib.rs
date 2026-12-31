@@ -38,10 +38,13 @@ pub mod ws;
 
 pub use http::{HttpAnswer, Post, PostFailure, PostService};
 pub use named::{
-    InFlight, NamedHost, NamedRequest, NamedService, SHARED_HOSTS, Ticket, is_shared_host,
+    ExchangeAt, InFlight, NamedHost, NamedRequest, NamedService, SHARED_HOSTS, Ticket,
+    is_shared_host,
 };
 pub use rooms::{HealthError, RoomCheck};
-pub use signin::{CallbackListener, PendingExchange, SignInError, SignInStart};
+pub use signin::{CallbackListener, PendingExchange, SignInError, SignInStart, SignInTarget};
+/// For the code and what an exchange answered.
+pub use starorg_share::Secret;
 pub use target::{
     AddrClass, CheckError, Checked, Confirmed, Policy, Refusal, Resolve, SystemResolver, Target,
     check_target,

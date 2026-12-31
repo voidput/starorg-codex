@@ -1,0 +1,15 @@
+# The manifest of the sample private plugin: docs/private-plugins.md.
+[plugin]
+id = "com.example.logcounter"
+name = "Log counter"
+description = "Counts what happens in the game and keeps the number on this PC."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[depends]
+requires = ["tools.starorg.telemetry"]
+
+[capabilities]
+log = "events"     # what happens in the game, without the text of the log and without names
+storage = "4KiB"   # the count

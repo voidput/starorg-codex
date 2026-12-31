@@ -100,3 +100,15 @@ test('a stream overlay is drawn at its own size, its page asked for, a clock in 
   assert.equal((p.panels.u0!.panel.elements[0] as { zone?: string }).zone, 'utc');
   assert.throws(() => planPicture({ ...ask, page: 2 }, {}, {}), /the overlay has 1 page/);
 });
+
+test('a picture opens the tab asked for; one that no place has is told', () => {
+  const doc = structuredClone(EXAMPLE) as any;
+  doc.layouts[0].pages[0].panels[0].tabs = ['builtin-speed', 'builtin-fuel'];
+  const tab = (n?: number) => {
+    const p = planPicture(ask({ document: doc, ...(n ? { tab: n } : {}) }), {}, {});
+    return p.what === 'design' ? p.tab : null;
+  };
+  assert.deepEqual([tab(), tab(1), tab(3)], [0, 0, 2]);
+  assert.throws(() => tab(4), /3 tabs/);
+  assert.throws(() => planPicture(ask({ tab: 2 }), {}, {}), /no place with tabs/);
+});

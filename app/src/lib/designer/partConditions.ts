@@ -18,6 +18,7 @@
  */
 import type { PluginList } from '../contract/plugins.ts';
 import { NAV_PLUGIN, RELAY_PLUGIN, pluginAbsent, pluginPhase, type PluginPhase } from '../plugins.ts';
+import { designPanelRefs, type Design } from './designs.ts';
 import { TEAM_KINDS, walk, type ElementKind, type Panel } from './panel.ts';
 import type { OverlayDesign } from './overlayDesigns.ts';
 
@@ -83,9 +84,9 @@ export function overlayNeeds(d: Pick<OverlayDesign, 'pages'>, panelOf: (ref: str
   return NEEDS.filter((n) => all.has(n));
 }
 
-/** The needs of a cockpit: of every panel on every page. */
-export function designNeeds(d: { pages: readonly { panels: readonly { panel: string }[] }[] }, panelOf: (ref: string) => Pick<Panel, 'elements' | 'shapes'> | null | undefined): Need[] {
-  const all = new Set(d.pages.flatMap((pg) => pg.panels.flatMap((p) => panelNeeds(panelOf(p.panel)))));
+/** The needs of a cockpit: of every panel on every page, those behind a tab too. */
+export function designNeeds(d: Pick<Design, 'pages'>, panelOf: (ref: string) => Pick<Panel, 'elements' | 'shapes'> | null | undefined): Need[] {
+  const all = new Set(designPanelRefs(d).flatMap((ref) => panelNeeds(panelOf(ref))));
   return NEEDS.filter((n) => all.has(n));
 }
 

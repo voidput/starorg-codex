@@ -192,7 +192,7 @@ nothing in your browser.
 ## Plugins
 
 Settings > Add-ons > **Plugins** lists Live telemetry, the telemetry bridge, the local
-MCP server, Virpil LEDs, Joystick slots, Settings backup, Navigation and Trade log as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+MCP server, Virpil LEDs, Joystick slots, Settings backup, Navigation and Trade log as plugins ([details](user-guide.md#plugins)). In every released build all plugins are
 built into the app: none is downloaded, and nothing in the list can add one.
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
@@ -209,6 +209,19 @@ built into the app: none is downloaded, and nothing in the list can add one.
   the app* (only with "Allow game actions" on); *reads Live telemetry's sessions, missions and
   settings*; *fills* or *reads* a group of signals; *reads the 1.x bridge frame* (wallet and
   own handle removed).
+- **Private plugins** (in no released build; only in one built with the feature `sandbox`, and off
+  in the Microsoft Store version) are files you sign yourself, for a key you added on this PC.
+  StarOrg does not see them, and nothing about them or your keys is sent to StarOrg or to anybody
+  else. Such a plugin runs in a sandbox: it has no way to your files or your network but what you
+  allowed in its review. At most that is the game's log with your handle and other players' names
+  in it (never the complete log), two named internet hosts, a sign-in you start at one of them, and
+  saved data on this PC. **A plugin that has both can send what it reads to those hosts**; the
+  review says so, and the app does not check what it sends, only how much (16 MB a day). Your keys
+  and what they signed are in `plugins/private.toml` in the app's data folder, guarded by an entry
+  in your system's password store, where a plugin's sign-in is kept too. Remove a key or uninstall
+  the plugin and its sign-in is deleted; whether its saved data stays is asked. If the password store
+  does not delete it, the app says so, does not give it to the plugin again, and tries once more
+  when the plugin starts.
 - **Show activity** keeps the last 500 things plugins did in this run (started, stopped, a
   permission granted or refused, a key press) as plugin ids, names of permissions and counts:
   never a value from the game, a frame, a token or a path. It is held in memory only and gone
