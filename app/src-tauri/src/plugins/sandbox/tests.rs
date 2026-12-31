@@ -321,7 +321,10 @@ fn no_key_in_two_rows() {
     );
 }
 
-/// The ten built-ins and one entry per row, in the row's order, whatever the table holds.
+/// The built-ins; the relay is one only in a build with its feature.
+const BUILT_INS: usize = 10 + cfg!(feature = "relay") as usize;
+
+/// The built-ins and one entry per row, in the row's order, whatever the table holds.
 #[test]
 fn every_row_is_registered_after_the_built_ins() {
     let link = BackendLink::default();
@@ -332,14 +335,17 @@ fn every_row_is_registered_after_the_built_ins() {
     for slots in [SANDBOX_SLOTS, TEST_SLOTS] {
         let mut r = builtin_registry(&link, &devices);
         super::register(&mut r, slots, None, None, &link);
-        assert_eq!(r.len(), 10 + slots.len());
+        assert_eq!(r.len(), BUILT_INS + slots.len());
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<_> = sealed.order().iter().map(|i| i.to_string()).collect();
         let rows: Vec<_> = slots.iter().map(|s| s.id.to_string()).collect();
-        assert_eq!(order[10..], rows);
+        assert_eq!(order[BUILT_INS..], rows);
     }
     let rt = PluginRuntime::builtins(Bus::new(), &devices, None, None);
-    assert_eq!(rt.host().list().plugins.len(), 10 + SANDBOX_SLOTS.len());
+    assert_eq!(
+        rt.host().list().plugins.len(),
+        BUILT_INS + SANDBOX_SLOTS.len()
+    );
 }
 
 // --- Guests ----------------------------------------------------------------------------------

@@ -727,6 +727,7 @@ fn old_and_new_paths_agree() {
         "tools.starorg.joysticks",
         "tools.starorg.nav",
         "tools.starorg.settingsbackup",
+        "tools.starorg.tradelog",
         "tools.starorg.devtools",
         "tools.starorg.dumpers",
     ];

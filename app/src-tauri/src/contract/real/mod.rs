@@ -46,6 +46,7 @@ mod storage;
 mod table;
 mod telemetry;
 mod timers;
+mod trade_log;
 mod uex;
 
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
@@ -684,6 +685,8 @@ pub struct RealBackend {
     devices: crate::devices::DevicesRuntime,
     /// Settings backup (real/settings_backup.rs): its lock.
     settings_backup: settings_backup::SettingsBackupHost,
+    /// The Trade log's trades and reader state (crate::tradelog).
+    trade_log: Arc<crate::tradelog::TradeLogHost>,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -850,6 +853,9 @@ impl RealBackend {
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
             Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
+        let trade_log = Arc::new(crate::tradelog::TradeLogHost::new(Some(
+            starorg_core::storage::trade_log_dir(&cfg.ctx.dirs),
+        )));
         let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
             cfg.ctx.dirs.clone(),
             cfg.ctx.dirs.config.join("starorg-tokens"),
@@ -913,6 +919,7 @@ impl RealBackend {
             plugins,
             devices,
             settings_backup: Default::default(),
+            trade_log,
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b

@@ -61,6 +61,8 @@ pub mod mock_settings_backup;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_trade_log;
 pub mod nav;
 pub mod open;
 pub mod overlay;
@@ -78,6 +80,7 @@ pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
 pub mod timers;
+pub mod trade_log;
 pub mod types;
 
 use std::sync::Arc;
@@ -108,6 +111,7 @@ pub const DUMPERS_OFF: &str =
 /// [`hotkeys::HotkeyBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; Settings backup the [`settings_backup::SettingsBackupBackend`] half;
+/// the Trade log the [`trade_log::TradeLogBackend`] half;
 /// content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
@@ -127,6 +131,7 @@ pub trait Backend:
     + joysticks::JoystickBackend
     + nav::NavBackend
     + settings_backup::SettingsBackupBackend
+    + trade_log::TradeLogBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
@@ -971,6 +976,9 @@ macro_rules! contract_handler {
             $crate::contract::settings_backup::settings_backup_pick_folder,
             $crate::contract::settings_backup::settings_backup_forget_folder,
             $crate::contract::settings_backup::settings_backup_joysticks,
+            $crate::contract::trade_log::trade_log_view,
+            $crate::contract::trade_log::trade_log_read_old,
+            $crate::contract::trade_log::trade_log_clear,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -1347,6 +1355,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "settings_backup_pick_folder",
     "settings_backup_forget_folder",
     "settings_backup_joysticks",
+    "trade_log_view",
+    "trade_log_read_old",
+    "trade_log_clear",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
@@ -1431,3 +1442,5 @@ mod tests_relay;
 mod tests_settings_backup;
 #[cfg(test)]
 mod tests_telemetry;
+#[cfg(test)]
+mod tests_trade_log;

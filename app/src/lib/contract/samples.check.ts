@@ -438,6 +438,10 @@ interface Samples {
   settings_backup_joysticks: T.SettingsJoystickCopy | null;
   settings_backup_restore: T.SettingsRestored;
   settings_backup_now: T.SettingsBackupMade;
+  trade_log_view: T.TradeLogView;
+  trade_log_views: Record<string, T.TradeLogView>;
+  trade_log_read_old: T.TradeLogStatus;
+  trade_log_clear: T.TradeLogStatus;
   refinery_orders_get: RefineryView;
   refinery_orders_save: null;
   timers_get: TimersView;

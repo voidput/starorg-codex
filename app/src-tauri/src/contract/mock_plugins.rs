@@ -4,7 +4,7 @@
 //!
 //! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
 //!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first), Joystick slots, Navigation and Settings backup off; Dumper's Repo, the real
+//!   setup opens first), Joystick slots, Navigation, Settings backup and Trade log off; Dumper's Repo, the real
 //!   plugin over the mock's `network.dumpers` once the backend is attached (off before: the samples);
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
@@ -200,6 +200,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
     let joysticks = MockPlugin::new(p::JOYSTICKS_MANIFEST, false);
     let nav = MockPlugin::new(p::NAV_MANIFEST, false);
     let settings = MockPlugin::new(p::SETTINGS_BACKUP_MANIFEST, false);
+    let trades = MockPlugin::new(p::TRADE_LOG_MANIFEST, false);
     let devtools = MockPlugin::new(p::DEVTOOLS_MANIFEST, false);
     let overlay = MockPlugin {
         start_error: Some("the example page could not open its window"),
@@ -218,8 +219,8 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(PANEL, true)
     };
     [
-        telemetry, bridge, mcp, relay, joysticks, nav, settings, devtools, overlay, lights, clock,
-        panel,
+        telemetry, bridge, mcp, relay, joysticks, nav, settings, trades, devtools, overlay, lights,
+        clock, panel,
     ]
     .into_iter()
     .map(Arc::new)

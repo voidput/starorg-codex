@@ -531,6 +531,7 @@ export const AREA_ONE: Record<string, string> = {
   'telemetry-sessions': 'Shards you joined; never a server address or player name.',
   'telemetry-missions': 'Contracts you finished; no mission id, title, giver or money.',
   'telemetry-sounds': 'Alert sounds you added; copies that never leave this PC.',
+  'trade-log': 'What you bought and sold; clear it on the Trade log page.',
   backups: 'Never removed by the cap.',
 };
 

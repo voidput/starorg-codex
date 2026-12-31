@@ -2006,7 +2006,7 @@ The bar across the top holds one tab per section, by what you are there to do, a
 (**Search or jump to…**, Ctrl+K). **Home** is the first tab.
 
 - **Game text**: Enhancements, Strings, Patches, Backups
-- **My stuff**: Ships, Blueprints
+- **My stuff**: Ships, Blueprints, and [Trade log](#trade-log-experimental) while its plugin is on
 - **Game data**: Shops, Commodities, Mining, Loot, Wikelo, Timers, and Navigation while its plugin
   is on
 - **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC
@@ -3606,6 +3606,38 @@ starorg-codex://nav/go?v=1&body=<id>&loc=<x>,<y>,<z>[&n=<name>][&ch=live|ptu][&s
 - Strict: no other parts, each at most once, at most 2048 characters. The link only opens the page on
   that place. While the plugin is off the page says so. A website cannot tell whether the link worked.
 
+## Trade log (experimental)
+
+A plugin, off by default (**Settings > Add-ons > Plugins > Trade log**; saved as `[experimental] trade_log`
+in `config.toml`). Its page is in the **My stuff** group. It lists what you bought and sold at commodity
+terminals, read from `Game.log`, and works with Live telemetry off.
+
+**What the numbers are:** they come from the requests in your game log. The game does not log that a trade
+went through, only that one was refused. So a result is an **estimated trading result**. Auto-loading fees,
+fuel, repairs and fines are in no number.
+
+- **At the top:** the estimated trading result of the last session with a trade and of all sessions, what your
+  held stock cost, and the sales with no known purchase. A session is one run of the game.
+- **Trades:** newest first, with time, commodity, amount, aUEC, price per SCU, and the place or, when the log
+  names none, the shop. Both are the log's own names. A refused trade says why and is in no sum. Filter by
+  session, commodity, bought or sold. With a session picked, the first number at the top is of that session.
+- **How a sale is matched:** first to what you bought of that commodity in the same session, at its average
+  cost, then to older stock. Older stock counts until 30 days after its newest purchase. Whatever a sale
+  has beyond that is a **sale with no known purchase** (mined, salvaged, looted, bought before the list
+  began, or bought more than 30 days before the sale) and is not in the result. Loose items are never matched.
+- **Held stock:** what you bought and were not seen selling. Lost cargo stays in it.
+- **Read older game logs** reads the logs the game keeps in `logbackups` of the channel being read, only when
+  you press it. Each is read once; one that could not be read is tried again at the next press. At most the
+  first 128 MB of a log is read.
+- **Clear** deletes the trades of every channel for good. Older logs do not bring back a trade made before it.
+  If the file was damaged, the copy kept as `trades.json.bad` is deleted too.
+- **Unknown commodity (1a2b3c4d):** the app has no name for it yet. Names come from the game data the app has
+  already read for that channel.
+
+With several channels the app reads the one whose game is running, else your default channel; it notices a
+change within about 10 seconds. The list shows one channel at a time. It keeps the newest 5000 trades (2 MB
+at most). What is stored: [privacy](privacy.md#trade-log-experimental-off-by-default).
+
 ## Links that open a screen
 
 A `starorg-codex://open/...` link opens the app on a screen with its search filled in. The
@@ -3722,6 +3754,7 @@ Settings > Storage and help shows how much the app keeps and where:
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
 | Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear shard history** |
 | Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
+| Trade log (experimental, its plugin) | `~/.local/share/starorg-codex/telemetry/trades/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\trades\`) | one file, 5000 trades and 2 MB; not in the cache folder or its cap; **Clear** on the Trade log page |
 | Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/`, and `~/.local/share/starorg-codex/backups/settings/` for [Settings backup](#settings-backup) | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):
@@ -3937,7 +3970,8 @@ telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs**
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
 support), **Joystick slots**
 ([Joysticks](#joysticks-experimental)), **Navigation**, **Settings backup**
-([Settings backup](#settings-backup)), **Developer tools**
+([Settings backup](#settings-backup)), **Trade log**
+([below](#trade-log-experimental)), **Developer tools**
 ([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded.
 The list has two groups: **StarOrg**, the app's own (they use the game's files, this PC or
 StarOrg's own services), and **Other services and makers**, the ones that work with a service or

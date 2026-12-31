@@ -25,7 +25,7 @@ no crash upload and no account of its own.**
 - None of this leaves your computer. Removing the app's folders and using **Remove** in the app
   deletes everything it made. Settings > Storage and help lists what is kept where and how much: the
   extracted game data cache, WHERE TO GET datasets, UEX market data, asset exports, temporary
-  extraction folders, live telemetry schemas, recordings, session history and mission history
+  extraction folders, live telemetry schemas, recordings, session history, mission history and the trade log
   (experimental, below) and `global.ini` backups
   (gzip-compressed; 5 per channel plus the newest of each of the last 3 game builds). The cache folder is capped (1 GB by default).
 - "Added in" on the Blueprints page: each time the app reads a game build's data it notes, in
@@ -192,7 +192,7 @@ nothing in your browser.
 ## Plugins
 
 Settings > Add-ons > **Plugins** lists Live telemetry, the telemetry bridge, the local
-MCP server, Virpil LEDs, Joystick slots and Settings backup as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+MCP server, Virpil LEDs, Joystick slots, Settings backup, Navigation and Trade log as plugins ([details](user-guide.md#plugins)). In this version every plugin is
 built into the app: none is downloaded, and nothing in the list can add one.
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
@@ -249,6 +249,26 @@ folder. When you save an order, the app keeps each slot's stick name, product id
 per bind (not the bind itself) in `<data>/channels/<install>/<CHANNEL>/joystick-slots.json`. None of
 it goes into the diagnostics report, Activity, the bridge, LAN view, the overlay, the relay or the
 MCP server.
+
+## Trade log (experimental, off by default)
+
+**Nothing leaves this PC.** While its plugin is on, the app reads the `Game.log` of one game channel for your
+buys and sells at commodity terminals ([user guide](user-guide.md#trade-log-experimental)). While it is off,
+nothing is read.
+
+- **What is kept:** one file in the app's data folder, `telemetry/trades/trades.json`, with one row per trade:
+  game channel, start of the game session, time, bought or sold, the commodity's record id, amount, aUEC,
+  the kind of sale, auto-loading or not, the shop's name, the place when the log names one, and the reason
+  if the server refused it. No player name, no player, shop or kiosk id, and no wallet balance. At most
+  5000 trades and 2 MB; the oldest go first.
+- **Older logs** (`logbackups`) are read only when you press **Read older game logs**. The file notes which
+  ones were read, so none is read twice.
+- **Who sees it:** the Trade log page in the app's own window. The trades never go to a paired phone or tablet,
+  the bridge, the relay, the MCP server, an overlay, Activity, the diagnostics report or the app's log.
+- **Clear** on the page deletes the trades of every channel. The file keeps only when you cleared it and which
+  older logs were read. A damaged file is kept beside it as `trades.json.bad`, with the trades in it, until you
+  press Clear. Turning the plugin off stops the reading and keeps the file. Settings > Storage and
+  help counts it.
 
 ## Settings backup (off by default)
 

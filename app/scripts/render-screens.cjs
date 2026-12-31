@@ -20,7 +20,8 @@ const openPlugin = async (p, id, ...sections) => {
   await p.evaluate(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins', 'addons/plugins/tools.starorg.telemetry'])));
   await p.reload();
   await p.locator('[data-cat="addons"]').click();
-  await p.locator(`[data-tree-node="addons/plugins/${id}"]:visible`).first().click();
+  // Narrow, the tree hides its plugins; the link in the plugin's row opens the same page.
+  await p.locator(`[data-tree-node="addons/plugins/${id}"]:visible, [data-plugin="${id}"] button[aria-label^="Settings of"]`).first().click();
   await p.locator(`#main [data-plugin="${id}"]`).waitFor();
   for (const name of sections) await p.locator('[data-plugin-section] > h3 > button', { hasText: name }).first().click();
 };
@@ -1044,6 +1045,34 @@ const shots = [
     await p.getByText('Smart Citizen stamp in LIVE global.ini').waitFor();
     await p.evaluate(() => document.getElementById('diagnostics').scrollIntoView({ block: 'start' }));
   }],
+  // The Trade log (a plugin, off by default): its page in each state, Clear's question and its settings.
+  ['tradelog', 'trades', async (p) => p.locator('[data-trade]').first().waitFor(), '&tradelog=on'],
+  ['tradelog-held', 'trades', async (p) => p.locator('[data-held]').scrollIntoViewIfNeeded(), '&tradelog=on'],
+  // Every trade from last year: the dates have their year.
+  ['tradelog-lastyear', 'trades', async (p) => {
+    await p.clock.setFixedTime(new Date(2027, 0, 5));
+    await p.reload();
+    await p.locator('[data-trade]').first().waitFor();
+    await p.locator('[data-trade]').first().scrollIntoViewIfNeeded();
+  }, '&tradelog=on'],
+  ['tradelog-filtered', 'trades', async (p) => {
+    await p.getByRole('radio', { name: 'Sold' }).click();
+    await p.getByLabel('Session').click();
+    await p.getByRole('option').last().click();
+    await p.getByText('1 of 9').waitFor();
+  }, '&tradelog=on'],
+  ['tradelog-older', 'trades', async (p) => {
+    await p.getByRole('button', { name: 'Read older game logs' }).click();
+    await p.getByText('could not be read').last().waitFor();
+  }, '&tradelog=on'],
+  ['tradelog-clear', 'trades', async (p) => {
+    await p.getByRole('button', { name: 'Clear…' }).click();
+    await p.getByRole('dialog').waitFor();
+  }, '&tradelog=on'],
+  ...['empty', 'nolog', 'nochannel', 'error'].map((state) => [`tradelog-${state}`, 'trades', async (p) => p.getByRole('heading', { name: /No trades yet|No trades to show|No game channel found/ }).waitFor(), `&tradelog=${state}`]),
+  ['tradelog-reading', 'trades', async (p) => p.getByRole('progressbar', { name: 'Older game logs read' }).waitFor(), '&tradelog=reading'],
+  ['tradelog-off', 'trades', async (p) => p.getByText('Trade log is off.').waitFor()],
+  ['tradelog-settings', 'settings', async (p) => openPlugin(p, 'tools.starorg.tradelog'), '&tradelog=on'],
 ];
 
 (async () => {

@@ -33,6 +33,8 @@ pub struct VolatilityIn {
 pub struct ResourceRow {
     pub name: String,
     pub record_name: String,
+    /// The record id (a UUID), as Game.log names a commodity.
+    pub id: String,
     pub display_name: Option<String>,
     pub description: Option<String>,
     pub group: String,
@@ -275,6 +277,16 @@ pub fn commodity_list(data: &CommodityData) -> Vec<CommoditySummary> {
         .collect();
     out.sort_by(by_group_then_name);
     out
+}
+
+/// The display name of every resource by its record id (lower case), also of those that are not in
+/// [`commodity_list`].
+pub fn commodity_names(data: &CommodityData) -> HashMap<String, String> {
+    data.resources
+        .iter()
+        .filter(|r| !r.id.is_empty())
+        .map(|r| (r.id.to_ascii_lowercase(), name_of(r)))
+        .collect()
 }
 
 /// The resource an id names: its record name (`ResourceType.Gold`) or its name (`Gold`).
@@ -539,6 +551,20 @@ mod tests {
             ]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn names_go_by_record_id() {
+        let d: CommodityData = serde_json::from_value(json!({"resources": [
+            {"name": "Gold", "id": "1A2B3C4D-0000-4000-8000-000000000001", "displayName": "Gold bars"},
+            {"name": "Tin", "id": "1a2b3c4d-0000-4000-8000-000000000002", "displayName": " "},
+            {"name": "NoId"}
+        ]}))
+        .unwrap();
+        let n = commodity_names(&d);
+        assert_eq!(n["1a2b3c4d-0000-4000-8000-000000000001"], "Gold bars");
+        assert_eq!(n["1a2b3c4d-0000-4000-8000-000000000002"], "Tin");
+        assert_eq!(n.len(), 2);
     }
 
     #[test]

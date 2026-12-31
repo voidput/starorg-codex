@@ -185,6 +185,8 @@ pub struct MockBackend {
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
     /// Settings backup's made-up copies (mock_settings_backup.rs).
     pub(crate) settings_backup: super::mock_settings_backup::MockSettingsBackup,
+    /// The Trade log's made-up trades (mock_trade_log.rs).
+    pub(crate) trade_log: super::mock_trade_log::MockTradeLog,
     /// Navigation's switch (contract/nav.rs).
     pub(crate) nav_on: std::sync::atomic::AtomicBool,
     pub(crate) nav: std::sync::Arc<crate::navlive::NavHost>,
@@ -585,6 +587,7 @@ impl MockBackend {
             devices: Default::default(),
             joysticks: Default::default(),
             settings_backup: Default::default(),
+            trade_log: Default::default(),
             nav_on: Default::default(),
             nav: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
@@ -4312,6 +4315,15 @@ impl MockBackend {
                 usage: Usage { bytes, files },
             },
         );
+        let (bytes, files) = self.trade_log.usage();
+        areas.insert(
+            areas.len() - 1,
+            AreaUsage {
+                area: Area::TradeLog,
+                path: super::mock_trade_log::DIR.into(),
+                usage: Usage { bytes, files },
+            },
+        );
         areas.insert(
             3,
             AreaUsage {
@@ -4335,6 +4347,7 @@ impl MockBackend {
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
                         | Area::TelemetrySounds
+                        | Area::TradeLog
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.bytes)
@@ -4349,6 +4362,7 @@ impl MockBackend {
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
                         | Area::TelemetrySounds
+                        | Area::TradeLog
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.files)

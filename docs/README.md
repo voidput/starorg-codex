@@ -104,6 +104,7 @@ updated: 2026-12-27
 - [Ops calendar on StarOrg (2.3)](plans/specs/ops-calendar.md)
 - [Party and fleet view on the relay (2.2)](plans/specs/relay-party-fleet.md)
 - [Plugin sandbox (2.3): WebAssembly plugins, first for the relay](plans/specs/plugin-sandbox.md)
+- [Trade log: a ledger of commodity trades from Game.log, as a sandboxed plugin](plans/specs/trade-log.md)
 - [Relay plugin (2.3): the telemetry relay leaves the app](plans/specs/relay-plugin.md)
 
 - [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)

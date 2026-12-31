@@ -212,7 +212,7 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
              "distribution": {"min": 0, "max": 1000, "mean": 500, "stddev": 100},
              "locationOverrides": [{"location": "Pyro System", "min": 0, "max": 1000, "mean": 600, "stddev": 100}],
              "bands": [{"start": 0, "end": 499, "value": 250}, {"start": 500, "end": 1000, "value": 750}]}},
-            {"name": "Laranite", "recordName": "ResourceType.Laranite", "displayName": "Laranite"}
+            {"name": "Laranite", "recordName": "ResourceType.Laranite", "id": "AAAAAAAA-0000-4000-8000-00000000000a", "displayName": "Laranite"}
         ], "items": [
             {"name": "Laranite_Cargo_1SCU", "resource": "Laranite", "displayName": "Laranite"}
         ]}),
@@ -1680,6 +1680,11 @@ fn commodities_for_the_app_read_only_cached_data_and_build_once() {
     );
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), 0);
     assert_eq!(t.commodity_list(None).state, S::NoChannel);
+    assert!(
+        t.commodity_names("LIVE").is_none(),
+        "not read, not extracted"
+    );
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), 0);
     assert_eq!(t.commodity_list(Some("NOPE")).state, S::NoChannel);
     // "Read game data" (here: the hints, which read the same datasets) fills the cache.
     t.obtain_hints("LIVE").unwrap();
@@ -1689,6 +1694,9 @@ fn commodities_for_the_app_read_only_cached_data_and_build_once() {
     assert!(d.build.as_deref().unwrap().starts_with("LIVE "));
     let names: Vec<&str> = d.commodities.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Laranite", "Raw_Quantainium", "Sadaryx"]);
+    let by_id = t.commodity_names("LIVE").unwrap();
+    assert_eq!(by_id["aaaaaaaa-0000-4000-8000-00000000000a"], "Laranite");
+    assert!(t.commodity_names("NOPE").is_none());
     assert!(d.commodities.iter().all(|c| c.group == "Other"));
     // Laranite: cargo and prices on both sides; not mined anywhere the data knows.
     let lar = t

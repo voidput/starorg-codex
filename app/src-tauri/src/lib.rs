@@ -34,6 +34,7 @@ pub mod telemetry_dial;
 pub mod telemetry_hub;
 pub mod timers;
 pub mod tokens;
+pub mod tradelog;
 pub mod tray;
 pub mod uiscale;
 pub mod update;

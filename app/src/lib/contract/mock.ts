@@ -53,6 +53,7 @@
  * `&fov=none`: the game's settings file says no field of view (the overlay editor's cockpit guides).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Settings backup (off by default): `&settingsbackup=on|empty|running|folder` (mock-settingsbackup.ts).
+ * Trade log (off by default): `&tradelog=on|empty|nolog|nochannel|reading|error` (mock-tradelog.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
@@ -100,6 +101,7 @@ import { mockArrangePage } from './mock-arrange';
 import { createHotkeysMock } from './mock-hotkeys';
 import { createJoysticksMock } from './mock-joysticks';
 import { createSettingsBackupMock } from './mock-settingsbackup';
+import { createTradeLogMock } from './mock-tradelog';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
 import type { TimersView } from './timers';
@@ -258,6 +260,9 @@ const SAMPLES = samples as unknown as {
   settings_backup_lists?: Record<string, T.SettingsBackupList>;
   settings_backup_compare?: T.SettingsComparison;
   settings_backup_joysticks?: T.SettingsJoystickCopy | null;
+  trade_log_view?: T.TradeLogView;
+  trade_log_views?: Record<string, T.TradeLogView>;
+  trade_log_read_old?: T.TradeLogStatus;
   signals_catalogue?: T.SignalsCatalogue;
   /** Absent from samples written before content packs. */
   packs_list_empty?: T.PacksStatus;
@@ -1277,6 +1282,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const settingsBackupMock = createSettingsBackupMock(SAMPLES, params.get('settingsbackup'), (c, m) => fail(c, m));
+  const tradeLogMock = createTradeLogMock(SAMPLES, params.get('tradelog'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     packages:
       ownPlugins === 'packages' && SAMPLES.plugins_list_packages && SAMPLES.plugin_review && SAMPLES.plugin_review_update && SAMPLES.plugins_kept_data
@@ -1298,6 +1304,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     joysticks: joysticksMock,
     nav: navMock,
     settingsbackup: settingsBackupMock,
+    tradelog: tradeLogMock,
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {
           switches: {
@@ -1411,6 +1418,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...joysticksMock.handlers,
     ...navMock.handlers,
     ...settingsBackupMock.handlers,
+    ...tradeLogMock.handlers,
     ...packsMock.handlers,
     open_pending_link: () => null,
     open_pending_fleet_link: () => {
