@@ -10,8 +10,7 @@
 //! (reading a file nobody has checked), [`content`], [`review`] (what the user is shown and
 //! asked), [`private`] (the user's own signing keys), [`statement`] (the signed statement of the plugin index), [`installed`]
 //! (`installed.toml` and the package folders) and [`saved`] (what plugins saved): these write
-//! below the data folder they are given. Nothing calls [`team_input`] yet (a plugin's `team`
-//! action rebuilt into the team the window reads).
+//! below the data folder they are given.
 //!
 //! [`text`] is the one rule for shown text that came in a package or a pack.
 //!
@@ -40,7 +39,6 @@ pub mod saved;
 pub mod statement;
 mod status;
 mod storage;
-pub mod team_input;
 #[cfg(any(test, feature = "test-packages"))]
 pub mod testkeys;
 pub mod text;
@@ -82,8 +80,6 @@ mod registry_tests;
 mod statement_tests;
 #[cfg(test)]
 mod storage_tests;
-#[cfg(test)]
-mod team_input_tests;
 #[cfg(all(test, windows))]
 mod windows_tests;
 // Scripted plugins: a toolbox, not every helper is used by every test.

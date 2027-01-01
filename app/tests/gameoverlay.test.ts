@@ -65,8 +65,6 @@ test('the messages of the Rust host read with the overlay page\'s own code', () 
   const hello = of('hello') as { v: number; design: { pages: { id: string; parts: { id: string }[] }[]; panels: unknown[]; sound: boolean } };
   assert.equal(hello.v, 1);
   assert.equal(hello.design.sound, false);
-  const kinds = JSON.stringify(hello.design.panels);
-  for (const k of ['party', 'fleet', 'target', 'help']) assert.ok(kinds.includes(`"kind":"${k}"`), k);
   assert.equal(readDesignPage(hello.design)?.pages.length, hello.design.pages.length);
   assert.ok(readCard(of('alert')));
   const place = of('place') as GameOverlayPlace;

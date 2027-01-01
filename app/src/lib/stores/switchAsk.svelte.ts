@@ -14,7 +14,6 @@ import { app } from './app.svelte';
 import { overlay } from './overlay.svelte';
 import { plugins } from './plugins.svelte';
 import { pluginSwitch } from './pluginSwitch.svelte';
-import { relay } from './relay.svelte';
 
 class SwitchAsk {
   ask = $state.raw<{ text: ConfirmText; run: () => Promise<string | null> } | null>(null);
@@ -27,7 +26,6 @@ class SwitchAsk {
     const n = ++this.#seq;
     // Off is never asked for.
     if (!on || this.busy) return;
-    if (id === 'relay') return relay.askStart();
     this.error = null;
     if (id === 'stream_overlay') {
       const s = await overlay.refresh();

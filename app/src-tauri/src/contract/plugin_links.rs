@@ -10,7 +10,6 @@
 
 use super::open::OpenScreen;
 use super::plugins::PluginIdRequest;
-use super::relay::RelayBackend;
 use super::types::*;
 use super::{Backend, BackendState, run};
 use crate::pluginlink::{LinkDesk, Values};
@@ -244,7 +243,7 @@ pub async fn plugin_link_answer(
         let now = std::time::Instant::now();
         let (done, line) = desk.answer(req.ticket, req.answer, links(b).ok(), now)?;
         if let Some((level, line)) = line {
-            RelayBackend::relay_host(b).log_line(level, line);
+            b.link_activity(level, &line);
         }
         Ok(done)
     })
@@ -283,7 +282,7 @@ pub async fn plugin_open(
     run(&state, move |b| {
         let (done, plugin) = links(b)?.open(&req.id, &req.name, &req.file)?;
         let line = crate::pluginlink::press_line(&plugin, &req.name);
-        RelayBackend::relay_host(b).log_line(LogLevel::Info, line);
+        b.link_activity(LogLevel::Info, &line);
         Ok(done)
     })
     .await

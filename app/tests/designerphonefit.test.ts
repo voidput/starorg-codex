@@ -108,10 +108,10 @@ test('every built-in panel upright: never "reads" where the browser found a faul
     // The whole width at half its usual height: the browser found none there, and neither does this.
     assert.equal(panelFit(p, [Math.min(24, p.size.max[0]), Math.min(p.size.max[1], Math.max(2, p.size.min[1], Math.ceil(p.size.default[1] / 2)))]).fits, true, `${id} full width`);
   }
-  // Of the 138 panels at their usual size, these three read by the rule; the browser draws more whole
+  // Of the 131 panels at their usual size, these two read by the rule; the browser draws more whole
   // (the rule's false alarms are the others, and every smallest the browser draws whole).
-  assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-foot-line default', 'builtin-party-strip default']);
-  assert.equal(Object.keys(BUILTIN_PANELS).length, 138);
+  assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-foot-line default']);
+  assert.equal(Object.keys(BUILTIN_PANELS).length, 131);
 });
 
 test('every suggested size is inside the panel\'s range and the page, no narrower, and reads by the rule, in every built-in look', () => {
@@ -291,7 +291,7 @@ test('measured: the built-in designs\' own upright pages, which the browser draw
       for (const m of f.misfits) flags.push(`${b.design.id} ${pg.id} ${m.id} ${m.at.join(',')} ${m.fit.by}`);
     }
   }
-  assert.equal(placed, 314);
+  assert.equal(placed, 306);
   // None: Navigation's Aboard page had Quantum at 10 by 4 under its page tabs, where a jump's last line is too small; it has five rows now.
   assert.deepEqual(flags, []);
 });

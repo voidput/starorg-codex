@@ -273,6 +273,6 @@ test('the cooldowns are read when a contract changed or after a while, the histo
 
 test('a screen reader gets one entry a row', () => {
   const s = spoken(view('steps') as Extract<LogView, { t: 'list' }>);
-  assert.deepEqual([s.title, s.rows.length], ['Relay repair at Sample Station, 1 of 3 done', 3]);
+  assert.deepEqual([s.title, s.rows.length], ['Pump repair at Sample Station, 1 of 3 done', 3]);
   assert.match(readFileSync(new URL('../src/components/designer/elements/LogbookElement.svelte', import.meta.url), 'utf8'), /<ul>\{#each spoken\.rows/);
 });

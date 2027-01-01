@@ -4833,7 +4833,6 @@ fn json<T: serde::Serialize>(v: T) -> serde_json::Value {
 #[cfg(not(windows))]
 fn what_the_user_has(f: &Fake) -> serde_json::Value {
     let cfg = starorg_core::config::Config::load(&f.dirs).unwrap();
-    let relay = starorg_core::config::relay_prefs(&cfg);
     let lan = starorg_core::config::lan_prefs(&cfg);
     let overlay = starorg_core::config::overlay_prefs(&cfg);
     let bridge = starorg_core::config::bridge_prefs(&cfg);
@@ -4876,7 +4875,6 @@ fn what_the_user_has(f: &Fake) -> serde_json::Value {
         "lan": [json(lan.enabled), json(&lan.bind), json(lan.port)],
         "lan_devices": read(f.dirs.config.join("lan-devices.json")),
         "overlay": [json(overlay.enabled), json(overlay.port), json(&overlay.views)],
-        "relay": [json(&relay.address), json(&relay.room), json(&relay.member_name), json([relay.groups.ship, relay.groups.pilot, relay.groups.flight, relay.groups.location, relay.groups.crime, relay.groups.contract])],
     })
 }
 
@@ -5038,8 +5036,6 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
     // The first start: an update, not a new install, and the parts that were on are on.
     assert!(!f.backend.overview().unwrap().first_run);
     let shared: Arc<dyn Backend> = f.backend.clone();
-    // As `crate::run` does, in its order.
-    starorg_codex_app::contract::relay::RelayBackend::relay_host(&*f.backend).settle_update();
     f.backend.plugins_attach(Arc::downgrade(&shared));
     nothing_lost(&f, "first start");
     let list = f.backend.plugins_list().unwrap();
@@ -5059,15 +5055,7 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
         ]
     );
     assert!(!f.backend.mcp_status().unwrap().running);
-    // Sharing never goes on by itself: the user is asked once.
-    let relay =
-        || starorg_core::config::relay_prefs(&starorg_core::config::Config::load(&f.dirs).unwrap());
-    assert!(!relay().plugin && !relay().sharing());
-    // A build without the relay leaves the switch alone (and cannot share); the sandboxed one
-    // settles it too, for a way back to 2.2.
-    let settles = cfg!(any(feature = "relay", feature = "relay-plugin"));
-    assert_eq!(relay().was_on, settles, "asked once");
-    // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
+    // Meant to change: the profile's number goes up (1.13 reads it without a
     // complaint: docs/release.md), and the copied log has another time than the one scanned.
     // The Game.log scan read the profile's logs with blueprint line parser 1: a newer parser
     // reads each log once more and only adds the lines parser 1 skipped (logscan.rs
@@ -5081,8 +5069,7 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
         files_lost(f)
             .into_iter()
             .filter(|l| {
-                l != "config.toml.relay.enabled: true -> gone"
-                    && l != "profile.toml.schema: 3 -> 4"
+                l != "profile.toml.schema: 3 -> 4"
                     && *l != parser_moved
                     && !l.starts_with("scan.json.files.Game.log.mtime_ns:")
             })

@@ -2,7 +2,7 @@
 title: "Trade log: a ledger of commodity trades from Game.log, as a sandboxed plugin"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Trade log: a ledger of commodity trades from Game.log, as a sandboxed plugin
@@ -56,7 +56,7 @@ every UUID, and `raw` hands a profit counter the server address, the account id 
   the current file once, from its start to its own offset, **into the trade fold alone** (no other fold, event or hub change), at
   most once a minute (p). If that pass proves hard, leave it out: earlier trades then wait for section 8.
 - Never on the bus, in `LogEvent`, a view, Activity, diagnostics or the audit list (counts only), so the LAN view, the overlays, the
-  bridge, the relay and the MCP server cannot reach it; the word-list test of 22.11.1 names `trades`.
+  bridge and the MCP server cannot reach it; the word-list test of 22.11.1 names `trades`.
 
 ## 3. Sandboxed or built in: the cost of each
 

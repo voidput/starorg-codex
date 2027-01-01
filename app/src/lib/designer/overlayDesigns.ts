@@ -19,8 +19,9 @@ import { dropPageRefs, parseLogic, type PageLogic } from './pageLogic.ts';
 import { validateRule, type Rule } from './rules.ts';
 import { cleanText } from './text.ts';
 import type { OverlaySource } from './overlaySources.ts';
-import { OVERLAY_SLOTS, MAX_OVERLAY_PAGES, MAX_PARTS, CANVAS_W, CANVAS_H, MIN_PART, PART_SCALE, EFFECTS, type PartRect, type Raw, obj, own, partyOf, r5, clamp, partScaleOf, fitRect } from './overlayCanvas.ts';
-export { OVERLAY_SLOTS, MAX_OVERLAY_PAGES, MAX_PARTS, CANVAS_W, CANVAS_H, MIN_PART, PART_SCALE, EFFECT_MS, EFFECTS, type PartRect, PARTY_KEYS, partyOf, partScaleOf, fitRect, overlayScale, partScale, slideFrom } from './overlayCanvas.ts';
+import { OVERLAY_SLOTS, MAX_OVERLAY_PAGES, MAX_PARTS, CANVAS_W, CANVAS_H, MIN_PART, PART_SCALE, EFFECTS, type PartRect, type Raw, obj, own, r5, clamp, partScaleOf, fitRect } from './overlayCanvas.ts';
+import { isRetiredPanel } from './retired.ts';
+export { OVERLAY_SLOTS, MAX_OVERLAY_PAGES, MAX_PARTS, CANVAS_W, CANVAS_H, MIN_PART, PART_SCALE, EFFECT_MS, EFFECTS, type PartRect, partScaleOf, fitRect, overlayScale, partScale, slideFrom } from './overlayCanvas.ts';
 
 export const OVERLAY_KIND = 'overlay';
 export type OverlaySlot = (typeof OVERLAY_SLOTS)[number];
@@ -60,16 +61,6 @@ export interface OverlayPart extends PartRect {
   scale?: number;
   /** No box: its panel drawn without title, plate and frame, its words and scales outlined so they read over anything. */
   bare?: true;
-  /** The party list's options for this part only, on every party element of its panel; absent: as the panel says. */
-  party?: PartyOpts;
-}
-
-/** A part's own party list options (docs/plans/specs/game-overlay.md, Build on screen); all four when present. */
-export interface PartyOpts {
-  hide_me: boolean;
-  squads: boolean;
-  my_squad_first: boolean;
-  my_squad_only: boolean;
 }
 
 export interface OverlayPage {
@@ -160,8 +151,6 @@ function part(v: unknown, path: string, taken: ReadonlySet<string>, hasAlerts: b
     }
     out.show = s.rule;
   }
-  const party = alerts ? null : partyOf(own(o, 'party'));
-  if (party) out.party = party;
   return out;
 }
 
@@ -181,6 +170,8 @@ function page(v: unknown, path: string, index: number, issues: OverlayIssue[]): 
         issues.push({ path: `${path}.parts`, what: `more than ${MAX_PARTS} parts; the rest left out` });
         break;
       }
+      // A panel that left the app: its part goes, the others stay where they are.
+      if (isRetiredPanel(own(obj(raw[i]) ?? {}, 'panel'))) continue;
       const p = part(raw[i], `${path}.parts.${i}`, ids, out.parts.some((x) => x.alerts), issues);
       if (!p) continue;
       ids.add(p.id);
@@ -389,7 +380,6 @@ export function patchPart(d: OverlayDesign, pi: number, id: string, patch: Parti
       const { bare, ...rest } = n;
       const out: OverlayPart = { ...rest, ...(bare && !n.alerts ? { bare: true as const } : {}), ...fitRect(n) };
       if (!out.show) delete out.show;
-      if (!out.party || out.alerts) delete out.party;
       const k = partScaleOf(out.scale);
       if (k === 1) delete out.scale;
       else out.scale = k;

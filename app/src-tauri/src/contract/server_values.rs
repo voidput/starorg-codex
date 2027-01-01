@@ -1,7 +1,6 @@
 //! The server the player is on, for the panels on the player's own screens on this PC alone
 //! (docs/plans/specs/v2-panel-designer.md, "The server you are on, on your own screens"): this
-//! PC's own windows, as [`super::pc_values`], and the overlay over the game, as a relay's
-//! teammates. Never on the signal bus and in no catalogue: `identity.shard` and
+//! PC's own windows, as [`super::pc_values`], and the overlay over the game. Never on the signal bus and in no catalogue: `identity.shard` and
 //! `identity.shard_id` are other values, which no panel ever gets.
 //!
 //! | Id | Value |
@@ -17,7 +16,7 @@
 //! | `pc.queue.eta` | the login queue's own estimate, seconds |
 //!
 //! `null`: on no server, or nothing says which. `needs_log`: "Read Game.log events" is off.
-//! Mirrored by `app/src/lib/designer/serverValues.ts`. A stream, a device, the bridge, the relay,
+//! Mirrored by `app/src/lib/designer/serverValues.ts`. A stream, a device, the bridge,
 //! the MCP server and a recording get none (`tests_plugins.rs` guards the answers and the sources).
 
 use std::collections::BTreeMap;

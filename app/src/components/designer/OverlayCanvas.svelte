@@ -17,7 +17,6 @@
   import { fitRect, isCorner, safePx, snapMove, snapResize, snapScale, type Guides, type OverlayDesign, type OverlayPart, type PartRect, type Sides } from '@/lib/designer/overlayDesigns';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
-  import type { TeamFeed } from '@/lib/designer/team';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
   let {
@@ -33,7 +32,6 @@
     maxHeight = 520,
     panels = undefined,
     looks = undefined,
-    team = undefined,
     bare = false,
     onselect,
     onplace,
@@ -55,7 +53,6 @@
     /** The panels and looks the design may name; the designer's own when not given. */
     panels?: Readonly<Record<string, { panel: Panel }>>;
     looks?: Readonly<Record<string, Look>>;
-    team?: TeamFeed;
     /** No checkerboard, border or rounding. */
     bare?: boolean;
     onselect: (id: string | null) => void;
@@ -180,7 +177,7 @@
     onclick={(e) => e.target === e.currentTarget && onselect(null)}
   >
     {#if picture}<img src={picture} alt="" class="oc-layer" draggable="false" />{/if}
-    <div class="oc-layer"><OverlayFace design={shown} {page} {width} {sample} {hidden} {panels} {looks} {team} /></div>
+    <div class="oc-layer"><OverlayFace design={shown} {page} {width} {sample} {hidden} {panels} {looks} /></div>
     {#each zones as z, i (i)}<div class="oc-zone" style:left="{z.x * 100}%" style:top="{z.y * 100}%" style:width="{z.w * 100}%" style:height="{z.h * 100}%" aria-hidden="true"></div>{/each}
     <div class="oc-safe" style:left="{mx}%" style:right="{mx}%" style:top="{my}%" style:bottom="{my}%" aria-hidden="true"></div>
     {#each shown.pages[page]?.parts ?? [] as p, i (p.id)}

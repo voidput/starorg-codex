@@ -2,7 +2,7 @@
 title: "2.1 cockpit designs over MCP: let Claude draft and edit them"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 2.1 cockpit designs over MCP: let Claude draft and edit them
@@ -179,23 +179,22 @@ the Local MCP server's page also while that server is off, as the command line s
 Owner ask (2026-12-26): "also have the MCP to design UIs for overlays". An overlay has two uses, a
 stream and over the game on the player's monitor ([game overlay](game-overlay.md)); the guide and
 the tools said only the first. A trial as an assistant would (guide, list, read, draft a 5120 x 2160
-overlay with a party list, vitals and a scaled part, status, picture) found:
+overlay with a mission card, vitals and a scaled part, status, picture) found:
 
 - the guide's overlays topic spoke of a stream only (canvas sizes up to 3840, "everybody who watches",
-  "nothing presses"), and nothing named the team parts, `hide_me`, the game's HUD or the monitor;
-- `hide_me` put on the part, where it is easily looked for, got only "not read";
+  "nothing presses"), and nothing named the game's HUD or the monitor;
 - the draft's note sent the player to "Cockpits" and stopped there; status said "waiting" and no
   more: nothing said how a saved overlay gets over the game;
-- the picture's team parts were empty, and a large canvas came out smaller without saying so.
+- a large canvas came out smaller without saying so.
 
 What it does now:
 
 1. **Guide** (generated, `gen-design-guide.ts`): `overlays.what` names both uses and says to ask which;
    `canvas` says 7680 and the monitor's pixels; `game_advice` (the middle and the game's HUD free,
    type grows with the canvas so `scale` 1.25 to 1.5 for what must read at a glance and not under 0.75,
-   3 % margin, six parts a page, the team parts only over the game, `hide_me`, CrimeStat and sounds the
+   3 % margin, six parts a page, CrimeStat and sounds the
    player's, the advice and the picture, who saves); `game_example`, a whole 3840 x 2160 overlay
-   (teammates without the player's row, vitals, shields at 1.25 in a ship, alerts) that the generator
+   (vitals, shields at 1.25 in a ship, alerts) that the generator
    imports with `buildPreview` and a test drafts without a finding. No ready-made overlay was added:
    ready-mades are the app's built-ins, shown in the Designer and on the Game overlay page.
 2. **Monitor**: `monitor` in `design_guide` (overview and overlays) and in `designs_list` (all, or kind
@@ -211,17 +210,13 @@ What it does now:
    Over the canvas's edge stays the `bad_place` finding it was.
 4. **Picture**: the overlay is drawn whole at its own pixels and made smaller to the width asked for
    (1280 at most a side); the answer has `canvas`, `drawn_at` (the factor) and says to judge places,
-   not type, when it is under 1. Team parts are drawn with the made-up team of Arrange on screen
-   (`ARRANGE_TEAM`), never the player's.
+   not type, when it is under 1.
 5. **What next**: the draft's `note` and the status's `next` (waiting, shown, and saved for an overlay)
    give the way in the app's words: Overlays & screens > Cockpits, Save as new / Replace / Discard,
    then Overlays & screens > Designer > Overlays, Show in game or Arrange on screen (Copy address for a
    stream), and that the assistant can save, show, arrange or turn on nothing.
 6. **Descriptions**: the instructions and `design_guide`, `designs_list`, `design_draft`,
    `design_picture`, `design_draft_status` say "over the game" in a few words.
-
-Teammates stay unreadable through the MCP: only made-up rows are drawn, and no answer holds a name,
-a place owned or a wallet.
 
 ## Privacy
 
@@ -255,7 +250,7 @@ no monitor names are in any answer; a monitor is told by its pixels only.
 - Every ready-made design read with `design_read` and drafted back is unchanged.
 - Overlays over the game (`crates/starorg-mcp/tests/designs.rs`): the guide's both uses, its game
   example drafted clean, the descriptions; the monitor line with and without `monitor.json` (and a
-  bad one); team parts, `scale`, `hide_me` and a 7680 canvas taken, the errors past them; each advice
+  bad one); `scale` and a 7680 canvas taken, the errors past them; each advice
   code and that advice is no finding; the picture's factor at 5120 x 2160, 3840 x 1080 and 1280 x 720;
   the next steps. The app: `the_monitor_for_an_assistant_is_the_game_overlays_with_no_name`. Pictures:
   `render-design-drafts.cjs` `picture-game-4k`, `picture-game-21-9`, `picture-game-32-9`.
@@ -551,7 +546,7 @@ When the app takes over 1.5 s to say what goes on the display, its own cockpit s
 The strip over it, in the app's own colours and not the draft's: "DRAFT, version 6. Keys do nothing." and **Stop** (44 px). The window's own bar stays (move, mode, close); it is the display's and not the draft's. Page tabs change the page.
 
 **Dead keys, twice.** The window: `preview` drawing in an `inert` box, no press transport configured, and an open press question is closed at the start. Rust: `display::guard` refuses, for the marked slot's label, every listed command by which a cockpit
-acts: `telemetry_trigger`, `relay_need_help`, `open_lab` (`draft_blocks` in `display-commands.json`; a test wants every new display command sorted into blocked or not). A sounds key plays nothing in the window only: its command also serves the alerts.
+acts: `telemetry_trigger`, `open_lab` (`draft_blocks` in `display-commands.json`; a test wants every new display command sorted into blocked or not). A sounds key plays nothing in the window only: its command also serves the alerts.
 At the stop the slot is `ending`, still refused, until that display has asked and been told "nothing", or is gone. It asks on the event, when it comes into view and every two seconds while it draws a draft, so a lost event cannot leave it dead or on the draft.
 
 **It stops** at: Stop in the workspace or on the display; the display closing by hand (not at a mode change under Wayland or a set's move, which reopen it); another cockpit or a set put on that display; the draft saved, discarded, removed or too old; the switch turned off; the app ending.

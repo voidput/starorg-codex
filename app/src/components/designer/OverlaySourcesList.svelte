@@ -67,7 +67,7 @@
         <li class="dz-box flex flex-wrap items-center gap-2 px-3 py-2">
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[13px] font-semibold">{src.name}</span>
-            <span class="text-muted-foreground block truncate text-[11.5px]">{designer.data.panels[src.panel]?.panel.name ?? 'missing panel: draws nothing'} · {lookFor(src.look, designer.data.looks).name} · {src.w} x {src.h}{src.crime_stat ? ' · CrimeStat shown' : ''}{src.teammates ? ' · Teammates shown' : ''}</span>
+            <span class="text-muted-foreground block truncate text-[11.5px]">{designer.data.panels[src.panel]?.panel.name ?? 'missing panel: draws nothing'} · {lookFor(src.look, designer.data.looks).name} · {src.w} x {src.h}{src.crime_stat ? ' · CrimeStat shown' : ''}</span>
             <span class="mono text-muted-foreground block truncate text-[11.5px]">{panelOverlayUrl(port, slot)}</span>
           </span>
           <Button size="sm" variant="outline" aria-label="Add {src.name} to OBS" onclick={() => (obsFor = slot)}>Add to OBS</Button>

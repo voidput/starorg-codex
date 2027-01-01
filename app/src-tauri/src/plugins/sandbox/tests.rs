@@ -32,7 +32,7 @@ mod install_tests;
 
 const ID: &str = "tools.starorg.sandboxtest";
 
-/// A plugin without an adapter and without a line of app code of its own. Its key pair is the
+/// A plugin without a line of app code of its own. Its key pair is the
 /// package reader's public test fixture and signs nothing real.
 static TEST_SLOTS: &[SlotDef] = &[slot(
     ID,
@@ -58,7 +58,6 @@ const fn slot(id: &'static str, stub: &'static str, keys: &'static [&'static str
             repo: "example",
         }),
         keys,
-        adapter: Adapter::None,
         memory: DEFAULT_MEMORY,
         wasm: DEFAULT_WASM,
         sent_per_day: DEFAULT_SENT_PER_DAY,
@@ -94,23 +93,6 @@ fn updater_key() -> String {
 #[test]
 fn slot_table_fits_the_totals() {
     assert_eq!(check_charges(SANDBOX_SLOTS), Ok(()));
-    // The relay's row has no key yet (`local-package` brings one of this PC): nothing can be installed for it, and the table is not
-    // one to release.
-    #[cfg(feature = "relay-plugin")]
-    {
-        #[cfg(not(feature = "local-package"))]
-        assert_eq!(
-            check_table(SANDBOX_SLOTS, &updater_key()),
-            Err((0, "a key"))
-        );
-        assert_eq!(SANDBOX_SLOTS[0].charge(), 116 << 20);
-        let with_key = SlotDef {
-            keys: TEST_SLOTS[0].keys,
-            ..SANDBOX_SLOTS[0]
-        };
-        assert_eq!(check_table(&[with_key], &updater_key()), Ok(()));
-    }
-    #[cfg(not(feature = "relay-plugin"))]
     assert_eq!(check_table(SANDBOX_SLOTS, &updater_key()), Ok(()));
     assert_eq!(check_table(TEST_SLOTS, TEST_UPDATER_KEY), Ok(()));
     assert_eq!((MAX_SLOTS, MAX_CHARGES), (8, 256 << 20));
@@ -340,9 +322,8 @@ fn no_key_in_two_rows() {
     );
 }
 
-/// The built-ins; the relay is one only in a build with the feature `relay`, and a row of the table
-/// with `relay-plugin`.
-const BUILT_INS: usize = 10 + cfg!(feature = "relay") as usize;
+/// The built-ins.
+const BUILT_INS: usize = 10;
 
 /// The built-ins and one entry per row, in the row's order, whatever the table holds.
 #[test]
@@ -402,39 +383,40 @@ fn guest(fields: &str, on_start: &str, answer: &str, on_event: &str) -> Vec<u8> 
 }
 
 const LOOP: &str = "(loop $l (br $l)) (unreachable)";
-const CLOSE: &str = r#"[{"t":"ws_close"}]"#;
+const REQUEST: &str =
+    r#"[{"t":"net_request","id":1,"host":"api.example.org","method":"GET","path":"/"}]"#;
 
-/// The package of every guest that runs beside [`Socket`]: it asks for the socket only.
-const SOCKET_MANIFEST: &str = r#"
+/// The package of every guest that runs beside [`Talk`]: it asks for one host only.
+const TALK_MANIFEST: &str = r#"
 [plugin]
-id = "com.example.socket"
-name = "Socket"
+id = "com.example.talk"
+name = "Talk"
 description = "Made up."
 version = "1.0.0"
 api = "1"
 kind = ["sink"]
 [capabilities]
-user_origin = ["ws"]
+net = ["api.example.org"]
 "#;
 
 /// Pushes the events and counts the actions.
-struct Socket {
+struct Talk {
     sink: Arc<Mutex<Option<EventSink>>>,
     actions: Arc<AtomicUsize>,
 }
 
-impl Service for Socket {
+impl Service for Talk {
     fn name(&self) -> &'static str {
-        "socket"
+        "talk"
     }
     fn grants(&self) -> &'static [&'static str] {
-        &["user_origin"]
+        &["net"]
     }
     fn on_start(&mut self, cx: &mut Cx<'_>) {
         *self.sink.lock().unwrap() = Some(cx.events.clone());
     }
     fn on_action(&mut self, action: &Action, _: &mut Cx<'_>) -> Outcome {
-        if matches!(action, Action::WsClose {}) {
+        if matches!(action, Action::NetRequest { .. }) {
             self.actions.fetch_add(1, Ordering::SeqCst);
             return Outcome::Taken;
         }
@@ -459,15 +441,15 @@ impl Live {
         let load = move || {
             Ok(Loaded {
                 module: Module::load_capped(&wasm, DEFAULT_MEMORY).map_err(load_failure)?,
-                manifest: Manifest::parse(SOCKET_MANIFEST).unwrap(),
+                manifest: Manifest::parse(TALK_MANIFEST).unwrap(),
             })
         };
         let (runner, control) = Runner::new(RunnerParts {
             rank,
             totals: totals.clone(),
-            granted: Granted::parse(&["user_origin:ws"]).unwrap(),
+            granted: Granted::parse(&["net:api.example.org"]).unwrap(),
             guest: Box::new(EngineGuest::new(Box::new(load))),
-            services: vec![Box::new(Socket {
+            services: vec![Box::new(Talk {
                 sink: sink.clone(),
                 actions: actions.clone(),
             })],
@@ -492,7 +474,9 @@ impl Live {
         until("an instance", || {
             let sink = self.sink.lock().unwrap().clone();
             sink.is_some_and(|s| {
-                s.push(EventKind::WsText {
+                s.push(EventKind::Http {
+                    id: 1,
+                    status: 200,
                     body: Opaque("x".into()),
                 }) == Pushed::Queued
             })
@@ -578,7 +562,7 @@ fn modules_that_do_not_start() {
 #[test]
 fn a_trap_fails_one_plugin() {
     let totals = Totals::new();
-    let mut beside = Live::new(1, &totals, guest("", "", CLOSE, "(call $answer)"));
+    let mut beside = Live::new(1, &totals, guest("", "", REQUEST, "(call $answer)"));
     beside.send();
     // Translating it costs more than one step may.
     let huge = format!("(func $huge {})", "(drop (i32.const 1))".repeat(100_000));
@@ -628,7 +612,7 @@ fn an_endless_loop_restarts_twice_then_fails() {
 #[test]
 fn slow_events_fail_only_their_own_plugin() {
     let totals = Totals::new();
-    let mut beside = Live::new(0, &totals, guest("", "", CLOSE, "(call $answer)"));
+    let mut beside = Live::new(0, &totals, guest("", "", REQUEST, "(call $answer)"));
     // About 100 ms an event on a fast machine; the count of loops is set by a first measure.
     let slow = |loops: u64| {
         guest(
@@ -651,8 +635,6 @@ fn slow_events_fail_only_their_own_plugin() {
             kind,
         };
         let start = EventKind::Start {
-            mode: None,
-            settings: None,
             secrets: None,
             grants: Vec::new(),
             data: None,
@@ -687,18 +669,20 @@ fn slow_events_fail_only_their_own_plugin() {
 /// An answer that breaks a rule is dropped whole and counted; the plugin goes on.
 #[test]
 fn bad_answers_are_dropped_whole() {
-    let many = format!("[{}]", vec![r#"{"t":"ws_close"}"#; 33].join(","));
+    let one = REQUEST.trim_matches(['[', ']']);
+    let many = format!("[{}]", vec![one; 33].join(","));
+    let with = |second: &str| format!("[{one},{second}]");
     for answer in [
-        many.as_str(),
-        "not json",
-        r#"[{"t":"ws_close"},{"t":"run_program"}]"#,
-        r#"[{"t":"ws_close"},{"t":"timer_set","slot":8,"after_ms":50}]"#,
-        r#"[{"t":"ws_close"},{"t":"timer_set","slot":0,"after_ms":49}]"#,
+        many,
+        "not json".into(),
+        with(r#"{"t":"run_program"}"#),
+        with(r#"{"t":"timer_set","slot":8,"after_ms":50}"#),
+        with(r#"{"t":"timer_set","slot":0,"after_ms":49}"#),
     ] {
         let mut s = Live::new(
             0,
             &Totals::new(),
-            guest("", CLOSE, answer, "(call $answer)"),
+            guest("", REQUEST, &answer, "(call $answer)"),
         );
         s.drops(2);
         let starts = s.control.counts().starts;
@@ -733,11 +717,11 @@ fn an_interrupt_ends_a_running_call() {
 /// Grants that change while it runs are held to the package's manifest as the first ones were.
 #[test]
 fn a_grant_change_beyond_the_manifest_ends_the_plugin() {
-    let mut s = Live::new(0, &Totals::new(), guest("", "", CLOSE, "(call $answer)"));
+    let mut s = Live::new(0, &Totals::new(), guest("", "", REQUEST, "(call $answer)"));
     s.send();
     until("it runs", || s.actions.load(Ordering::SeqCst) == 1);
-    // The service takes the kind; the package asks for `ws` only.
-    let more = Granted::parse(&["user_origin:ws", "user_origin:auth"]).unwrap();
+    // The service takes the kind; the package asks for one host only.
+    let more = Granted::parse(&["net:api.example.org", "net:other.example.org"]).unwrap();
     s.control.regrant(more).unwrap();
     until("it ends", || s.control.has_ended());
     assert_eq!(
@@ -842,7 +826,7 @@ fn blocked(rt: &PluginRuntime) -> String {
     }
 }
 
-/// No relay code, no adapter, no grant: installed, switched on, it runs, says how it is doing,
+/// No grant: installed, switched on, it runs, says how it is doing,
 /// is refused what it has no grant for, and stops.
 #[test]
 fn a_plugin_needs_no_app_code_of_its_own() {
@@ -854,7 +838,7 @@ fn a_plugin_needs_no_app_code_of_its_own() {
 
     let wasm = guest(
         "",
-        r#"[{"t":"status","state":"waiting"},{"t":"ws_open"},{"t":"timer_set","slot":0,"after_ms":50}]"#,
+        r#"[{"t":"status","state":"waiting"},{"t":"net_request","id":1,"host":"api.example.org","method":"GET","path":"/"},{"t":"timer_set","slot":0,"after_ms":50}]"#,
         r#"[{"t":"status","state":"connected"}]"#,
         "(call $answer)",
     );
@@ -871,7 +855,7 @@ fn a_plugin_needs_no_app_code_of_its_own() {
         .filter(|e| e.kind == AuditKind::Denied)
         .map(|e| (e.plugin.to_string(), e.what))
         .collect();
-    assert_eq!(denied, [(ID.to_string(), "action:ws_open".to_string())]);
+    assert_eq!(denied, [(ID.to_string(), "action:net_request".to_string())]);
 
     rt.host().set_enabled(ID, false, true);
     assert_eq!(row(&rt).state, PluginState::Off);
@@ -890,11 +874,6 @@ fn a_package_that_may_not_run_starts_nothing() {
     let more = ok.replace("[\"api.example.org\"]", "[\"other.example.org\"]");
     for (manifest, grants, want) in [
         // Known, and not served by this app yet.
-        (
-            &ok,
-            "\"user_origin:ws\"",
-            "a grant this app cannot serve: user_origin",
-        ),
         (
             &ok,
             "\"signals:ship.speed\"",
@@ -1292,7 +1271,7 @@ fn every_id_of_this_app_is_reserved() {
         Bus::new(),
     );
     let ids = builtin_registry(&link, &devices).ids();
-    assert_eq!(ids.len(), 10 + usize::from(cfg!(feature = "relay")));
+    assert_eq!(ids.len(), BUILT_INS);
     for id in ids
         .iter()
         .map(|i| i.as_str())

@@ -1,17 +1,16 @@
 // Build on screen (docs/plans/specs/game-overlay.md, Build on screen): where an added part lands,
-// duplicate, order and remove, one history for all of it, the inspector's choices and a part's own
-// party options through the overlay document, a new overlay of the monitor's shape, and where the
+// duplicate, order and remove, one history for all of it, the inspector's choices,
+// a new overlay of the monitor's shape, and where the
 // plates over the game lie.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CANVAS_H, CANVAS_W, CENTRE_CLEAR, MAX_PARTS, addPart, blankOverlay, duplicatePart, newOnScreen, parseOverlay, patchPart, type OverlayDesign, type OverlayPart } from '../src/lib/designer/overlayDesigns.ts';
 import { addOffer, copyPart, stepPart, takeOffPart } from '../src/lib/designer/overlayEdit.ts';
 import { canRedo, canUndo, record, redo, seal, startHistory, undo } from '../src/lib/designer/history.ts';
-import { SHOW_CHOICES, hasParty, panelParty, showChoice, showRule, withParty } from '../src/lib/designer/partOptions.ts';
+import { SHOW_CHOICES, showChoice, showRule } from '../src/lib/designer/partOptions.ts';
 import { FOLLOW_RULES } from '../src/lib/designer/pageLogic.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { EDGE, clampAt, flagOf, forgetPlaces, inspectorStart, keepFlag, keepPlace, placeOf } from '../src/lib/designer/arrangeFloat.ts';
-import type { Panel, PartyEl } from '../src/lib/designer/panel.ts';
 
 const names = (p: OverlayPart) => p.panel ?? 'Alerts';
 const speed = { ref: 'builtin-speed', name: 'Speed', cells: [6, 4] as const };
@@ -69,13 +68,13 @@ test('duplicate copies a part with its settings just after it; never the alerts 
   d = addOffer(d, 0, speed).design!;
   d = addOffer(d, 0, { ref: null, name: 'Alerts', cells: [10, 6] }).design!;
   const id = d.pages[0]!.parts[0]!.id;
-  d = patchPart(d, 0, id, { scale: 1.2, effect: 'slide', show: showRule('ship'), party: { hide_me: true, squads: true, my_squad_first: true, my_squad_only: false } });
+  d = patchPart(d, 0, id, { scale: 1.2, effect: 'slide', show: showRule('ship') });
   const c = copyPart(d, 0, id, names);
   assert.ok(c.design && c.id && c.id !== id);
   const [a, b, alerts] = c.design.pages[0]!.parts;
   assert.equal(b!.id, c.id, 'right after the original');
   assert.equal(alerts!.alerts, true);
-  assert.deepEqual({ ...b, id: a!.id, x: a!.x, y: a!.y }, a, 'its own size, effect, rule and party options');
+  assert.deepEqual({ ...b, id: a!.id, x: a!.x, y: a!.y }, a, 'its own size, effect and rule');
   assert.ok(b!.x > a!.x && b!.y > a!.y, 'a safe margin down and to the right');
   // A copy of a copy gets an id of its own; the original is not changed.
   const cc = duplicatePart(c.design, 0, c.id)!;
@@ -118,7 +117,7 @@ test('one history undoes adds, copies, order, settings and removals in turn', ()
   const id = h.now.pages[0]!.parts[0]!.id;
   go(copyPart(h.now, 0, id, names).design);
   go(stepPart(h.now, 0, id, 1, names).design);
-  go(patchPart(h.now, 0, id, { party: { hide_me: true, squads: false, my_squad_first: true, my_squad_only: false } }));
+  go(patchPart(h.now, 0, id, { bare: true }));
   go(patchPart(h.now, 0, id, { show: showRule('foot') }));
   go(takeOffPart(h.now, 0, id, names).design);
   const states = [h.now];
@@ -148,37 +147,6 @@ test('Shows offers always and the page logic contexts; a rule from the editor is
   r.signal = 'x';
   assert.equal(showChoice(showRule('ship')), 'ship');
   assert.equal(showRule('own'), undefined);
-});
-
-test("a part's own party options: read like the panel's, put on every party element, through the document and back", () => {
-  const party = BUILTIN_PANELS['builtin-party'] as Panel | undefined;
-  assert.ok(party && hasParty(party));
-  assert.ok(!hasParty(BUILTIN_PANELS['builtin-speed'] as Panel));
-  assert.deepEqual(panelParty(null), { hide_me: false, squads: true, my_squad_first: true, my_squad_only: false });
-  const o = { hide_me: true, squads: true, my_squad_first: false, my_squad_only: true };
-  const drawn = withParty(party, o);
-  const els = JSON.stringify(drawn).match(/"kind":"party"[^}]*/g) ?? [];
-  assert.ok(els.length >= 1);
-  assert.deepEqual(panelParty(drawn), o);
-  // As a party element keeps them: absent where the default.
-  const el = drawn.elements.find((e) => e.kind === 'party') as PartyEl | undefined;
-  if (el) assert.deepEqual([el.hide_me, el.squads, el.my_squad_first, el.my_squad_only], [true, undefined, false, true]);
-  assert.equal(withParty(party, undefined), party, 'none: the panel as it is');
-  // In a stack's cases too.
-  const stacked: Panel = { ...party, elements: [{ kind: 'stack', at: [0, 0, 12, 12], cases: [{ when: { signal: 'game.in_ship', is: true }, elements: party.elements }], else: party.elements } as never] };
-  const all = (p: Panel) => JSON.stringify(p).match(/"kind":"party"/g)?.length ?? 0;
-  assert.ok(all(stacked) >= 3, 'cases, else and the shapes');
-  assert.equal(JSON.stringify(withParty(stacked, o)).match(/"my_squad_only":true/g)?.length, all(stacked));
-
-  // Through the overlay document: kept on a panel part, dropped from the alerts and when taken off.
-  let d = addOffer(blankOverlay('overlay-1'), 0, { ref: 'builtin-party', name: 'Party', cells: [8, 8] }).design!;
-  const id = d.pages[0]!.parts[0]!.id;
-  d = patchPart(d, 0, id, { party: o });
-  const back = parseOverlay(plain(d), 'overlay-1')!;
-  assert.deepEqual(back.design.pages[0]!.parts[0]!.party, o);
-  assert.deepEqual(back.issues, []);
-  assert.equal(patchPart(d, 0, id, { party: undefined }).pages[0]!.parts[0]!.party, undefined);
-  assert.ok(!('party' in patchPart(d, 0, id, { party: undefined }).pages[0]!.parts[0]!));
 });
 
 test('the plates over the game stay whole on the screen and remember where they were put', () => {

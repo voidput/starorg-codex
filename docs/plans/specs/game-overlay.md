@@ -2,7 +2,7 @@
 title: "2.2 game overlay: one of your overlays over the running game"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 # 2.2 game overlay: one of your overlays over the running game
@@ -37,7 +37,7 @@ against the mock in a headless Chromium. Not tried: a real desktop or game, Wind
 an inspector and Open in editor.
 
 **Parts that need something** (2026-12-26): the parts drawer, the editor's Parts list and the
-ready-made overlays leave out what cannot work now: party parts outside a relay room, Navigation
+ready-made overlays leave out what cannot work now: Navigation
 parts and the ready-made Navigation with Navigation off. One foot line says when they come; parts
 already placed stay. Details: [overlay-designer.md, "Parts that need something"](overlay-designer.md#parts-that-need-something).
 
@@ -47,18 +47,16 @@ already placed stay. Details: [overlay-designer.md, "Parts that need something"]
    opens no port, and its page is not counted as an OBS page.
 2. **No second copy.** Rules, page logic and the allowlist stay in `designer/overlay_design.rs`; the
    drawing moves out of `DesignOverlayApp.svelte` into one component both pages use.
-3. **Team parts show here** (party, fleet, target, help): it is the player's own screen. They stay
-   out of every OBS design page and LAN screen. Need help shows calls and has no key.
-4. **View only.** Buttons are lamps. The window can call two commands, neither sends anything.
+3. **View only.** Buttons are lamps. The window can call one command, which sends nothing.
    It takes the pointer and keys only in [Arrange on screen](#arrange-on-screen), where three more
    commands are open to it; none of them saves, presses or sends anything by itself.
-5. **No sound**, whatever the design's switch says. **CrimeStat** is this window's own choice, off.
-6. **Not a plugin of its own in this step**: one switch, like the Stream overlay, and it needs Live
+4. **No sound**, whatever the design's switch says. **CrimeStat** is this window's own choice, off.
+5. **Not a plugin of its own in this step**: one switch, like the Stream overlay, and it needs Live
    telemetry on. This replaces `tools.starorg.game-overlay` in the
    [navigation spec](nav-game-overlay.md#shape-two-built-in-plugins) until there is a second reason.
-7. **A ready-made overlay is used as today**: **Use this** copies it into one of the eight places.
+6. **A ready-made overlay is used as today**: **Use this** copies it into one of the eight places.
    Rust serves saved designs only.
-8. **No key grabbing.** Show and hide come by `--overlay` (below).
+7. **No key grabbing.** Show and hide come by `--overlay` (below).
 
 ## Who owns what
 
@@ -191,7 +189,6 @@ What differs for the window, all set by the host before `serve`:
 
 | | OBS design page | Game overlay |
 |---|---|---|
-| Team parts | never (`read` sets `teammates: false`) | `privacy.teammates = true`; `serve` projects with `project_panel_with(.., privacy.teammates)` |
 | CrimeStat | the design's switch | `[game_overlay] crime_stat` |
 | Sound | the design's switch | `sound = false`; no sound code on the page |
 | Values | `telemetry_signals_served` | the same; identity signals never |
@@ -200,10 +197,6 @@ What differs for the window, all set by the host before `serve`:
 The document is read as there: when the page opens and every 2 s after, projected again only when
 it changed. Rate: 250 ms at most (`VALUES_INTERVAL`), and nothing is sent while nothing changed,
 except `beat` every second while shown. No feed runs without a window.
-
-**Teammates** never pass through the feed. The page reads them with `relay_team` at each
-`relay-team` event (`stores/team.svelte.ts`), only while a team part is on the design. Memory
-only; never logged, saved or sent on.
 
 ## Contract between backend and page
 
@@ -263,7 +256,6 @@ Label `game-overlay`, page `game-overlay.html` (a Vite entry of its own). Capabi
 
 - `game_overlay_ready`: the page listens, then calls this; the host answers with `hello` and `place`.
   So no message is lost before the page listens.
-- `relay_team`
 
 The page is at most 200 KB gzip with every kind of part, look and instrument style in it, so each
 part draws in the first frame and nothing is loaded later. It imports nothing of the app's own pages:
@@ -271,7 +263,7 @@ Vite keeps, of a module several pages share, all that any of them uses, so what 
 module of its own (`lib/actionNames.ts`, `lib/telemetryFormat.ts`, `lib/overlay/arcs.ts`,
 `lib/designer/screenShape.ts` and others). `gameoverlaypage.test.ts` names an import that breaks this.
 
-Not `relay_need_help`, not `telemetry_trigger`, not `get_settings`. A second list in that file,
+Not `telemetry_trigger`, not `get_settings`. A second list in that file,
 `arranging`, counts only while [Arrange on screen](#arrange-on-screen) is on.
 
 Event `game-overlay-page`, sent to that label only, `{ kind, data }`:
@@ -329,8 +321,8 @@ from its upper left.
   the screen. So: no surface whenever nothing shows.
 - Nothing of a panel moves without end here: a danger banner's breath, a moving key's stripes and a
   new call's blinking edge stand still (`gameoverlaypage.test.ts` finds a new one).
-- The page draws only on a message, a card running out, the feed going quiet (one timeout, set
-  again by each message), or a team clock tick while a team part shows. The stream page's 500 ms
+- The page draws only on a message, a card running out or the feed going quiet (one timeout, set
+  again by each message). The stream page's 500 ms
   timer is not used here, and there is no animation loop.
 
 ## The main monitor
@@ -370,7 +362,7 @@ picture; one line instead when the canvas has the monitor's shape); CrimeStat;
 "Only while the game is in front" (where it can be told; elsewhere "Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs");
 the command to bind; on Linux, what this desktop does.
 
-Under the switch, always: "A screen capture of this monitor shows this window, teammates and
+Under the switch, always: "A screen capture of this monitor shows this window,
 CrimeStat included. A game capture does not."
 
 ### Status texts
@@ -450,15 +442,15 @@ canvas cases: both sides test against it and neither changes it alone.
 ### Rules
 
 1. **Only the player starts it: the button in the main window, or their own [global key](hotkeys.md)**
-   (owner, 2026-12-30). Not `--overlay`, a setting, a link, the LAN, the bridge, MCP or a relay message. `--overlay hide` and `toggle` end it.
-2. **Outside it nothing changed**: the input region is empty, the two commands are the only ones.
+   (owner, 2026-12-30). Not `--overlay`, a setting, a link, the LAN, the bridge or MCP. `--overlay hide` and `toggle` end it.
+2. **Outside it nothing changed**: the input region is empty, the one command is the only one.
 3. **Click-through comes back first**, before anything that can fail, by the host and without the
    page's help.
 4. **The overlay window never saves.** It hands a design to the host, the host hands it to the main
    window, and that saves it through the designer's store as the editor does.
-5. Made-up values and teammates only: no feed, no `relay_team`, no sound while arranging.
+5. Made-up values only: no feed, no sound while arranging.
 6. **Nothing of the live overlay is drawn in the window while arranging** (`showsLive` in
-   `gameOverlayPage.ts`): `placedParts` gives none, cards are dropped, no team feed is held, and the
+   `gameOverlayPage.ts`): `placedParts` gives none, cards are dropped, and the
    page's live layer is `display: none`, also a part still on its way out. Fixed 2026-12-26 after the
    owner saw the live parts under the arranging copies: the host's `gone` before `arrange` reaches a
    hidden window, whose clock stands in WebKitGTK, so the parts' fade-out had not run when arranging
@@ -759,8 +751,7 @@ focused; is the focus back after Save). Never tried: Windows, X11.
 
 Rules, looks, effects, page logic, names and panel contents (the editor); typing; touch gestures
 beyond one pointer; a part across two monitors; a layout per monitor; anything on the LAN, in OBS pages or over MCP. Parts of this list moved into
-[Build on screen](#build-on-screen) and [global keys](hotkeys.md): adding parts, effects, simple show rules and a part's party
-options.
+[Build on screen](#build-on-screen) and [global keys](hotkeys.md): adding parts, effects and simple show rules.
 
 ## Build on screen
 
@@ -776,8 +767,8 @@ orders parts, and sets what a part does, over the real game.
 | | |
 |---|---|
 | Name | Every button and text says **Build on screen**, **Build on screen (continue)**, **Stop building**; status "Building (name) on (monitor)". Code, commands, events, the `arrange` state, the fixture and this spec's `#arrange-on-screen` anchor keep the old name: nothing stored or scripted changes |
-| Parts drawer | **Parts** on the bar opens a drawer: the editor's list (`partList.ts`: the same groups, the same folded groups in `starorg:overlay-parts-folded`, the same search), the parts that cannot work now left out as in the editor (party parts outside a relay room, Navigation parts with Navigation off; one foot line each; overlay-designer.md, "Parts that need something"), followed live by the window from the `plugins` and `relay` events. A click adds the part; a drag (6 px) carries it and a drop on the screen puts its middle there. A new part gets its default size (`partSize`) and the first free place from the upper left inside the safe margin that lies over no part **and not over the middle 30 % x 40 % of the screen, the bar or the drawer** (`addPart(.., keepCentre, avoid)`); with no such place, the first free of parts and chrome, then of parts; then the middle. It is selected at once |
-| Inspector | A selected part opens a small plate: **Size** (- and +, 5 % a step), **Comes and goes with** (No effect, Fade, Slide), **Shows** (Always, or one of the page logic's contexts: In a ship, On foot, Ground vehicle, Quantum travel, Mining, Salvage; a rule made in the editor reads "Your own rule (from the editor)" with its words and stays until another choice), for a panel with a party list **Party list** (Own settings for this part; Leave me out, Group by squad, My squad first, My squad only, worded as in the panel editor), **Duplicate**, **Bring forward**, **Send back**, **Remove** |
+| Parts drawer | **Parts** on the bar opens a drawer: the editor's list (`partList.ts`: the same groups, the same folded groups in `starorg:overlay-parts-folded`, the same search), the parts that cannot work now left out as in the editor (Navigation parts with Navigation off; one foot line; overlay-designer.md, "Parts that need something"), followed live by the window from the `plugins` event. A click adds the part; a drag (6 px) carries it and a drop on the screen puts its middle there. A new part gets its default size (`partSize`) and the first free place from the upper left inside the safe margin that lies over no part **and not over the middle 30 % x 40 % of the screen, the bar or the drawer** (`addPart(.., keepCentre, avoid)`); with no such place, the first free of parts and chrome, then of parts; then the middle. It is selected at once |
+| Inspector | A selected part opens a small plate: **Size** (- and +, 5 % a step), **Comes and goes with** (No effect, Fade, Slide), **Shows** (Always, or one of the page logic's contexts: In a ship, On foot, Ground vehicle, Quantum travel, Mining, Salvage; a rule made in the editor reads "Your own rule (from the editor)" with its words and stays until another choice), **Duplicate**, **Bring forward**, **Send back**, **Remove** |
 | Keys | Delete or Backspace removes the selected part, Ctrl+D duplicates it, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, arrows as before. **Esc**, in this order: clears the drawer's search, closes the inspector (unselects), closes the drawer, then ends as before (keeps what was changed). No text field but the search: the inspector is checkboxes, radios, one select |
 | History | One history of 50 steps for everything in the mode: moves, sizes, adds, removes, duplicates, order, inspector changes. Undo and Redo on the bar |
 | Open in editor | On the bar. Nothing changed: ends (`editor`), and the app opens the overlay editor on it and comes to the front. Changed: asks **Save and open** (a save with `open`; the OBS question as for Save), **Open without saving**, **Keep building** |
@@ -792,18 +783,8 @@ orders parts, and sets what a part does, over the real game.
 | The overlay's look, a page's look, follow the maker, CrimeStat, sound, canvas size | Overlay-wide: they change every part at once; the canvas is the monitor's here by design |
 | Rules beyond the six contexts | `RuleBuilder` is a tree of selects and number fields made for the main window's styles; a rule made there is kept and named |
 | Exact X, Y, W, H in pixels | Typing fields; drag, arrows and Size do it here |
-| A panel's own contents (elements, labels, the party list's size and rows) | The panel editor's; the party list's four switches are the part's own (below) |
+| A panel's own contents (elements, labels) | The panel editor's |
 | Share, Add to OBS, Copy for another size, the picture behind | Main window things |
-
-### A part's own party options
-
-`OverlayPart.party?: { hide_me, squads, my_squad_first, my_squad_only }`, four booleans, all four
-written when present; absent: as the panel says. Read by allowlist in `overlayDesigns.ts` and
-`designer/overlay_design.rs` (`fixtures/overlay-design.json` case "a part's own party options"),
-served with the part only when present, and drawn by putting them on every party element of that
-part's panel, stacks included (`partOptions.ts` `withParty`), in the editor, over the game and on the
-design page. It changes how the room is listed, not who may see it: team parts stay out of every OBS
-design page and LAN screen as before.
 
 ### Contract changes
 
@@ -823,21 +804,21 @@ No new command. Narrow changes, `fixtures/game-overlay-arrange.json` with them (
 |---|---|
 | A new part's place: free of parts, the middle and the chrome, inside the canvas, default size; a full page; a drop at a point; a new overlay's canvas | `app/tests/buildonscreen.test.ts` |
 | Duplicate, order, remove and the inspector's edits as one undo step each; the plates' places | `app/tests/buildonscreen.test.ts` |
-| Show presets found again; party options read, written, served and drawn; TS and Rust read the shared case alike | `app/tests/buildonscreen.test.ts`, `overlaydesigns.test.ts` (fixture), `designer::overlay_design_tests` (fixture, `a_parts_own_party_options_reach_the_page`) |
+| Show presets found again; TS and Rust read the shared cases alike | `app/tests/buildonscreen.test.ts`, `overlaydesigns.test.ts` (fixture), `designer::overlay_design_tests` (fixture) |
 | `open` and `editor` through the contract; the end not kept; the main window brought forward | `contract/tests_game_overlay.rs`, `game_overlay/arrange.rs`, `game_overlay/host_tests.rs` (`open_in_editor_brings_the_app_forward_after_the_window_let_go`), `gameoverlayarrange.test.ts` (mock host, label and input rules) |
-| Drawer, adding, inspector on a party list, 1280 x 720, 5120 x 2160, a light look, Esc order, Open in editor | `app/scripts/render-arrange.cjs` |
+| Drawer, adding, inspector, 1280 x 720, 5120 x 2160, a light look, Esc order, Open in editor | `app/scripts/render-arrange.cjs` |
 | New overlay on screen and Open in editor with the real host | `scripts/game-overlay-proof.py arrange-page`, off-screen KWin only |
 
 ## Privacy: where anything goes
 
 | Sink | What | Rule |
 |---|---|---|
-| The overlay window | The design, the values its shown parts read, alert cards, teammates | This PC, IPC only. No port, no file |
-| The overlay window while arranging | The design as saved, your panels and looks, the panel list. Made-up values and teammates only | The same. It hands back a design; the main window saves it |
+| The overlay window | The design, the values its shown parts read, alert cards | This PC, IPC only. No port, no file |
+| The overlay window while arranging | The design as saved, your panels and looks, the panel list. Made-up values only | The same. It hands back a design; the main window saves it |
 | `config.toml` | The settings above | No value from the game |
-| Activity and logs | State changes, errors | Never a value, a teammate, or a message's content |
+| Activity and logs | State changes, errors | Never a value or a message's content |
 | `kwinrulesrc` | Title, layer, place, size | Added and removed only by the player's button; place and size kept up to date while it is there |
-| Relay, bridge, LAN, OBS pages | Nothing | Unchanged; their tests keep passing |
+| Bridge, LAN, OBS pages | Nothing | Unchanged; their tests keep passing |
 
 Identity signals never reach the page, but `nav.*` where the player is: Navigation's parts are drawn here
 and read it only with Navigation's own **Show my position over the game** on
@@ -889,9 +870,8 @@ Between them: this section's tables, `GameOverlayStatus`, the fixture, and
 | The main monitor: the owner's four, the primary not the first; no order; a compositor that is silent or talks nonsense | `main_monitor` unit tests |
 | `retry`: 2 s, 10 s, stop, and counting again after 10 minutes; `settle`: longer each time | the same |
 | Settings: defaults, bad values, round trip | `starorg-core` config tests |
-| Team parts in the window's config; `teammates_are_in_no_design` and the LAN test unchanged | `designer::overlay_design` |
 | Sound never in a message; CrimeStat by the window's switch | `game_overlay` feed tests |
-| The window may call its two commands and no other (three more only while arranging); the main window keeps all | beside `the_display_may_call_only_its_listed_commands` |
+| The window may call its one command and no other (three more only while arranging); the main window keeps all | beside `the_display_may_call_only_its_listed_commands` |
 | `--overlay`: the three words, anything else, with a link | `deeplink_tests.rs` |
 | Fixture read by the page; nothing drawn after `gone` | `app/tests/gameoverlaypage.test.ts` |
 | The page's size budget, and that it has no sound code | `app/tests` |

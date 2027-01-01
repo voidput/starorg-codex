@@ -28,20 +28,10 @@ export const GAMELOG_LAN = "Read from the game's own log file on this PC. LAN vi
 export const gamelogNote = (lanOn: boolean): string => (lanOn ? GAMELOG_LAN : GAMELOG_LOCAL);
 
 /**
- * The Live telemetry page's privacy note: where the live data goes. `relay`: `sharingNote`
- * (lib/relay.ts; `local` in a build without the relay); `lanOn`: LAN view listens
+ * The Live telemetry page's privacy note: where the live data goes. `lanOn`: LAN view listens
  * (`lanSharing`, lib/lanView.ts). Never says "nothing leaves" of data that does.
  */
-export function liveNote(relay: 'local' | 'sharing' | 'nothing_chosen', relayHost: string | null, lanOn: boolean): string {
-  const lan = 'LAN view is on: paired devices on your network can view the live data';
-  if (relay === 'sharing') {
-    const head = `Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to ${relayHost || 'your relay'}`;
-    return lanOn ? `${head}. ${lan}. Nothing else leaves this PC.` : `${head}, and nothing else leaves this PC.`;
-  }
-  if (relay === 'nothing_chosen') {
-    const head = 'Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet';
-    return lanOn ? `${head}. ${lan}, and nothing else leaves this PC.` : `${head}, so nothing leaves this PC.`;
-  }
+export function liveNote(lanOn: boolean): string {
   return lanOn ? TELEMETRY_LAN : TELEMETRY_LOCAL;
 }
 

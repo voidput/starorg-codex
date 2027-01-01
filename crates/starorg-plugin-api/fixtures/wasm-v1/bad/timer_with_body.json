@@ -1,0 +1,11 @@
+{
+  "expect": "a body for an event that carries none",
+  "head": {
+    "v": 1,
+    "t": "timer",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "slot": 1
+  },
+  "body": "x"
+}

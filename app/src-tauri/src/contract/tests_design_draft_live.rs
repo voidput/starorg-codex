@@ -376,7 +376,6 @@ fn dead(w: &Window) -> bool {
     let press = json!({"req": {"action": "v_lights", "hold_ms": null, "confirmed": true}});
     let all = [
         of("telemetry_trigger", press),
-        of("relay_need_help", json!({"req": {}})),
         of("open_lab", json!({"req": {}})),
     ];
     assert!(all.iter().all(|x| *x == all[0]), "{}: {all:?}", w.label());

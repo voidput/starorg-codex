@@ -20,10 +20,6 @@ use crate::contract::plugins::*;
 use crate::contract::real::{DialogSlot, Dialogs, FileFilter};
 use crate::contract::types::ErrorCode;
 
-#[cfg(feature = "relay-plugin")]
-#[path = "relay/slot_tests.rs"]
-mod relay_slot;
-
 #[cfg(not(feature = "store"))]
 #[path = "private_tests.rs"]
 mod private_tests;

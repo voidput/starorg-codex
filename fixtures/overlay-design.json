@@ -107,19 +107,14 @@
       ] }] }
     },
     {
-      "name": "a part's own party options: all four kept, a key that is not a boolean takes its default, none on the alerts, anything but an object left out",
-      "input": { "kind": "overlay", "name": "Party", "w": 1920, "h": 1080, "look": "hud", "pages": [{ "id": "p", "name": "P", "parts": [
-        { "id": "all", "panel": "builtin-party", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "party": { "hide_me": true, "squads": true, "my_squad_first": false, "my_squad_only": true, "extra": 1 } },
-        { "id": "some", "panel": "builtin-party", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "party": { "squads": false, "hide_me": "yes" } },
-        { "id": "list", "panel": "builtin-party", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "party": [true] },
-        { "id": "cards", "alerts": true, "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "party": { "hide_me": true } }
-      ] }] },
-      "read": { "id": "overlay-1", "name": "Party", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
-        { "id": "all", "panel": "builtin-party", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "party": { "hide_me": true, "squads": true, "my_squad_first": false, "my_squad_only": true } },
-        { "id": "some", "panel": "builtin-party", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "party": { "hide_me": false, "squads": false, "my_squad_first": true, "my_squad_only": false } },
-        { "id": "list", "panel": "builtin-party", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade" },
-        { "id": "cards", "alerts": true, "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade" }
-      ] }] }
+      "name": "a part that holds a panel that left the app goes, and the others stay where they are",
+      "input": { "kind": "overlay", "name": "Gone", "w": 1920, "h": 1080, "look": "hud", "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "one", "panel": "builtin-party", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "party": { "hide_me": true } },
+        { "id": "two", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "party": { "hide_me": true } }
+      ] }, { "id": "q", "name": "Q", "parts": [{ "id": "one", "panel": "builtin-fleet", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2 }] }] },
+      "read": { "id": "overlay-1", "name": "Gone", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "two", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade" }
+      ] }, { "id": "q", "name": "Q", "parts": [] }] }
     }
   ],
   "not_a_design": [null, 1, "overlay", [], {}, { "kind": "design" }, { "kind": ["overlay"] }],

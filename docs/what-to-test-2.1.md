@@ -1,7 +1,7 @@
 ---
 title: What to test in the 2.1 test build
 tags: [docs]
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # What to test in the 2.1 test build
@@ -9,7 +9,7 @@ updated: 2026-12-27
 For the owner and the players who test StarOrg Codex 2.1 before it is released. Each block below is
 one thing to check: how to set it up, what to do, what you should see, and what counts as a
 failure. You do not need to do them all in one go, and you do not need to know how the app is
-built. Skip a block you cannot do (no second player, no OBS) and say so in your report.
+built. Skip a block you cannot do (no game, no OBS) and say so in your report.
 
 On Windows, use the two Windows lists instead of repeating their steps here:
 [Windows test checklist](windows-test-checklist.md) for install, apply and the game text, and
@@ -35,8 +35,6 @@ This list is about what is new or fixed in 2.1 since the 2.0 release.
 - **Live telemetry.** The blocks over the game need Live telemetry on and connected: the Live
   telemetry page (top bar **Live**) shows **Connected**. How to set it up: the
   [user guide](user-guide.md#live-telemetry).
-- **A second player.** The team blocks (C) need a second person in the same relay room, with
-  their own StarOrg Codex. Their install can be the released 2.1 or this test build.
 - **Back up first.** Settings and text changes are kept in the app's folders and survive a
   restart. Nothing in this list deletes them, but the Settings backup block writes your game
   settings on purpose.
@@ -48,14 +46,13 @@ without the game. Nobody has yet seen these working in a real install with Star 
 matter most. Start with them if you have little time:
 
 1. Navigation over the game after `/showlocation` (A1, B1 to B5), and the new **Light at a place** part (B6).
-2. Team parts drawing nothing when you are alone, and showing with a second player (A2, C1 to C3).
-3. The **Jump ready** line and the warning line naming each alert, in a real quantum jump (A6).
-4. The **Timers** part over the game and a timer alert with Notifications off (D2, D3).
-5. Settings backup: copies at game start and exit, and putting a copy back (E3).
-6. The five new item text switches, read in game (G1).
-7. The window going black on KDE Wayland with an NVIDIA card (A3): only time will tell.
-8. Dumper's Repo upload and stopping it halfway (E2), What changed this patch after a real game
-   patch (F1), private patch repos against GitHub (H1, H2): owner first.
+2. The **Jump ready** line and the warning line naming each alert, in a real quantum jump (A5).
+3. The **Timers** part over the game and a timer alert with Notifications off (C2, C3).
+4. Settings backup: copies at game start and exit, and putting a copy back (D3).
+5. The five new item text switches, read in game (F1).
+6. The window going black on KDE Wayland with an NVIDIA card (A2): only time will tell.
+7. Dumper's Repo upload and stopping it halfway (D2), What changed this patch after a real game
+   patch (E1), private patch repos against GitHub (G1, G2): owner first.
 
 ## A. Fixes for what testers reported
 
@@ -80,21 +77,7 @@ right shows you and the place.
 **Fail if:** a part says **Position is hidden**, or nothing appears although a place is picked and
 you typed `/showlocation`. This was the original bug.
 
-### A2. The PARTY box said "Not connected to your team" when alone
-
-*Needs: the game running, Live telemetry on. No second player.*
-
-**Setup:** an overlay over the game that has a **Party** part (add it with **Build on screen** →
-**Parts**, search **Party**). **See my team** is off, or on in a room where you are alone.
-
-1. Play for a minute with the overlay showing.
-
-**Expect:** nothing at all where the Party part is: no box, no title, no words.
-
-**Fail if:** a box over the game says **Not connected to your team**, **No teammates yet** or
-**Connecting to your room**. That was the original bug.
-
-### A3. Black or grey window on KDE Wayland with NVIDIA
+### A2. Black or grey window on KDE Wayland with NVIDIA
 
 *Needs: nothing. Only on KDE Plasma (Wayland) with an NVIDIA card.*
 
@@ -111,7 +94,7 @@ you typed `/showlocation`. This was the original bug.
 and what you had just done. This one went wrong "now and then", so a clean hour is worth reporting
 too.
 
-### A4. The status in the page header was cut off
+### A3. The status in the page header was cut off
 
 *Needs: nothing.*
 
@@ -127,7 +110,7 @@ be read.
 
 **Fail if:** words run off the left edge of the window or are hidden under the page title.
 
-### A5. The settings list scrolled away with the settings
+### A4. The settings list scrolled away with the settings
 
 *Needs: nothing.*
 
@@ -142,7 +125,7 @@ own when you scroll it.
 
 **Fail if:** the list on the left moves away with the settings, or cannot be scrolled to its end.
 
-### A6. Jump panel: "Jump ready", and a warning line that names the alert
+### A5. Jump panel: "Jump ready", and a warning line that names the alert
 
 *Needs: the game running, Live telemetry on, a ship with a quantum drive.*
 
@@ -274,73 +257,9 @@ pick the other place. Without a place picked it draws nothing over the game.
 **Fail if:** the times are clearly wrong compared with what you see at the place, or the part
 shows on a stream overlay (it must never go to a stream).
 
-## C. Team parts
+## C. Timers
 
-### C1. Alone, or not in a room: nothing over the game or on a stream
-
-*Needs: the game running, Live telemetry on. No second player.*
-
-**Setup:** an overlay over the game with **Party**, **Fleet list** and **Called target** parts. If
-you stream with OBS, also a stream overlay with a team part and **Show teammates on stream (off by
-default)** ticked.
-
-1. With **See my team** off (Live telemetry page → **Relay settings**), look at the game and at
-   the stream preview in OBS.
-2. Turn **See my team** on and join your room alone. Look again.
-
-**Expect:** both times, no team part is drawn over the game or on the stream.
-
-**Fail if:** any box or text of a team part appears.
-
-**Note:** a **Need help** part keeps its key, so it shows even when you are alone. That is meant.
-
-### C2. With a second player, the parts show
-
-*Needs: the game running, Live telemetry on, a second player in the same relay room.*
-
-**Setup:** as in C1, you in the room with **See my team** on. The second player joins the room
-and presses **Start sharing**.
-
-1. Wait for the second player to join.
-2. Then ask them to press **Stop sharing** and leave the room.
-
-**Expect:** within a few seconds of their joining, the Party part over the game lists them, and
-the Fleet list shows their ship if they are in one. When they leave, the parts vanish again.
-
-**Fail if:** the parts stay empty with a teammate in the room, or stay on screen with an empty
-box after they left.
-
-### C3. A player who only watches sees the team
-
-*Needs: the game running, Live telemetry on, a second player.*
-
-**Setup:** you press **Start sharing** in the room. The second player turns **See my team** on but
-does **not** press **Start sharing**.
-
-1. Ask the second player to look at their own Party part over the game.
-
-**Expect:** their Party part shows you, although they share nothing.
-
-**Fail if:** their parts draw nothing, or say **Not connected to your team**.
-
-### C4. The editor and Build on screen always show sample teammates
-
-*Needs: nothing.*
-
-**Setup:** alone, no room.
-
-1. Open top bar **Overlays & screens** → **Designer** and open a panel or overlay that has a
-   **Party** part.
-2. Over the game (or on the desktop), press **Build on screen** on that overlay.
-
-**Expect:** in both, the Party part shows made-up teammates, so you can place and size it.
-
-**Fail if:** the part is empty or missing in the editor or while building, so you cannot see
-where it goes.
-
-## D. Timers
-
-### D1. The Timers page
+### C1. The Timers page
 
 *Needs: nothing for the page; the game helps to line up the hangar.*
 
@@ -360,11 +279,11 @@ After the restart they are still running with the right time left.
 **Fail if:** the hangar card disagrees with the game after you lined it up, or a countdown resets
 or disappears after the restart.
 
-### D2. The Timers part on a cockpit and over the game
+### C2. The Timers part on a cockpit and over the game
 
 *Needs: the game running for the over-the-game step; Live telemetry on.*
 
-**Setup:** a countdown running from D1.
+**Setup:** a countdown running from C1.
 
 1. Over the game: **Build on screen** → **Parts**, search **Timers**, add **Hangars and timers**,
    press **Save**.
@@ -378,7 +297,7 @@ the time left counting down ("Open, closes in 41:07", "25:12 left"). Your own co
 **Fail if:** the part is empty while timers run, shows a different time from the Timers page, or
 shows the name you typed for your own countdown.
 
-### D3. A timer alert sounds with Notifications off
+### C3. A timer alert sounds with Notifications off
 
 *Needs: nothing. Speakers on.*
 
@@ -395,9 +314,9 @@ shows the name you typed for your own countdown.
 **Edge check:** turn on **Mute** (in the alert sounds settings, next to the volume). Now nothing
 plays: Mute silences everything, the Notifications choice does not. Turn it off again.
 
-## E. Plugins
+## D. Plugins
 
-### E1. The two plugin groups
+### D1. The two plugin groups
 
 *Needs: nothing.*
 
@@ -405,13 +324,13 @@ plays: Mute silences everything, the Notifications choice does not. Turn it off 
 
 1. Read the list.
 
-**Expect:** two groups. **StarOrg**, with Live telemetry, Telemetry bridge, Telemetry relay,
+**Expect:** two groups. **StarOrg**, with Live telemetry, Telemetry bridge,
 Local MCP server, Joystick slots, Navigation, Settings backup and Developer tools. **Other services
 and makers**, with Dumper's Repo and Virpil LEDs. Each group says how many of its plugins are on.
 
 **Fail if:** a plugin is in the wrong group, listed twice, or missing.
 
-### E2. Dumper's Repo as a plugin
+### D2. Dumper's Repo as a plugin
 
 *Needs: the owner's Dumper's Repo sync key (`tp_…`). Owner only.*
 
@@ -431,7 +350,7 @@ off.**, with no error left on the card.
 **Edge check:** with the plugin off, the Blueprints page shows no Dumper's Repo controls, only a
 way back to the plugin.
 
-### E3. Settings backup
+### D3. Settings backup
 
 *Needs: the game started and closed once. Live telemetry on for the automatic copies.*
 
@@ -464,7 +383,7 @@ out, with a note to close the game), or the keybind does not change.
   and characters show here while it is on. Copies you already have are kept.", with a way to turn
   it on, and no buttons that do nothing. Turned on again, the old copies are still there.
 
-### E4. The choice "Stop guiding when this close"
+### D4. The choice "Stop guiding when this close"
 
 *Needs: nothing.*
 
@@ -479,9 +398,9 @@ last is still set after the restart. The plugin's other switches did not change.
 
 **Fail if:** a value does not stick, or picking one turns other Navigation switches on or off.
 
-## F. Home
+## E. Home
 
-### F1. "What changed this patch"
+### E1. "What changed this patch"
 
 *Needs: a channel whose game data has been read for two builds. The owner after a game patch.*
 
@@ -506,9 +425,9 @@ a change does not match the game, or a price figure has an empty gap before it.
 
 **Edge check:** press **Hide until the next build**, restart: the card stays hidden.
 
-## G. Item text
+## F. Item text
 
-### G1. Five new switches
+### F1. Five new switches
 
 *Needs: the game closed to apply, then the game running to read.*
 
@@ -533,9 +452,9 @@ says, or any text shows raw codes like `@item_…`.
 
 **Edge check:** turn one switch off, apply again: its line is gone, the others stay.
 
-## H. Private patch repositories
+## G. Private patch repositories
 
-### H1. Add, test and remove a private repository
+### G1. Add, test and remove a private repository
 
 *Needs: a GitHub account with a private repository of patches. Owner only.*
 
@@ -555,7 +474,7 @@ is read as a public one. After step 4 it is gone from the list.
 **Fail if:** the token is shown anywhere after saving, Test passes for a repository the token does
 not cover, or Remove leaves the repository or its token behind.
 
-### H2. A classic or wrong token
+### G2. A classic or wrong token
 
 *Needs: nothing for the first check. A GitHub token you can delete for the second (owner).*
 
@@ -572,9 +491,9 @@ token field.
 **Fail if:** a classic token is accepted, or a wrong token gives no clear message or shows the
 token text in the message.
 
-## I. Sidebar
+## H. Sidebar
 
-### I1. Resize, cog and collapse
+### H1. Resize, cog and collapse
 
 *Needs: nothing.*
 
@@ -593,9 +512,9 @@ icons; expanding brings back the width you set.
 **Fail if:** the width resets after a restart, the page text stays selected or the cursor stays a
 resize arrow after a drag, or the cog does not open Settings.
 
-## J. Upgrade safety (only with old `starorg-strings` folders)
+## I. Upgrade safety (only with old `starorg-strings` folders)
 
-### J1. The stop at start for settings that were never moved
+### I1. The stop at start for settings that were never moved
 
 *Needs: only if you used version 0.2 (StarOrg Strings) and never started a version from 0.3 to
 2.0 since. Do not set this up by hand unless you know how.*
@@ -612,11 +531,11 @@ settings. The old folders are never read, moved or deleted.
 
 **Fail if:** the app starts with empty settings without asking, or the old folders are changed.
 
-## K. Developer items (owner only)
+## J. Developer items (owner only)
 
-### K1. Ship deck map trial, `patches check --strings`, Diff
+### J1. Ship deck map trial, `patches check --strings`, Diff
 
-*Needs: the game closed for K1's first step; Developer tools on for the last.*
+*Needs: the game closed for J1's first step; Developer tools on for the last.*
 
 1. `dev deckmap`: run it on a Carrack and a Constellation as listed in the spec's "Owner run"
    ([ship deck map](plans/specs/ship-deck-map.md)), note the time and peak memory, open the SVGs.
@@ -634,7 +553,7 @@ change once such a file exists.
 
 - The game overlay on Windows has its own list: [Windows overlay test checklist](windows-overlay-test-checklist.md).
   Install and apply on Windows: [Windows test checklist](windows-test-checklist.md).
-- Your position never goes to a stream or the relay. The Navigation parts and **Light at a place**
+- Your position never goes to a stream. The Navigation parts and **Light at a place**
   draw nothing on a stream overlay by design.
 - Timer alerts have no recorded voice lines yet: a spoken callout uses the computer's own voice.
 - The hangar times come from built-in values; a server restart can shift them. Use **Just opened**

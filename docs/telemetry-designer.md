@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -39,7 +39,7 @@ file that cannot be read is named in the Designer; the first save keeps it besid
 The Panels tab lists your panels, those of your content packs and the built-in ones, each drawn small,
 in groups that fold, with a search, an order and filters ([Finding a panel](#finding-a-panel)). It
 starts by where they come from: yours first, then each pack's, then the built-in ones by what they are
-for (on foot, flight, ship systems, combat, quantum, missions, controls, status, team). Built-in panels are read-only: open one to
+for (on foot, flight, ship systems, combat, quantum, missions, controls, status). Built-in panels are read-only: open one to
 look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
 deleted (a toast offers **Undo**).
 
@@ -75,8 +75,8 @@ own group; your copy of one from Dashboard rows or New instruments goes where it
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 48 kinds in eight groups, each with a
-  drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  with its type and the value it reads now. *Elements*: the 43 kinds in seven groups, each with a
+  drawn sample: values, instruments, navigation, controls, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
@@ -240,12 +240,12 @@ allow this PC's cockpit, or paired devices, in Settings > Add-ons > Plugins > Na
 the parts out and never gets the values.
 
 **App switch** turns one part of the app on or off, and says which it is: Live telemetry, alert sounds,
-the game overlay, the stream overlay, relay sharing, page follow, and the plugins Telemetry bridge,
+the game overlay, the stream overlay, page follow, and the plugins Telemetry bridge,
 Joystick slots, Navigation, Trade log, Settings backup and Dumper's Repo. Nothing goes to the game.
 - Its name and its state come from the app. A press shows as on its way until the app has answered; if
   it was refused the key goes back to what holds and says why.
 - Turning off is direct. Turning on always asks in the app's main window first for whatever sends or serves
-  your data: relay sharing, the stream overlay, Telemetry bridge and Dumper's Repo. Another plugin asks too, unless it
+  your data: the stream overlay, Telemetry bridge and Dumper's Repo. Another plugin asks too, unless it
   already ran since you started the app.
 - On is your choice, not a promise that it works. *On, waiting*, *On, not connected* and *On, failed* have an outline
   in place of the full light; you can still turn it off. The app says what is wrong.
@@ -267,30 +267,6 @@ one that cannot know what it would press without data is
 hatched and says so. A key that does one thing whatever the state is stays a normal key with a small
 "State unknown". The word on it always says the state too. A key whose label
 is not what it presses says the real action under it.
-
-### Team
-
-Five parts show the room of your relay. They need the relay plugin, which is **not part of this
-version** ([user guide](user-guide.md#share-with-a-relay)): you can place them, a design keeps them, and
-they say so instead of showing anything. In 2.0 to 2.2 they show the room while **See my team** is on. They read no signal of the game, so they need none.
-
-- **Party**: the members. **Size**: *Full* (two lines a member, bars and numbers), *Compact* (one line)
-  or *Strip* (a small tile a member, for a corner). Under **Squads**: **Group by squad** (on) puts the
-  rows under a heading a squad when the room has squads; **My squad first** (on) puts yours at the top
-  and, when rows run short, folds the others to one line each, who is down still listed; **My squad
-  only** (off) lists your squad alone. A strip has no headings: its tiles go by squad, each with a
-  tick in the squad type's colour.
-- **My squad**: your squad's name and type, who it reports to, its lead, members up and down.
-- **Fleet list**: the members in a ship, the worst hull first.
-- **Called target**: the target your room called.
-- **Need help**: the calls for help, and your own key on a screen that takes presses.
-
-**At most** limits how many are drawn (12 at the most); what does not fit is counted as "+3 more". **Draw
-nothing while there is nothing to show** hides an empty part. They follow the look like every other part. A
-state always has a sign and a word, never a colour alone, and a value always has its number.
-
-A paired phone or tablet never gets them. On a stream overlay they are left out until the source's
-**Show teammates on stream** is on. While you design, they draw a made-up team.
 
 ## Looks
 
@@ -440,12 +416,12 @@ Best first:
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
 - **Everywhere**: one cockpit for all you do. Its main page follows you: flying, a turret, on foot, a ground
-  vehicle, mining or salvage, a passenger seat. Each has its own pages under it, and Missions, Stats, Team,
+  vehicle, mining or salvage, a passenger seat. Each has its own pages under it, and Missions, Stats,
   Timers and Session are one press away from every page; one you open stays until you go **Back**. On the
   Pilot and Turret pages the indicators are buttons: tap Gear, Lights, Flight or ESP to switch it, tap Shields or
   Weapons for on and hold for off, tap Mode for SCM and hold for NAV. No other ready-made screen has
   indicators that press. The game does not tell a passenger from a crew station: both show the Passenger
-  page. A mining or salvage turret shows the tool's keys. It has 24 pages, the most a screen design holds: to add one to your copy, remove one first.
+  page. A mining or salvage turret shows the tool's keys. It has 23 pages; a screen design holds 24 at most, so your copy has room for one more.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.
 - **Navigation**: the way to a place on a planet and what is around you. Needs the plugin and its switch.
 - **Landing**: height over the ground, vertical speed, gear and speed.
@@ -480,7 +456,7 @@ whose previews show it.
 - **On all displays** is the one everybody gets, paired devices too. **On display 1** (2, 3...) can have the same, its own
   or none.
 - The ready-made one, *Header row: app switches*, has telemetry, alert sounds, game overlay, page follow and the
-  time. With the relay installed, add its switch in a header of your own. Any panel that may be one row high can be a header: make your own, or duplicate that one.
+  time. Any panel that may be one row high can be a header: make your own, or duplicate that one.
 - On a narrow screen the parts listed last are left out, so every key stays large enough for a finger. A window with
   *Place and destination* off leaves out the place, if you added it.
 - A phone or tablet leaves out app switches and the place, and shows the rest. With nothing left, or only a clock
@@ -543,8 +519,7 @@ which keeps the version before it.
   panels (**Use as overlay**) and overlay designs (the **Overlays** tab), not cockpit designs
   ([stream overlay](telemetry-overlay.md#overlay-designs-a-whole-overlay-as-one-source)).
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
-- Panels draw only the signals the game sends: no radar, no contacts, no targets. The team parts
-  are the one exception: they show what your relay's room shares.
+- Panels draw only the signals the game sends: no radar, no contacts, no targets.
 - **The server you are on** (the panel **Server info**, and the values **Server region**, **Server shard number**, **Server
   region and shard**, **Server shard**, **Server region code**, **Full shard id**, **Game channel**, **Time on this server** and
   **Login queue estimate**) shows on your own screens on this PC only: the app's windows and the overlay over the

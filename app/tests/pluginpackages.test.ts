@@ -12,7 +12,7 @@ const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen
 const rust = readFileSync(new URL('../../crates/starorg-plugin-host/src/sandbox/package_state.rs', import.meta.url), 'utf8');
 const base = { list: samples.plugins_list_packages, review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data, keys: samples.private_keys };
 const mock = (scenario: string) =>
-  createPluginsMock(pluginsMockFor('private', samples.plugins_list), undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages: privateScenario(structuredClone(base), samples.plugin_review_private, scenario, samples.plugin_review_new_maker) }).handlers;
+  createPluginsMock(pluginsMockFor('private', samples.plugins_list), undefined, { telemetryRuns: false, packages: privateScenario(structuredClone(base), samples.plugin_review_private, scenario, samples.plugin_review_new_maker) }).handlers;
 const ONE = 'tools.starorg.private1';
 const size = (n: number) => `${n} bytes`;
 
@@ -108,9 +108,9 @@ test('a new maker comes on the list with their first plugin', () => {
 });
 
 test('the search finds plugins from a file only where there are some', () => {
-  for (const q of ['install a plugin from a file', 'starorg extension', 'trust']) assert.ok(searchSettings(q, false, false, false, true).hits.some((e) => e.id === 'private-plugins'), q);
-  assert.ok(!searchSettings('private plugin', true, true, true).hits.some((e) => e.id === 'private-plugins'));
-  assert.ok(searchSettings('signing key', false, false, false, true).hits.some((e) => e.id === 'private-plugins'));
+  for (const q of ['install a plugin from a file', 'starorg extension', 'trust']) assert.ok(searchSettings(q, false, false, true).hits.some((e) => e.id === 'private-plugins'), q);
+  assert.ok(!searchSettings('private plugin', true, true).hits.some((e) => e.id === 'private-plugins'));
+  assert.ok(searchSettings('signing key', false, false, true).hits.some((e) => e.id === 'private-plugins'));
 });
 
 test('the mock: install, uninstall, remove a key, repair', () => {

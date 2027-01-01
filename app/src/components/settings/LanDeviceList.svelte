@@ -25,7 +25,6 @@
   import { Input } from '@/components/ui/input';
   import type { LanDevice } from '@/lib/contract/lan';
   import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
-  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { deviceLine, deviceState } from '@/lib/lanView';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -141,7 +140,7 @@
                 <option value="">The device chooses</option>
                 {#if d.screen && !known(d.screen)}<option value={d.screen}>{designer.loaded ? 'A screen that is not there any more' : 'Reading your screens…'}</option>{/if}
                 {#if designer.designs.length}<optgroup label="Yours">{#each designer.designs as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</optgroup>{/if}
-                <optgroup label="Ready-made">{#each readyDesigns(d.screen) as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
+                <optgroup label="Ready-made">{#each BUILTIN_DESIGNS as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
               </select>
               {#if d.screen}<Button size="sm" variant="outline" onclick={() => void lan.deviceScreen(d.id, d.screen)} aria-label="Open the cockpit screen on {d.name} now">Open it now</Button>{/if}
             </div>

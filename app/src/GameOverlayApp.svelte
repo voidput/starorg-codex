@@ -2,25 +2,20 @@
   /**
    * The game overlay page's root (docs/plans/specs/game-overlay.md): the parts the app says show, at
    * the places it worked out, over the running game. View only and silent: buttons are state lamps,
-   * Need help has no key, and there is no sound code here. This window is on the player's own
-   * screen, so the team parts draw the teammates (`relay_team`, only while such a part is on the
-   * design; made-up ones in a Preview).
+   * and there is no sound code here.
    *
-   * It draws on a message, when a card runs out, when the app goes quiet, and once a second while a
-   * team part is on. Nothing else runs: it costs the game a frame only when something changed.
+   * It draws on a message, when a card runs out and when the app goes quiet. Nothing else runs: it costs the game a frame only when something changed.
    *
    * Arrange on screen (`arrange`): the overlay gives way to ArrangeLayer.svelte, loaded only then. Its
-   * own layer is not drawn at all meanwhile and holds no team feed (`showsLive`).
+   * own layer is not drawn at all meanwhile (`showsLive`).
    */
   import { onDestroy } from 'svelte';
   import DesignOverlayView from '@/components/designer/DesignOverlayView.svelte';
-  import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, showsLive } from '@/lib/designer/gameOverlayPage';
+  import { EMPTY_GAME_OVERLAY, gameOverlayPage, nextLook, placedParts, showsLive } from '@/lib/designer/gameOverlayPage';
   import { QUIET_MS } from '@/lib/designer/streamValues';
-  import { SAMPLE_TEAM, type TeamFeed } from '@/lib/designer/team';
   import { getTransport } from '@/lib/contract/client';
   import { gameOverlayApi } from '@/lib/contract/gameOverlay';
   import { addCard, liveCards, type Card } from '@/lib/overlay/cards';
-  import { team } from '@/lib/stores/team.svelte';
 
   let view = $state.raw(EMPTY_GAME_OVERLAY);
   let cards = $state.raw<readonly Card[]>([]);
@@ -59,12 +54,7 @@
     clearTimeout(timer);
   });
 
-  const teamed = $derived(holdsTeam(view));
   const madeUp = $derived(view.link === 'sample');
-  $effect(() => {
-    if (teamed) return team.hold();
-  });
-  const made: TeamFeed = { state: 'ok', team: SAMPLE_TEAM, at: 0 };
 
   // Loaded only to arrange. When it does not load there is no beat, and the host ends it by itself.
   const arranging = $derived(!!view.arrange);
@@ -86,8 +76,6 @@
     stale={now - view.at > QUIET_MS}
     still={still || !live}
     k={view.place?.k ?? 1}
-    team={madeUp ? made : team.feed}
-    teamNow={madeUp ? 0 : team.now}
     game={madeUp ? 'made_up' : 'live'}
   />
 </div>
@@ -105,12 +93,11 @@
     display: none;
   }
   /* What moves for as long as a state lasts costs a frame of the game each time, so it stands still
-     here: the stripes of a key on its way, a new call's blinking edge, and a danger banner's
+     here: the stripes of a key on its way and a danger banner's
      three-beat swell (finite now, but nothing over the game moves on its own).
      gameoverlaypage.test.ts knows every endless animation of the panels. */
   :global(.cp-banner::before),
-  :global(.cp-key .ab-btn::after),
-  :global(.cp-tm::after) {
+  :global(.cp-key .ab-btn::after) {
     animation: none !important;
   }
 </style>

@@ -319,16 +319,10 @@ fn screen_is_refused_for_a_third_party_and_not_available_to_a_first_party() {
 #[test]
 fn sandbox_keys_are_for_first_party_built_ins_only() {
     let log = Log::default();
-    let keys: [(&str, &str); 7] = [
+    let keys: [(&str, &str); 4] = [
         ("signal_sources", "signal_sources = [\"game\", \"replay\"]"),
-        (
-            "shared",
-            "shared = [\"frame\", \"signals\", \"session\", \"help\"]",
-        ),
-        ("user_origin", "user_origin = [\"ws\", \"auth\"]"),
         ("sign_in", "sign_in = true"),
-        ("secrets", "secrets = [\"token\", \"door\"]"),
-        ("team", "team = true"),
+        ("secrets", "secrets = [\"token\"]"),
         ("log", "log = \"events\""),
     ];
     let with = |short: &str, party: Option<&str>, line: &str| {
@@ -371,7 +365,7 @@ fn sandbox_keys_are_for_first_party_built_ins_only() {
             );
         }
     }
-    // All seven at once on a loaded plugin: one error each, in manifest order.
+    // All four at once on a loaded plugin: one error each, in manifest order.
     let all: Vec<&str> = keys.iter().map(|(_, l)| *l).collect();
     let mut r = Registry::new();
     r.register(
@@ -389,19 +383,19 @@ fn sandbox_keys_are_for_first_party_built_ins_only() {
     assert_eq!(e, want);
     assert_eq!(
         e[1].to_string(),
-        "com.example.all: capabilities.shared is for StarOrg's own built-in plugins only"
+        "com.example.all: capabilities.sign_in is for StarOrg's own built-in plugins only"
     );
 }
 
 /// What a loaded plugin may still say: `signal_sources = ["game"]` is the default written out,
-/// and `false` is the same as leaving `sign_in` and `team` out (as `screen = false`).
+/// and `false` is the same as leaving `sign_in` out (as `screen = false`).
 #[test]
 fn sandbox_keys_at_their_default_are_not_a_grant() {
     let log = Log::default();
     let text = Scripted::plain("quiet", &[], false, &log)
         .manifest()
         .to_string()
-        + "[capabilities]\nsignal_sources = [\"game\"]\nsign_in = false\nteam = false\n";
+        + "[capabilities]\nsignal_sources = [\"game\"]\nsign_in = false\n";
     let mut r = Registry::new();
     r.register(Scripted::new(text, &log), PluginOrigin::Loaded);
     assert!(r.seal().is_ok());
@@ -444,8 +438,8 @@ fn a_private_slot_reads_as_third_party() {
     assert_eq!(PluginOrigin::PrivateSlot.tier(), "Private");
     for (id, caps) in [
         ("tools.starorg.private1", "log = \"raw\""),
-        ("tools.starorg.private1", "team = true"),
-        ("tools.starorg.private1", "user_origin = [\"ws\"]"),
+        ("tools.starorg.private1", "actions = true"),
+        ("tools.starorg.private1", "signals = [\"ship.*\"]"),
         ("tools.starorg.other", "storage = \"1MiB\""),
         ("com.example.other", "storage = \"1MiB\""),
     ] {

@@ -6,7 +6,7 @@
  * elements and every shape's arrangement included:
  *
  * - a value counts 1 for the subject of its signal (numbered ones, as gun 1 to 8, count together);
- * - a kind with a source of its own (the body, the party, a wheel, the planet radar, ...) counts 2;
+ * - a kind with a source of its own (the body, a wheel, the planet radar, ...) counts 2;
  * - a key counts 1 for the subject of its action, or a half for Controls when the action has none:
  *   nearly every panel may carry a gear or a mode key;
  * - alerts count 3 at most together, and for Status when they are of three subjects or more;
@@ -25,7 +25,7 @@ import { PANEL_GROUPS } from './builtins/index.ts';
 import { panelOffers } from './overlayEdit.ts';
 import type { PackItem } from './packItems.ts';
 import type { Listed } from './partList.ts';
-import { TEAM_KINDS, actionsOf, pressesOf, signalsOf, walk, type Element, type Panel } from './panel.ts';
+import { actionsOf, pressesOf, signalsOf, walk, type Element, type Panel } from './panel.ts';
 import { ruleSignals } from './rules.ts';
 import { SHAPES } from './shapes.ts';
 
@@ -76,7 +76,6 @@ export function signalTopic(id: string): TopicId | null {
 
 /** Kinds with a source of their own: what they read is not looked at. */
 const KIND_TOPICS: Readonly<Partial<Record<Element['kind'], TopicId>>> = {
-  ...Object.fromEntries(TEAM_KINDS.map((k) => [k, 'team'])),
   body: 'foot',
   emotes: 'foot',
   guns: 'combat',

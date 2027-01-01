@@ -4,7 +4,7 @@
 //! `[game_overlay]`. Mirrored in `app/src/lib/contract/gameOverlay.ts`.
 //!
 //! Off by default. Its transport is Tauri's own (no port, no server), and its window may call
-//! [`game_overlay_ready`] and `relay_team` only (`game-overlay-commands.json`), and three more
+//! [`game_overlay_ready`] only (`game-overlay-commands.json`), and three more
 //! while the player arranges it on screen (`game_overlay_arrange_*`), which only the main window
 //! starts.
 

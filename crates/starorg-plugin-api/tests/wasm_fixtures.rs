@@ -1,8 +1,8 @@
 //! Golden fixtures of the sandboxed plugin interface (spec `plugin-sandbox.md` section 4, task
 //! S3), in `fixtures/wasm-v1/`:
 //!
-//! - `events/<t>[.<case>].json`: an event head; `events/<t>.body` the body of `ws_text`,
-//!   `http`, `frame`, `log_lines` and `sql_rows`;
+//! - `events/<t>[.<case>].json`: an event head; `events/<t>.body` the body of `http`,
+//!   `log_lines` and `sql_rows`;
 //! - `actions/<t>[.<case>].json`: one action; `answer.json`: one answer;
 //! - `bad/<rule>.json`: `{"expect": <error text>, "head": .., "body": ..}` or
 //!   `{"expect": .., "answer": ..}`, one per rule; `head_raw` or `answer_raw` instead holds the
@@ -10,8 +10,7 @@
 //! - `SHA256SUMS` over every other file, in `sha256sum` format, sorted by path.
 //!
 //! Each good fixture must parse and serialize back to the same JSON; each bad one must be
-//! refused with its error; the sums must match. The relay repository keeps a copy with the same
-//! test. After a deliberate change, `STARORG_BLESS_WASM_SUMS=1` rewrites `SHA256SUMS`. Every
+//! refused with its error; the sums must match. After a deliberate change, `STARORG_BLESS_WASM_SUMS=1` rewrites `SHA256SUMS`. Every
 //! value in the fixtures is made up.
 
 use std::collections::BTreeSet;
@@ -21,17 +20,10 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use starorg_plugin_api::wasm::{Action, Event, StatusAction, parse_answer};
 
-const EVENTS: [&str; 24] = [
+const EVENTS: [&str; 17] = [
     "start",
     "stop",
     "timer",
-    "frame",
-    "signals",
-    "session",
-    "help",
-    "ws_open",
-    "ws_text",
-    "ws_closed",
     "http",
     "http_failed",
     "sign_in",
@@ -47,10 +39,7 @@ const EVENTS: [&str; 24] = [
     "sql_failed",
     "link",
 ];
-const ACTIONS: [&str; 21] = [
-    "ws_open",
-    "ws_send",
-    "ws_close",
+const ACTIONS: [&str; 16] = [
     "http_post",
     "sign_in_open",
     "secret_set",
@@ -58,8 +47,6 @@ const ACTIONS: [&str; 21] = [
     "timer_set",
     "timer_clear",
     "status",
-    "team",
-    "help_ready",
     "net_request",
     "store_set",
     "store_delete",
@@ -70,7 +57,7 @@ const ACTIONS: [&str; 21] = [
     "sql_migrate",
     "value_set",
 ];
-const BULK: [&str; 5] = ["ws_text", "http", "frame", "log_lines", "sql_rows"];
+const BULK: [&str; 3] = ["http", "log_lines", "sql_rows"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/wasm-v1")
@@ -233,11 +220,11 @@ fn the_sums_match() {
 #[test]
 fn deserialize_from_outside_runs_the_rules() {
     use serde::Deserialize;
-    // A host-only reason, by the trait and by serde_json: no way in skips the rules.
-    let v = serde_json::json!({"t": "status", "state": "refused", "reason": "other_room"});
+    // A reason of another state, by the trait and by serde_json: no way in skips the rules.
+    let v = serde_json::json!({"t": "status", "state": "refused", "reason": "token_expired"});
     assert!(Action::deserialize(v.clone()).is_err());
     assert!(serde_json::from_value::<Action>(v).is_err());
-    let v = serde_json::json!({"state": "refused", "reason": "other_room"});
+    let v = serde_json::json!({"state": "refused", "reason": "token_expired"});
     assert!(StatusAction::deserialize(v).is_err());
     let ok = serde_json::json!({"t": "status", "state": "waiting"});
     assert!(Action::deserialize(ok).is_ok());

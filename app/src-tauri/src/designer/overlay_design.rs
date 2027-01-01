@@ -5,10 +5,9 @@
 //! - The page gets the canvas size, the looks, and each page's parts with their place, effect and
 //!   panel. Panels go through [`project_panel_for`], as a panel overlay's do: buttons as state
 //!   lamps, no action name, nothing of the identity class. A part whose panel is gone is left out.
-//! - The parts about a relay's teammates are left out of every design read here. Only the game
-//!   overlay (crate::game_overlay), a window on the player's own screen, sets
-//!   `privacy.teammates` before [`serve`], and `privacy.position`: Navigation's parts, whose
-//!   `nav.*` values reach it only as its answer holds them.
+//! - A part that left the app ([`starorg_mcp::designs::retired`]) is not read. Only the game overlay
+//!   (crate::game_overlay), a window on the player's own screen, sets `privacy.position` before
+//!   [`serve`]: Navigation's parts, whose `nav.*` values reach it only as its answer holds them.
 //! - The rules a part shows by and the page logic stay here. The page is told the outcome only
 //!   ([`View`]), and gets values for the parts on it only ([`Serving::ids`]).
 //! - Rules are read against the values the page could get ([`rule_values`]): with CrimeStat off, a
@@ -23,7 +22,7 @@ use super::panel_overlay::{
 };
 use super::rules::{self, Rule};
 use serde_json::{Map, Value as Json, json};
-use starorg_relay::team::{Member, Row, Team, TeamLink};
+use starorg_mcp::designs::retired::is_retired_panel;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The fixed slots an overlay design may take (routes are exact: `/d/<slot>`).
@@ -69,40 +68,6 @@ pub struct Part {
     pub scale: f64,
     /// Its panel without title, plate and frame ("No box"). Never on the alerts.
     pub bare: bool,
-    /// The party list's options for this part only (Build on screen); `None`: as its panel says.
-    pub party: Option<Party>,
-}
-
-/// A part's own party list options, put on every party element of its panel by the page
-/// (overlayDesigns.ts `PartyOpts`, partOptions.ts `withParty`). All four when present.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Party {
-    pub hide_me: bool,
-    pub squads: bool,
-    pub my_squad_first: bool,
-    pub my_squad_only: bool,
-}
-
-impl Party {
-    /// Read as the TypeScript side reads it: an object; a key that is not a boolean takes the
-    /// panel's default (listed, grouped, own squad first, not only it).
-    fn read(v: Option<&Json>) -> Option<Self> {
-        let o = v?.as_object()?;
-        let b = |k: &str, d: bool| o.get(k).and_then(Json::as_bool).unwrap_or(d);
-        Some(Self {
-            hide_me: b("hide_me", false),
-            squads: b("squads", true),
-            my_squad_first: b("my_squad_first", true),
-            my_squad_only: b("my_squad_only", false),
-        })
-    }
-
-    pub fn to_json(self) -> Json {
-        json!({
-            "hide_me": self.hide_me, "squads": self.squads,
-            "my_squad_first": self.my_squad_first, "my_squad_only": self.my_squad_only,
-        })
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -189,6 +154,9 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
     let id = id_of(o.get("id")).filter(|id| have.iter().all(|p| p.id != *id))?;
     let at = rect(o)?;
     let panel = id_of(o.get("panel"));
+    if panel.as_deref().is_some_and(is_retired_panel) {
+        return None;
+    }
     let alerts = o.get("alerts") == Some(&Json::Bool(true));
     if alerts == panel.is_some() || (alerts && have.iter().any(|p| p.panel.is_none())) {
         return None;
@@ -203,8 +171,6 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         .and_then(Json::as_str)
         .and_then(|e| EFFECTS.into_iter().find(|x| *x == e))
         .unwrap_or("fade");
-    // The alerts have no party list.
-    let party = panel.as_ref().and(Party::read(o.get("party")));
     let bare = panel.is_some() && o.get("bare") == Some(&Json::Bool(true));
     Some(Part {
         id,
@@ -214,7 +180,6 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         effect,
         scale: scale_of(o.get("scale")),
         bare,
-        party,
     })
 }
 
@@ -335,9 +300,7 @@ pub fn read(id: &str, v: &Json) -> Option<Design> {
             .map(str::to_owned),
         privacy: PanelPrivacy {
             crime_stat: on("crime_stat"),
-            // A design has no Teammates switch: `serve` leaves those parts out of every stream.
-            teammates: false,
-            // Nor where the player is: only the game overlay sets it, after `read`.
+            // Never where the player is: only the game overlay sets it, after `read`.
             position: false,
             // Nor the server the player is on, likewise.
             server: false,
@@ -392,18 +355,10 @@ impl Serving {
     }
 
     /// Whether a part that shows over the live game draws anything there, with `read` the values
-    /// its page gets. It draws nothing as a panel of Navigation parts with nothing to guide by and
-    /// no title of the player's own (nav.ts `navGone`, `ownNavTitle`), or as an untitled panel of
-    /// team parts each of which has nothing to draw from `team` (team.ts `teamHidden`, panel.ts
-    /// `isBare`; [`team_draws`]). `team` is asked only for such a panel; `None`: no relay. When
-    /// it is not sure, a part draws.
-    pub fn draws(
-        &self,
-        page: &str,
-        part: &str,
-        read: &BTreeMap<String, Json>,
-        team: &dyn Fn() -> Option<Team>,
-    ) -> bool {
+    /// its page gets. It draws nothing as a panel without elements (panel.ts `isBare`), or as one of
+    /// Navigation parts with nothing to guide by and no title of the player's own (nav.ts `navGone`,
+    /// `ownNavTitle`). When it is not sure, a part draws.
+    pub fn draws(&self, page: &str, part: &str, read: &BTreeMap<String, Json>) -> bool {
         let of = |v: &Json, id: &str| {
             v.as_array()
                 .and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id)))
@@ -428,7 +383,7 @@ impl Serving {
             .collect();
         let title = panel["title"].as_str().filter(|t| !t.is_empty());
         if kinds.is_empty() {
-            return true;
+            return false;
         }
         if kinds
             .iter()
@@ -444,41 +399,7 @@ impl Serving {
             let own = title.is_some_and(|t| !["Way to go", "Around you"].contains(&t));
             return own || !kinds.iter().all(|k| gone(k));
         }
-        let teamed = kinds
-            .iter()
-            .all(|k| super::panel_overlay::TEAM_KINDS.contains(k));
-        if !teamed || title.is_some() {
-            return true;
-        }
-        team().is_some_and(|t| els.iter().any(|e| team_draws(e, &t)))
-    }
-}
-
-/// Whether one team part draws over the live game (team.ts `teamHidden` with `emptyText`): only on
-/// a live link, and then a party or fleet that lists somebody besides the player, a called target,
-/// a running call for help (the player's own too), or the player's squad. Not sure: it draws.
-pub fn team_draws(el: &Json, t: &Team) -> bool {
-    if t.link != TeamLink::Live {
-        return false;
-    }
-    let other = |m: &Member| !m.me && m.row != Row::Left;
-    match el["kind"].as_str().unwrap_or("") {
-        "party" => t.members.iter().any(other),
-        "fleet" => t
-            .fleet
-            .iter()
-            .filter_map(|&i| t.members.get(usize::from(i)))
-            .any(other),
-        "target" => t.target.is_some(),
-        "help" => t
-            .members
-            .iter()
-            .any(|m| m.help.as_ref().is_some_and(|h| h.left_s > 0)),
-        "squad" => t
-            .my_squad
-            .as_ref()
-            .is_some_and(|id| t.squads.iter().any(|q| q.id == *id)),
-        _ => true,
+        true
     }
 }
 
@@ -517,10 +438,6 @@ pub fn serve(
             }
             if x.bare {
                 j["bare"] = json!(true);
-            }
-            // Only when the part has its own, as `scale`.
-            if let Some(o) = x.party {
-                j["party"] = o.to_json();
             }
             match &x.panel {
                 None => {

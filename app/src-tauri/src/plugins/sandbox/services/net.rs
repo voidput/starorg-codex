@@ -88,7 +88,6 @@ pub(in super::super) fn failed(id: u32, e: PostFailure) -> EventKind {
         PostFailure::TooBig => C::TooBig,
         PostFailure::Redirect => C::Redirect,
         PostFailure::RateLimited => C::RateLimited,
-        PostFailure::Address(CheckError::NotConfirmed(_)) => C::AddressNotConfirmed,
         PostFailure::Address(CheckError::Refused(_)) => C::AddressRefused,
     };
     EventKind::HttpFailed { id, class }

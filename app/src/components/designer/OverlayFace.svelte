@@ -11,10 +11,8 @@
   import { overlayScale, partName, partScale, type OverlayDesign } from '@/lib/designer/overlayDesigns';
   import { SAMPLE_CARDS, overlayLook, partShows, sampleRules } from '@/lib/designer/overlayUse';
   import { SAMPLE_MAKER, panelFor } from '@/lib/designer/viewer';
-  import { withParty } from '@/lib/designer/partOptions';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
-  import type { TeamFeed } from '@/lib/designer/team';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
   let {
@@ -25,7 +23,6 @@
     hidden = 'gone',
     panels = designer.panels,
     looks = designer.looks,
-    team = undefined,
   }: {
     design: OverlayDesign;
     page?: number;
@@ -35,8 +32,6 @@
     hidden?: 'gone' | 'faint';
     panels?: Readonly<Record<string, { panel: Panel }>>;
     looks?: Readonly<Record<string, Look>>;
-    /** Made-up teammates for the team parts; without them those parts are empty. */
-    team?: TeamFeed;
   } = $props();
 
   const fit = $derived(width / d.w);
@@ -49,11 +44,10 @@
 
 <div class="of-face" inert aria-hidden="true" data-overlay-face style:width="{d.w}px" style:height="{d.h}px" style:transform="scale({fit})">
   {#each parts as { p, on } (p.id)}
-    {@const own = p.panel ? panelOf(p.panel) : null}
-    {@const panel = own ? withParty(own, p.party) : null}
+    {@const panel = p.panel ? panelOf(p.panel) : null}
     <div class="of-part" class:of-off={!on} data-face-part={p.id} style:left="{p.x * 100}%" style:top="{p.y * 100}%" style:width="{p.w * 100}%" style:height="{p.h * 100}%">
       {#if panel}
-        <PanelBody {panel} {look} values={sample} {rule} now={NOW} {team} teamNow={team ? 0 : undefined} stale={false} input="view" preview overlay scale={overlayScale(d)} own={p.scale ?? 1} nobox={p.bare} />
+        <PanelBody {panel} {look} values={sample} {rule} now={NOW} stale={false} input="view" preview overlay scale={overlayScale(d)} own={p.scale ?? 1} nobox={p.bare} />
       {:else if p.alerts}
         <OverlayAlertsPart cards={SAMPLE_CARDS} {look} still scale={partScale(d, p)} fromBottom={p.y + p.h / 2 > 0.5} />
       {:else}

@@ -3,7 +3,6 @@
 
 use super::super::{Reason, fit};
 use super::*;
-use crate::designer::panel_overlay::TEAM_KINDS;
 use crate::overlay::test_card;
 use starorg_telemetry::alerts::Severity;
 
@@ -15,8 +14,6 @@ struct World {
     values: BTreeMap<String, Json>,
     /// Navigation's "Show my position over the game".
     position: bool,
-    /// The relay's team.
-    team: Option<starorg_relay::team::Team>,
     link: &'static str,
     alerts: Vec<HubAlert>,
     game: Vec<u32>,
@@ -187,9 +184,6 @@ impl Source for Fake {
     fn position(&self) -> bool {
         lock(&self.0).position
     }
-    fn team(&self) -> Option<starorg_relay::team::Team> {
-        lock(&self.0).team.clone()
-    }
     fn link(&self) -> &'static str {
         lock(&self.0).link
     }
@@ -212,17 +206,12 @@ impl Source for Fake {
     }
 }
 
-/// Two pages: speed always, a rule on the gear, teammates and a button; then the alerts alone.
+/// Two pages: speed always, a rule on the gear, a text and a button; then the alerts alone.
 fn doc() -> CockpitDoc {
-    let mut els: Vec<Json> = TEAM_KINDS
-        .iter()
-        .enumerate()
-        .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "Team"}))
-        .collect();
-    els.push(
-        json!({"kind": "button", "at": [0, 12, 6, 6], "action": "v_lights",
-        "state": "control.lights"}),
-    );
+    let els = json!([
+        {"kind": "text", "at": [0, 0, 12, 6], "text": "Mine"},
+        {"kind": "button", "at": [0, 12, 6, 6], "action": "v_lights", "state": "control.lights"},
+    ]);
     let part = |id: &str, x: f64, y: f64, more: Json| {
         let mut p = json!({"id": id, "x": x, "y": y, "w": 0.2, "h": 0.2});
         for (k, v) in more.as_object().unwrap() {
@@ -236,7 +225,7 @@ fn doc() -> CockpitDoc {
         "pages": [
             {"id": "fly", "parts": [
                 part("speed", 0.0, 0.0, json!({"panel": "builtin-speed"})),
-                part("team", 0.8, 0.0, json!({"panel": "p-1"})),
+                part("own", 0.8, 0.0, json!({"panel": "p-1"})),
                 part("gear", 0.4, 0.8, json!({"panel": "builtin-speed",
                     "show": {"signal": "ship.g", "above": 3}})),
             ]},
@@ -246,7 +235,7 @@ fn doc() -> CockpitDoc {
             {"page": "calm", "when": {"signal": "ship.g", "below": 0}},
         ]},
     });
-    let panel = json!({"format": "starorg-codex-panel", "version": 1, "name": "Team",
+    let panel = json!({"format": "starorg-codex-panel", "version": 1, "name": "Mine",
         "size": {"default": [8, 6]}, "elements": els});
     CockpitDoc {
         panels: BTreeMap::from([("p-1".to_owned(), panel)]),
@@ -294,7 +283,6 @@ impl Rig {
                 ("control.lights".to_owned(), json!(true)),
             ]),
             position: false,
-            team: Some(crate::contract::mock_relay::sample_team().team),
             link: "streaming",
             alerts: Vec::new(),
             game: Vec::new(),
@@ -986,23 +974,13 @@ fn the_kwin_rule_is_only_ever_the_players() {
 
 /// What a page of the window gets that no stream does, and the other way round.
 #[test]
-fn the_page_gets_team_parts_and_no_sound_and_crime_stat_by_this_windows_switch() {
+fn the_page_gets_no_sound_and_crime_stat_by_this_windows_switch() {
     let mut r = Rig::shown();
     let hello = r.sent("hello")[0].to_string();
-    for k in TEAM_KINDS {
-        assert!(hello.contains(&format!("\"kind\":\"{k}\"")), "{k}: {hello}");
-    }
     // A button is a lamp: no action.
     assert!(hello.contains("control.lights"));
     assert!(!hello.contains("v_lights") && !hello.contains("action"));
     assert!(hello.contains("\"sound\":false"), "the design asks for it");
-    // The same design for a stream: no team part.
-    let d = doc();
-    let stream = overlay_design::read("overlay-1", &d.overlay_designs["overlay-1"]).unwrap();
-    let stream = serve(stream, &d.panels, &d.looks).config.to_string();
-    for k in TEAM_KINDS {
-        assert!(!stream.contains(&format!("\"kind\":\"{k}\"")), "{k}");
-    }
 
     // The alerts page, with a CrimeStat alert: the design has the switch on, this window not.
     r.world().values.insert("ship.g".into(), json!(-1.0));
@@ -1061,13 +1039,12 @@ fn navigation_parts_show_over_the_game_and_the_position_only_as_the_app_gives_it
         "{hello}"
     );
     let d = doc();
-    let mut stream = overlay_design::read(
+    let stream = overlay_design::read(
         "overlay-1",
         &r.world().doc.as_ref().unwrap().overlay_designs["overlay-1"],
     )
     .unwrap();
     assert!(!stream.privacy.position, "a design as read is for a stream");
-    stream.privacy.teammates = false;
     let stream = serve(stream, &d.panels, &d.looks).config.to_string();
     assert!(
         !stream.contains("nav_strip") && !stream.contains("nav_radar"),
@@ -1118,17 +1095,14 @@ fn navigation_parts_show_over_the_game_and_the_position_only_as_the_app_gives_it
     }
 }
 
-/// Over the live game Navigation's parts with nothing to guide by, and an untitled team part with
-/// nobody in the room, draw nothing: they do not keep the window up nor say "Showing".
+/// Over the live game Navigation's parts with nothing to guide by, and a panel whose only part left
+/// the app, draw nothing: they do not keep the window up nor say "Showing".
 #[test]
 fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
     let mut r = Rig::on();
     {
         let mut w = r.world();
         w.game = vec![7];
-        // Alone in the room.
-        let t = w.team.as_mut().unwrap();
-        t.members.retain(|m| m.me);
         let d = w.doc.as_mut().unwrap();
         let mates = json!({"format": "starorg-codex-panel", "version": 1, "name": "Mates",
             "size": {"default": [8, 6]}, "elements": [{"kind": "party", "at": [0, 0, 12, 12]}]});
@@ -1164,13 +1138,9 @@ fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
     r.world().values.remove("nav.quality");
     r.go(1_000);
     assert!(!r.visible());
-    // Somebody in the room: the team part draws.
-    r.world().team = Some(crate::contract::mock_relay::sample_team().team);
-    r.go(260);
-    assert!(r.visible());
 }
 
-/// The server the player is on is drawn over the game, as the teammates are: what the app gives
+/// The server the player is on is drawn over the game: what the app gives
 /// reaches the page while a part reads it, goes when the app has none, and a stream of the same
 /// design gets nothing even from an answer that holds it.
 #[test]

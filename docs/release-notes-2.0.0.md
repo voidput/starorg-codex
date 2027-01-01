@@ -79,4 +79,4 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
   ([release](release.md#profile-compatibility-across-versions)).
 - Packs come from a file or folder. There is no list of packs to browse in the app.
 - No setting is migrated and no key is renamed; the one change on update is that relay sharing
-  stops ([telemetry relay](plans/specs/telemetry-relay.md)).
+  stops ([telemetry relay](https://github.com/voidput/starorg-codex/blob/v2.0.0/docs/plans/specs/telemetry-relay.md)).

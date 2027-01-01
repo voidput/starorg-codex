@@ -1,6 +1,5 @@
 /** What scripts/render-motion.cjs pushes into the stage over time (Motion.svelte reads it). Dev only. */
 import type { TelemetrySignals } from '../../src/lib/contract/telemetry.ts';
-import type { TeamFeed } from '../../src/lib/designer/team.ts';
 import type { Card } from '../../src/lib/overlay/cards.ts';
 import type { BarData } from '../../src/lib/overlay/types.ts';
 import type { Panel } from '../../src/lib/designer/panel.ts';
@@ -21,7 +20,7 @@ export interface Spec {
   scale?: number;
   /** Over the game (`live`): the parts that move on their own stand still. */
   game?: 'live' | 'made_up' | null;
-  /** On a stream: the team parts' quiet. */
+  /** On a stream: the parts that go quiet. */
   quiet?: boolean;
   performance?: boolean;
   input?: InputKind;
@@ -33,10 +32,9 @@ export interface Spec {
 
 export const live = $state<{
   values: TelemetrySignals | null;
-  team: TeamFeed | undefined;
   /** The stream overlay's parts. */
   meters: { label: string; value: number | null; low: number; kind: 'hull' | 'tank' }[];
   bar: BarData | null;
   hits: number[];
   cards: Card[];
-}>({ values: null, team: undefined, meters: [], bar: null, hits: [], cards: [] });
+}>({ values: null, meters: [], bar: null, hits: [], cards: [] });

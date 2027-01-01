@@ -37,7 +37,6 @@
   import { lan } from '@/lib/stores/lan.svelte';
   import { overlay } from '@/lib/stores/overlay.svelte';
   import type { OnlyId } from '@/components/wizard/features';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
   let { open = $bindable(false), go }: { open: boolean; go: (s: ScreenId) => void } = $props();
@@ -77,7 +76,7 @@
   const cmds = $derived<Cmd[]>([
     // Hint: the shortcut, else the badge, else the sidebar group (only Dev screens read "Developer").
     ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, { devices: plugins.phase(VIRPIL_PLUGIN) === 'on', joysticks: plugins.phase(JOYSTICKS_PLUGIN) === 'on', nav: plugins.phase(NAV_PLUGIN) === 'on', trades: plugins.phase(TRADE_LOG_PLUGIN) === 'on', without: share.without }).flatMap((g) =>
-      // A page under another carries that one's name ("Sharing: Team relay").
+      // A page under another carries that one's name ("Sharing: Phone or tablet").
       flatItems([g]).map((n) => ({ id: `go-${n.id}`, label: `Go to ${fullLabel(n)}`, hint: n.key ? `Alt+${n.key}` : (n.badge ?? (g.label === 'Dev' ? 'Developer' : (g.label ?? 'Screen'))), run: () => go(n.id) })),
     ),
     ...app.channels.map((c) => ({ id: `ch-${c.channel}`, label: `Switch to ${c.channel}`, hint: 'Channel', run: () => app.selectChannel(c.channel) })),
@@ -150,7 +149,7 @@
     total: number;
     rows: Cmd[];
   }
-  const settingHits = $derived(query ? searchSettings(query, devOn, relay.on, lan.available, pluginPackages.private).hits : []);
+  const settingHits = $derived(query ? searchSettings(query, devOn, lan.available, pluginPackages.private).hits : []);
   function fix(u: Unread) {
     if (u.id === 'setup') app.setUpText();
     else if (u.id === 'shops') {

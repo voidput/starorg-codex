@@ -1,7 +1,7 @@
 /*
  * App switches and the header row with a real mouse and touch (docs/telemetry-designer.md):
  * a display's header row on every page, each switch following what the app says, a refused press
- * rolled back, the relay only asked for, a phone that never switches, narrow screens.
+ * rolled back, the stream overlay only asked for, a phone that never switches, narrow screens.
  * Run: serve the app (npx vite --host 127.0.0.1 --port N --strictPort), then
  *   PLAYWRIGHT_CORE=... BASE_URL=http://127.0.0.1:N [RENDER_DIR=folder] node scripts/check-app-switches.cjs
  */
@@ -24,11 +24,11 @@ const HEAD = '[aria-label="Header row"]';
     const p = await ctx.newPage();
     p.setDefaultTimeout(25000);
     p.on('pageerror', (e) => errors.push(String(e)));
-    // The ready-made header has no relay key. Here it gets one, as in a player's own header.
+    // The ready-made header has no stream overlay key. Here it gets one, as in a player's own header.
     await p.route('**/builtins/panels/controls.ts*', async (r) => {
       const res = await r.fetch();
       const src = await res.text();
-      const text = src.replace(/(["']page_follow["'])(\s*\]\.map\(\(s, i\) => \(\{[^}]*?)i \* 5,(\s*)0,(\s*)5,/, '$1, "relay"$2i * 4,$30,$44,');
+      const text = src.replace(/(["']page_follow["'])(\s*\]\.map\(\(s, i\) => \(\{[^}]*?)i \* 5,(\s*)0,(\s*)5,/, '$1, "stream_overlay"$2i * 4,$30,$44,');
       if (text === src) throw new Error('the ready-made header was not found in controls.ts');
       await r.fulfill({ response: res, body: text });
     });
@@ -47,7 +47,7 @@ const HEAD = '[aria-label="Header row"]';
     for (let i = 0; i < 40 && (await state(p, id)) !== want; i++) await p.waitForTimeout(100);
     return (await state(p, id)) === want;
   };
-  const display = (q = '') => `/?window=display&backend=mock&state=ready&theme=dark&telemetry=triggers&relay=sharing&header=builtin-header${q}`;
+  const display = (q = '') => `/?window=display&backend=mock&state=ready&theme=dark&telemetry=triggers&overlay=on&header=builtin-header${q}`;
 
   // Nothing set: no header anywhere.
   let p = await open('/?window=display&backend=mock&state=ready&theme=dark&telemetry=triggers');
@@ -80,16 +80,16 @@ const HEAD = '[aria-label="Header row"]';
     await key(p, id).click();
     ok(`${id}: and back`, await until(p, id, was));
   }
-  // The relay is on in this demo: off is direct, on only asks.
+  // The stream overlay is on in this demo: off is direct, on only asks.
   // A phase, when it has one, is in words beside "On".
-  ok('the relay switch reads on while sharing', await until(p, 'relay', 'true'));
-  await key(p, 'relay').click();
-  ok('relay: stopping is direct', await until(p, 'relay', 'false'));
-  await key(p, 'relay').click();
+  ok('the stream overlay switch reads on', await until(p, 'stream_overlay', 'true'));
+  await key(p, 'stream_overlay').click();
+  ok('stream overlay: stopping is direct', await until(p, 'stream_overlay', 'false'));
+  await key(p, 'stream_overlay').click();
   await p.waitForTimeout(700);
-  ok('relay: starting does not start', (await state(p, 'relay')) === 'false', await key(p, 'relay').getAttribute('aria-label'));
-  ok('relay: it says where to answer', /Answer it in the app/.test(await key(p, 'relay').getAttribute('aria-label')));
-  await shot(p, 'display-relay-asked');
+  ok('stream overlay: starting does not start', (await state(p, 'stream_overlay')) === 'false', await key(p, 'stream_overlay').getAttribute('aria-label'));
+  ok('stream overlay: it says where to answer', /Answer it in the app/.test(await key(p, 'stream_overlay').getAttribute('aria-label')));
+  await shot(p, 'display-overlay-asked');
   // Page follow is this window's. A page picked by hand pauses it: a press goes on following.
   if ((await state(p, 'page_follow')) !== 'true') await key(p, 'page_follow').click();
   await until(p, 'page_follow', 'true');
@@ -106,19 +106,19 @@ const HEAD = '[aria-label="Header row"]';
   await p.context().close();
 
   // One that cannot be switched now: a finger's press says why for some seconds, and switches nothing.
-  p = await open(display().replace('relay=sharing', 'relay=off'));
-  await key(p, 'relay').waitFor();
-  await until(p, 'relay', 'false');
-  const why = 'Turn on its plugin in the app first';
-  const face = p.locator(`${HEAD} [data-app-switch="relay"] .mk-said`);
-  ok('not available: dimmed, off, its name says why', (await p.locator(`${HEAD} [data-app-switch="relay"] .mk-key[data-dim]`).count()) === 1 && (await key(p, 'relay').getAttribute('aria-disabled')) === 'true' && (await key(p, 'relay').getAttribute('aria-label')).includes(why));
+  p = await open(display('&gameoverlay=none'));
+  await key(p, 'game_overlay').waitFor();
+  await until(p, 'game_overlay', 'false');
+  const why = 'Choose an overlay in the app first';
+  const face = p.locator(`${HEAD} [data-app-switch="game_overlay"] .mk-said`);
+  ok('not available: dimmed, off, its name says why', (await p.locator(`${HEAD} [data-app-switch="game_overlay"] .mk-key[data-dim]`).count()) === 1 && (await key(p, 'game_overlay').getAttribute('aria-disabled')) === 'true' && (await key(p, 'game_overlay').getAttribute('aria-label')).includes(why));
   ok('not available: no words on it at rest', (await face.count()) === 0);
-  await key(p, 'relay').tap({ force: true });
+  await key(p, 'game_overlay').tap({ force: true });
   await p.waitForTimeout(300);
   const cut = await face.evaluate((e) => ({ text: e.textContent, seen: e.getBoundingClientRect().height > 8, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })).catch(() => null);
   ok('a press shows the reason, whole', cut?.text.endsWith(why) && cut.seen && !cut.cut, JSON.stringify(cut));
   await shot(p, 'display-reason');
-  ok('and switches nothing', (await state(p, 'relay')) === 'false');
+  ok('and switches nothing', (await state(p, 'game_overlay')) === 'false');
   await p.waitForTimeout(2200);
   ok('it stays long enough to read', (await face.count()) === 1);
   await p.waitForTimeout(2000);
@@ -196,23 +196,23 @@ const HEAD = '[aria-label="Header row"]';
   }
 
   // The main window: the same press asks its question right there, and the choice in Display settings.
-  p = await open('/?backend=mock&state=ready&theme=dark&telemetry=triggers&relay=sharing&screen=tele-screens&header=builtin-header', { w: 1500, h: 950, input: 'pointer', win: 'main' });
+  p = await open('/?backend=mock&state=ready&theme=dark&telemetry=triggers&overlay=on&screen=tele-screens&header=builtin-header', { w: 1500, h: 950, input: 'pointer', win: 'main' });
   await p.getByRole('button', { name: /^Open .*on/ }).or(p.getByText('Open on...')).or(p.getByText('Open on…')).first().click().catch(async (e) => { await shot(p, 'main-failed'); throw e; });
   await p.getByText('This window').first().click();
-  await key(p, 'relay').waitFor().catch(async (e) => { await shot(p, 'main-failed'); throw e; });
-  await key(p, 'relay').click();
-  await until(p, 'relay', 'false');
-  await key(p, 'relay').click();
+  await key(p, 'stream_overlay').waitFor().catch(async (e) => { await shot(p, 'main-failed'); throw e; });
+  await key(p, 'stream_overlay').click();
+  await until(p, 'stream_overlay', 'false');
+  await key(p, 'stream_overlay').click();
   await p.waitForTimeout(800);
-  const title = p.getByText('Start sharing with');
+  const title = p.getByText('Turn on the stream overlay?');
   const tb = await title.boundingBox().catch(() => null);
   const inSight = tb && (await title.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
-  ok('main window: starting to share opens the question, in sight', !!inSight);
-  await shot(p, 'main-relay-question');
+  ok('main window: turning it on opens the question, in sight', !!inSight);
+  await shot(p, 'main-overlay-question');
   await p.context().close();
 
   // Everything else that asks: a question in the main window, nothing on until it is answered.
-  p = await open('/?backend=mock&state=ready&theme=dark&telemetry=triggers&relay=sharing', { w: 1500, h: 950, input: 'pointer', win: 'main' });
+  p = await open('/?backend=mock&state=ready&theme=dark&telemetry=triggers&overlay=on', { w: 1500, h: 950, input: 'pointer', win: 'main' });
   await p.locator('main').first().waitFor();
   const api = (id, on) => p.evaluate(async ([id, on]) => {
     const { appSwitchesApi } = await import('/src/lib/contract/appSwitches.ts');

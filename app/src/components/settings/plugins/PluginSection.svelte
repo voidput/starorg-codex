@@ -9,7 +9,7 @@
    * a link asks for something in it (`REVEAL_EVENT`, lib/settingsNav.svelte.ts).
    *
    * - `title`: the heading, two or three words ("Sign-in").
-   * - `summary`: what is set now ("Signed in to relay.example.net"); shown while closed.
+   * - `summary`: what is set now ("Signed in"); shown while closed.
    * - `open`: open from the start; can be bound.
    * - `attention`: true opens it and marks it; going back to false leaves it as the user has it.
    * - `id`: an anchor other places link to.

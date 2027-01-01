@@ -323,18 +323,5 @@
         }
       }
     }
-  ],
-  "relay": [
-    "wss://relay.example.org",
-    "alpha",
-    "Test Pilot",
-    [
-      true,
-      false,
-      false,
-      true,
-      false,
-      false
-    ]
   ]
 }

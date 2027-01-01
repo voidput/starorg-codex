@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
 import type { GameOverlayMessage, GameOverlayPatch, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
-import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, readPlace, readsTeam, showsLive, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
+import { EMPTY_GAME_OVERLAY, gameOverlayPage, nextLook, placedParts, readPlace, showsLive, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
 import { EMPTY_DESIGN, designPage } from '../src/lib/designer/designOverlay.ts';
 import { chosenMonitor, desktopLine, gameOverlayLine, gameScreen, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
 import type { Card } from '../src/lib/overlay/cards.ts';
@@ -14,6 +14,8 @@ import { showInGameWith } from '../src/lib/showInGame.ts';
 const json = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const LIST = json('../../fixtures/game-overlay-page.json') as GameOverlayMessage[];
 const of = (k: string) => LIST.find((m) => m.kind === k)!;
+/** The parts on show, in the order of the page, as the host's own messages have them. */
+const PARTS = (of('view').data as { parts: string[] }).parts;
 
 function open() {
   let v: GameOverlayView = EMPTY_GAME_OVERLAY;
@@ -30,14 +32,13 @@ test('the host’s messages draw its parts, each at its place, until gone', () =
   o.take(of('place'));
   o.take(of('view'));
   const place = of('place').data as GameOverlayPlace;
-  assert.deepEqual(placedParts(o.view()).map((x) => [x.p.id, x.at]), [['speed', place.parts.speed], ['team', place.parts.team]]);
+  assert.deepEqual(placedParts(o.view()).map((x) => [x.p.id, x.at]), PARTS.map((id) => [id, place.parts[id]]));
   assert.equal(o.view().values?.values['ship.speed'], 120);
   o.at(1250);
   o.take(of('values'));
   assert.deepEqual([o.view().values?.values['ship.speed'], o.view().at], [130, 1250]);
   o.take(of('alert'));
   assert.deepEqual(o.alerts, ['hull_critical']);
-  assert.ok(readsTeam(o.view().design));
   o.at(2000);
   o.take(of('beat'));
   assert.equal(o.view().at, 2000);
@@ -46,26 +47,24 @@ test('the host’s messages draw its parts, each at its place, until gone', () =
   for (const k of ['place', 'view', 'values', 'alert', 'beat']) o.take(of(k));
   assert.deepEqual([o.ids(), o.alerts.length], [[], 1], 'nothing before the next hello');
   o.take(of('hello'));
-  assert.deepEqual(o.ids(), ['speed', 'team'], 'it shows again');
+  assert.deepEqual(o.ids(), PARTS, 'it shows again');
 });
 
 test('while arranging nothing of the live overlay is drawn or fed, and it comes back after', () => {
   const o = open();
   for (const k of ['hello', 'place', 'view']) o.take(of(k));
-  assert.deepEqual(o.ids(), ['speed', 'team']);
-  assert.ok(holdsTeam(o.view()) && showsLive(o.view()));
+  assert.deepEqual(o.ids(), PARTS);
+  assert.ok(showsLive(o.view()));
   // As the host's begin: gone, then arrange; also arrange alone, with the live view still in it.
   const start = { kind: 'arrange', data: { session: 3 } };
   const during = (what: string) => {
     assert.ok(!showsLive(o.view()), `${what}: not drawn`);
     assert.deepEqual(o.ids(), [], `${what}: no live part`);
-    assert.ok(!holdsTeam(o.view()), `${what}: no team feed held`);
   };
   o.take(start);
   during('arrange without gone');
-  const kept: GameOverlayView = { ...o.view(), design: (of('hello').data as { design: GameOverlayView['design'] }).design, page: 'fly', parts: ['speed', 'team'], link: 'streaming', place: of('place').data as GameOverlayPlace };
+  const kept: GameOverlayView = { ...o.view(), design: (of('hello').data as { design: GameOverlayView['design'] }).design, page: 'fly', parts: PARTS, link: 'streaming', place: of('place').data as GameOverlayPlace };
   assert.deepEqual(placedParts(kept), [], 'a view that still has its design and place draws nothing while arranging');
-  assert.ok(!holdsTeam(kept));
   for (const k of ['place', 'view', 'values', 'alert']) o.take(of(k));
   during('the host’s live messages meanwhile');
   assert.deepEqual(o.alerts, [], 'no card while arranging');
@@ -73,13 +72,12 @@ test('while arranging nothing of the live overlay is drawn or fed, and it comes 
   o.take({ kind: 'arrange-end', data: { why: 'esc' } });
   assert.ok(showsLive(o.view()));
   for (const k of ['hello', 'place', 'view']) o.take(of(k));
-  assert.deepEqual(o.ids(), ['speed', 'team'], 'back at its kept place');
-  assert.ok(holdsTeam(o.view()));
+  assert.deepEqual(o.ids(), PARTS, 'back at its kept place');
   // A lost arrange-end: hello alone ends it too.
   o.take(of('gone'));
   o.take(start);
   for (const k of ['hello', 'place', 'view']) o.take(of(k));
-  assert.deepEqual(o.ids(), ['speed', 'team']);
+  assert.deepEqual(o.ids(), PARTS);
 });
 
 test('a part without a place, and a page at another page’s place, draw nothing', () => {
@@ -88,10 +86,10 @@ test('a part without a place, and a page at another page’s place, draw nothing
   const place = of('place').data as GameOverlayPlace;
   o.take({ kind: 'place', data: { ...place, page: 'other' } });
   assert.deepEqual(o.ids(), []);
-  o.take({ kind: 'place', data: { ...place, parts: { team: [1, 2] } } });
-  assert.deepEqual(o.ids(), ['team']);
+  o.take({ kind: 'place', data: { ...place, parts: { [PARTS[0]!]: [1, 2] } } });
+  assert.deepEqual(o.ids(), [PARTS[0]]);
   for (const bad of [null, 'x', {}, { kind: 'place', data: null }, { kind: 'place', data: { ...place, k: 0 } }, { kind: 'nope', data: {} }]) o.take(bad);
-  assert.deepEqual(o.ids(), ['team'], 'junk changes nothing');
+  assert.deepEqual(o.ids(), [PARTS[0]], 'junk changes nothing');
   assert.equal(readPlace({ ...place, opacity: 7 })?.opacity, 1);
   assert.deepEqual(readPlace({ ...place, parts: { a: [1, 'x'], b: [3, 4] } })?.parts, { b: [3, 4] });
 });
@@ -155,7 +153,7 @@ test('nothing of a panel moves without end over the game', () => {
     assert.ok(!/\banimate-(spin|pulse|ping|bounce)\b/.test(src), `${f}: a class that moves without end`);
     return rules(f.endsWith('.css') ? src : (src.split('<style>')[1] ?? '')).filter((r) => /animation[^;]*\binfinite\b/.test(r.body)).flatMap((r) => r.on);
   });
-  assert.ok(moving.length >= 2, moving.join());
+  assert.ok(moving.length >= 1, 'the scan finds the one there is');
   const page = readFileSync(new URL('../src/GameOverlayApp.svelte', import.meta.url), 'utf8').split('<style>')[1]!.replace(/:global\(([^)]*)\)/g, '$1');
   const still = rules(page).filter((r) => /animation: none !important/.test(r.body)).flatMap((r) => r.on);
   for (const m of moving) assert.ok(still.includes(m), `${m} moves without end; stop it in GameOverlayApp.svelte`);

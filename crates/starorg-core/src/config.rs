@@ -62,11 +62,11 @@ impl Config {
         }
     }
 
-    /// Write `config.toml` with every table but `[patch_repos]`, `[relay]`, `[relay_plugin]`
-    /// ([`crate::relay_plugin`]) and `[mcp]`, which are kept as they are on disk: they change only through
-    /// [`update_config`](crate::source::patch_repo::update_config), [`update_relay_prefs`] and
-    /// [`update_mcp_design_drafts`], so a copy loaded before someone added or switched a repo,
-    /// stopped sharing with the relay, or turned an assistant's drafts off, cannot undo that.
+    /// Write `config.toml` with every table but `[patch_repos]` and `[mcp]`, which are kept as
+    /// they are on disk: they change only through
+    /// [`update_config`](crate::source::patch_repo::update_config) and
+    /// [`update_mcp_design_drafts`], so a copy loaded before someone added or switched a repo, or
+    /// turned an assistant's drafts off, cannot undo that.
     /// Holds the patch-repos lock.
     pub fn save(&self, dirs: &AppDirs) -> std::io::Result<()> {
         crate::source::patch_repo::with_lock(dirs, || {
@@ -80,14 +80,12 @@ impl Config {
             }
             if let Ok(disk) = disk {
                 out.patch_repos = disk.patch_repos;
-                for key in [RELAY, MCP, crate::relay_plugin::RELAY_PLUGIN] {
-                    match disk.extra.get(key) {
-                        Some(r) => {
-                            out.extra.insert(key.into(), r.clone());
-                        }
-                        None => {
-                            out.extra.remove(key);
-                        }
+                match disk.extra.get(MCP) {
+                    Some(t) => {
+                        out.extra.insert(MCP.into(), t.clone());
+                    }
+                    None => {
+                        out.extra.remove(MCP);
                     }
                 }
             }
@@ -522,347 +520,6 @@ fn plugin_table<'a>(cfg: &'a mut Config, id: &str) -> &'a mut toml::Table {
         *t = toml::Value::Table(toml::Table::new());
     }
     t.as_table_mut().expect("table")
-}
-
-/// The data groups of `[relay.groups]`, every one off unless set to true. Plain switches: what
-/// each group sends is decided by the app (the CLI and the MCP server never read `[relay]`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct RelayGroupPrefs {
-    pub ship: bool,
-    pub pilot: bool,
-    pub flight: bool,
-    pub location: bool,
-    pub crime: bool,
-    pub contract: bool,
-}
-
-impl RelayGroupPrefs {
-    fn keys(&self) -> [(&'static str, bool); 6] {
-        [
-            ("ship", self.ship),
-            ("pilot", self.pilot),
-            ("flight", self.flight),
-            ("location", self.location),
-            ("crime", self.crime),
-            ("contract", self.contract),
-        ]
-    }
-}
-
-/// `[relay]` in `config.toml`: Settings -> Live telemetry -> "Share with a relay" in the app
-/// (docs/plans/specs/telemetry-relay.md). An absent section is everything off: the switch off,
-/// no address, no room, every group off. No secret is ever stored here: the relay token and
-/// the room password or invite live in the OS keyring (the app's `tokens.rs`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RelayPrefs {
-    /// `plugin`: the Telemetry relay is part of the user's app (its switch in the Plugins list).
-    /// Off, also for every 1.x file: nothing of the relay runs, asks the keyring or shows.
-    pub plugin: bool,
-    /// `enabled`: the user's own switch for sharing (off unless set to true).
-    pub enabled: bool,
-    /// `consent`: the version of the question the user answered with Start sharing
-    /// ([`RELAY_CONSENT`]); 0: none. Written only with `enabled`, gone when it is off. 1.x never
-    /// wrote it, so a switch left on there does not count here ([`RelayPrefs::sharing`]).
-    pub consent: u32,
-    /// `was_on`: sharing was on before an update and was switched off for it; the app asks once
-    /// whether to start it again.
-    pub was_on: bool,
-    /// `address`: the relay origin the user typed (validated by the app); empty: none.
-    pub address: String,
-    /// `room`: the room name; empty: none.
-    pub room: String,
-    /// `room_id`: the id the relay gave [`Self::room`] at the last join (32 lowercase hex; not a
-    /// secret; only from relays with room ids). Dropped whenever the address or the room
-    /// changes. `None`: not known (an older relay, or not joined since).
-    pub room_id: Option<String>,
-    /// `member_name`: the name shown in the room; `None`: the name in the sign-in.
-    pub member_name: Option<String>,
-    /// `team`: See my team, the user's own switch, apart from sharing (off unless set to true).
-    pub team: bool,
-    /// `[relay.groups]`.
-    pub groups: RelayGroupPrefs,
-    /// `on_start`: what the app does at launch with a room that was on when it last closed.
-    pub on_start: RelayOnStart,
-    /// `leave_after_min`: leave the room once the game has been closed this long.
-    pub leave_after: RelayLeaveAfter,
-    /// `resume`: what was on before the app switched it off by itself (at launch, or after the
-    /// game was closed for [`Self::leave_after`]); what "Reconnect" turns on again.
-    pub resume: RelayResume,
-}
-
-/// `[relay] on_start`: `"ask"` (the default, also for a missing or unknown value) or
-/// `"reconnect"`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum RelayOnStart {
-    /// Sharing and See my team left on are switched off at launch; the app asks.
-    #[default]
-    Ask,
-    /// What was on connects again by itself (the behaviour before 2.1).
-    Reconnect,
-}
-
-/// `[relay] leave_after_min`: minutes, 5 to 15 (a value outside is clamped when read; the file
-/// is not rewritten for it), or 0 for never. Missing: [`Self::DEFAULT_MIN`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RelayLeaveAfter(Option<u32>);
-
-impl Default for RelayLeaveAfter {
-    fn default() -> Self {
-        Self(Some(Self::DEFAULT_MIN))
-    }
-}
-
-impl RelayLeaveAfter {
-    pub const DEFAULT_MIN: u32 = 10;
-    pub const MIN: u32 = 5;
-    pub const MAX: u32 = 15;
-    /// Never leave by itself.
-    pub const NEVER: Self = Self(None);
-
-    /// `minutes` clamped to 5..=15; 0: never.
-    pub fn minutes(minutes: u32) -> Self {
-        match minutes {
-            0 => Self::NEVER,
-            m => Self(Some(m.clamp(Self::MIN, Self::MAX))),
-        }
-    }
-
-    /// The minutes, `None` for never.
-    pub fn get(self) -> Option<u32> {
-        self.0
-    }
-}
-
-/// A relay room id: exactly 32 lowercase hex characters (sc-tel-relay `welcome.room_id`).
-pub fn relay_room_id_ok(s: &str) -> bool {
-    s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-/// `[relay] resume`: `["share", "team"]`, either or both.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct RelayResume {
-    pub share: bool,
-    pub team: bool,
-}
-
-impl RelayResume {
-    pub fn any(self) -> bool {
-        self.share || self.team
-    }
-}
-
-/// What [`RelayPrefs::consent`] must be for sharing to run: 2, the 2.x Start sharing.
-pub const RELAY_CONSENT: u32 = 2;
-
-impl RelayPrefs {
-    /// Sharing is on by the user's own Start sharing in this major version.
-    pub fn sharing(&self) -> bool {
-        self.enabled && self.consent >= RELAY_CONSENT
-    }
-
-    /// Switched on or off by the user: on carries the consent, off ends it.
-    pub fn switched(self, on: bool) -> Self {
-        Self {
-            enabled: on,
-            consent: if on { RELAY_CONSENT } else { 0 },
-            was_on: false,
-            ..self
-        }
-    }
-}
-
-/// The `[relay]` settings (a missing or mistyped key is off or empty).
-pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
-    let t = cfg.extra.get(RELAY).and_then(|t| t.as_table());
-    let get = |k: &str| t.and_then(|t| t.get(k));
-    let text = |k: &str| {
-        get(k)
-            .and_then(toml::Value::as_str)
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default()
-    };
-    let g = get("groups").and_then(|g| g.as_table());
-    let on = |k: &str| {
-        g.and_then(|g| g.get(k))
-            .and_then(toml::Value::as_bool)
-            .unwrap_or(false)
-    };
-    let member = text("member_name");
-    let room_id = Some(text("room_id")).filter(|s| relay_room_id_ok(s));
-    let resume = get("resume").and_then(toml::Value::as_array);
-    let resumes = |k: &str| resume.is_some_and(|a| a.iter().any(|v| v.as_str() == Some(k)));
-    RelayPrefs {
-        room_id,
-        on_start: match get("on_start").and_then(toml::Value::as_str) {
-            Some("reconnect") => RelayOnStart::Reconnect,
-            _ => RelayOnStart::Ask,
-        },
-        leave_after: match get("leave_after_min") {
-            None => RelayLeaveAfter::default(),
-            Some(v) => match v.as_integer() {
-                Some(0) => RelayLeaveAfter::NEVER,
-                // Out of range: clamped (below 0 to the shortest, never to "never").
-                Some(n) => RelayLeaveAfter::minutes(u32::try_from(n.max(1)).unwrap_or(u32::MAX)),
-                // `false` is never too; any other type: the default.
-                None if v.as_bool() == Some(false) => RelayLeaveAfter::NEVER,
-                None => RelayLeaveAfter::default(),
-            },
-        },
-        resume: RelayResume {
-            share: resumes("share"),
-            team: resumes("team"),
-        },
-        enabled: get("enabled")
-            .and_then(toml::Value::as_bool)
-            .unwrap_or(false),
-        consent: get("consent")
-            .and_then(toml::Value::as_integer)
-            .and_then(|n| u32::try_from(n).ok())
-            .unwrap_or(0),
-        plugin: get("plugin")
-            .and_then(toml::Value::as_bool)
-            .unwrap_or(false),
-        was_on: get("was_on")
-            .and_then(toml::Value::as_bool)
-            .unwrap_or(false),
-        team: get("team").and_then(toml::Value::as_bool).unwrap_or(false),
-        address: text("address"),
-        room: text("room"),
-        member_name: (!member.is_empty()).then_some(member),
-        groups: RelayGroupPrefs {
-            ship: on("ship"),
-            pilot: on("pilot"),
-            flight: on("flight"),
-            location: on("location"),
-            crime: on("crime"),
-            contract: on("contract"),
-        },
-    }
-}
-
-/// The `[relay]` table's key in [`Config::extra`].
-const RELAY: &str = "relay";
-
-/// Change `[relay]` in `config.toml`: read, change, write under the patch-repos lock (the
-/// lock [`Config::save`] holds). Only `[relay]` is written, from a copy read under the lock;
-/// nothing is written when `f` changed nothing. A `Config::save` of a copy loaded earlier keeps
-/// what this wrote.
-pub fn update_relay_prefs<T>(
-    dirs: &AppDirs,
-    f: impl FnOnce(&mut RelayPrefs) -> T,
-) -> Result<T, String> {
-    crate::source::patch_repo::with_lock(dirs, || {
-        let mut cfg = Config::load(dirs).map_err(|e| e.to_string())?;
-        let before = relay_prefs(&cfg);
-        let mut prefs = before.clone();
-        let out = f(&mut prefs);
-        if prefs != before {
-            set_relay_prefs(&mut cfg, &prefs);
-            cfg.write_locked(dirs).map_err(|e| e.to_string())?;
-        }
-        Ok(out)
-    })
-}
-
-/// Set the `[relay]` settings in `cfg`. Off and empty values are stored as no key; keys the
-/// app does not know stay; a section left empty is removed. [`Config::save`] never writes them:
-/// `config.toml` gets them through [`update_relay_prefs`].
-pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
-    let t = cfg
-        .extra
-        .entry(RELAY)
-        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-    if !t.is_table() {
-        *t = toml::Value::Table(toml::Table::new());
-    }
-    let t = t.as_table_mut().expect("table");
-    let mut put_text = |k: &str, v: &str| {
-        if v.trim().is_empty() {
-            t.remove(k);
-        } else {
-            t.insert(k.into(), toml::Value::String(v.trim().to_string()));
-        }
-    };
-    put_text("address", &p.address);
-    put_text("room", &p.room);
-    put_text("member_name", p.member_name.as_deref().unwrap_or(""));
-    if p.enabled {
-        t.insert("enabled".into(), toml::Value::Boolean(true));
-    } else {
-        t.remove("enabled");
-    }
-    if p.enabled && p.consent > 0 {
-        t.insert("consent".into(), toml::Value::Integer(i64::from(p.consent)));
-    } else {
-        t.remove("consent");
-    }
-    if p.plugin {
-        t.insert("plugin".into(), toml::Value::Boolean(true));
-    } else {
-        t.remove("plugin");
-    }
-    if p.was_on {
-        t.insert("was_on".into(), toml::Value::Boolean(true));
-    } else {
-        t.remove("was_on");
-    }
-    if p.team {
-        t.insert("team".into(), toml::Value::Boolean(true));
-    } else {
-        t.remove("team");
-    }
-    match p.on_start {
-        RelayOnStart::Reconnect => {
-            t.insert("on_start".into(), toml::Value::String("reconnect".into()));
-        }
-        RelayOnStart::Ask => {
-            t.remove("on_start");
-        }
-    }
-    if p.leave_after == RelayLeaveAfter::default() {
-        t.remove("leave_after_min");
-    } else {
-        let m = p.leave_after.get().unwrap_or(0);
-        t.insert("leave_after_min".into(), toml::Value::Integer(i64::from(m)));
-    }
-    match p.room_id.as_deref().filter(|s| relay_room_id_ok(s)) {
-        Some(id) => {
-            t.insert("room_id".into(), toml::Value::String(id.into()));
-        }
-        None => {
-            t.remove("room_id");
-        }
-    }
-    let resume: Vec<toml::Value> = [("share", p.resume.share), ("team", p.resume.team)]
-        .into_iter()
-        .filter(|(_, on)| *on)
-        .map(|(k, _)| toml::Value::String(k.into()))
-        .collect();
-    if resume.is_empty() {
-        t.remove("resume");
-    } else {
-        t.insert("resume".into(), toml::Value::Array(resume));
-    }
-    let g = t
-        .entry("groups")
-        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-    if !g.is_table() {
-        *g = toml::Value::Table(toml::Table::new());
-    }
-    let gt = g.as_table_mut().expect("table");
-    for (k, on) in p.groups.keys() {
-        if on {
-            gt.insert(k.into(), toml::Value::Boolean(true));
-        } else {
-            gt.remove(k);
-        }
-    }
-    if gt.is_empty() {
-        t.remove("groups");
-    }
-    if t.is_empty() {
-        cfg.extra.remove(RELAY);
-    }
 }
 
 /// The `[mcp]` table's key in [`Config::extra`].
@@ -1627,222 +1284,6 @@ mod tests {
         assert_eq!(t.keys().collect::<Vec<_>>(), ["future"], "{t:?}");
     }
 
-    /// 1.x wrote `enabled` and no consent, and kept keys it did not know.
-    #[test]
-    fn only_a_consent_of_this_version_makes_the_relay_switch_count() {
-        let of = |t: &str| relay_prefs(&toml::from_str::<Config>(t).unwrap());
-        for (text, sharing) in [
-            ("[relay]\nenabled = true\n", false),
-            ("[relay]\nenabled = true\nconsent = 1\n", false),
-            ("[relay]\nenabled = true\nconsent = \"2\"\n", false),
-            ("[relay]\nenabled = true\nconsent = -2\n", false),
-            ("[relay]\nconsent = 2\n", false),
-            ("[relay]\nenabled = true\nconsent = 2\n", true),
-        ] {
-            assert_eq!(of(text).sharing(), sharing, "{text}");
-        }
-        // Off ends the consent in the file too: a 1.x build that switches it on again later
-        // leaves none behind.
-        let mut c = toml::from_str("[relay]\nenabled = true\nconsent = 2\n").unwrap();
-        let off = relay_prefs(&c).switched(false);
-        set_relay_prefs(&mut c, &off);
-        assert!(!toml::to_string(&c).unwrap().contains("consent"));
-        assert!(off.switched(true).sharing());
-        // See my team is its own switch: sharing never moves it.
-        let seeing = RelayPrefs {
-            team: true,
-            ..RelayPrefs::default()
-        };
-        assert!(seeing.clone().switched(true).team && seeing.switched(false).team);
-        assert!(!RelayPrefs::default().switched(true).team);
-    }
-
-    #[test]
-    fn relay_prefs_are_off_and_empty_unless_set() {
-        let mut c = Config::default();
-        assert_eq!(relay_prefs(&c), RelayPrefs::default());
-        let p = RelayPrefs {
-            enabled: true,
-            consent: RELAY_CONSENT,
-            plugin: true,
-            was_on: false,
-            team: true,
-            address: "https://relay.example.org".into(),
-            room: "alpha".into(),
-            room_id: Some("0123456789abcdef0123456789abcdef".into()),
-            member_name: Some("Test Pilot".into()),
-            groups: RelayGroupPrefs {
-                ship: true,
-                location: true,
-                ..RelayGroupPrefs::default()
-            },
-            on_start: RelayOnStart::Reconnect,
-            leave_after: RelayLeaveAfter::minutes(15),
-            resume: RelayResume {
-                share: false,
-                team: true,
-            },
-        };
-        set_relay_prefs(&mut c, &p);
-        assert_eq!(relay_prefs(&c), p);
-        let text = toml::to_string(&c).unwrap();
-        assert!(
-            text.contains("[relay]")
-                && text.contains("enabled = true")
-                && text.contains("address = \"https://relay.example.org\"")
-                && text.contains("[relay.groups]")
-                && text.contains("ship = true")
-                && text.contains("team = true")
-                && !text.contains("pilot"),
-            "{text}"
-        );
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(relay_prefs(&back), p);
-        // Everything off and empty: no section at all.
-        set_relay_prefs(&mut c, &RelayPrefs::default());
-        assert!(c.extra.is_empty(), "{:?}", c.extra);
-        // Hand edits: a mistyped key is off or empty, an unknown key stays.
-        let mut hand: Config = toml::from_str(
-            "[relay]\nenabled = \"yes\"\nteam = 1\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
-        )
-        .unwrap();
-        let p = relay_prefs(&hand);
-        assert!(!p.enabled && !p.team && p.address.is_empty() && p.member_name.is_none());
-        assert_eq!(
-            p.groups,
-            RelayGroupPrefs {
-                pilot: true,
-                ..RelayGroupPrefs::default()
-            }
-        );
-        set_relay_prefs(&mut hand, &RelayPrefs::default());
-        let text = toml::to_string(&hand).unwrap();
-        assert!(
-            text.contains("future = 1") && !text.contains("pilot"),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn relay_start_and_leave_choices_default_and_clamp() {
-        let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
-        // No key (every file before 2.1): ask, 10 minutes, nothing to resume.
-        let none = of("[relay]\nenabled = true\n");
-        assert_eq!(none.on_start, RelayOnStart::Ask);
-        assert_eq!(none.leave_after.get(), Some(10));
-        assert!(!none.resume.any());
-        for (text, start) in [
-            ("on_start = \"reconnect\"", RelayOnStart::Reconnect),
-            ("on_start = \"ask\"", RelayOnStart::Ask),
-            ("on_start = \"sometimes\"", RelayOnStart::Ask),
-            ("on_start = true", RelayOnStart::Ask),
-        ] {
-            assert_eq!(of(&format!("[relay]\n{text}\n")).on_start, start, "{text}");
-        }
-        for (text, min) in [
-            ("leave_after_min = 5", Some(5)),
-            ("leave_after_min = 7", Some(7)),
-            ("leave_after_min = 15", Some(15)),
-            ("leave_after_min = 0", None),
-            ("leave_after_min = false", None),
-            ("leave_after_min = 1", Some(5)),
-            ("leave_after_min = -3", Some(5)),
-            ("leave_after_min = 60", Some(15)),
-            ("leave_after_min = 99999999999", Some(15)),
-            ("leave_after_min = \"ten\"", Some(10)),
-        ] {
-            assert_eq!(
-                of(&format!("[relay]\n{text}\n")).leave_after.get(),
-                min,
-                "{text}"
-            );
-        }
-        let r = of("[relay]\nresume = [\"team\", \"other\", 3]\n").resume;
-        assert!(r.team && !r.share);
-        // The defaults write no key; the others round-trip.
-        let mut c = Config::default();
-        set_relay_prefs(
-            &mut c,
-            &RelayPrefs {
-                room: "alpha".into(),
-                ..RelayPrefs::default()
-            },
-        );
-        let text = toml::to_string(&c).unwrap();
-        assert!(
-            !text.contains("on_start") && !text.contains("leave_after") && !text.contains("resume"),
-            "{text}"
-        );
-        let never = RelayPrefs {
-            leave_after: RelayLeaveAfter::NEVER,
-            resume: RelayResume {
-                share: true,
-                team: true,
-            },
-            ..RelayPrefs::default()
-        };
-        set_relay_prefs(&mut c, &never);
-        let text = toml::to_string(&c).unwrap();
-        assert!(
-            text.contains("leave_after_min = 0") && text.contains("resume = [\"share\", \"team\"]"),
-            "{text}"
-        );
-        assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), never);
-    }
-
-    #[test]
-    fn the_room_id_is_kept_only_when_well_formed() {
-        let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
-        let id = "0123456789abcdef0123456789abcdef";
-        assert_eq!(
-            of(&format!("[relay]\nroom_id = \"{id}\"\n"))
-                .room_id
-                .as_deref(),
-            Some(id)
-        );
-        for bad in [
-            "\"\"",
-            "\"0123\"",
-            "\"0123456789ABCDEF0123456789ABCDEF\"",
-            "7",
-        ] {
-            assert_eq!(
-                of(&format!("[relay]\nroom_id = {bad}\n")).room_id,
-                None,
-                "{bad}"
-            );
-        }
-        assert_eq!(of("[relay]\nroom = \"alpha\"\n").room_id, None);
-        let mut c = Config::default();
-        let p = RelayPrefs {
-            room: "alpha".into(),
-            room_id: Some(id.into()),
-            ..RelayPrefs::default()
-        };
-        set_relay_prefs(&mut c, &p);
-        let text = toml::to_string(&c).unwrap();
-        assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), p);
-        set_relay_prefs(&mut c, &RelayPrefs { room_id: None, ..p });
-        assert!(!toml::to_string(&c).unwrap().contains("room_id"));
-    }
-
-    #[test]
-    fn an_out_of_range_leave_time_is_not_written_back_by_itself() {
-        let t = tempfile::tempdir().unwrap();
-        let dirs = AppDirs::under(t.path());
-        std::fs::create_dir_all(&dirs.config).unwrap();
-        let path = dirs.config.join("config.toml");
-        std::fs::write(&path, "[relay]\nroom = \"alpha\"\nleave_after_min = 40\n").unwrap();
-        // Read as 15; a change that changes nothing writes nothing.
-        let read = update_relay_prefs(&dirs, |p| p.leave_after.get()).unwrap();
-        assert_eq!(read, Some(15));
-        assert!(
-            std::fs::read_to_string(&path)
-                .unwrap()
-                .contains("leave_after_min = 40")
-        );
-    }
-
     #[test]
     fn prebuilt_dumps_is_on_unless_turned_off() {
         let mut c = Config::default();
@@ -1889,63 +1330,30 @@ mod tests {
         assert_eq!(Config::load(&dirs).unwrap().patch_repos, now.patch_repos);
     }
 
+    /// A table this version does not know is the player's, whoever wrote it.
     #[test]
-    fn a_stale_save_never_undoes_a_relay_change_nor_the_reverse() {
+    fn an_unknown_table_survives_every_save() {
         let t = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(t.path());
-        let on = RelayPrefs {
-            enabled: true,
-            consent: RELAY_CONSENT,
-            plugin: true,
-            was_on: false,
-            team: true,
-            address: "https://relay.example.org".into(),
-            room: "alpha".into(),
-            member_name: None,
-            groups: RelayGroupPrefs {
-                ship: true,
-                ..RelayGroupPrefs::default()
-            },
-            ..RelayPrefs::default()
-        };
-        update_relay_prefs(&dirs, |p| *p = on.clone()).unwrap();
-        // A copy loaded while sharing was on (another settings command, mid-way) ...
-        let mut stale = Config::load(&dirs).unwrap();
-        // ... then Stop sharing ...
-        update_relay_prefs(&dirs, |p| p.enabled = false).unwrap();
-        // ... then the copy is saved: sharing stays off, the copy's own change is kept.
-        stale.default_channel = Some("PTU".into());
-        stale.save(&dirs).unwrap();
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let theirs =
+            "[other_feature]\nenabled = true\nname = \"a\"\n\n[other_feature.parts]\none = 1\n";
+        std::fs::write(dirs.config_toml(), theirs).unwrap();
+        let before = Config::load(&dirs).unwrap().extra["other_feature"].clone();
+        let mut c = Config::load(&dirs).unwrap();
+        c.default_channel = Some("PTU".into());
+        c.save(&dirs).unwrap();
+        update_mcp_design_drafts(&dirs, true).unwrap();
+        crate::source::patch_repo::update_config(&dirs, |p| {
+            p.download = false;
+            Ok(())
+        })
+        .unwrap();
         let now = Config::load(&dirs).unwrap();
         assert_eq!(now.default_channel.as_deref(), Some("PTU"));
-        assert_eq!(
-            relay_prefs(&now),
-            RelayPrefs {
-                enabled: false,
-                consent: 0,
-                ..on.clone()
-            }
-        );
-        // `save` never writes a `[relay]` of its own, nor removes the one on disk.
-        let mut c = now.clone();
-        set_relay_prefs(&mut c, &on);
-        c.save(&dirs).unwrap();
-        assert!(!relay_prefs(&Config::load(&dirs).unwrap()).enabled);
-        set_relay_prefs(&mut c, &RelayPrefs::default());
-        c.save(&dirs).unwrap();
-        assert_eq!(relay_prefs(&Config::load(&dirs).unwrap()).room, "alpha");
-        // The reverse: a relay change writes only `[relay]`, never a stale copy of the rest.
-        let mut other = Config::load(&dirs).unwrap();
-        other.default_channel = Some("LIVE".into());
-        other.save(&dirs).unwrap();
-        update_relay_prefs(&dirs, |p| p.groups.pilot = true).unwrap();
-        let now = Config::load(&dirs).unwrap();
-        assert_eq!(now.default_channel.as_deref(), Some("LIVE"));
-        assert!(relay_prefs(&now).groups.pilot);
-        // Nothing changed: nothing written.
-        std::fs::remove_file(dirs.config_toml()).unwrap();
-        update_relay_prefs(&dirs, |_| ()).unwrap();
-        assert!(!dirs.config_toml().exists());
+        assert_eq!(now.extra["other_feature"], before);
+        let text = std::fs::read_to_string(dirs.config_toml()).unwrap();
+        assert!(text.contains(theirs.trim_end()), "{text}");
     }
 
     #[test]

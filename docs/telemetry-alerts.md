@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Live telemetry alerts
@@ -205,22 +205,6 @@ Notes on the table:
   (`{part_text}`). A repeat of the same notice for the same part within 60 s is no new event. Minor is off
   by default: minor injuries come often and a med pen treats them. A severity the app does not know
   fires no rule ([spec](plans/specs/telemetry-injuries.md)).
-
-## Alerts about your team
-
-Not in this version: they need the relay, which [left the app in 2.3](user-guide.md#share-with-a-relay). In 2.0 to 2.2:
-
-Three rules come from your [relay's room](user-guide.md#see-my-team), not from the game's stream. They run only
-while See my team is on, and follow the same Notifications choice. Their words are fixed: no name, ship or
-place. They stay on this PC: no paired device, stream overlay, bridge or voice pack gets them.
-
-| Rule | Says | Severity |
-|---|---|---|
-| `team_down` | Teammate down | critical |
-| `team_dead` | Teammate dead (only when the game itself said so; no sound) | info |
-| `team_help` | A teammate needs help | warning |
-
-A member who was already down when you joined raises none.
 
 ## Kept different from sc-telemetry on purpose
 

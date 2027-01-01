@@ -3079,8 +3079,6 @@ pub enum ExternalLink {
     Designs,
     /// What StarOrg stopped and why (`docs/plugin-blocks.md`): the one link of a stopped plugin.
     PluginBlocks,
-    /// The published versions of the Telemetry relay plugin, with their notes.
-    RelayReleases,
 }
 
 /// The community repository of designs (packs with screens, looks, panels and sounds). Empty until
@@ -3099,7 +3097,6 @@ impl ExternalLink {
             Self::PluginBlocks => {
                 "https://github.com/voidput/starorg-codex/blob/main/docs/plugin-blocks.md"
             }
-            Self::RelayReleases => "https://github.com/voidput/starorg-codex-relay/releases",
         }
     }
 
@@ -3112,7 +3109,6 @@ impl ExternalLink {
             Self::StoreUpdates => "Microsoft Store",
             Self::Designs => "Community designs",
             Self::PluginBlocks => "Stopped plugins",
-            Self::RelayReleases => "Telemetry relay versions",
         }
     }
 

@@ -21,8 +21,6 @@
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import { onMount } from 'svelte';
   import { downloadRows } from '@/lib/settings';
-  import { relaySendsTo } from '@/lib/relay';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { patchSettings } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -32,16 +30,11 @@
   let privacy = $state(false);
   const rows = $derived(app.settings ? downloadRows(app.settings, { storeManaged: storeManaged(updates.status) }) : []);
   const on = $derived(rows.filter((r) => r.on).length);
-  /** Relay sharing is not a download switch, but it sends data while on: say so here. */
-  const relayHost = $derived(relaySendsTo(relay.status));
-  /** What goes out besides downloads: the relay while sharing, owned blueprints to Dumper's Repo, paired devices while LAN view listens. */
+  /** What goes out besides downloads: owned blueprints to Dumper's Repo, paired devices while LAN view listens. */
   const sends = $derived(
-    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry > Relay settings goes to ${relayHost}.` : '', app.settings?.network.dumpers ? "The Dumper's Repo plugin is on: with your key saved, the blueprints you own go to your account there." : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
+    [app.settings?.network.dumpers ? "The Dumper's Repo plugin is on: with your key saved, the blueprints you own go to your account there." : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
   );
-  onMount(() => {
-    if (!relay.status) void relay.load(true);
-    return lan.watch();
-  });
+  onMount(() => lan.watch());
 </script>
 
 {#if app.settings}

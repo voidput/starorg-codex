@@ -191,7 +191,7 @@ fn other_links_are_not_open_links() {
     for raw in [
         "",
         "starorg-codex:open/loot",
-        "starorg-codex://relay/join?v=1",
+        "starorg-codex://elsewhere/join?v=1",
         "starorg-codex://opener/loot",
         "starorg-codex://open:8080/loot",
         "starorg-codex://user@open/loot",
@@ -218,13 +218,13 @@ fn routing_picks_the_open_host_only() {
         "starorg-codex://open?q=a",
         "starorg-codex://open#x",
         "  STARORG-CODEX://OPEN/loot",
-        // Routed here, then refused here (not a relay link either).
+        // Routed here, then refused here.
         "starorg-codex://open/settings",
     ] {
         assert!(is_open_link(raw), "{raw}");
     }
     for raw in [
-        "starorg-codex://relay/join?v=1",
+        "starorg-codex://elsewhere/join?v=1",
         "starorg-codex://opener/loot",
         "starorg-codex://open.example/loot",
         "starorg-codex:open/loot",
@@ -233,8 +233,6 @@ fn routing_picks_the_open_host_only() {
     ] {
         assert!(!is_open_link(raw), "{raw}");
     }
-    // A relay join link is never an open link, and the relay parser refuses open links.
-    assert!(starorg_relay::parse_join_link("starorg-codex://open/loot?q=a").is_err());
 }
 
 #[test]
@@ -326,30 +324,19 @@ fn activity_lines_never_carry_the_search() {
 }
 
 #[test]
-fn an_open_link_works_without_the_relay_and_touches_nothing_of_it() {
+fn an_open_link_turns_nothing_on() {
+    use crate::contract::Backend;
     use crate::contract::mock::MockBackend;
-    use crate::contract::relay::{RelayBackend, RelaySettings};
+    use crate::contract::overlay::OverlayBackend;
     use crate::contract::telemetry::TelemetryBackend;
-    for available in [false, true] {
-        let b = MockBackend::default().with_relay_available(available);
-        let host = b.relay_host().clone();
-        let p = PendingOpen::default();
-        let got = receive_at(
-            &p,
-            "starorg-codex://open/missions?q=x",
-            Instant::now(),
-            |l, m| host.log_line(l, m),
-        );
-        assert_eq!(got, Some(link(OpenScreen::Missions, "x")));
-        // No relay link held, nothing turned on or saved.
-        assert!(!host.links().is_pending_at(Instant::now()));
-        let s = b.relay_status().unwrap();
-        assert_eq!(s.settings, RelaySettings::default());
-        assert!(!b.telemetry_status().unwrap().settings.enabled);
-        let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].starts_with("Link: opened Missions & stats"));
-    }
+    let b = MockBackend::default();
+    let p = PendingOpen::default();
+    let raw = "starorg-codex://open/missions?q=x";
+    let got = receive_at(&p, raw, Instant::now(), |l, m| b.link_activity(l, &m));
+    assert_eq!(got, Some(link(OpenScreen::Missions, "x")));
+    assert!(!b.telemetry_status().unwrap().settings.enabled);
+    let last = b.activity(1).unwrap().remove(0).message;
+    assert!(last.starts_with("Link: opened Missions & stats"), "{last}");
 }
 
 // ---------------------------------------------------------------------------------------

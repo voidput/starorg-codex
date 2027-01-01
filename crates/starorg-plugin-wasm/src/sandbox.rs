@@ -341,13 +341,15 @@ mod tests {
         let event = Event {
             now_ms: 1_000,
             mono_ms: 10,
-            kind: EventKind::WsText {
+            kind: EventKind::Http {
+                id: 1,
+                status: 200,
                 body: Opaque("x".into()),
             },
         };
         for (room, answer, in_free) in [
-            (true, &br#"[{"t":"ws_close"}]"#[..], false),
-            (true, br#"[{"t":"ws_close"}]"#, true),
+            (true, &br#"[{"t":"timer_clear","slot":0}]"#[..], false),
+            (true, br#"[{"t":"timer_clear","slot":0}]"#, true),
             (true, b"not json", false),
             (true, b"", false),
             (false, b"", false),

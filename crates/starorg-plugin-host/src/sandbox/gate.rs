@@ -17,29 +17,23 @@ pub enum Need {
     RunnerOnly,
 }
 
-const WS: Need = Need::AnyOf(&[("user_origin", Some("ws"))]);
-/// At the user's address, or the exchange of a sign-in at a host the package names; the service
-/// holds it to that host's own grant.
-const POST: Need = Need::AnyOf(&[("user_origin", Some("auth")), ("sign_in", None)]);
+/// The exchange of a sign-in at a host the package names; the service holds it to that host's own
+/// grant.
+const POST: Need = SIGN_IN;
 const SIGN_IN: Need = Need::AnyOf(&[("sign_in", None)]);
 const TOKEN: Need = Need::AnyOf(&[("secrets", Some("token"))]);
-const TEAM: Need = Need::AnyOf(&[("team", None)]);
 const NET: Need = Need::AnyOf(&[("net", None)]);
 const STORAGE: Need = Need::AnyOf(&[("storage", None)]);
 const DATA: Need = Need::AnyOf(&[("data", None)]);
 const VALUES: Need = Need::AnyOf(&[("values", None)]);
 const LINKS: Need = Need::AnyOf(&[("links", None)]);
-const HELP: Need = Need::AnyOf(&[("shared", Some("help"))]);
 
 pub fn action(a: &Action) -> Need {
     match a {
-        Action::WsOpen {} | Action::WsSend { .. } | Action::WsClose {} => WS,
         Action::HttpPost { .. } => POST,
         Action::SignInOpen { .. } => SIGN_IN,
         Action::SecretSet { .. } | Action::SecretDelete { .. } => TOKEN,
         Action::TimerSet { .. } | Action::TimerClear { .. } | Action::Status(_) => Need::Nothing,
-        Action::Team(_) => TEAM,
-        Action::HelpReady { .. } => HELP,
         Action::NetRequest { .. } => NET,
         Action::StoreSet { .. }
         | Action::StoreDelete { .. }
@@ -55,15 +49,8 @@ pub fn event(e: &EventKind) -> Need {
         EventKind::Start { .. } | EventKind::Stop { .. } | EventKind::Timer { .. } => {
             Need::RunnerOnly
         }
-        EventKind::Frame { .. } => Need::AnyOf(&[("shared", Some("frame"))]),
-        EventKind::Signals { .. } => Need::AnyOf(&[("shared", Some("signals"))]),
-        EventKind::Session { .. } => Need::AnyOf(&[("shared", Some("session"))]),
-        EventKind::Help { .. } => HELP,
-        EventKind::WsOpen {} | EventKind::WsText { .. } | EventKind::WsClosed { .. } => WS,
-        // The answer to a post at the user's address, or to a request to a named host.
-        EventKind::Http { .. } | EventKind::HttpFailed { .. } => {
-            Need::AnyOf(&[("user_origin", Some("auth")), ("net", None)])
-        }
+        // The answer to the exchange of a sign-in, whose host is one of `net`, or to a request.
+        EventKind::Http { .. } | EventKind::HttpFailed { .. } => NET,
         EventKind::SignIn { .. } | EventKind::SignInResult { .. } => SIGN_IN,
         EventKind::LogEvents { .. } | EventKind::Game { .. } => Need::AnyOf(&[("log", None)]),
         // By level: `raw` lines need `log:raw` itself.

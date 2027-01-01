@@ -21,11 +21,8 @@ pub enum Capability {
     Screen,
     /// The sandbox keys (plugin-sandbox spec section 5): only a first-party built-in has them
     /// (the registry refuses the rest).
-    Shared,
-    UserOrigin,
     SignIn,
     Secrets,
-    Team,
     Log,
     Data,
     Values,
@@ -46,11 +43,8 @@ impl Capability {
             Capability::Frames => "frames",
             Capability::Trusted => "trusted",
             Capability::Screen => "screen",
-            Capability::Shared => "shared",
-            Capability::UserOrigin => "user_origin",
             Capability::SignIn => "sign_in",
             Capability::Secrets => "secrets",
-            Capability::Team => "team",
             Capability::Log => "log",
             Capability::Data => "data",
             Capability::Values => "values",

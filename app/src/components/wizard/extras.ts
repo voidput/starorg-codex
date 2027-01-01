@@ -5,7 +5,7 @@
  * tests run them with node (tests/setup-plugins.test.ts).
  *
  * A tick is turned on when setup applies. One that needs more than a switch (Live telemetry's
- * connection, the relay's address, the MCP server's memory question, pairing a device, adding
+ * connection, the MCP server's memory question, pairing a device, adding
  * the overlay to OBS) is turned on where it can be and listed on the Apply page with a way to
  * its settings ("Finish setting up").
  */
@@ -13,11 +13,9 @@ import type { PluginInfo } from "../../lib/contract/plugins.ts";
 
 export const TELEMETRY = "tools.starorg.telemetry";
 export const MCP = "tools.starorg.mcp";
-export const RELAY = "tools.starorg.relay";
 /** Plugins under "More" in setup's first step, in this order: the ones that need setting up.
  *  They are listed although experimental (every built-in plugin is), and say so. */
 export const SETUP_PLUGINS: readonly string[] = [
-  RELAY,
   "tools.starorg.joysticks",
   "tools.starorg.virpil",
   MCP,
@@ -46,7 +44,6 @@ export type Extras = Record<string, boolean>;
 const SETUP: Record<string, string> = {
   [TELEMETRY]: "Choose how it connects to the game.",
   [MCP]: "Choose how much memory it may use, then turn it on.",
-  [RELAY]: "Enter the relay address. Nothing is sent until you start it.",
   [OVERLAY]: "Add it to OBS as a browser source.",
   [LAN]: "Pair your phone or tablet.",
 };
@@ -56,7 +53,7 @@ export function offered(p: PluginInfo): boolean {
   return !p.experimental && p.state.state !== "unavailable";
 }
 
-/** The rows of "More": {@link SETUP_PLUGINS} this build and PC have, in that order. Not one the player would have to install first (the relay). */
+/** The rows of "More": {@link SETUP_PLUGINS} this build and PC have, in that order. Not one the player would have to install first. */
 export function moreRows(plugins: readonly PluginInfo[]): ExtraRow[] {
   return SETUP_PLUGINS.flatMap((id) =>
     plugins

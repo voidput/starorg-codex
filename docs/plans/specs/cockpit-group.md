@@ -2,7 +2,7 @@
 title: Cockpit group in the sidebar
 tags: [docs, plans, specs]
 status: done
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Cockpit group in the sidebar
@@ -11,7 +11,7 @@ Owner ask (2026-12-21, a screenshot of the sidebar's CUSTOMIZE / GAME / DEV / AP
 Live telemetry under GAME): a new sidebar group **Cockpit** between Game and Dev, with four
 pages: Live telemetry (out of Game, keeps the Exp badge, keeps Now and Actions), Missions &
 stats (the Missions, Session, Stats and Recordings tabs move there, same components, no state
-copies, the remembered tab migrated), Sharing (Bridge, Relay, LAN view with pairing and QR, and
+copies, the remembered tab migrated), Sharing (Bridge, LAN view with pairing and QR, and
 a placeholder line for an OBS overlay) and Display window (open and configure the telemetry
 display window: monitor, Windowed / Borderless / Fullscreen, what it shows).
 
@@ -31,7 +31,7 @@ One list, top to bottom (`navGroups` in `app/src/lib/nav.ts`):
 | Game text (`text`) | Enhancements, Strings, Patches, Backups (from App; keeps Alt+7) |
 | My stuff (`mine`) | Ships, Blueprints, Trade log while its plugin is on |
 | Game data (`data`) | Shops, Commodities, Mining, Loot, Wikelo, Navigation while its plugin is on |
-| Live (`live`) | Live telemetry, Missions & stats, Sharing > Programs on this PC, Team relay, Phone or tablet |
+| Live (`live`) | Live telemetry, Missions & stats, Sharing > Programs on this PC, Phone or tablet |
 | Overlays & screens (`screens`) | Designer, Game overlay, Stream overlay, Cockpits |
 | Devices (`devices`) | Lights (page id `devices`; needs Live telemetry and its plugin), Joysticks (its plugin); no group without either |
 | Dev (`dev`) | as before, only in Developer mode |
@@ -63,7 +63,7 @@ One list, top to bottom (`navGroups` in `app/src/lib/nav.ts`):
 Where a section below differs, this one is right.
 
 - **Tree** (`COCKPIT_GROUP` in `nav.ts`): `telemetry` › `tele-missions`; `tele-sharing` ›
-  `share-bridge`, `share-relay`, `share-lan`; `share-overlay` on its own (owner, 2026-12-24); `tele-screens` (Cockpits) › `tele-designer`;
+  `share-bridge`, `share-lan`; `share-overlay` on its own (owner, 2026-12-24); `tele-screens` (Cockpits) › `tele-designer`;
   `devices` only while its plugin is on. Two levels, no more. App stays
   flat (two short entries read better than a branch). A way of sharing this build does not have is
   left out (`CockpitParts.without`).
@@ -77,9 +77,9 @@ Where a section below differs, this one is right.
   palette has the one entry Live telemetry (owner, 2026-12-25). Every page of the group but the
   Designer shows `TelemetryOff.svelte` (the texts are in `lib/cockpitOff.ts`). While the status is
   not read yet nothing is drawn, so nothing goes from on to off.
-- **Sharing** (`SharingScreen.svelte`): four rows, the stream overlay last, with a state and one line (`lib/share.ts`,
+- **Sharing** (`SharingScreen.svelte`): three rows, the stream overlay last, with a state and one line (`lib/share.ts`,
   `stores/shareState`). Each page is `SharePage.svelte` with the same component as in Settings. Off:
-  `PluginOff` for the bridge and the relay, the switch and one line for LAN view and the overlay.
+  `PluginOff` for the bridge, the switch and one line for LAN view and the overlay.
 - **Cockpits** (`CockpitsScreen.svelte`, page id `tele-screens`; owner, 2026-12-24: "make it more
   streamlined") took in Screens, Display window and most of Cockpit view:
   - `OpenNow.svelte`: the open displays (screen picker, mode, monitor, Close), Close all, Save as a
@@ -102,7 +102,7 @@ Where a section below differs, this one is right.
   Display settings (`opensWith`); a set's line saved with none is read so (`screenOf`) and stored so when
   the set is saved.
 - Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
-  palette names the parent ("Sharing: Team relay", `fullLabel`).
+  palette names the parent ("Sharing: Phone or tablet", `fullLabel`).
 
 ## Sidebar
 
@@ -143,7 +143,6 @@ Where a section below differs, this one is right.
 | Connection, Data and recording, Alerts and sounds | Settings > Live telemetry | Quick settings drawer (some) | unchanged |
 | Bridge | `BridgeSection` over `lib/stores/bridge` | Settings > Live telemetry and Cockpit > Sharing | the same component, the same store |
 | LAN view (incl. pairing, QR) | `LanSection` (a titled card) and the "Pair a device" drawer (`PairDrawer`), both over `lib/stores/lan` | Settings > Live telemetry, Cockpit > Sharing, the Live page's and Sharing's "Pair a device" drawer | one store (reads Rust every 2 s while shown), one `PairingPanel` for the window and the accept prompt |
-| Relay | `RelayPanel` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
 | Display window mode | `DisplayModeSetting` (Rust + `starorg.telemetry.display.frame`) | Settings > Live telemetry and Cockpits > Display settings | the same component (`label` prop: "Window mode" on the page) |
 | Display window monitor, fullscreen at open | Cockpits > Display settings only | Settings links there | `starorg.telemetry.display.window` (the display's own saved geometry) |
 | Display window page | the display's own tabs and Cockpits > Display settings | | `starorg.telemetry.display.page`; the open display follows the `storage` event and says what it shows now under `starorg.telemetry.display.shown` (following included) |
@@ -155,10 +154,9 @@ and `app.settingsSection` deep links land where they did.
 
 ## Deep links that keep working
 
-- `app.go('telemetry')` (relay join dialog: still opens the Relay drawer on Live telemetry;
-  `?screen=telemetry` renders) and the new `?screen=tele-missions|tele-sharing|tele-display`.
+- `app.go('telemetry')` (`?screen=telemetry` renders) and the new `?screen=tele-missions|tele-sharing|tele-display`.
 - `settingsSection` ids (`telemetry`, `telemetry-alerts`, `telemetry-bridge`, `lan-view`,
-  `tele-relay`, `tele-display-mode`, ...), and the quick settings' **All telemetry settings**.
+  `tele-display-mode`, ...), and the quick settings' **All telemetry settings**.
 
 ## Display settings (`DisplaySettings.svelte`, the former Display window page)
 
@@ -181,14 +179,14 @@ and `app.settingsSection` deep links land where they did.
 
 ## Sharing page (`SharingScreen.svelte`)
 
-Bridge, Relay (if `relay.available`), LAN view (if `lan.available`), then the line "OBS
+Bridge, LAN view (if `lan.available`), then the line "OBS
 overlay: planned for a later release" (no feature). Since replaced by the Stream overlay (OBS)
 card (`OverlaySection.svelte`); LAN view and the overlay are in every shipped build since
 2026-12-22. An intro says they are the same settings
 as Settings > Live telemetry, with a link there.
 
 **Pair a device** (if `lan.available`): a button at the top of Sharing and in the Live telemetry
-strip opens a side drawer like the quick settings and relay drawers (one drawer at a time):
+strip opens a side drawer like the quick settings drawer (one drawer at a time):
 the QR code, the 8-character code and the link, the time left, Cancel, a device's request
 with its 4-digit check (Accept / Decline), how many devices are paired and a link to the LAN
 view settings. With LAN view off it first offers **Turn on LAN view** (the saved address,

@@ -10,7 +10,7 @@ use starorg_plugin_host::package::PrivateLimits;
 use starorg_plugin_host::private::{KeySafe, PRIVATE_SLOTS, SafeError};
 use starorg_plugin_net::is_shared_host;
 
-use super::slots::{Adapter, DEFAULT_MEMORY, DEFAULT_WASM, SlotDef};
+use super::slots::{DEFAULT_MEMORY, DEFAULT_WASM, SlotDef};
 use crate::tokens::{Keyring, OsKeyring, Slot};
 
 /// Bytes a private plugin may send in a day.
@@ -22,7 +22,6 @@ const fn row(id: &'static str, stub: &'static str) -> SlotDef {
         stub,
         source: None,
         keys: &[],
-        adapter: Adapter::None,
         memory: DEFAULT_MEMORY,
         wasm: DEFAULT_WASM,
         sent_per_day: SENT_PER_DAY,

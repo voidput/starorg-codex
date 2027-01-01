@@ -2,7 +2,7 @@
 title: "Private patch repos: an org's patches in a private GitHub repository"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # Private patch repos: an org's patches in a private GitHub repository
@@ -47,7 +47,7 @@ one of those it is, without repeating the token.
    again. Cancel, closing the dialog or a failed Fetch forgets it too. A listed repo gets **Access token** in its header: paste a new token (it becomes
    private), **Test** a token without saving it, or **Delete token** (it is read as public again).
 3. **Where the token is kept.** In the app's existing token store, the same one as the Dumper's
-   Repo key (`tp_…`), the UEX token and the relay sign-in (`app/src-tauri/src/tokens.rs`,
+   Repo key (`tp_…`) and the UEX token (`app/src-tauri/src/tokens.rs`,
    `KeyringOrFile`): the OS keyring (Windows Credential Manager, the Secret Service on Linux),
    or an owner-only file in the app's config folder (`starorg-tokens/`) when there is no keyring.
    On Windows that file gets no owner-only access list, so a patch repo's token is never written

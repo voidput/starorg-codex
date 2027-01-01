@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Windows
@@ -223,10 +223,8 @@ the Store app, use the in-app steps above.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
   with its search filled in ([user guide](user-guide.md#links-that-open-a-screen)), `starorg-codex://nav/go?...` shows a place
   ([user guide](user-guide.md#a-place-from-a-website)), `starorg-codex://fleet/import?ships=...` puts a
-  ship list into the import's paste box ([user guide](user-guide.md#a-ship-list-from-a-link)), the three `starorg-codex://overlay/...` links press
-  the stream overlay's test buttons ([stream overlay](telemetry-overlay.md#links-from-another-program)), and the
-  relay's join link (`starorg-codex://relay/join?...`,
-  [user guide](user-guide.md#share-with-a-relay)) only adds a line to Activity. The package
+  ship list into the import's paste box ([user guide](user-guide.md#a-ship-list-from-a-link)), and the three `starorg-codex://overlay/...` links press
+  the stream overlay's test buttons ([stream overlay](telemetry-overlay.md#links-from-another-program)). The package
   manifest (`app/scripts/msix.ts`) registers the link; the Store version never writes it to the
   registry itself. The installer (NSIS) registers it for your user. A portable or dev copy
   registers it when it starts, but never over a copy that is installed. To test it, run

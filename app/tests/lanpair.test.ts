@@ -26,18 +26,12 @@ test('LAN view shares only while it listens in a build that has it', () => {
 });
 
 test('the privacy note never says "nothing leaves" of data a paired device sees', () => {
-  assert.equal(liveNote('local', null, false), TELEMETRY_LOCAL);
-  assert.equal(liveNote('local', null, true), TELEMETRY_LAN);
-  for (const relay of ['local', 'sharing', 'nothing_chosen'] as const) {
-    const on = liveNote(relay, 'relay.example', true);
-    assert.match(on, /LAN view is on: paired devices on your network can view the live data/, relay);
-    assert.ok(!/Nothing leaves this PC|so nothing leaves/.test(on), `${relay}: ${on}`);
-    assert.match(on, /nothing else leaves this PC/i, relay);
-    assert.ok(!liveNote(relay, 'relay.example', false).includes('LAN view'), relay);
-  }
-  assert.match(liveNote('sharing', 'relay.example', false), /go to relay\.example, and nothing else leaves this PC\.$/);
-  assert.match(liveNote('sharing', null, false), /go to your relay,/);
-  assert.match(liveNote('nothing_chosen', null, false), /no kind of data is chosen yet, so nothing leaves this PC\.$/);
+  assert.equal(liveNote(false), TELEMETRY_LOCAL);
+  const on = liveNote(true);
+  assert.equal(on, TELEMETRY_LAN);
+  assert.match(on, /LAN view is on: paired devices on your network can view the live data/);
+  assert.ok(!/Nothing leaves this PC|so nothing leaves/.test(on), on);
+  assert.match(on, /nothing else leaves this PC/i);
   assert.equal(gamelogNote(false), GAMELOG_LOCAL);
   assert.equal(gamelogNote(true), GAMELOG_LAN);
   assert.ok(!GAMELOG_LAN.includes('Nothing leaves'));
@@ -101,11 +95,10 @@ test('one pairing panel and one LAN state behind the card and the drawer', () =>
   assert.match(sharing, /\{#if lan\.available\}\s*\{#if lan\.status\?\.settings\.enabled\}<div><PairButton/, 'Phone or tablet: the button while LAN view is on');
   assert.match(sharing, /\{#if lan\.available && screen === 'share-lan'\}\s*<PairDrawer/);
   assert.ok(!live.includes('{TELEMETRY_LOCAL}'), 'the Live note goes through liveNote');
-  assert.match(live, /liveNote\(sharingNote\(relay\.status\), relay\.status\?\.host \?\? null, lan\.sharing\)/);
-  // One drawer at a time on the Live page: each one's opening closes the other two.
-  assert.match(live, /if \(telePanels\.pairOpen\) untrack\(\(\) => \(\(relay\.panelOpen = false\), \(telePanels\.quickOpen = false\)\)\)/);
-  assert.match(live, /if \(relay\.panelOpen\) untrack\(\(\) => \(\(telePanels\.quickOpen = false\), \(telePanels\.pairOpen = false\)\)\)/);
-  assert.match(live, /if \(telePanels\.quickOpen\) untrack\(\(\) => \(\(relay\.panelOpen = false\), \(telePanels\.pairOpen = false\)\)\)/);
+  assert.match(live, /liveNote\(lan\.sharing\)/);
+  // One drawer at a time on the Live page: each one's opening closes the other.
+  assert.match(live, /if \(telePanels\.pairOpen\) untrack\(\(\) => \(telePanels\.quickOpen = false\)\)/);
+  assert.match(live, /if \(telePanels\.quickOpen\) untrack\(\(\) => \(telePanels\.pairOpen = false\)\)/);
 });
 
 test('every Game.log line of what a device is served follows LAN view; People keep "nothing leaves"', () => {

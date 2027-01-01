@@ -1,6 +1,7 @@
 {
   "expect": "not JSON of the expected shape",
   "answer": {
-    "t": "ws_close"
+    "t": "timer_clear",
+    "slot": 1
   }
 }

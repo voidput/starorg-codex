@@ -29,7 +29,7 @@ regexes = ['''^sekrit-0123456789$''']
 paths = ['''crates/starorg-net/src/uex\.rs''']
 
 [[allowlists]]
-description = "Fake relay client tokens in the relay tests (HS256, sub 100000000000000001 'Test Pilot' or sub 200000000000000002 'Other Pilot', made-up signature); not credentials"
+description = "Made-up sign-in tokens in tests of older versions (HS256, sub 100000000000000001 'Test Pilot' or sub 200000000000000002 'Other Pilot', made-up signature); not credentials"
 targetRules = ["jwt"]
 regexTarget = "secret"
 condition = "AND"
@@ -39,7 +39,7 @@ regexes = [
   '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDEiLCJuYW1lIjoiVGVzdCBQaWxvdCI''',
   '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIyMDAwMDAwMDAwMDAwMDAwMDIiLCJuYW1lIjoiT3RoZXIgUGlsb3Qi''',
 ]
-paths = ['''app/src-tauri/src/relay\.rs''', '''app/src-tauri/src/relay/tests\.rs''', '''app/tests/relay\.test\.ts''']
+paths = ['''app/.*\.(rs|ts)$''']
 
 [[allowlists]]
 description = "LAN view's published HMAC/SHA-256 test vectors (synthetic keys and MACs shared by the Rust and TypeScript tests); not credentials"

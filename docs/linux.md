@@ -1,7 +1,7 @@
 ---
 title: Linux
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Linux
@@ -337,7 +337,7 @@ it starts. It extracts what is missing, applies, and logs to
 
 ## The app link (starorg-codex)
 
-The app takes five kinds of `starorg-codex://` link:
+The app takes four kinds of `starorg-codex://` link:
 
 - `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
   example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
@@ -346,8 +346,6 @@ The app takes five kinds of `starorg-codex://` link:
   ([user guide](user-guide.md#a-place-from-a-website)). It only navigates.
 - `starorg-codex://fleet/import?ships=...` puts a ship list, for example from RSI+, into the paste box of
   the Ships screen's import ([user guide](user-guide.md#a-ship-list-from-a-link)). It imports nothing.
-- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. This
-  version has no relay: the link only adds a line to Activity ([user guide](user-guide.md#share-with-a-relay)).
 - `starorg-codex://overlay/sample`, `overlay/sample-off` and `overlay/test-alert` press the stream
   overlay's **Sample data** and **Test alert**, only while the overlay is on
   ([stream overlay](telemetry-overlay.md#links-from-another-program)).
@@ -378,8 +376,7 @@ xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name ab
 
 To test it, run `xdg-open 'starorg-codex://open/loot?q=Compboard'`. The app starts if it is not
 running (or comes to the front) on Loot with "Compboard" in the search, and Activity says a
-link opened Loot. A valid link from the relay's page brings the window to the front with the
-join dialog. With the stream
+link opened Loot. With the stream
 overlay on, `xdg-open 'starorg-codex://overlay/sample'` turns on its Sample data. To undo it,
 delete the file, then remove the `x-scheme-handler/starorg-codex` line
 from `~/.config/mimeapps.list`.

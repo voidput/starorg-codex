@@ -469,7 +469,7 @@ test('review: a part that is a key by itself is said, and every kind has a decis
   assert.deepEqual(Object.keys(PART_DOES).sort(), [...ELEMENT_KINDS].sort());
   for (const k of PRESS_KINDS) assert.equal(PART_DOES[k], 'actions', k);
   const item = (elements: unknown[]) => reviewItems([{ kind: 'panels', name: 'p', change: 'new', document: JSON.stringify({ ...WIDGET, elements }) }])[0]!;
-  for (const [kind, words] of [['emotes', /every emote/], ['sounds', /alerts sound/], ['map', /browser/], ['help', /calls your team/]] as const) {
+  for (const [kind, words] of [['emotes', /every emote/], ['sounds', /alerts sound/], ['map', /browser/]] as const) {
     const it = item([{ kind, at: [0, 0, 24, 24] }]);
     assert.equal(it.error, null, kind);
     assert.ok(it.does.length === 1 && words.test(it.does[0]!) && !noKeys(it), kind);
@@ -525,7 +525,7 @@ test('review: a value name that only fits before the install hides nothing', () 
 });
 
 test('the review of a plugin names the app switches of its widgets, each once', () => {
-  const sw = { kind: 'app_switch', at, switch: 'relay' };
+  const sw = { kind: 'app_switch', at, switch: 'plugin_bridge' };
   const own = { ...WIDGET, elements: [{ kind: 'stack', at, cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw] }] }, sw] };
   const placed = JSON.parse(sample('mfds/counter-desk.json'));
   placed.layouts[0].pages[0].panels[1].panel = 'builtin-header';
@@ -534,7 +534,7 @@ test('the review of a plugin names the app switches of its widgets, each once', 
     { kind: 'panels', name: 'plain', change: 'new', document: JSON.stringify(WIDGET) },
     { kind: 'mfds', name: 'screen', change: 'new', document: JSON.stringify(placed) },
   ]);
-  assert.deepEqual([a!.does, a!.buttons, noKeys(a!)], [['Turns on and off in the app: Relay sharing.'], [], false]);
+  assert.deepEqual([a!.does, a!.buttons, noKeys(a!)], [['Turns on and off in the app: Telemetry bridge.'], [], false]);
   assert.deepEqual(b!.does, []);
   // The app's own header panel, placed by a layout.
   assert.match(c!.builtins.find((x) => x.name === BUILTIN_PANELS['builtin-header']!.name)!.does.join(), /^Turns on and off in the app: .*Alert sounds/);

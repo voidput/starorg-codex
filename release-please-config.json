@@ -58,16 +58,6 @@
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value==\"starorg-relay\")].version"
-        },
-        {
-          "type": "toml",
-          "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value==\"starorg-share\")].version"
-        },
-        {
-          "type": "toml",
-          "path": "Cargo.lock",
           "jsonpath": "$.package[?(@.name.value==\"starorg-plugin-net\")].version"
         },
         {

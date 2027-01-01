@@ -518,7 +518,7 @@ export function sampleLog(now: number): Logbook {
     failed: false,
     contracts: [
       {
-        title: 'Relay repair at Sample Station',
+        title: 'Pump repair at Sample Station',
         shared: false,
         followed: true,
         objective: 'Restart the coolant pumps',

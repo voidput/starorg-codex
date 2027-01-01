@@ -16,7 +16,7 @@ const built = BUILTIN_DESIGNS.find((b) => b.design.id === 'builtin-design-everyw
 const d = built.design;
 const ids = d.pages.map((p) => p.id);
 const MAIN = ['pilot', 'turret', 'foot', 'ground', 'mining', 'passenger'];
-const SHARED = ['missions', 'stats', 'team', 'timers', 'session'];
+const SHARED = ['missions', 'stats', 'timers', 'session'];
 
 /** A state as the page logic reads it: its key. */
 const st = (key: string) => key;
@@ -37,7 +37,7 @@ const SITUATIONS: [string, Record<string, unknown>, string][] = [
   ['no data yet', {}, 'pilot'],
 ];
 
-test('it parses with no issues; six main pages with theirs under them, five shared, no more than a design holds', () => {
+test('it parses with no issues; six main pages with theirs under them, four shared, no more than a design holds', () => {
   const r = parseDesign(JSON.parse(JSON.stringify(d)))!;
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.design, d);

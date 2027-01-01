@@ -309,13 +309,7 @@ impl Check<'_> {
 
     fn unknown(&mut self, path: &str, key: &str) {
         let key = if plain_word(key) { key } else { "(a field)" };
-        // A field of an element put on the overlay's part, where it is easily looked for.
-        let detail = if key == "hide_me" && path.contains(".parts.") {
-            "not read: hide_me is a field of the party element. Give the file a panel of its own (u0) with {\"kind\": \"party\", \"hide_me\": true} and let the part name u0"
-        } else {
-            "not read"
-        };
-        self.say(&join(path, key), "unknown_field", detail);
+        self.say(&join(path, key), "unknown_field", "not read");
     }
 
     fn object(&mut self, path: &str, v: &Value, fields: &'static Map<String, Value>) {
@@ -601,8 +595,7 @@ impl Check<'_> {
                     self.unknown(&path, k);
                 }
             }
-            // A kind's own field stands in for the one of its name every kind has: a team part's
-            // `size` is no text size.
+            // A kind's own field stands in for the one of its name every kind has.
             let shared = o.iter().filter(|(k, _)| !own.contains_key(*k));
             let shared = shared.map(|(k, x)| (k.clone(), x.clone())).collect();
             self.fields(&path, &shared, common);

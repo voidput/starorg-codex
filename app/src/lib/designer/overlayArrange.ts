@@ -8,7 +8,6 @@
  */
 import './wheelMenu.ts';
 import type { ArrangeKit, ArrangeStart } from '../contract/gameOverlay.ts';
-import { SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { parseLook, type Look } from './look.ts';
 import { CANVAS_H, CANVAS_W, fitRect, overlayLookRefs, overlayPanelRefs, overlayScale, parseOverlay, type OverlayDesign } from './overlayDesigns.ts';
 import { readCockpit, type CockpitGuide } from './cockpitZones.ts';
@@ -190,6 +189,3 @@ export function readStart(v: unknown): Arranging | null {
     largerType: typeOnScreen(start, monitor) > overlayScale(saved) * o.k * 1.01,
   };
 }
-
-/** Made-up teammates for the team parts. */
-export const ARRANGE_TEAM: TeamFeed = { state: 'ok', team: SAMPLE_TEAM, at: 0 };

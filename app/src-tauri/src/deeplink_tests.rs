@@ -1,182 +1,16 @@
-//! The link handler (crate::deeplink): the pending-link store, the command line, the
-//! start-up registration rules, and that a link turns nothing on. Synthetic links and paths
+//! The link handler (crate::deeplink): the command line, the start-up
+//! registration rules, and how each kind of link arrives. Synthetic links and paths
 //! only; no window, no registry, no xdg-mime.
 
 use super::*;
 use crate::contract::mock::MockBackend;
-use crate::contract::relay::{RelayBackend, RelayGroups, RelayLinkRequest, RelaySettings};
-use crate::contract::telemetry::TelemetryBackend;
 use std::path::Path;
 
-const LINK: &str = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef";
-const LINK_B: &str = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.net&room=bravo&invite=fedcba9876543210fedcba9876543210";
-const INVITE: &str = "0123456789abcdef0123456789abcdef";
+const LINK: &str = "starorg-codex://open/loot?q=a";
+const LINK_B: &str = "starorg-codex://open/loot?q=b";
 
 fn args(a: &[&str]) -> Vec<OsString> {
     a.iter().map(OsString::from).collect()
-}
-
-// ---------------------------------------------------------------------------------------
-// The pending link
-// ---------------------------------------------------------------------------------------
-
-#[test]
-fn the_latest_link_wins() {
-    let p = PendingLinks::default();
-    let t = Instant::now();
-    assert_eq!(p.offer_at(LINK.into(), t), Offer::New);
-    assert_eq!(
-        p.offer_at(LINK_B.into(), t + Duration::from_secs(1)),
-        Offer::New
-    );
-    assert_eq!(
-        p.take_at(t + Duration::from_secs(2)).as_deref(),
-        Some(LINK_B)
-    );
-}
-
-#[test]
-fn the_same_link_twice_is_one_arrival() {
-    // The single-instance callback and the plugin's open-url event see one launch.
-    let p = PendingLinks::default();
-    let t = Instant::now();
-    assert_eq!(p.offer_at(LINK.into(), t), Offer::New);
-    assert_eq!(p.offer_at(LINK.into(), t), Offer::Same);
-    // Once fetched, the same link clicked again is a new arrival.
-    assert!(p.take_at(t).is_some());
-    assert_eq!(p.offer_at(LINK.into(), t), Offer::New);
-}
-
-#[test]
-fn a_pending_link_expires_after_ten_minutes() {
-    let p = PendingLinks::default();
-    let t = Instant::now();
-    p.offer_at(LINK.into(), t);
-    assert!(p.is_pending_at(t + PENDING_TTL - Duration::from_secs(1)));
-    assert!(!p.is_pending_at(t + PENDING_TTL));
-    assert_eq!(p.take_at(t + PENDING_TTL), None);
-    // An expired link offered again is new.
-    p.offer_at(LINK.into(), t);
-    assert_eq!(p.offer_at(LINK.into(), t + PENDING_TTL), Offer::New);
-}
-
-#[test]
-fn fetching_or_dismissing_clears_it() {
-    let p = PendingLinks::default();
-    let t = Instant::now();
-    p.offer_at(LINK.into(), t);
-    assert_eq!(p.take_at(t).as_deref(), Some(LINK));
-    assert_eq!(p.take_at(t), None, "cleared when fetched");
-    p.offer_at(LINK.into(), t);
-    p.dismiss();
-    assert!(!p.is_pending_at(t));
-    assert_eq!(p.take_at(t), None, "cleared when dismissed");
-}
-
-// ---------------------------------------------------------------------------------------
-// Checking a link
-// ---------------------------------------------------------------------------------------
-
-#[test]
-fn only_a_valid_join_link_is_held() {
-    assert_eq!(check_link(LINK).as_deref(), Ok(LINK));
-    assert_eq!(check_link(&format!("  {LINK}\n")).as_deref(), Ok(LINK));
-    // The URL parser's form: the same link from argv and from the plugin compare equal.
-    assert_eq!(
-        check_link(&LINK.replacen("starorg-codex", "STARORG-CODEX", 1)).as_deref(),
-        Ok(LINK)
-    );
-    for bad in [
-        "",
-        "https://relay.example.org/#room=alpha",
-        "starorg-codex://relay/join?v=2&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef",
-        "starorg-codex://relay/join?v=1&relay=http%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef",
-        "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=nothex",
-        "starorg-codex://relay/joinx?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef",
-    ] {
-        assert!(check_link(bad).is_err(), "{bad}");
-    }
-}
-
-#[test]
-fn oversize_input_is_refused_before_parsing() {
-    let huge = format!("{LINK}&pad={}", "x".repeat(MAX_LINK));
-    assert_eq!(check_link(&huge), Err(Dropped::TooLong));
-    assert_eq!(check_link(&"x".repeat(1 << 20)), Err(Dropped::TooLong));
-}
-
-#[test]
-fn the_activity_line_gives_length_and_reason_only() {
-    let host = MockBackend::default()
-        .with_relay_available(true)
-        .relay_host()
-        .clone();
-    let bad = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Fsecret-host.example.org&room=secret-room&invite=nothex";
-    assert!(!receive_at(&host, bad, Instant::now()));
-    let huge = format!("{LINK}&pad={}", "y".repeat(4000));
-    assert!(!receive_at(&host, &huge, Instant::now()));
-    let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
-    assert_eq!(lines.len(), 2, "one line per dropped link: {lines:?}");
-    assert!(lines[0].contains(&format!("({} characters)", bad.len())));
-    assert!(lines[1].contains(&format!("({} characters)", huge.len())));
-    assert!(lines[1].contains("too long"));
-    for l in &lines {
-        for part in [
-            "secret-host",
-            "secret-room",
-            "nothex",
-            "starorg-codex://",
-            "yyyy",
-        ] {
-            assert!(!l.contains(part), "{part} in {l}");
-        }
-    }
-    assert!(!host.links().is_pending_at(Instant::now()));
-    // A valid link: held, one line, without the link.
-    assert!(receive_at(&host, LINK, Instant::now()));
-    assert!(
-        !receive_at(&host, LINK, Instant::now()),
-        "the same link again"
-    );
-    let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
-    assert_eq!(lines.len(), 1);
-    assert!(!lines[0].contains(INVITE) && !lines[0].contains("alpha"));
-}
-
-// ---------------------------------------------------------------------------------------
-// A link turns nothing on
-// ---------------------------------------------------------------------------------------
-
-#[test]
-fn a_link_enables_nothing_and_needs_the_users_confirmation() {
-    let b = MockBackend::default().with_relay_available(true);
-    let host = b.relay_host().clone();
-    assert!(receive_at(&host, LINK, Instant::now()));
-    // Held only: settings, door, sign-in and Live telemetry as before.
-    let s = b.relay_host().settled_status();
-    assert_eq!(s.settings, RelaySettings::default());
-    assert_eq!(s.door, None);
-    assert!(!s.sign_in.signed_in && !s.telemetry_on);
-    assert!(!b.telemetry_status().unwrap().settings.enabled);
-
-    // The UI fetches it for the dialog: the view never has the invite code.
-    let p = b.relay_pending_link().unwrap().expect("pending");
-    assert_eq!(p.link, LINK);
-    let join = p.check.join.expect("a join view");
-    assert_eq!(join.host, "relay.example.org");
-    assert!(!serde_json::to_string(&join).unwrap().contains(INVITE));
-    assert!(b.relay_pending_link().unwrap().is_none(), "cleared");
-    // Fetching changed nothing either.
-    let s = b.relay_host().settled_status();
-    assert_eq!(s.settings, RelaySettings::default());
-    assert!(!s.settings.enabled);
-    assert_eq!(s.settings.groups, RelayGroups::none());
-
-    // Dismissed: gone, nothing saved.
-    assert!(receive_at(&host, LINK_B, Instant::now()));
-    b.relay_dismiss_link().unwrap();
-    assert!(b.relay_pending_link().unwrap().is_none());
-    assert_eq!(b.relay_status().unwrap().settings, RelaySettings::default());
 }
 
 // ---------------------------------------------------------------------------------------
@@ -230,7 +64,7 @@ fn a_link_alone_is_a_link() {
             link: LinkArg::Link(LINK.into())
         }
     );
-    // Any case of the scheme; validity is check_link's job.
+    // Any case of the scheme; whether it is a valid one is looked at later.
     assert_eq!(
         classify(&args(&["app", "Starorg-Codex:whatever"])),
         Launch::Window {
@@ -260,7 +94,7 @@ fn a_link_with_other_arguments_is_refused() {
     assert_eq!(link, LinkArg::WithOthers(LINK.len()));
     // Other arguments that are not links: no link.
     assert_eq!(
-        classify(&args(&["app", "--safe-gpu", "https://relay.example.org"])),
+        classify(&args(&["app", "--safe-gpu", "https://www.example.org"])),
         Launch::Window {
             minimized: false,
             link: LinkArg::None
@@ -271,11 +105,11 @@ fn a_link_with_other_arguments_is_refused() {
 #[test]
 fn the_plugin_takes_well_formed_links_and_the_callback_the_rest() {
     assert!(plugin_takes(LINK));
-    assert!(plugin_takes("starorg-codex://relay/join?v=1"));
-    assert!(plugin_takes("STARORG-CODEX://relay/join?v=1"));
-    assert!(!plugin_takes("starorg-codexx://relay/join"));
+    assert!(plugin_takes("starorg-codex://elsewhere/join?v=1"));
+    assert!(plugin_takes("STARORG-CODEX://elsewhere/join?v=1"));
+    assert!(!plugin_takes("starorg-codexx://open/loot"));
     assert!(!plugin_takes("starorg-codex"));
-    assert!(!plugin_takes("https://relay.example.org"));
+    assert!(!plugin_takes("https://www.example.org"));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -434,61 +268,6 @@ fn no_webview_permission_for_the_link_plugins() {
 }
 
 // ---------------------------------------------------------------------------------------
-// A build without the relay
-// ---------------------------------------------------------------------------------------
-
-#[test]
-fn without_the_relay_a_link_is_ignored_with_one_line() {
-    let b = MockBackend::default().with_relay_available(false);
-    let host = b.relay_host().clone();
-    assert!(!receive_at(&host, LINK, Instant::now()), "not held");
-    assert!(!host.links().is_pending_at(Instant::now()));
-    let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].contains("not available in this version"));
-    assert!(lines[0].contains(&format!("({} characters)", LINK.len())));
-    assert!(!lines[0].contains(INVITE) && !lines[0].contains("alpha"));
-    // Nothing for the dialog, nothing changed.
-    assert!(b.relay_pending_link().unwrap().is_none());
-    let s = b.relay_host().settled_status();
-    assert!(!s.available);
-    assert_eq!(s.settings, RelaySettings::default());
-    assert!(
-        b.relay_accept_join(RelayLinkRequest { link: LINK.into() })
-            .is_err()
-    );
-}
-
-// ---------------------------------------------------------------------------------------
-// The docs follow the release switch
-// ---------------------------------------------------------------------------------------
-
-/// No shipped build has the relay since 2.3 (owner, 2026-12-30): the pages that explain it say so
-/// where they start on it, and that the separate plugin is not out yet.
-#[test]
-fn the_pages_say_the_relay_left_the_app() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
-    let default = app.lines().find(|l| l.starts_with("default =")).unwrap();
-    assert!(!default.contains("relay"), "{default}");
-    assert!(default.contains("\"lan\"") && default.contains("\"overlay\""));
-    for (page, heading) in [
-        ("user-guide.md", "### Share with a relay\n"),
-        ("privacy.md", "## Telemetry relay (off by default)\n"),
-    ] {
-        let text = std::fs::read_to_string(root.join("docs").join(page)).expect(page);
-        let text = text.replace("\r\n", "\n");
-        let part = text.split_once(heading).expect(page).1.trim_start();
-        assert!(
-            part.starts_with("**Not in this version.** The relay left the app in 2.3"),
-            "docs/{page}"
-        );
-        let first: String = part.chars().take(1200).collect();
-        assert!(first.contains("not out yet"), "docs/{page}");
-    }
-}
-
-// ---------------------------------------------------------------------------------------
 // Stream overlay links (acting on them: contract/tests_overlay.rs)
 // ---------------------------------------------------------------------------------------
 
@@ -520,7 +299,7 @@ fn exactly_three_overlay_links_exist() {
         "starorg-codex://overlay:8768/sample",
         "starorg-codex://user@overlay/sample",
         "starorg-codex://overlays/sample",
-        "starorg-codex://relay/sample",
+        "starorg-codex://elsewhere/sample",
         "starorg-codex:overlay/sample",
         "https://overlay/sample",
     ] {
@@ -531,11 +310,11 @@ fn exactly_three_overlay_links_exist() {
 }
 
 #[test]
-fn an_overlay_link_is_never_read_as_a_join_link() {
+fn only_the_overlay_host_is_an_overlay_link() {
     for l in [
         "starorg-codex://overlay",
         "starorg-codex://overlay/sample",
-        "StarOrg-Codex://Overlay/anything?relay=x",
+        "StarOrg-Codex://Overlay/anything?a=x",
         "starorg-codex://overlay?x",
         "starorg-codex://overlay#x",
         " starorg-codex://overlay/test-alert ",
@@ -547,7 +326,7 @@ fn an_overlay_link_is_never_read_as_a_join_link() {
         "starorg-codex://overlays/sample",
         "starorg-codex://overlay.example/sample",
         "starorg-codex://overlay:1/sample",
-        "starorg-codex://relay/join?x=starorg-codex://overlay/sample",
+        "starorg-codex://elsewhere/join?x=starorg-codex://overlay/sample",
         "starorg-codex:overlay/sample",
         "",
     ] {
@@ -605,6 +384,7 @@ struct Shell {
     app: tauri::App<tauri::test::MockRuntime>,
     fleet: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     open: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    seen: std::sync::atomic::AtomicUsize,
 }
 
 impl Shell {
@@ -629,7 +409,14 @@ impl Shell {
             n
         };
         let (fleet, open) = (count(FLEET_LINK_EVENT), count(OPEN_LINK_EVENT));
-        Shell { app, fleet, open }
+        let s = Shell {
+            app,
+            fleet,
+            open,
+            seen: Default::default(),
+        };
+        s.log();
+        s
     }
 
     /// Another start with this link, as the plugins hand it over: the open-url event for a URL
@@ -665,9 +452,13 @@ impl Shell {
         (self.fleet.load(SeqCst), self.open.load(SeqCst))
     }
 
+    /// The Activity lines since the last look.
     fn log(&self) -> Vec<String> {
-        let host = host(self.app.handle()).unwrap();
-        host.take_log().into_iter().map(|(_, l)| l).collect()
+        use std::sync::atomic::Ordering::SeqCst;
+        let all = backend(self.app.handle()).unwrap().activity(1000).unwrap();
+        let seen = self.seen.swap(all.len(), SeqCst);
+        let new = all.len() - seen;
+        all.into_iter().take(new).rev().map(|e| e.message).collect()
     }
 }
 
@@ -733,6 +524,26 @@ fn a_cold_start_with_a_ship_list_holds_it_for_the_page() {
         first_links("starorg-codex:x".into(), None),
         ["starorg-codex:x"]
     );
+}
+
+/// A kind of link the app does not have: one line that tells nothing of it, and the window is not
+/// told.
+#[test]
+fn an_unknown_link_is_ignored_with_one_line() {
+    let s = Shell::new();
+    let long = format!("starorg-codex://secret/{}", "y".repeat(2 * MAX_LINK));
+    for raw in [
+        "starorg-codex://secret/join?v=1&room=secret",
+        "starorg-codex://",
+        &long,
+    ] {
+        s.second_instance(raw);
+        let line = dropped_line(raw.len(), Dropped::Unknown);
+        assert!(!line.contains("secret"), "{line}");
+        assert_eq!(s.log(), [line]);
+    }
+    assert_eq!(s.events(), (0, 0));
+    assert!(s.list().is_none() && s.open_link().is_none());
 }
 
 #[test]

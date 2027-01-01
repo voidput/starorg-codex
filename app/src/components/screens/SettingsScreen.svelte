@@ -3,7 +3,7 @@
    * Settings (spec 9.4; docs/plans/specs/settings-tree.md), in categories picked from a
    * sticky tree on the left (SettingsTree.svelte), each with a live summary line and its
    * sections as children: Game (install, launch hooks, game data), Live telemetry
-   * (experimental: connection, data and recording, relay, alerts and sounds, bridge), Look and
+   * (experimental: connection, data and recording, alerts and sounds, bridge), Look and
    * window, Online and privacy (every download, StarOrg Tools), Add-ons (packs), Storage and help (storage,
    * diagnostics), Advanced (Developer mode, local MCP server, command line). "Find a setting"
    * (or "/") searches every setting and action (lib/settings.ts). Developer-only settings show
@@ -48,7 +48,6 @@
   import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
   import { pluginsSummary } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { sizeText } from '@/lib/storage';
@@ -68,7 +67,6 @@
   onMount(() => {
     // The Live telemetry summary line (the page loads the rest itself).
     if (!telemetry.status) void telemetry.load();
-    if (!relay.status) void relay.load(true);
     api
       .storageStatus()
       .then((s) => {

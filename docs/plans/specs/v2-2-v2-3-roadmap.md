@@ -2,7 +2,7 @@
 title: "2.2 and 2.3: gaps from a companion-app comparison"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # 2.2 and 2.3: gaps from a companion-app comparison
@@ -27,8 +27,7 @@ wording or assets of it are used. Codex was checked by searching this repo, not 
 ## The split (owner, 2026-12-25)
 
 2.1 is what is built and low risk. 2.2 is what works over the game or writes game files. 2.3
-needs StarOrg's servers or a threat-model change. The party and fleet view moved to 2.2 the same
-day: the relay already lets the app receive, so it needs no relay change.
+needs StarOrg's servers or a threat-model change.
 
 ### 2.1
 
@@ -52,7 +51,6 @@ hand before 2.2 ships.
 | Whole stream overlays | [overlay designer](overlay-designer.md) | - | Built. Owner: a stream in OBS on Windows and Linux, long runs |
 | Settings backup | `v2-settings-backup-plugin.md` | - | Built (off by default). Owner: copy and put back on a real install, Windows too |
 | Window over the game | [navigation](nav-game-overlay.md) | overlay designer; a trial on KDE and Windows | Built on KDE Wayland; seen over the real game on NVIDIA. Owner: Windows, X11, GNOME never tried |
-| Party and fleet view on the relay (owner, 2026-12-25: moved here from 2.3) | [relay party fleet](relay-party-fleet.md) | no relay change; the owner's in-game checks of downed, revived and dead | Built (steps 1 and 2); team parts draw nothing over the game and on a stream while the team is empty. Owner: downed, revived, dead, dead in a ship |
 | Hangar and zone timers, then their sounds | [timers](v21-timers-sounds-links.md) | voice lines: owner's OK on credits | Timers page, alerts and `/api/timers` built. Designer element in progress (`feat/timer-daylight-parts`). Voice lines wait for the owner's OK on credits |
 | What changed this patch, for own ships and blueprints | [timers and links](v21-timers-sounds-links.md) | - | Built (Home card). Owner: see it after a real patch |
 | Flight model fix | [flight model blocks](flight-model-blocks.md) | in-game Gladius roll test | Not built (draft) |
@@ -64,7 +62,7 @@ hand before 2.2 ships.
 
 | Feature | Spec | Needs first |
 |---|---|---|
-| Plugin sandbox, and the telemetry relay as an external plugin installed from GitHub (owner, 2026-12-25: the relay is no built-in from 2.3 on; 2.1 and 2.2 keep it built in; the four team parts stay and are empty until it is installed) | [plugin sandbox](plugin-sandbox.md), [relay plugin](relay-plugin.md) | owner: three repositories, a plugin signing key, the Store answer; the party and fleet work, which it builds on |
+| Plugin sandbox: plugins from a file | [plugin sandbox](plugin-sandbox.md) | owner: the Store answer |
 | StarOrg sign-in live ([#18](https://github.com/voidput/starorg-codex/issues/18)) | - | the host; before the next two |
 | Ops calendar through the Discord bot | [ops calendar](ops-calendar.md) | sign-in, an ops API |
 | StarOrg Tools panels | [timers and links](v21-timers-sounds-links.md) | sign-in, bot scopes |

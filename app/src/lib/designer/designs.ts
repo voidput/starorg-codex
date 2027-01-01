@@ -20,6 +20,7 @@
 import { parseInstrument, type Instrument } from './instrumentStyle.ts';
 import { GRID_COLS, compact, firstFree, move, resize, type GridItem, type GridOpts, type SizeRange, stretch, type Sides } from '../cockpit/grid.ts';
 import { MAX_NAME, type PanelSize } from './panel.ts';
+import { isRetiredPanel } from './retired.ts';
 import { INPUT_KINDS, SHAPES, arrangementFor, isShape, type Arrangement, type InputKind, type Shape } from './shapes.ts';
 import { cleanText } from './text.ts';
 import { builtinLogic, dropPageRefs, parseLogic, type PageLogic } from './pageLogic.ts';
@@ -164,6 +165,7 @@ function page(v: unknown, path: string, issues: DesignIssue[], index: number): D
   if (own(o, 'shared') === true) out.shared = true;
   const raw = own(o, 'panels');
   const ids = new Set<string>();
+  const gone = new Set<string>();
   if (Array.isArray(raw)) {
     for (let i = 0; i < raw.length && i < 1000; i++) {
       if (out.panels.length >= MAX_PAGE_PANELS) {
@@ -177,8 +179,11 @@ function page(v: unknown, path: string, issues: DesignIssue[], index: number): D
         issues.push({ path: `${path}.panels.${i}`, what: 'not a panel on the page' });
         continue;
       }
+      // Panels that left the app: the place keeps its others, and goes with its last one.
+      const refs = [ref, ...tabsOf(own(po!, 'tabs'), ref, `${path}.panels.${i}.tabs`, issues)].filter((r) => !isRetiredPanel(r));
       ids.add(pid);
-      out.panels.push(placeOf(pid, [ref, ...tabsOf(own(po!, 'tabs'), ref, `${path}.panels.${i}.tabs`, issues)]));
+      if (refs.length) out.panels.push(placeOf(pid, refs));
+      else gone.add(pid);
     }
   }
   const forms = obj(own(o, 'forms'));
@@ -197,7 +202,7 @@ function page(v: unknown, path: string, issues: DesignIssue[], index: number): D
       }
       const packed = compact(items, PAGE_GRID);
       if (packed.dropped.length) issues.push({ path: `${path}.forms.${s}`, what: `${packed.dropped.length} overlapping panels left out` });
-      out.forms[s] = packed.items;
+      out.forms[s] = gone.size ? packed.items.filter((g) => !gone.has(g.p)) : packed.items;
     }
   }
   return out;

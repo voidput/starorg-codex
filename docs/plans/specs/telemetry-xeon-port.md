@@ -2,7 +2,7 @@
 title: "Live telemetry page: more live info (ship, location, farm, session, long-term stats)"
 tags: [docs, plans, specs]
 status: done
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Live telemetry page: more live info (ship, location, farm, session, long-term stats)
@@ -45,12 +45,10 @@ compiling, passing tests and usable alone:
   fake ("Mock Station"); no real place, ship stat or player.
 - **Money.** The wallet balance is never stored, served or shown. Payout amounts stay in
   memory (`wallet::Payouts`); `runs.json` keeps no amount. Nothing in this spec changes that.
-- **Relay and bridge do not grow.** `relay::gamelog_feed` stays the same allowlist and the
-  relay crate's group filter is untouched. The bridge builds its JSON by hand, so new view
+- **The bridge does not grow.** The bridge builds its JSON by hand, so new view
   fields do not reach it; the one served struct is `ServerHealth` (`/api/missions`), which
   gets no new field (only its score and reasons can change, package C). New `EventData`
-  variants are skipped in `telemetry_hub::log_event_parts`. The `relay` cargo feature stays
-  out of `default`.
+  variants are skipped in `telemetry_hub::log_event_parts`.
 - **UI text**: plain words, no em dashes, colour never the only signal, both themes, no
   clipping at the 520 px container width, every new control reachable by keyboard.
 - **Existing traps kept**: a corpse item list alone is not your death; one disconnect can log
@@ -276,7 +274,6 @@ engine reports what holds now as `active`, so "Holding now" shows in the browser
   blind seat; quantum strip visibility; `glanceItems` with place, quantum and CrimeStat;
   history group defaults.
 - `tests_telemetry.rs`: the TS mirror test passes with the new types.
-- Relay: `gamelog_feed` output keys are asserted unchanged.
 
 ### Left out
 

@@ -16,7 +16,7 @@ experimental = true
 optional = ["tools.starorg.telemetry"]
 
 [capabilities]
-publish = ["nav.*"]            # identity class: no overlay, relay or other plugin gets it
+publish = ["nav.*"]            # identity class: no overlay and no other plugin gets it
 signal_sources = ["game"]
 signals = [
   "ship.heading",

@@ -7,16 +7,16 @@ use starorg_plugin_api::manifest::{
     LinkParamKind, MAX_LINK_LABEL, MAX_LINKS, OpenTarget, ValueKind,
 };
 use starorg_plugin_api::{
-    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant,
-    TokenBody, Trusted, UserOriginGrant, names_its_sign_in, within_ceiling, within_private_maximum,
+    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, TokenBody, Trusted,
+    names_its_sign_in, within_ceiling, within_private_maximum,
 };
 use starorg_signals::Unit;
 
-const ID: &str = "tools.starorg.relay";
+const ID: &str = "tools.starorg.demo";
 
 fn text(party: &str, caps: &str) -> String {
     format!(
-        "[plugin]\nid = \"{ID}\"\nname = \"Relay\"\ndescription = \"Made up.\"\n\
+        "[plugin]\nid = \"{ID}\"\nname = \"Demo\"\ndescription = \"Made up.\"\n\
          version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n{party}\n[capabilities]\n{caps}"
     )
 }
@@ -35,75 +35,41 @@ fn refused(caps: &str) -> (String, Rule) {
 /// The stub of the slot as S9 will write it: the ceiling.
 const STUB: &str = "signals = [\"ship.*\", \"identity.shard\"]\n\
                     signal_sources = [\"game\"]\n\
-                    shared = [\"frame\", \"signals\", \"session\", \"help\"]\n\
-                    user_origin = [\"ws\", \"auth\"]\nsign_in = true\n\
-                    secrets = [\"token\", \"door\"]\nteam = true\n\
+                    sign_in = true\nsecrets = [\"token\"]\n\
                     storage = \"64KiB\"\n";
 
 #[test]
 fn the_counts_move_with_the_new_keys() {
-    // 26 before S8; `shared`, `user_origin` and `secrets` each have a rule of their own, and
-    // `log` since S9b, `data`, `values`, `content` and `memory` since S10, `[sign_in]` with the
-    // private plugins, `links` and `opens` with the plugin links.
-    // `sign_in` and `team` are true or false and break only `Type`.
-    assert_eq!(Rule::ALL.len(), 37);
+    // `secrets`, `log`, `data`, `values`, `content`, `memory`, `[sign_in]`, `links` and `opens`
+    // each have a rule of their own; `sign_in` is true or false and breaks only `Type`.
+    assert_eq!(Rule::ALL.len(), 35);
     // No new trusted name: the sandbox keys are their own keys, not `trusted` entries.
     assert_eq!(Trusted::ALL.len(), 13);
-    assert_eq!(SharedGrant::ALL.len(), 4);
-    assert_eq!(UserOriginGrant::ALL.len(), 2);
-    assert_eq!(SecretGrant::ALL.len(), 2);
+    assert_eq!(SecretGrant::ALL.len(), 1);
 }
 
 #[test]
 fn every_value_of_every_closed_set_parses() {
     let m = parse(STUB);
     let c = &m.capabilities;
-    assert_eq!(c.shared, SharedGrant::ALL);
-    assert_eq!(c.user_origin, UserOriginGrant::ALL);
     assert!(c.sign_in);
     assert_eq!(c.secrets, SecretGrant::ALL);
-    assert!(c.team);
-    for (g, name) in SharedGrant::ALL
-        .iter()
-        .map(|g| g.as_str())
-        .zip(["frame", "signals", "session", "help"])
-    {
-        assert_eq!(g, name);
-    }
-    assert_eq!(
-        UserOriginGrant::ALL.map(UserOriginGrant::as_str),
-        ["ws", "auth"]
-    );
-    assert_eq!(SecretGrant::ALL.map(SecretGrant::as_str), ["token", "door"]);
+    assert_eq!(SecretGrant::ALL.map(SecretGrant::as_str), ["token"]);
 }
 
 #[test]
 fn absent_and_false_mean_none() {
     let none = parse("");
     let c = &none.capabilities;
-    assert!(c.shared.is_empty() && c.user_origin.is_empty() && c.secrets.is_empty());
-    assert!(!c.sign_in && !c.team);
-    let off = parse("sign_in = false\nteam = false\n");
+    assert!(c.secrets.is_empty());
+    assert!(!c.sign_in);
+    let off = parse("sign_in = false\n");
     assert_eq!(off.capabilities, none.capabilities);
 }
 
 #[test]
 fn unknown_values_in_each_closed_set_are_refused() {
     for (caps, key, rule) in [
-        ("shared = [\"raw\"]", "capabilities.shared", Rule::Shared),
-        ("shared = [\"Frame\"]", "capabilities.shared", Rule::Shared),
-        ("shared = [\"frame \"]", "capabilities.shared", Rule::Shared),
-        ("shared = [\"\"]", "capabilities.shared", Rule::Shared),
-        (
-            "user_origin = [\"http\"]",
-            "capabilities.user_origin",
-            Rule::UserOrigin,
-        ),
-        (
-            "user_origin = [\"wss\"]",
-            "capabilities.user_origin",
-            Rule::UserOrigin,
-        ),
         (
             "secrets = [\"password\"]",
             "capabilities.secrets",
@@ -123,25 +89,11 @@ fn unknown_values_in_each_closed_set_are_refused() {
 fn twice_empty_and_wrong_types_are_refused() {
     for (caps, key, rule) in [
         (
-            "shared = [\"help\", \"help\"]",
-            "capabilities.shared",
-            Rule::Shared,
-        ),
-        ("shared = []", "capabilities.shared", Rule::Shared),
-        (
-            "user_origin = [\"ws\", \"ws\"]",
-            "capabilities.user_origin",
-            Rule::UserOrigin,
-        ),
-        (
-            "user_origin = []",
-            "capabilities.user_origin",
-            Rule::UserOrigin,
+            "secrets = [\"token\", \"token\"]",
+            "capabilities.secrets",
+            Rule::Secrets,
         ),
         ("secrets = []", "capabilities.secrets", Rule::Secrets),
-        ("shared = \"frame\"", "capabilities.shared", Rule::Type),
-        ("shared = [1]", "capabilities.shared", Rule::Type),
-        ("user_origin = true", "capabilities.user_origin", Rule::Type),
         (
             "secrets = [[\"token\"]]",
             "capabilities.secrets",
@@ -153,8 +105,7 @@ fn twice_empty_and_wrong_types_are_refused() {
             "capabilities.sign_in",
             Rule::Type,
         ),
-        ("team = \"true\"", "capabilities.team", Rule::Type),
-        ("teams = true", "capabilities.teams", Rule::UnknownKey),
+        ("secret = true", "capabilities.secret", Rule::UnknownKey),
     ] {
         assert_eq!(refused(caps), (key.to_string(), rule), "{caps}");
     }
@@ -555,9 +506,8 @@ fn a_package_equal_to_or_below_the_stub_is_within() {
     assert_eq!(within_ceiling(&stub, &stub), Ok(()));
     for caps in [
         "",
-        "shared = [\"frame\"]\nuser_origin = [\"ws\"]\n",
         "signals = [\"ship.*\"]\nsecrets = [\"token\"]\nstorage = \"1KiB\"\n",
-        "signal_sources = [\"game\"]\nsign_in = true\nteam = true\n",
+        "signal_sources = [\"game\"]\nsign_in = true\n",
     ] {
         assert_eq!(within_ceiling(&parse(caps), &stub), Ok(()), "{caps}");
     }
@@ -586,16 +536,10 @@ fn capability_above_the_ceiling() {
         );
     }
     // Each sandbox key above a narrower stub.
-    let narrow = parse(
-        "shared = [\"signals\"]\nuser_origin = [\"ws\"]\nsecrets = [\"token\"]\nstorage = \"1KiB\"\n",
-    );
+    let narrow = parse("storage = \"1KiB\"\n");
     for (caps, key) in [
-        ("shared = [\"frame\"]", "capabilities.shared"),
-        ("shared = [\"signals\", \"help\"]", "capabilities.shared"),
-        ("user_origin = [\"auth\"]", "capabilities.user_origin"),
         ("sign_in = true", "capabilities.sign_in"),
-        ("secrets = [\"door\"]", "capabilities.secrets"),
-        ("team = true", "capabilities.team"),
+        ("secrets = [\"token\"]", "capabilities.secrets"),
         ("storage = \"2KiB\"", "capabilities.storage"),
     ] {
         assert_eq!(
@@ -679,8 +623,8 @@ fn capability_above_the_ceiling() {
         );
     }
     assert_eq!(
-        CeilingError::AboveCeiling("capabilities.shared").to_string(),
-        "capabilities.shared asks for more than this slot allows"
+        CeilingError::AboveCeiling("capabilities.secrets").to_string(),
+        "capabilities.secrets asks for more than this slot allows"
     );
 }
 
@@ -719,9 +663,9 @@ fn trusted_or_frames_key() {
 #[test]
 fn another_id_is_refused() {
     let stub = parse(STUB);
-    let other = Manifest::parse(&text("", STUB).replace(ID, "tools.starorg.relay2")).unwrap();
+    let other = Manifest::parse(&text("", STUB).replace(ID, "tools.starorg.demo2")).unwrap();
     assert_eq!(within_ceiling(&other, &stub), Err(CeilingError::OtherId));
-    let squatter = Manifest::parse(&text("", "").replace(ID, "com.example.relay")).unwrap();
+    let squatter = Manifest::parse(&text("", "").replace(ID, "com.example.demo")).unwrap();
     assert_eq!(within_ceiling(&squatter, &stub), Err(CeilingError::OtherId));
 }
 
@@ -973,7 +917,6 @@ fn private_maximum_table() {
             "hid = [{ vendor = 0x046D, usage_page = 0xFF00, feature_reports = [2] }]",
             "capabilities.hid",
         ),
-        ("secrets = [\"token\", \"door\"]", "capabilities.secrets"),
     ] {
         assert_eq!(
             private(&parse(caps)),
@@ -1023,7 +966,7 @@ fn private_maximum_table() {
         Err(CeilingError::AboveCeiling("plugin.kind"))
     );
     // `party` gives nothing.
-    let first = Manifest::parse(&text("party = \"first\"", "team = true")).unwrap();
+    let first = Manifest::parse(&text("party = \"first\"", "actions = true")).unwrap();
     assert!(private(&first).is_err());
 }
 
@@ -1072,23 +1015,6 @@ fn raw_is_never_private() {
     ] {
         let m = with_depends(TELEMETRY, &format!("log = \"{level}\""));
         assert_eq!(private(&m), want, "{level}");
-    }
-}
-
-#[test]
-fn no_user_origin_shared_team_in_private() {
-    for (caps, key) in [
-        ("user_origin = [\"ws\"]", "capabilities.user_origin"),
-        ("user_origin = [\"auth\"]", "capabilities.user_origin"),
-        ("shared = [\"frame\"]", "capabilities.shared"),
-        ("shared = [\"help\"]", "capabilities.shared"),
-        ("team = true", "capabilities.team"),
-    ] {
-        assert_eq!(
-            private(&parse(caps)),
-            Err(CeilingError::AboveCeiling(key)),
-            "{caps}"
-        );
     }
 }
 
@@ -1210,14 +1136,10 @@ fn sign_in_table() {
             assert_eq!(refused(&caps), rule(key), "{path}");
         }
     }
-    // Not without the capability, and not beside an address the user types.
+    // Not without the capability.
     let caps = signs_in(NET, form);
     assert_eq!(
         refused(&caps.replace("sign_in = true\n", "")),
-        rule("sign_in")
-    );
-    assert_eq!(
-        refused(&format!("user_origin = [\"auth\"]\n{caps}")),
         rule("sign_in")
     );
     // A slot's stub may ask without it; a private package has nowhere to go then.

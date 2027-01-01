@@ -1230,8 +1230,6 @@ export interface TelemetryAlert {
   pc_sound: boolean;
   /** A Game.log event's sound (rule `event:<kind>`): no toast, no Alerts panel entry. */
   sound_only: boolean;
-  /** About a relay's teammate: for this PC's windows only, never served to anything else. */
-  local_only?: boolean;
 }
 
 /** One alert's sound (starorg_core::telemetry::sounds::SoundPlan): empty parts play nothing. */

@@ -2,7 +2,7 @@
 title: "2.x devices and bindings (P3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # 2.x devices and bindings (P3)
@@ -799,7 +799,7 @@ App half (D12 to D17, D19)
     so it never keeps an older one. A file changed by hand or by the command-line tool reaches
     the engine at the next channel or switch change.
   - `config.toml` saves share one lock in the app (`RealBackend::config_lock`): the Plugins
-    switches run on the plugin host's thread. Not covered: the relay's own saves, the patch
+    switches run on the plugin host's thread. Not covered: the patch
     repository commands (their own file lock) and another process.
   - The hold is asked on a thread of its own (`AppHold`), so the engine never waits for the
     host; switching off releases every light before the host takes the driver away; stops wait

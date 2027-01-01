@@ -15,7 +15,7 @@ export interface NewLine {
   to: { screen: ScreenId } | { setting: string };
 }
 
-/** Five at most, in plain words. The relay had a line until it left the app in 2.3. */
+/** Five at most, in plain words. */
 export const WHATS_NEW: readonly NewLine[] = [
   { label: 'Live in the sidebar', text: 'Live telemetry, missions and sharing are together there. Overlays and cockpits are under it.', to: { screen: 'telemetry' } },
   { label: 'Plugins', text: 'Live telemetry, the local MCP server and more each have one switch. MCP moved here from Advanced.', to: { setting: 'plugins' } },

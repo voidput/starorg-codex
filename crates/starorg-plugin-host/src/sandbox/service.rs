@@ -5,9 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use starorg_plugin_api::wasm::{
-    Action, Mode, Opaque, Secrets, StartData, StartSettings, StopReason,
-};
+use starorg_plugin_api::wasm::{Action, Opaque, StartData, StopReason};
 
 use super::grants::Granted;
 use super::inbox::EventSink;
@@ -49,15 +47,6 @@ pub enum StopCause {
     Failed,
 }
 
-/// The relay part of `start`: what the host's own connection is for and with what. Only an
-/// adapter in the app hands it out; a plugin of the generic services never gets one.
-#[derive(Clone, PartialEq)]
-pub struct StartProfile {
-    pub mode: Mode,
-    pub settings: Option<StartSettings>,
-    pub secrets: Option<Secrets>,
-}
-
 /// The host's side of one or more grants, for one plugin. Every call comes from the plugin's
 /// own runner thread and must not wait: slow work goes to a thread or task of the service, its
 /// result comes back through [`Cx::events`].
@@ -74,10 +63,6 @@ pub trait Service: Send {
     fn on_start(&mut self, _cx: &mut Cx<'_>) {}
     /// What `start` says of the plugin's database; asked right after [`Service::on_start`].
     fn start_data(&self) -> Option<StartData> {
-        None
-    }
-    /// The relay part of `start`; asked right after [`Service::on_start`].
-    fn start_profile(&self) -> Option<StartProfile> {
         None
     }
     /// What `start` says of the game; asked right after [`Service::on_start`].

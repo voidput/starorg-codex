@@ -11,12 +11,9 @@ import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginKeptItem, type PluginList, type PluginLogPick, type PluginReview, type PrivateKeys } from '@/lib/contract/plugins';
 import { packagesHere, privateHere, privateOf } from '@/lib/pluginPackages';
-import { relaySlotBuild } from '@/lib/relayslot';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { app } from './app.svelte';
 import { plugins } from './plugins.svelte';
-import { relay } from './relay.svelte';
-import { relaySlot } from './relaySlot.svelte';
 import { toast } from './toast.svelte';
 
 export type Ran = 'done' | 'cancelled' | 'failed';
@@ -66,7 +63,7 @@ class PluginPackages {
     this.error = null;
     try {
       const list = await ask();
-      if (list) await this.take(list);
+      if (list) plugins.take(list);
       return 'done';
     } catch (e) {
       const { code, message } = toContractError(e);
@@ -81,15 +78,6 @@ class PluginPackages {
       this.busy.delete(about);
       void this.keepFocus(from);
     }
-  }
-
-  /** The new list. The relay's page and a join link that waited for its plugin follow it. */
-  private async take(list: PluginList): Promise<void> {
-    plugins.take(list);
-    if (!relaySlotBuild(list)) return;
-    await relay.load(true);
-    await relaySlot.load();
-    await relay.linkAgain();
   }
 
   /** A button is off while its command runs, which drops the keyboard's place: back to it. */
@@ -130,7 +118,6 @@ class PluginPackages {
     if (ran === 'cancelled') this.review = null;
     if (ran !== 'done') return ran;
     this.review = null;
-    // It can be asked for on the relay's page too: the user stays there.
     if (app.screen === 'settings') settingsNav.openPlugin(r.id);
     const on = plugins.rows.find((p) => p.id === r.id)?.enabled;
     toast('success', r.previous ? `${r.name} is updated to version ${r.version}` : `${r.name} is installed`, on ? null : 'It is off. Turn it on with its switch.');

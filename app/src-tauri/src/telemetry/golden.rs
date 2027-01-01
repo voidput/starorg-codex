@@ -50,8 +50,6 @@ const STEP_S: f64 = 0.1037;
 /// Frames of the main run: about 41 s of the mock, enough for its shield and quantum cycles to
 /// fire alerts.
 pub(super) const FRAMES: u64 = 400;
-/// Frames of the live-game run (relay feed only).
-const LIVE_FRAMES: u64 = 6;
 /// Events kept whole in the `*-first.json` files (the rest is one digest line each).
 const FULL_EVENTS: usize = 6;
 /// A number this close to the wall clock (seconds) is a wall-clock time.
@@ -232,8 +230,8 @@ fn fold_gamelog(host: &TelemetryHost, at_ms: u64) {
 
 /// What the reader thread's emit step does with the view at `at_ms` (`run_gamelog`, the block
 /// after `due`): the hub gets the view and the new events, the event rules run on them, the
-/// hub gets their alerts, the window (and LAN view) the view with them. No relay feed: the
-/// synthetic lines never reach it. Returns false when the view did not change.
+/// hub gets their alerts, the window (and LAN view) the view with them. Returns
+/// false when the view did not change.
 fn emit_gamelog(host: &TelemetryHost, session: u64, at_ms: u64, seen: &mut (u64, u64)) -> bool {
     let rev = lock(&host.sessions).revision;
     let urev = lock(&host.usage).revision;
@@ -278,27 +276,6 @@ fn emit_gamelog(host: &TelemetryHost, session: u64, at_ms: u64, seen: &mut (u64,
     true
 }
 
-/// A relay feed as the golden lists it (a frame by its sequence number and a hash).
-fn relay_row(session: u64, f: &RelayFeed) -> Value {
-    match f {
-        RelayFeed::Link(up) => json!({"session": session, "feed": "link", "up": up}),
-        RelayFeed::Ended => json!({"session": session, "feed": "ended"}),
-        RelayFeed::Spawned => json!({"session": session, "feed": "spawned"}),
-        RelayFeed::Frame(raw) => json!({
-            "session": session,
-            "feed": "frame",
-            "seq": raw.pointer("/header/seq").cloned().unwrap_or(Value::Null),
-            "hash": fnv(&raw.to_string()),
-        }),
-        RelayFeed::GameLog(signals, s) => json!({
-            "session": session,
-            "feed": "gamelog",
-            "signals": signals,
-            "gamelog_session": s,
-        }),
-    }
-}
-
 type Captured<T> = Arc<Mutex<Vec<T>>>;
 
 fn sink_into(out: &Captured<TelemetryEvent>) -> Sink {
@@ -306,17 +283,11 @@ fn sink_into(out: &Captured<TelemetryEvent>) -> Sink {
     Arc::new(move |e| lock(&out).push(e))
 }
 
-fn relay_into(out: &Captured<Value>) -> RelayTap {
-    let out = out.clone();
-    Arc::new(move |s, f| lock(&out).push(relay_row(s, &f)))
-}
-
 /// One run of the mock stream through `forward()` on a fresh mock backend.
 struct Run {
     b: Arc<MockBackend>,
     session: u64,
     events: Vec<TelemetryEvent>,
-    relay: Captured<Value>,
     /// The last frame-rule alert the run fired (for the `/events` alert block).
     last_alert: Option<Alert>,
 }
@@ -330,8 +301,6 @@ fn run_mock(notifications: Notifications) -> Run {
     .expect("alert settings");
     let host = b.telemetry_host();
     let events: Captured<TelemetryEvent> = Arc::default();
-    let relay: Captured<Value> = Arc::default();
-    host.set_relay_tap(relay_into(&relay));
     host.set_record(true);
     let sink = sink_into(&events);
     let session = begin_mock(host, &sink);
@@ -363,7 +332,6 @@ fn run_mock(notifications: Notifications) -> Run {
         b,
         session,
         events,
-        relay,
         last_alert,
     }
 }
@@ -739,13 +707,7 @@ fn golden_mock_stream_with_notifications_on() {
         })),
     );
     bridge_goldens(&run);
-    // The relay is fed by a live game stream only: a mock run gives it only the session
-    // ends (`begin` ends the session before it, `stop` this one).
     host.stop();
-    check(
-        "live-telemetry/relay-mock.json",
-        &pretty(&json!(*lock(&run.relay))),
-    );
 }
 
 #[test]
@@ -776,36 +738,4 @@ fn golden_mock_stream_with_notifications_off() {
         })),
     );
     run.b.telemetry_host().stop();
-}
-
-#[test]
-fn golden_live_game_relay_feed() {
-    let b = Arc::new(MockBackend::default());
-    let host = b.telemetry_host();
-    let relay: Captured<Value> = Arc::default();
-    host.set_relay_tap(relay_into(&relay));
-    let events: Captured<TelemetryEvent> = Arc::default();
-    let sink = sink_into(&events);
-    let session = host.test_live_game(target(), &sink);
-    assert!(host.test_forward(&sink, session, LiveEvent::Status(LinkStatus::Connecting)));
-    assert!(host.test_forward(&sink, session, LiveEvent::Status(LinkStatus::Connected)));
-    let schema = mock::schema();
-    for k in 1..=LIVE_FRAMES {
-        let (t, f) = fixed_frame(&schema, k);
-        pin_alert_clock(host, t);
-        assert!(host.test_forward(&sink, session, LiveEvent::Frame(Box::new(f))));
-    }
-    assert!(host.test_forward(
-        &sink,
-        session,
-        LiveEvent::Status(LinkStatus::GameNotRunning)
-    ));
-    host.stop();
-    // A late event of the stopped session is dropped before any consumer.
-    let (_, late) = fixed_frame(&schema, LIVE_FRAMES + 1);
-    assert!(!host.test_forward(&sink, session, LiveEvent::Frame(Box::new(late))));
-    check(
-        "live-telemetry/relay-live.json",
-        &pretty(&json!(*lock(&relay))),
-    );
 }

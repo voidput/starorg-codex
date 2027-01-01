@@ -27,8 +27,6 @@
     "telemetry_sessions",
     "telemetry_usage",
     "cockpit_layouts_get",
-    "relay_team",
-    "relay_need_help",
     "open_lab",
     "timers_get",
     "design_draft_hide",
@@ -39,7 +37,6 @@
   "about_draft_blocks": "Of these, the ones by which a cockpit acts. Refused while an assistant's draft is on that display (draft_display.rs): its keys do nothing.",
   "draft_blocks": [
     "telemetry_trigger",
-    "relay_need_help",
     "open_lab",
     "app_switch_set"
   ]

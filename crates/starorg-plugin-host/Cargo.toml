@@ -15,13 +15,9 @@ publish.workspace = true
 [dependencies]
 starorg-plugin-api.workspace = true
 starorg-signals.workspace = true
-# The team the window reads and its text rules: a sandboxed plugin's `team` action is rebuilt
-# into `starorg_share::team::Team` (team_input.rs, docs/plans/specs/plugin-sandbox.md S6).
-starorg-share.workspace = true
 # `IgnoredAny`: a content document of a package is checked to be one JSON object.
 serde.workspace = true
-# The size of a team input in canonical JSON (team_input.rs); also frame bodies in the
-# frame-tap tests. Already in the tree through starorg-plugin-api.
+# The size of what an event carries; also frame bodies in the frame-tap tests. Already in the tree through starorg-plugin-api.
 serde_json.workspace = true
 # The binding engine drives the device registry (P3, docs/plans/specs/v2-devices-and-bindings.md).
 starorg-devices.workspace = true

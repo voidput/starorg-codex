@@ -6,7 +6,6 @@ import {
   LAN,
   MCP,
   OVERLAY,
-  RELAY,
   TELEMETRY,
   extraChanges,
   extraRows,
@@ -48,7 +47,6 @@ const needsTelemetry = {
 const list = [
   plugin(TELEMETRY),
   plugin("tools.starorg.bridge", needsTelemetry),
-  plugin(RELAY, needsTelemetry),
   plugin(MCP),
   plugin("tools.starorg.nav", { enabled: true, state: { state: "running" } }),
   plugin("tools.starorg.virpil", { ...needsTelemetry, experimental: true }),
@@ -68,7 +66,6 @@ test("offers the plugins, then the overlay and LAN view; not experimental or mis
     [
       TELEMETRY,
       "tools.starorg.bridge",
-      RELAY,
       MCP,
       "tools.starorg.nav",
       OVERLAY,
@@ -100,10 +97,9 @@ test("a row keeps its state until ticked", () => {
 test("ticking the overlay ticks Live telemetry; unticking telemetry unticks what needs it", () => {
   let w = setWish(rows, {}, OVERLAY, true);
   assert.equal(w[TELEMETRY], true);
-  w = setWish(rows, w, RELAY, true);
+  w = setWish(rows, w, LAN, true);
   w = setWish(rows, w, TELEMETRY, false);
   assert.equal(w[OVERLAY], false);
-  assert.equal(w[RELAY], false);
   assert.equal(w[LAN], false);
 });
 
@@ -129,17 +125,13 @@ test("switches go providers first when on, dependents first when off; a second r
 });
 
 test("follow-ups: rows that need more than the switch, and failed switches", () => {
-  assert.match(
-    setupFollowUp(rows, { id: RELAY, on: true })!.text,
-    /relay address/,
-  );
   assert.match(setupFollowUp(rows, { id: OVERLAY, on: true })!.text, /OBS/);
   assert.equal(
     setupFollowUp(rows, { id: "tools.starorg.nav", on: true }),
     null,
   );
   assert.equal(
-    setupFollowUp(rows, { id: RELAY, on: false }),
+    setupFollowUp(rows, { id: OVERLAY, on: false }),
     null,
     "turning off needs nothing more",
   );
@@ -174,9 +166,9 @@ test("a draft from the Plugins step keeps its place and its ticks", () => {
   assert.deepEqual(loadDraft()!.extras, {});
   store.set(
     "starorg:setup-draft",
-    JSON.stringify({ ...old, extras: { [RELAY]: true } }),
+    JSON.stringify({ ...old, extras: { [MCP]: true } }),
   );
   assert.equal(loadDraft()!.visited.at(-1), "prefs", "4 was Plugins then");
-  assert.deepEqual(loadDraft()!.extras, { [RELAY]: true });
+  assert.deepEqual(loadDraft()!.extras, { [MCP]: true });
   delete (globalThis as { localStorage?: unknown }).localStorage;
 });

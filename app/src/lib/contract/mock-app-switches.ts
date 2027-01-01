@@ -5,30 +5,23 @@
  */
 import type { AppSwitchAsk, AppSwitchCommandMap, AppSwitchId, AppSwitchPhase, AppSwitchState } from './appSwitches';
 import type { CommandMap } from './client';
-import type { RelayStatus } from './relay';
-import { RELAY_PLUGIN } from '../plugins.ts';
 import { SWITCH_LABEL, SWITCH_PLUGIN } from '../designer/appSwitch.ts';
 
-type Need = 'telemetry_status' | 'telemetry_start' | 'telemetry_stop' | 'telemetry_alerts' | 'telemetry_alerts_mute' | 'game_overlay_status' | 'game_overlay_set' | 'overlay_status' | 'overlay_configure' | 'relay_status' | 'set_relay_settings' | 'plugins_list' | 'plugin_set_enabled';
+type Need = 'telemetry_status' | 'telemetry_start' | 'telemetry_stop' | 'telemetry_alerts' | 'telemetry_alerts_mute' | 'game_overlay_status' | 'game_overlay_set' | 'overlay_status' | 'overlay_configure' | 'plugins_list' | 'plugin_set_enabled';
 /** The mock's handlers the switches call. */
 export type SwitchParts = { [K in Need]: (a: CommandMap[K][0]) => CommandMap[K][1] | Promise<CommandMap[K][1]> };
 
 const PLUGIN = SWITCH_PLUGIN;
-const IDS: readonly AppSwitchId[] = ['telemetry', 'alert_sounds', 'game_overlay', 'stream_overlay', 'relay', ...(Object.keys(PLUGIN) as AppSwitchId[])];
+const IDS: readonly AppSwitchId[] = ['telemetry', 'alert_sounds', 'game_overlay', 'stream_overlay', ...(Object.keys(PLUGIN) as AppSwitchId[])];
 
 /** On asks, always (Rust: `AppSwitch::turning_on` `Asks`); another plugin asks until it ran. */
-const ASKS: readonly AppSwitchId[] = ['stream_overlay', 'relay', 'plugin_bridge', 'plugin_dumpers'];
+const ASKS: readonly AppSwitchId[] = ['stream_overlay', 'plugin_bridge', 'plugin_dumpers'];
 
 const state = (id: AppSwitchId, name: string, on: boolean | null, why: string | null = null, phase: AppSwitchPhase | null = null): AppSwitchState => {
   const reason = on ? null : on === null ? (why ?? 'Not known now') : why;
   return { id, name, on, phase: on ? phase : null, available: !reason, reason, asks: ASKS.includes(id) };
 };
 const GAME_OVERLAY_FAILED: readonly (string | null)[] = ['library_missing', 'library_too_old', 'desktop_cannot', 'page_failed', 'error', 'stopped'];
-const relayPhase = (r: RelayStatus): AppSwitchPhase | null => {
-  const s = r.publisher.state;
-  if (s === 'connected') return r.blocked_by.length ? 'waiting' : null;
-  return s === 'off' || s === 'waiting' ? 'waiting' : s === 'connecting' || s === 'unreachable' ? 'not_connected' : 'failed';
-};
 /** A part that cannot be read is a switch whose state is not known; the others stay as they are. */
 const read1 = async <T>(p: () => T | Promise<T>): Promise<T | null> => {
   try {
@@ -37,13 +30,6 @@ const read1 = async <T>(p: () => T | Promise<T>): Promise<T | null> => {
     return null;
   }
 };
-
-/** Why nothing is shared from here (Rust: `relay_plugin_off`). */
-function relayPluginOff(l: CommandMap['plugins_list'][1] | null): string {
-  const p = l?.plugins.find((x) => x.id === RELAY_PLUGIN);
-  if (p?.package && !p.package.installed) return 'Install its plugin in the app first';
-  return p?.enabled ? 'Its plugin cannot run now' : 'Turn on its plugin in the app first';
-}
 
 export function createAppSwitchesMock(h: SwitchParts, fail: (code: 'invalid', message: string) => never) {
   const asks = new Set<(a: AppSwitchAsk) => void>();
@@ -61,8 +47,6 @@ export function createAppSwitchesMock(h: SwitchParts, fail: (code: 'invalid', me
     const o = await read1(() => h.overlay_status({}));
     if (!o || o.available) out.push(state('stream_overlay', 'Stream overlay', o ? o.enabled : null, null, !o || (o.state === 'listening' && !o.no_channel) ? null : o.state === 'port_in_use' || o.state === 'failed' ? 'failed' : 'waiting'));
     const l = await read1(() => h.plugins_list({}));
-    const r = await read1(() => h.relay_status({}));
-    if (!r || r.available) out.push(state('relay', 'Relay sharing', r ? r.plugin && r.settings.enabled : null, !r || r.plugin ? null : relayPluginOff(l), r && relayPhase(r)));
     for (const [id, plugin] of Object.entries(PLUGIN) as [AppSwitchId, string][]) {
       if (!l || l.error) {
         out.push(state(id, SWITCH_LABEL[id], null));
@@ -99,9 +83,7 @@ export function createAppSwitchesMock(h: SwitchParts, fail: (code: 'invalid', me
           await h.telemetry_alerts_mute({ req: on ? { muted: false, critical_only: s.critical_only } : { muted: true } });
         } else if (id === 'game_overlay') await h.game_overlay_set({ req: { enabled: on } });
         else if (id === 'stream_overlay') await h.overlay_configure({ req: { enabled: on, port: (await h.overlay_status({})).port } });
-        else if (id === 'relay') {
-          await h.set_relay_settings({ req: { settings: { ...(await h.relay_status({})).settings, enabled: false }, password: null } });
-        } else {
+        else {
           const r = await h.plugin_set_enabled({ req: { id: PLUGIN[id]!, enabled: on, confirm: !on } });
           if (r.outcome === 'needs_confirm' || r.outcome === 'needs_setup') return asked();
           if (r.outcome === 'refused') fail('invalid', `${now.name} did not change. Look at it in the app on the PC.`);

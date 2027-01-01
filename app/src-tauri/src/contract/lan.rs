@@ -1,6 +1,6 @@
 //! LAN view in contract form (docs/plans/specs/telemetry-lan-view.md): the PC side of showing
 //! Live telemetry on the player's own phone or tablet on the home network. Self-contained
-//! like [`super::relay`]: types, the [`LanBackend`] half of the backend and the commands live
+//! like [`super::packs`]: types, the [`LanBackend`] half of the backend and the commands live
 //! here; both backends implement it over [`crate::lan::LanHost`]. Mirrored in
 //! `app/src/lib/contract/lan.ts`.
 //!

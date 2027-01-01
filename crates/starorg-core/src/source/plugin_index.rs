@@ -55,14 +55,6 @@ pub const INDEX_NAME: &str = "starorg-codex-plugins";
 /// [`read_index`] refuses before any request, so no shipped build asks for the index.
 pub const INDEX_REPO_ID: Option<u64> = None;
 
-/// The relay slot's id and the public repository its releases come from (relay plugin spec,
-/// sections 3 and 5: tags `v*`, assets `tools.starorg.relay-<version>.scplugin` and `.sig`).
-pub const RELAY_SOURCE: PluginSource = PluginSource {
-    id: "tools.starorg.relay",
-    owner: "voidput",
-    repo: "starorg-codex-relay",
-};
-
 /// The lowest version a fresh install or an update may have, per plugin id, carried by this
 /// app release (section 13). Empty: no minimum.
 pub const MIN_AT_BUILD: &[(&str, IndexVersion)] = &[];
@@ -1064,7 +1056,7 @@ pub enum PluginState {
         reason: ReasonCode,
     },
     /// No list could be read for [`NETWORK_STOP_AFTER`]: a plugin with a network capability
-    /// (every sandboxed plugin of 2.3: the relay slot) stops connecting and says so.
+    /// stops connecting and says so.
     ListTooOld,
 }
 

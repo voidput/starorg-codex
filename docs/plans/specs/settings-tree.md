@@ -2,7 +2,7 @@
 title: Settings tree, Live telemetry quick settings and the bridge's root page
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Settings tree, Live telemetry quick settings and the bridge's root page
@@ -35,7 +35,7 @@ this one is right.
   section, so it is no branch in the rail (`railChildren`). The stream overlay left Settings (owner,
   2026-12-24): it is a page of its own in the sidebar, and its search entries open that (`page`). It and Advanced have one line that points to the plugin.
 - **Anchors**: `plugin-<id>` is a plugin's switch. `pluginOfSection` maps every older anchor
-  (`telemetry`, `tele-more`, `telemetry-alerts`, `telemetry-bridge`, `tele-relay`, `experimental`,
+  (`telemetry`, `tele-more`, `telemetry-alerts`, `telemetry-bridge`, `experimental`,
   `mcp-server`, ...) to the plugin's page; while the plugin is off it lands on the switch.
 - Switches and their questions are one store (`stores/pluginSwitch`), the plugin list another
   (`stores/plugins`, with `loading` so nothing goes from on to off).
@@ -53,7 +53,7 @@ its control).
 | Category (id) | Sections: child id -> DOM anchor (fallback) |
 |---|---|
 | Game (`game`) | `install` -> `game`, `hooks` -> `hooks`, `game-data` -> `game-data` |
-| Live telemetry (`telemetry`), badge Experimental | `connection` -> `telemetry`; `data` -> `tele-more` (`telemetry`); `display` -> `tele-display-mode` (`telemetry`); `relay` -> `tele-relay` (`telemetry`; only with the relay in the build); `alerts` -> `telemetry-alerts` (`telemetry`); `bridge` -> `telemetry-bridge`; `lan` -> `lan-view` (only with LAN view in the build); `overlay` -> `stream-overlay` ("Stream overlay", every build) |
+| Live telemetry (`telemetry`), badge Experimental | `connection` -> `telemetry`; `data` -> `tele-more` (`telemetry`); `display` -> `tele-display-mode` (`telemetry`); `alerts` -> `telemetry-alerts` (`telemetry`); `bridge` -> `telemetry-bridge`; `lan` -> `lan-view` (only with LAN view in the build); `overlay` -> `stream-overlay` ("Stream overlay", every build) |
 | Look and window (`look`) | `appearance` -> `appearance`, `window` -> `window` |
 | Online and privacy (`online`) | `downloads` -> `network`, `starorg` -> `starorg` |
 | Storage and help (`storage`) | `storage` -> `storage`, `diagnostics` -> `diagnostics` |
@@ -118,19 +118,17 @@ focus, following fallbacks).
 | `net-starorg` | online | StarOrgCard |
 | `dev-mode` | advanced | HiddenDevNote |
 | `experimental` | advanced | (the MCP card; kept) |
-| `telemetry` | telemetry | TelemetryScreen `openSettings` (full empty, cockpit, Not active list, Stats), ActionsPanel, RelayJoinDialog, quick settings |
+| `telemetry` | telemetry | TelemetryScreen `openSettings` (full empty, cockpit, Not active list, Stats), ActionsPanel, quick settings |
 | `tele-more` | telemetry | RecordingsPanel |
 | `telemetry-alerts` | telemetry | AlertsPanel |
 | `tele-sounds-h`, `bridge-keys`, `lan-view`, `stream-overlay` | telemetry | quick settings links (`lan-view` also PairDrawer) |
 | `live-telemetry`, `telemetry-on`, `telemetry-notifications`, `telemetry-bridge` | telemetry (was advanced) | aliases, so stale callers still land |
 
-`telemetry-relay` (`RELAY_SECTION`) is the Live page's relay drawer, not a Settings id.
-
 ## B. Telemetry settings on the Live telemetry page
 
 The status strip gets **Telemetry settings** (sliders icon, `aria-expanded`, `aria-controls`)
-after Mute. It opens `QuickSettingsDrawer`, on the same shell as the relay drawer
-(`SideDrawer.svelte`, extracted from `RelayDrawer`: docked when wide, a modal overlay when
+after Mute. It opens `QuickSettingsDrawer`, on the shared drawer shell
+(`SideDrawer.svelte`: docked when wide, a modal overlay when
 narrow, Esc, focus return). Only one drawer at a time: opening one closes the other, and the
 page reserves the wider of the two.
 
@@ -165,7 +163,7 @@ page reserves the wider of the two.
 
 Order: Notifications, LAN view, Stream overlay, Telemetry display, Telemetry bridge. The panel
 counts a watch on `lan`, `overlay`, `displayWin` and `bridge` while open. Only one drawer at a
-time still holds: TelemetryScreen closes the other two when one opens (quick settings, relay,
+time still holds: TelemetryScreen closes the other one when one opens (quick settings,
 pairing).
 
 Not in the panel: the mode and the channel (they change `USER.cfg` and ask first); LAN view's
@@ -218,7 +216,7 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
 - Node: `tests/settings.test.ts` (categories, sections, index sections, `categoryOfSection`,
   `revealChain` (a search result lands on its own control, not a card with the same id), every
   id of the old flat section map, `stepTree`, `parseTreeState`, `telemetrySummary`, telemetry search hits,
-  relay section, LAN view section, stream overlay section), `tests/telemetryalerts.test.ts`
+  LAN view section, stream overlay section), `tests/telemetryalerts.test.ts`
   (`NOTIFICATION_MODES`), `tests/quicksettings.test.ts` (`lanStatusLine`, `overlayStatusLine`,
   the drawer's groups, stores and links).
 - Rust: `starorg-bridge` (`Reply::html` headers, `/` behind the guard, `Router::routes`),
@@ -228,4 +226,4 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
 
 ## Since: the Cockpit group
 
-The sidebar's Cockpit group ([cockpit-group](cockpit-group.md)) adds the pages Missions & stats, Sharing and Display window; its ownership table says which settings are shown where (the same components, no copies). Settings' "Open relay settings" now opens Cockpit > Sharing; the relay join dialog still opens the drawer on Live telemetry.
+The sidebar's Cockpit group ([cockpit-group](cockpit-group.md)) adds the pages Missions & stats, Sharing and Display window; its ownership table says which settings are shown where (the same components, no copies).

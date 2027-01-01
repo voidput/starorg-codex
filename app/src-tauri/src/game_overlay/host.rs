@@ -7,9 +7,7 @@
 //!
 //! The feed is the overlay design page's own ([`PageState`], crate::overlay::designs): the design
 //! by allowlist, the page and parts that show, their values. What differs is set in
-//! [`Engine::project`]: a relay's teammates' parts show (this is the player's own screen;
-//! the teammates themselves never pass here, the page asks `relay_team`), CrimeStat is this
-//! window's own choice, and there is no sound. Navigation's parts are drawn too; where the player
+//! [`Engine::project`]: CrimeStat is this window's own choice, and there is no sound. Navigation's parts are drawn too; where the player
 //! is reaches them only through [`Source::values`], with Navigation's "Show my position over the
 //! game" on (docs/plans/specs/nav-game-overlay.md, "Over the game").
 //!
@@ -171,8 +169,6 @@ pub trait Source {
     /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
     /// draws made-up `nav.*` too.
     fn position(&self) -> bool;
-    /// The relay's team now, for whether the team parts draw; `None`: no relay.
-    fn team(&self) -> Option<starorg_relay::team::Team>;
     fn link(&self) -> &'static str;
     fn last_alert(&self) -> u64;
     fn alerts(&self, seen: u64, last: u64) -> Vec<HubAlert>;
@@ -1250,11 +1246,10 @@ impl<D: Desk, S: Source> Engine<D, S> {
             let mut d = self.read(id)?;
             d.privacy = PanelPrivacy {
                 crime_stat: self.prefs.crime_stat,
-                teammates: true,
                 // The Navigation parts are drawn; their values come only as `Source::values`
                 // holds them, so they read "Position is hidden" until the player shows it here.
                 position: true,
-                // The server the player is on, as the teammates: this is their own screen.
+                // The server the player is on: this is their own screen.
                 server: true,
             };
             d.sound = false;
@@ -1462,16 +1457,14 @@ impl<D: Desk, S: Source> Engine<D, S> {
             self.desk.send(kind, data);
         }
         let alerts = v.alerts(&s.design);
-        // Only parts that draw: over the live game a Navigation part with nothing to guide by, or a
-        // team part with no room or nobody in it, draws nothing (a Preview makes them up).
-        let team = std::cell::OnceCell::new();
-        let team = || team.get_or_init(|| self.src.team()).clone();
+        // Only parts that draw: over the live game a Navigation part with nothing to guide by, or an
+        // empty panel, draws nothing (a Preview makes the way up).
         let drawn = match self.preview {
             Some(_) => v.parts.len(),
             None => v
                 .parts
                 .iter()
-                .filter(|x| s.draws(&v.page, x, &read, &team))
+                .filter(|x| s.draws(&v.page, x, &read))
                 .count(),
         };
         let showing = drawn > usize::from(alerts) || (alerts && now < w.card_until);

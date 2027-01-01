@@ -7,7 +7,7 @@
 //!   a console line or presses a key.
 //! - While the plugin is off both are refused, before anything is read.
 //! - Stick names go to the app's own window and into the app's own saved order, nowhere else:
-//!   no log line, error text, diagnostics section, bridge, LAN, relay or MCP answer has them.
+//!   no log line, error text, diagnostics section, bridge, LAN or MCP answer has them.
 
 use super::types::*;
 use super::{BackendState, run};

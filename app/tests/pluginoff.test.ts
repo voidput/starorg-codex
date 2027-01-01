@@ -4,8 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
-import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, SOUND_EXPORTS, optionOn, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, pluginAnchor, pluginOfAnchor, pluginPhase } from '../src/lib/plugins.ts';
-import type { RelayStatus } from '../src/lib/contract/relay.ts';
+import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, SOUND_EXPORTS, optionOn, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, pluginAnchor, pluginOfAnchor, pluginPhase } from '../src/lib/plugins.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import { telemetryOffText } from '../src/lib/cockpitOff.ts';
 import { COCKPIT_SCREENS } from '../src/lib/nav.ts';
@@ -28,7 +27,7 @@ test('the switch decides, not the state: a plugin that waits is on', () => {
 });
 
 test('the link names the plugin; Settings knows it as Add-ons', () => {
-  for (const id of [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, RELAY_PLUGIN, MCP_PLUGIN, VIRPIL_PLUGIN, JOYSTICKS_PLUGIN, SETTINGS_BACKUP_PLUGIN, TRADE_LOG_PLUGIN]) {
+  for (const id of [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, VIRPIL_PLUGIN, JOYSTICKS_PLUGIN, SETTINGS_BACKUP_PLUGIN, TRADE_LOG_PLUGIN]) {
     assert.equal(pluginOfAnchor(pluginAnchor(id)), id);
     assert.equal(categoryOfSection(pluginAnchor(id)), 'addons');
   }
@@ -36,7 +35,7 @@ test('the link names the plugin; Settings knows it as Add-ons', () => {
 });
 
 test('the ids are the manifests’', () => {
-  for (const [id, f] of [[TELEMETRY_PLUGIN, 'src-tauri/src/plugins/telemetry'], [BRIDGE_PLUGIN, 'src-tauri/src/plugins/bridge'], [RELAY_PLUGIN, 'src-tauri/src/plugins/relay'], [MCP_PLUGIN, 'src-tauri/src/plugins/mcp'], [JOYSTICKS_PLUGIN, 'src-tauri/src/plugins/joysticks'], [NAV_PLUGIN, 'src-tauri/src/plugins/nav'], [SETTINGS_BACKUP_PLUGIN, 'src-tauri/src/plugins/settingsbackup'], [TRADE_LOG_PLUGIN, 'src-tauri/src/plugins/tradelog'], [VIRPIL_PLUGIN, '../crates/starorg-plugin-virpil']] as const)
+  for (const [id, f] of [[TELEMETRY_PLUGIN, 'src-tauri/src/plugins/telemetry'], [BRIDGE_PLUGIN, 'src-tauri/src/plugins/bridge'], [MCP_PLUGIN, 'src-tauri/src/plugins/mcp'], [JOYSTICKS_PLUGIN, 'src-tauri/src/plugins/joysticks'], [NAV_PLUGIN, 'src-tauri/src/plugins/nav'], [SETTINGS_BACKUP_PLUGIN, 'src-tauri/src/plugins/settingsbackup'], [TRADE_LOG_PLUGIN, 'src-tauri/src/plugins/tradelog'], [VIRPIL_PLUGIN, '../crates/starorg-plugin-virpil']] as const)
     assert.ok(readFileSync(new URL(`../${f}/plugin.toml`, import.meta.url), 'utf8').includes(`id = "${id}"`), id);
 });
 
@@ -51,12 +50,11 @@ test('every Cockpit page says what it needs Live telemetry for', () => {
 test('the mock: the app’s own plugins over the other mocks, and a build without devices', () => {
   const sample = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).plugins_list as PluginList;
   const off = pluginsMockFor('off', sample);
-  assert.deepEqual(off.plugins.map((p) => p.id), [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, SETTINGS_BACKUP_PLUGIN, TRADE_LOG_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, VIRPIL_PLUGIN]);
+  assert.deepEqual(off.plugins.map((p) => p.id), [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, SETTINGS_BACKUP_PLUGIN, TRADE_LOG_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, VIRPIL_PLUGIN]);
   assert.ok(off.plugins.every((p) => pluginPhase(off, p.id) === 'off'));
   assert.equal(pluginPhase(pluginsMockFor('nodevices', sample), VIRPIL_PLUGIN), 'unavailable');
   let bridge = false;
-  const relay = { available: true, settings: { enabled: false }, publisher: { state: 'off' }, blocked_by: [], host: null, groups: [] } as unknown as RelayStatus;
-  const m = createPluginsMock(off, undefined, { relay: () => relay, setRelayPlugin() {}, telemetryRuns: false, switches: { [TELEMETRY_PLUGIN]: { get: () => true }, [BRIDGE_PLUGIN]: { get: () => bridge, set: (on) => void (bridge = on) } } });
+  const m = createPluginsMock(off, undefined, { telemetryRuns: false, switches: { [TELEMETRY_PLUGIN]: { get: () => true }, [BRIDGE_PLUGIN]: { get: () => bridge, set: (on) => void (bridge = on) } } });
   assert.equal(pluginPhase(m.handlers.plugins_list(), BRIDGE_PLUGIN), 'off');
   m.handlers.plugin_set_enabled({ req: { id: BRIDGE_PLUGIN, enabled: true } });
   assert.ok(bridge, 'the switch is the bridge’s own');
@@ -66,8 +64,7 @@ test('the mock: the app’s own plugins over the other mocks, and a build withou
 test('the mock: Developer tools is the settings mock’s Developer mode; its exports show only while on', () => {
   const sample = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).plugins_list as PluginList;
   let dev = false;
-  const relay = { available: true, settings: { enabled: false }, publisher: { state: 'off' }, blocked_by: [], host: null, groups: [] } as unknown as RelayStatus;
-  const m = createPluginsMock(sample, undefined, { relay: () => relay, setRelayPlugin() {}, telemetryRuns: false, devtools: { get: () => dev, set: (on) => void (dev = on) } });
+  const m = createPluginsMock(sample, undefined, { telemetryRuns: false, devtools: { get: () => dev, set: (on) => void (dev = on) } });
   assert.equal(pluginPhase(m.handlers.plugins_list(), DEVTOOLS_PLUGIN), 'off');
   m.handlers.plugin_set_enabled({ req: { id: DEVTOOLS_PLUGIN, enabled: true } });
   assert.ok(dev, 'the switch is Developer mode');

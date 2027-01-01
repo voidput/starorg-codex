@@ -39,7 +39,6 @@ mod patch_news;
 mod patch_repos;
 mod plugins;
 mod refinery;
-mod relay;
 mod settings_backup;
 mod starorg;
 mod storage;
@@ -668,8 +667,6 @@ pub struct RealBackend {
     tray: crate::tray::TraySlot,
     /// "Start with the PC" (crate::autostart); empty, and so not available, in tests.
     autostart: crate::autostart::AutostartSlot,
-    /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
-    relay: crate::relay::RelayHost,
     /// Live navigation's state (crate::navlive).
     nav: Arc<crate::navlive::NavHost>,
     /// "Added in": the index refresh and the local record (real/first_seen.rs).
@@ -853,18 +850,9 @@ impl RealBackend {
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
             Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
-        let relay_tokens = cfg.ctx.dirs.config.join("starorg-tokens");
         let trade_log = Arc::new(crate::tradelog::TradeLogHost::new(Some(
             starorg_core::storage::trade_log_dir(&cfg.ctx.dirs),
         )));
-        #[cfg(not(feature = "relay-plugin"))]
-        let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
-            cfg.ctx.dirs.clone(),
-            relay_tokens,
-        ));
-        #[cfg(feature = "relay-plugin")]
-        let relay = crate::plugins::sandbox::relay::host(&cfg.ctx.dirs, relay_tokens);
-        telemetry.set_relay_tap(relay.tap());
         // LAN view (crate::lan): the device list beside config.toml, the one secret in the
         // keyring. Neither is read in a build without LAN view.
         telemetry.lan().set_store(
@@ -915,7 +903,6 @@ impl RealBackend {
             repo_tokens,
             tray: crate::tray::TraySlot::default(),
             autostart: Default::default(),
-            relay,
             nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
             patch_news: patch_news::PatchNewsHost::default(),
@@ -957,14 +944,6 @@ impl RealBackend {
     /// app that does not know the official repo yet).
     pub fn with_official_repo_id(mut self, id: Option<u64>) -> Self {
         self.official_repo_id = id;
-        self
-    }
-
-    /// Swap the relay's config store, keyring, publisher, sign-in and browser (tests: no
-    /// network). The live telemetry stream feeds the new host.
-    pub fn with_relay(mut self, deps: crate::relay::RelayDeps) -> Self {
-        self.relay = crate::relay::RelayHost::new(deps);
-        self.telemetry.set_relay_tap(self.relay.tap());
         self
     }
 
@@ -3973,7 +3952,6 @@ impl Backend for RealBackend {
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
         self.store_to_log();
-        self.relay_to_log();
         {
             use crate::contract::telemetry::TelemetryBackend;
             self.telemetry_dial_log();
@@ -5138,12 +5116,6 @@ impl RealBackend {
         );
         for msg in notes {
             self.log(LogLevel::Info, None, None, &msg);
-        }
-    }
-
-    fn relay_to_log(&self) {
-        for (level, msg) in self.relay.take_log() {
-            self.log(level, None, None, &msg);
         }
     }
 }

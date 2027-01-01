@@ -22,7 +22,6 @@
   });
   const rule = $derived(toRuleValues(live.values));
   const now = $derived(live.values?.at_ms ?? Date.now());
-  const team = $derived(live.team ? { ...live.team, quiet: !!spec.quiet } : spec.quiet ? { state: 'ok' as const, team: null, at: 0, quiet: true } : undefined);
 </script>
 
 <div data-stage style="width: {spec.w}px; height: {spec.h}px; padding: 8px; box-sizing: content-box; background: #05070a">
@@ -33,7 +32,7 @@
     </div>
   {:else if spec.kind === 'panel' && panel}
     <div style="width: {spec.w}px; height: {spec.h}px">
-      <PanelBody {panel} {look} values={live.values} {rule} now={Math.floor(now / 1000) * 1000} stale={false} input={spec.input ?? 'pointer'} scale={spec.scale ?? 1} performance={!!spec.performance} game={spec.game ?? null} {team} teamNow={live.team?.at} />
+      <PanelBody {panel} {look} values={live.values} {rule} now={Math.floor(now / 1000) * 1000} stale={false} input={spec.input ?? 'pointer'} scale={spec.scale ?? 1} performance={!!spec.performance} game={spec.game ?? null} quiet={!!spec.quiet} />
     </div>
   {:else if spec.kind === 'overlay'}
     <div class="ov-root" data-style="graphic" data-theme="hud" data-settled="" data-anim={spec.anim ?? 'on'} style="position: relative; width: {spec.w}px; height: {spec.h}px; --ov-bg: 0.7; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start">

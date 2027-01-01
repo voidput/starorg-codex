@@ -55,7 +55,7 @@
   /* A level, a needle, a scale moved by transform: about the 200 ms between two readings. */
   --panel-base: 200ms;
   /*
-   * A level drawn by a dash or a clip (a ring, a gauge arc, a team bar): those repaint on every
+   * A level drawn by a dash or a clip (a ring, a gauge arc): those repaint on every
    * frame they move, so they step there in three jumps instead of sliding (about 19 paints a
    * second at most instead of 60, on a 5 Hz feed).
    */
@@ -370,7 +370,7 @@
   border-style: dashed;
   background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
 }
-.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash, .cp-form, .cp-form-tip, .cp-needle, .cp-lamp, .cp-key, .cp-steps) {
+.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash, .cp-form, .cp-form-tip, .cp-needle, .cp-lamp, .cp-key, .cp-steps) {
   --look-accent: var(--st-accent);
   --look-ok: var(--st-ok);
   --look-warn: var(--st-warn);
@@ -842,9 +842,7 @@
 }
 /* Segments cut the track, not the fill: they stay in place while the level slides along them. */
 .cp[data-bar='segments']:is([data-instrument='classic'], [data-instrument='needle']) .cp-track,
-.cp[data-bar='segments']:is([data-instrument='classic'], [data-instrument='needle']) .cp-progress-track:not([data-parts]),
-/* A team bar keeps its start mark on the track: the fill, as wide as the track and clipped at the level (team.css), is cut instead. */
-.cp[data-bar='segments'] .cp-tm-fill {
+.cp[data-bar='segments']:is([data-instrument='classic'], [data-instrument='needle']) .cp-progress-track:not([data-parts]) {
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
 }

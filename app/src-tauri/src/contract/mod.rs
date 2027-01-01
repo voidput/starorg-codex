@@ -55,7 +55,6 @@ pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_plugins;
 #[cfg(any(test, feature = "mock-backend"))]
-pub mod mock_relay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_settings_backup;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -74,8 +73,6 @@ pub mod plugin_packages;
 pub mod plugins;
 pub mod real;
 pub mod refinery;
-pub mod relay;
-pub mod relay_slot;
 pub mod schema;
 pub(crate) mod server_values;
 pub mod settings_backup;
@@ -108,8 +105,7 @@ pub const DUMPERS_OFF: &str =
 /// threads; long jobs report through `progress`.
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
-/// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
-/// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
+/// [`telemetry::TelemetryBackend`] half; LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the global keys the
 /// [`hotkeys::HotkeyBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
@@ -124,7 +120,6 @@ pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
     + telemetry::TelemetryBackend
-    + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
     + game_overlay::GameOverlayBackend
@@ -890,25 +885,6 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_display_windows,
             $crate::contract::telemetry::telemetry_display_mode,
             $crate::contract::telemetry::telemetry_display_monitors,
-            $crate::contract::relay::relay_status,
-            $crate::contract::relay::set_relay_settings,
-            $crate::contract::relay::relay_sign_in,
-            $crate::contract::relay::relay_cancel_sign_in,
-            $crate::contract::relay::relay_paste_token,
-            $crate::contract::relay::relay_sign_out,
-            $crate::contract::relay::relay_retry,
-            $crate::contract::relay::relay_parse_link,
-            $crate::contract::relay::relay_accept_join,
-            $crate::contract::relay::relay_pending_link,
-            $crate::contract::relay::relay_dismiss_link,
-            $crate::contract::relay::relay_team,
-            $crate::contract::relay::relay_need_help,
-            $crate::contract::relay::relay_answer,
-            $crate::contract::relay::relay_slot,
-            $crate::contract::relay::relay_slot_answer,
-            $crate::contract::relay::relay_forget_saved,
-            $crate::contract::relay::relay_check_address,
-            $crate::contract::relay::relay_confirm_address,
             $crate::contract::open::open_pending_link,
             $crate::contract::open::open_pending_fleet_link,
             $crate::contract::lan::lan_status,
@@ -1288,25 +1264,6 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_display_windows",
     "telemetry_display_mode",
     "telemetry_display_monitors",
-    "relay_status",
-    "set_relay_settings",
-    "relay_sign_in",
-    "relay_cancel_sign_in",
-    "relay_paste_token",
-    "relay_sign_out",
-    "relay_retry",
-    "relay_parse_link",
-    "relay_accept_join",
-    "relay_pending_link",
-    "relay_dismiss_link",
-    "relay_team",
-    "relay_need_help",
-    "relay_answer",
-    "relay_slot",
-    "relay_slot_answer",
-    "relay_forget_saved",
-    "relay_check_address",
-    "relay_confirm_address",
     "open_pending_link",
     "open_pending_fleet_link",
     "lan_status",
@@ -1477,8 +1434,6 @@ mod tests_overlay;
 mod tests_packs;
 #[cfg(test)]
 mod tests_plugins;
-#[cfg(test)]
-mod tests_relay;
 #[cfg(test)]
 mod tests_settings_backup;
 #[cfg(test)]

@@ -5,7 +5,7 @@
 //! The link reaches the app through [`crate::deeplink`], which emits [`OPEN_LINK_EVENT`] with
 //! the [`OpenLink`] and holds it in [`crate::openlink::PendingOpen`] for a cold start; the UI
 //! takes it with `open_pending_link` on mount and after each event. Nothing here writes,
-//! applies, launches or turns anything on, and none of it depends on the relay.
+//! applies, launches or turns anything on.
 //!
 //! A `starorg-codex://fleet/import?ships=...` link ([`crate::fleetlink`]) comes the same way with
 //! a [`FleetLink`] for the Ships screen's import box. [`FLEET_LINK_EVENT`] carries no list: every

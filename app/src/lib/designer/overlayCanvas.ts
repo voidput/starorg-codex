@@ -3,7 +3,7 @@
  * overlayDesigns.ts (the document, its parser and its edits). Pure; node tests
  * (tests/overlaydesigns.test.ts).
  */
-import type { OverlayDesign, PartyOpts } from './overlayDesigns.ts';
+import type { OverlayDesign } from './overlayDesigns.ts';
 
 export const OVERLAY_SLOTS = ['overlay-1', 'overlay-2', 'overlay-3', 'overlay-4', 'overlay-5', 'overlay-6', 'overlay-7', 'overlay-8'] as const;
 
@@ -27,20 +27,10 @@ export interface PartRect {
   h: number;
 }
 
-export const PARTY_KEYS = ['hide_me', 'squads', 'my_squad_first', 'my_squad_only'] as const;
-
 export type Raw = Record<string, unknown>;
 
 export const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
 export const own = (o: Raw, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
-
-/** Party options read by allowlist: an object; a key that is not a boolean takes the panel's default. Null: none. */
-export function partyOf(v: unknown): PartyOpts | null {
-  const o = obj(v);
-  if (!o) return null;
-  const b = (k: (typeof PARTY_KEYS)[number], d: boolean) => (typeof own(o, k) === 'boolean' ? (own(o, k) as boolean) : d);
-  return { hide_me: b('hide_me', false), squads: b('squads', true), my_squad_first: b('my_squad_first', true), my_squad_only: b('my_squad_only', false) };
-}
 
 /** Five decimals: under a pixel's twentieth on the widest canvas. */
 export const r5 = (n: number) => Math.round(n * 1e5) / 1e5 + 0;

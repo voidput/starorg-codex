@@ -251,11 +251,9 @@ test('onServer: connected, a frame and in the world; menu, loading and replays a
 });
 
 test('backgroundNote: says where the live data goes, as the Live telemetry settings do', () => {
-  assert.match(backgroundNote(null, false), /Nothing leaves this PC\.$/);
-  assert.match(backgroundNote('relay.example.test', false), /goes to relay\.example\.test\.$/);
-  assert.doesNotMatch(backgroundNote('relay.example.test', true), /Nothing leaves/);
-  assert.match(backgroundNote(null, true), /LAN view is on/);
-  assert.match(backgroundNote(null, false), /Record sessions and alerts use it too/);
+  assert.match(backgroundNote(false), /Nothing leaves this PC\.$/);
+  assert.match(backgroundNote(true), /LAN view is on/);
+  assert.match(backgroundNote(false), /Record sessions and alerts use it too/);
 });
 
 // ---- The hold reasons ------------------------------------------------------------------------

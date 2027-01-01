@@ -1,12 +1,12 @@
 ---
 title: Stopped plugins
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Stopped plugins
 
-StarOrg Codex can carry plugins that you install yourself, such as the Telemetry relay. StarOrg can
+StarOrg Codex can carry plugins that you install yourself. StarOrg can
 stop such a plugin, or some versions of it, on every PC that has it. This page says when that
 happens, what it does and what you can do.
 
@@ -29,8 +29,8 @@ one.
 
 ## What a stop does
 
-- The plugin ends at once and does not start again. For the Telemetry relay, sharing and See my team
-  end with it, and stay off when the stop is lifted, until you start them again.
+- The plugin ends at once and does not start again. What it was sending
+  ends with it, and stays off when the stop is lifted, until you start it again.
 - Nothing is deleted. The plugin's files, settings and sign-in stay until you remove them.
 - There is no switch that gets round it.
 
@@ -38,8 +38,6 @@ one.
 
 - **Update**, when the row in Settings > Add-ons > Plugins offers a newer version that is not stopped.
 - **Remove** the plugin. You choose whether what it saved on this PC stays.
-- **Remove saved relay sign-in** (Telemetry relay only) deletes the sign-in and the room password or
-  invite. It works while the plugin is stopped, and also when it was never installed.
 
 ## How the app finds out
 

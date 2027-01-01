@@ -2,7 +2,7 @@
 title: "2.x Live telemetry as a built-in plugin (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # 2.x Live telemetry as a built-in plugin (P2)
@@ -44,7 +44,7 @@ Non-goals for 2.0
 - No new crate for telemetry. The stream is spawned on Tauri's async runtime
   (`telemetry.rs:1746`), so a separate crate needs a host spawn service first.
 - No config key moves. `[experimental] telemetry` and its sub-switches stay where they are.
-- No change to what any screen, the bridge, the relay or the LAN view shows or serves.
+- No change to what any screen, the bridge or the LAN view shows or serves.
 - No telemetry UI contributed through the plugin API. The Svelte screens stay first-party.
 - No signal-to-action path. Nothing in this plugin presses an action because a value changed.
 
@@ -68,7 +68,7 @@ The Game.log folds cannot be a second plugin. `forward()` hands the frame's wall
 server net values and vehicle to the folds (`telemetry.rs:1293-1320`), and the balance must not
 leave that code.
 
-Things that stay fields of `TelemetryHost` in 2.0: the relay tap (`relay`), the LAN host and
+Things that stay fields of `TelemetryHost` in 2.0: the LAN host and
 tap (`lan`, `lan_tap`), the hub (`hub`). The bridge server (`bridge`) leaves with the bridge
 plugin ([v2-bridge-and-mcp-plugins.md](v2-bridge-and-mcp-plugins.md)).
 
@@ -183,7 +183,6 @@ Today three mechanisms decide whether the stream runs with the screen closed:
 | `ScreenHolds` | Set of window labels; last one out stops the stream; a replay is held by one window | `contract/telemetry.rs:1686-1775` |
 | `Running.background` + `background_target` | One channel the bridge wants streamed with no screen; picks the channel that carries the line, the running one first | `telemetry.rs:365`, `:990`, `:1978` |
 | `telemetry_bridge_sync` | Start, keep or stop that stream after any switch change; `attach` and `detach` so the bridge sees no gap | `contract/telemetry.rs:1440-1487`, `telemetry.rs:2015-2050` |
-| `sync_telemetry_on` | Tells the relay the telemetry switch changed | `relay.rs:884`, called at `lib.rs:224` and `contract/real/telemetry.rs:541` |
 
 2.0 keeps the behaviour and counts holds in one place inside the plugin.
 
@@ -227,17 +226,13 @@ change, every configure, every stop and at start-up, one at a time.
   window holds it (`ScreenHolds::only`). Background holders get frames tagged `replay`, which
   each subscriber accepts or not ([v2-signals.md](v2-signals.md)).
 - **Who holds** is decided by the umbrella: windows, the binding engine and the bridge hold;
-  the relay and the LAN view do not. The host counts the background holders
+  the LAN view does not. The host counts the background holders
   (`holds = true` dependents that run, and the binding engine) and calls `demand(held)` on
   the plugin when the set goes empty or non-empty (v2-plugin-host.md section 6). The plugin
   turns `demand(true)` into one `Background` entry in `HoldSet` under the holder name `host`,
   and `demand(false)` into its release.
 - `ScreenHolds` stays as the Tauri managed state the window commands use; its methods forward
   to `HoldSet`. `start_for`, `release_for` and `replay_for` keep their signatures.
-- `sync_telemetry_on` is called from one place, the plugin's enable and disable path, in place
-  of the two call sites today. The relay (a built-in plugin since
-  2026-12-23, holding nothing) reads the raw frame as before and still needs a live game
-  link of its own.
 - After `shutdown` (`Running.closed`) no hold starts anything.
 
 ### 5. Masking and the two frame classes
@@ -248,7 +243,7 @@ the bus checks who may read.
 
 | Class | Content | Readers in 2.0 | Grantable |
 |---|---|---|---|
-| `raw` | The frame as the game sent it | main window, display window, relay (through its own allowlist), LAN view (through its own projection, which also drops the tracked contract, `lan/project.rs:107`) | never |
+| `raw` | The frame as the game sent it | main window, display window, LAN view (through its own projection, which also drops the tracked contract, `lan/project.rs:107`) | never |
 | `bridge-v1` | `raw` with `MASKED` removed (`actor.state.uec_balance`, `actor.state.player_name`; `bridge.rs:93`), byte for byte what the 1.x routes serve | bridge plugin | never |
 | typed families | Catalogue values | bindings, sinks, later third parties | per family; `identity.*` by name |
 
@@ -266,7 +261,7 @@ the bus checks who may read.
 - Never published in any class: the People list, entity ids, the passphrase, the dial address
   origin text, and the balance as a typed value outside `identity.*`.
 - Every publish carries its source: `game`, `mock` or `replay`. Today that rule is spread over
-  the code: the relay is fed by a live game stream only (`telemetry.rs:1358`), a replay fires
+  the code: a replay fires
   no alerts, the hub hears all three. The tag makes it one rule.
 
 ### 6. Actions
@@ -360,10 +355,9 @@ struct Outlet { queue: Mutex<(VecDeque<Outbox>, bool /* draining */)> }
    deliver, repeat. One thread drains at a time (the flag); a thread that finds a drain running
    leaves its item for it. Order of delivery is the order of the `state` sections, as today.
 3. Delivery, with no telemetry lock held, in this fixed order: hub, bus (`raw`,
-   `bridge-v1`, typed families), relay tap, history and latest frame, recorder, window
+   `bridge-v1`, typed families), history and latest frame, recorder, window
    sink and LAN tap. The last four are already outside the lock (`telemetry.rs:1350-1381`).
-4. Hub and bus pushes carry `session`. A push for a session that has ended is dropped, as the
-   relay already does (`RelayTap`, `telemetry.rs:125-129`). `begin` and `stop` send their
+4. Hub and bus pushes carry `session`. A push for a session that has ended is dropped. `begin` and `stop` send their
    lifecycle item through the same queue, so a late frame cannot land after an end.
 5. The wallet balance, server net and vehicle hand-over to the folds stay inside the `state`
    section. They are not publishing and call no outside code.
@@ -382,7 +376,6 @@ mistake there is slow, not stuck.
 
 | Consumer | 2.0 | How it reads |
 |---|---|---|
-| Relay | internal, unchanged | `RelayTap` with `RelayFeed` (`telemetry.rs:114-129`), live game only, its own `Selection` allowlist |
 | LAN view | internal, unchanged (assumes umbrella Open 2 does not re-home it) | `LanTap::offer` on every window event (`telemetry.rs:133`), `current_event` |
 | Main and display windows | first-party | `Sink`, the `telemetry` event, `raw` |
 | Bridge | built-in plugin | a read-only reader over the hub whose frame is `bridge-v1`; see [v2-bridge-and-mcp-plugins.md](v2-bridge-and-mcp-plugins.md) section 2.3 |
@@ -422,7 +415,6 @@ and the Plugins list.
    themselves, as today.
 5. A `USER.cfg` that cannot be written is a warning in Activity and on the Plugins row. The
    plugin is still `off`. The warning names the file so the user can remove the line by hand.
-6. The relay is told through `sync_telemetry_on`.
 
 Stored history (sessions, usage, mission runs, recordings, sounds) stays readable while the
 plugin is off. Quitting the app stops the stream and does not touch `USER.cfg`, as today.
@@ -440,7 +432,7 @@ the synthetic Game.log lines only.
 | LT1 | M | none | The same harness and the same PR as S1 in [v2-signals.md](v2-signals.md); this row lists what it captures. Golden harness: run the mock stream with a fixed clock and sequence for N frames plus the mock Game.log; capture the outputs below | New goldens committed; test fails on any byte change |
 | LT2 | M | LT1 | Only if Open 10 asks for it. `Outbox` and `Outlet`; `forward`, the Game.log thread, `begin`, `stop` and replay publish after `state` is released; session on hub pushes; lock-depth helper | All LT1 goldens unchanged; new re-entrancy test; late-frame-after-stop test |
 | LT3 | S | LT1 | `MASKED` and `mask_frame` move to the telemetry module; the bridge calls them | Bridge route goldens unchanged; `FRAME_SERVED_AS_SENT` pin test and LAN canary unchanged |
-| LT4 | M | S8 in [v2-signals.md](v2-signals.md), broker H8 | S8 already publishes `raw`, `bridge-v1` and the plain families with a source tag. This task adds what P1 leaves out: `identity.*` is filled, behind the broker's grant check (Open 5) | Golden of the catalogue fill for mock frames; a replay and a mock run produce no relay feed; LT1 goldens unchanged |
+| LT4 | M | S8 in [v2-signals.md](v2-signals.md), broker H8 | S8 already publishes `raw`, `bridge-v1` and the plain families with a source tag. This task adds what P1 leaves out: `identity.*` is filled, behind the broker's grant check (Open 5) | Golden of the catalogue fill for mock frames; LT1 goldens unchanged |
 | LT5 | S | host types from [v2-plugin-host.md](v2-plugin-host.md) (H3) | `plugin.toml`; `TelemetryBlock`; `readiness` | Table test over every `LinkStatus` and channel case; manifest passes the host's graph test |
 | LT6 | M | LT5, H15 in [v2-plugin-host.md](v2-plugin-host.md) | `ActionProvider`; `trigger` and `actions` take the host's `Press` and `armed`; both callers go through the service | Existing gate tests retargeted (`triggers_off_refuses_before_any_request`, `telemetry.rs:3622`); bridge ladder tests unchanged; `compile_fail` doc test that `Press` cannot be built outside the host; unsafe-allow pin test |
 | LT7 | L | LT5 | `HoldSet` and `reconcile`; `ScreenHolds` forwards to it; the stream half of `telemetry_bridge_sync` is deleted | Existing window and bridge-stream tests pass unchanged in meaning (`contract/tests_telemetry.rs:1559-1651`, `:2410-2600`); new matrix test for the table in section 4; session number unchanged across detach and attach |
@@ -456,9 +448,6 @@ What is golden in LT1 (all from the mock):
 - the LAN view's projected event for the same events (feature `lan` in tests);
 - the alert sequence with Notifications on, and the empty one with it off;
 - recording bytes for the run (memory recorder).
-
-The relay is not fed by the mock, by design. Its check is that `relay/tests.rs` passes
-unchanged and that a mock run and a replay feed it nothing.
 
 ### Built so far
 

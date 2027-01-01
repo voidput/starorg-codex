@@ -2,7 +2,7 @@
 title: "Live telemetry: injuries from Game.log"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 # Live telemetry: injuries from Game.log
@@ -84,8 +84,7 @@ reported N min ago", never "current".
 | LAN view: the three `game.log.injuries*` signals and the alert pulses, like the vitals | `app/src-tauri/src/lan/screens.rs` |
 | Overlay words: "Severe injury", "Moderate injury", "Minor injury" (no part) | `app/src-tauri/src/overlay/alert_text.rs` |
 
-Privacy class: the player's own body, like the vitals: allowed where the vitals are. **Not in
-the relay** (the relay protocol is fixed and `crates/starorg-relay` is unchanged) and nothing is
+Privacy class: the player's own body, like the vitals: allowed where the vitals are. Nothing is
 written to disk.
 
 Catalogue version 5 was also claimed by `feat/nav-live` (`nav.*` signals); it merged second, so
@@ -119,11 +118,8 @@ nothing. A severity the app does not know fires no rule.
 
 The frame's `events.events[].type` `GAME_EVENT_TYPE_ACTOR_DOWNED` is carried end to end:
 `context::FrameEvents::push` (type names only, a repeat on the next frames is not new) feeds the
-context tracker (a fast commit), the alert engine (`EventInput::frame` -> rule `you_down`,
-critical) and the relay host's `LifeTracker` (`Life::Downed`; dead wins in the same frame;
-cleared by health above 0, a spawn or respawn from the frame or Game.log, 60 s without an actor,
-the end of the stream) -> `actor.life {state: "downed", age_s}` with See my team on -> the
-relay allowlist -> `team.rs` `Life::Downed` -> "INCAPACITATED" on the team card. No gap. Not
+context tracker (a fast commit) and the alert engine (`EventInput::frame` -> rule `you_down`,
+critical). No gap. Not
 seen in a frame of a current build yet; the app's own cockpit does not show your own life state
 (not asked for).
 

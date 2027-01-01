@@ -41,11 +41,6 @@
   import { watchPluginLinks } from '@/lib/pluginLinks';
   import { pluginLink } from '@/lib/stores/pluginLink.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
-  import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
-  import RelayWizard from '@/components/settings/RelayWizard.svelte';
-  import RelayStartDialog from '@/components/settings/RelayStartDialog.svelte';
-  import RelaySlotDialogs from '@/components/telemetry/RelaySlotDialogs.svelte';
-  import RelaySlotNotice from '@/components/telemetry/RelaySlotNotice.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -75,11 +70,7 @@
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
-  import { relay } from '@/lib/stores/relay.svelte';
-  import { seeTeam } from '@/lib/designer/team';
-  import { team } from '@/lib/stores/team.svelte';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
-  import { relaySlot } from '@/lib/stores/relaySlot.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
   import { hotkeys } from '@/lib/stores/hotkeys.svelte';
@@ -194,23 +185,11 @@
 
   // The keyboard's place, after a button that takes itself away.
   onMount(() => keepFocus(() => main));
-  // The team parts say when See my team is off; this window alone may read the relay's status.
-  $effect(() => {
-    team.see = seeTeam(relay.status);
-  });
-  // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
-  // dialog; nothing is saved before the user confirms.
-  onMount(() => relay.startJoinLinks());
-  // Where the relay is a plugin to install: what 2.0 to 2.2 left on this PC, asked once each.
-  onMount(() => relaySlot.start());
-  /** The review of a package: Add-ons, the relay's page and a join link open it. Loaded with the first one. */
+  /** The review of a package: Add-ons opens it. Loaded with the first one. */
   let PluginReview = $state.raw<Component | null>(null);
   $effect(() => {
     if (pluginPackages.review && !PluginReview) void import('@/components/settings/plugins/PluginReviewDialog.svelte').then((m) => (PluginReview = m.default));
   });
-  // "Reconnect to the last room?" after a start or the game's return: on the Live telemetry page
-  // a notice, elsewhere a toast. Nothing joins a room before the user answers.
-  onMount(() => relay.startAsk(() => app.screen === 'telemetry'));
   // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
   // filled in. Only navigates; nothing is applied or saved.
   onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
@@ -285,7 +264,6 @@
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
-          <RelaySlotNotice />
           {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view' && !flow.live}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
             {#if app.screen === 'ships'}<FleetLinkWaiting />{/if}
@@ -385,13 +363,6 @@
   <SwitchAskDialog />
   <SettingsRestoreDialog />
   <PluginLinkDialog />
-  <!-- Only in a build with the relay (relay.available). -->
-  {#if relay.available}
-    <RelayJoinDialog />
-    <RelayWizard />
-    <RelayStartDialog />
-  {/if}
-  {#if relaySlot.facts?.slot}<RelaySlotDialogs />{/if}
   {#if PluginReview}<PluginReview />{/if}
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>

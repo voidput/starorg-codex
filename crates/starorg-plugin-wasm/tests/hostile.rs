@@ -92,8 +92,6 @@ fn event(kind: EventKind) -> Event {
 
 fn start_event() -> Event {
     event(EventKind::Start {
-        mode: None,
-        settings: None,
         secrets: None,
         grants: Vec::new(),
         data: None,
@@ -110,7 +108,9 @@ fn timer() -> Event {
 }
 
 fn text(len: usize) -> Event {
-    event(EventKind::WsText {
+    event(EventKind::Http {
+        id: 1,
+        status: 200,
         body: Opaque("x".repeat(len)),
     })
 }
@@ -135,12 +135,15 @@ fn trapped(trap: Trap) -> CallError {
 #[test]
 fn an_answer_comes_back_as_actions() {
     let mut s = started(&answers(
-        r#"[{"t":"ws_close"},{"t":"timer_clear","slot":3}]"#,
+        r#"[{"t":"timer_clear","slot":0},{"t":"timer_clear","slot":3}]"#,
     ));
     let answer = s.send(&timer()).unwrap();
     assert_eq!(
         answer.actions,
-        Ok(vec![Action::WsClose {}, Action::TimerClear { slot: 3 }])
+        Ok(vec![
+            Action::TimerClear { slot: 0 },
+            Action::TimerClear { slot: 3 }
+        ])
     );
     assert_eq!(s.counters().events, 2);
     assert_eq!(s.counters().dropped_answers, 0);
@@ -163,7 +166,7 @@ fn head_and_body_arrive_whole() {
         packed(16, 2)
     );
     let mut s = started(&guest_with(r#"(data (i32.const 16) "[]")"#, ALLOC, &check));
-    assert_eq!(s.send(&text(4 << 20)).unwrap().actions, Ok(vec![]));
+    assert_eq!(s.send(&text(1 << 20)).unwrap().actions, Ok(vec![]));
 }
 
 #[test]
@@ -199,11 +202,14 @@ fn a_start_makes_a_fresh_instance() {
 
 #[test]
 fn stop_ends_the_instance_after_its_answer() {
-    let mut s = started(&answers(r#"[{"t":"ws_close"}]"#));
+    let mut s = started(&answers(r#"[{"t":"timer_clear","slot":0}]"#));
     let stop = event(EventKind::Stop {
         reason: StopReason::AppExit,
     });
-    assert_eq!(s.send(&stop).unwrap().actions, Ok(vec![Action::WsClose {}]));
+    assert_eq!(
+        s.send(&stop).unwrap().actions,
+        Ok(vec![Action::TimerClear { slot: 0 }])
+    );
     assert!(!s.is_running());
     assert_eq!(s.send(&timer()), Err(CallError::NotRunning));
     s.start(&start_event(), StopFlag::new()).unwrap();
@@ -885,7 +891,7 @@ fn oversized_answer() {
 
 #[test]
 fn thirty_three_actions() {
-    let list = |n: usize| format!("[{}]", vec![r#"{"t":"ws_close"}"#; n].join(","));
+    let list = |n: usize| format!("[{}]", vec![r#"{"t":"timer_clear","slot":0}"#; n].join(","));
     dropped(&answers(&list(MAX_ACTIONS + 1)), WasmError::TooManyActions);
     let mut s = started(&answers(&list(MAX_ACTIONS)));
     assert_eq!(s.send(&timer()).unwrap().actions.unwrap().len(), 32);
@@ -902,14 +908,16 @@ fn bad_json() {
 #[test]
 fn unknown_action() {
     dropped(
-        &answers(r#"[{"t":"ws_close"},{"t":"open_file"}]"#),
+        &answers(r#"[{"t":"timer_clear","slot":0},{"t":"open_file"}]"#),
         WasmError::UnknownType,
     );
 }
 
 #[test]
 fn nothing_is_printed() {
-    let mut s = started(&answers(r#"[{"t":"ws_send","text":"planted-text"}]"#));
+    let mut s = started(&answers(
+        r#"[{"t":"store_set","key":"a","value":"planted-text"}]"#,
+    ));
     let answer = s.send(&timer()).unwrap();
     assert!(answer.actions.is_ok());
     let printed = format!("{answer:?} {s:?}");

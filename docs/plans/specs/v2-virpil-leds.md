@@ -2,7 +2,7 @@
 title: "2.x Virpil LEDs: the first device plugin (P3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # 2.x Virpil LEDs: the first device plugin (P3)
@@ -87,7 +87,7 @@ Open 13.
 - It takes the workspace lints (`Cargo.toml:56`, `unsafe_code = "forbid"`). It has no network
   code and no async runtime.
 - Only `app/src-tauri` depends on it, behind an app cargo feature `virpil`, in the pattern of
-  `relay` and `lan` (`app/src-tauri/Cargo.toml:105`). Without the feature the plugin's state is
+  `lan` (`app/src-tauri/Cargo.toml:105`). Without the feature the plugin's state is
   `unavailable`.
 - Same PR as the crate: its name in the CI `cli-deps` pattern (`.github/workflows/ci.yml:113`),
   in `FORBIDDEN` (`crates/starorg-cli/tests/no_http.rs:11`), and its `Cargo.lock` entry in
@@ -382,7 +382,7 @@ sudo udevadm trigger
 - The owner's machine has this line plus a second one for raw USB nodes. The app uses `hidraw`
   only; R1 item 2 confirms the one line is enough.
 - A rule limited to interface 1 is wanted but not tested (Open 8).
-- [Linux](../../linux.md) gains a section "Virpil LEDs (device access)" after "The join link",
+- [Linux](../../linux.md) gains a section "Virpil LEDs (device access)" after "The app link (starorg-codex)",
   with the rule, the two commands, how to check (`ls -l /dev/hidraw*` shows an ACL `+`), and
   the Wine/Proton note once R1 item 2 is done. Its Troubleshooting table gains a row "Devices
   shows 'no permission' for a Virpil device".

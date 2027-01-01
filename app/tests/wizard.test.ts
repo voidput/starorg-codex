@@ -50,9 +50,9 @@ test('a draft from before 2.3 keeps its choices and goes on at the first step, f
     assert.deepEqual(load({ data_source: 'local', reached: 1 }).visited, ['features', 'install', 'channels']);
     // Before the Plugins step: Review was at 4. With it, at 5.
     assert.equal(load({ reached: 4 }).visited.at(-1), 'review');
-    const p = load({ reached: 5, extras: { 'tools.starorg.relay': true } });
+    const p = load({ reached: 5, extras: { 'tools.starorg.gone': true } });
     assert.equal(p.visited.at(-1), 'review');
-    assert.deepEqual(p.extras, { 'tools.starorg.relay': true });
+    assert.deepEqual(p.extras, { 'tools.starorg.gone': true });
     // A current draft is left as saved.
     store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), at: 'cockpit', visited: ['features', 'telemetry', 'cockpit'] }));
     assert.equal(loadDraft()!.at, 'cockpit');

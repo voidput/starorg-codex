@@ -22,7 +22,6 @@ pub mod joysticks;
 pub mod mcp;
 pub mod nav;
 pub mod options;
-pub mod relay;
 #[cfg(feature = "sandbox")]
 pub mod sandbox;
 pub mod settingsbackup;
@@ -30,17 +29,12 @@ pub mod telemetry;
 pub mod tradelog;
 pub mod virpil;
 
-#[cfg(all(feature = "relay", feature = "relay-plugin"))]
-compile_error!("the features `relay` and `relay-plugin` exclude each other: one relay per build");
-
 /// Live telemetry's plugin id (fixed: grants and bindings refer to it).
 pub const TELEMETRY_ID: &str = "tools.starorg.telemetry";
 /// The telemetry bridge's plugin id.
 pub const BRIDGE_ID: &str = "tools.starorg.bridge";
 /// The local MCP server's plugin id.
 pub const MCP_ID: &str = "tools.starorg.mcp";
-/// The telemetry relay's plugin id.
-pub const RELAY_ID: &str = "tools.starorg.relay";
 /// Joystick slots' plugin id.
 pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
 /// Navigation's plugin id.
@@ -58,7 +52,6 @@ pub const DUMPERS_ID: &str = "tools.starorg.dumpers";
 pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");
 pub const BRIDGE_MANIFEST: &str = include_str!("bridge/plugin.toml");
 pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
-pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
 pub const NAV_MANIFEST: &str = include_str!("nav/plugin.toml");
 pub const SETTINGS_BACKUP_MANIFEST: &str = include_str!("settingsbackup/plugin.toml");
@@ -72,8 +65,6 @@ pub const DUMPERS_MANIFEST: &str = include_str!("dumpers/plugin.toml");
 pub const TELEMETRY_SETUP: &str = "telemetry";
 pub const BRIDGE_SETUP: &str = "telemetry-bridge";
 pub const MCP_SETUP: &str = "mcp-server";
-/// The relay's entry (the Plugins list opens its setup, or Live > Sharing).
-pub const RELAY_SETUP: &str = "tele-relay";
 
 /// The last sentence of Live telemetry's pause confirm.
 pub const TELEMETRY_PAUSE_NOTE: &str = "The telemetry line is removed from USER.cfg.";
@@ -96,9 +87,8 @@ pub fn app_registry() -> Registry {
 }
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
-/// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
-/// relay (only with the `relay` feature: no row at all without it), Joystick slots, Navigation,
-/// Settings backup, Trade log, Developer tools and Dumper's Repo, each over `link`;
+/// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), Joystick slots,
+/// Navigation, Settings backup, Trade log, Developer tools and Dumper's Repo, each over `link`;
 /// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
@@ -106,9 +96,6 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
     r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
     r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
     virpil::register(&mut r, link, devices);
-    if crate::relay::RELAY_AVAILABLE {
-        r.register_builtin(Arc::new(relay::RelayPlugin::new(link.clone(), true)));
-    }
     r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
     r.register_builtin(Arc::new(nav::NavPlugin::new(link.clone())));
     r.register_builtin(Arc::new(settingsbackup::SettingsBackupPlugin::new(
@@ -240,10 +227,6 @@ impl PluginRuntime {
     /// The backend is shared now: the built-ins can reach it. Runs a pass, so the list shows
     /// the switches as saved. A second call changes nothing.
     pub fn attach(&self, b: Weak<dyn Backend>) {
-        // The relay changes by itself (its connection): a change asks for a pass.
-        if let Some(b) = b.upgrade() {
-            b.relay_host().set_on_change(self.host.nudger());
-        }
         #[cfg_attr(not(feature = "sandbox"), allow(unused_variables))]
         let first = self.link.set(b).is_ok();
         self.host.refresh();
@@ -360,12 +343,11 @@ mod tests {
         let r = builtin_registry(&link, &devices);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
-        let mut want = vec![
+        let want = vec![
             TELEMETRY_ID,
             BRIDGE_ID,
             MCP_ID,
             crate::devices::VIRPIL_ID,
-            RELAY_ID,
             JOYSTICKS_ID,
             NAV_ID,
             SETTINGS_BACKUP_ID,
@@ -373,8 +355,6 @@ mod tests {
             DEVTOOLS_ID,
             DUMPERS_ID,
         ];
-        // The relay is a plugin only of a build with its feature: elsewhere it has no row.
-        want.retain(|id| *id != RELAY_ID || cfg!(feature = "relay"));
         assert_eq!(order, want);
     }
 
@@ -387,7 +367,6 @@ mod tests {
             (TELEMETRY_MANIFEST, Party::First),
             (BRIDGE_MANIFEST, Party::First),
             (MCP_MANIFEST, Party::First),
-            (RELAY_MANIFEST, Party::First),
             (JOYSTICKS_MANIFEST, Party::First),
             (NAV_MANIFEST, Party::First),
             (SETTINGS_BACKUP_MANIFEST, Party::First),

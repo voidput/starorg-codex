@@ -79,7 +79,7 @@ export function elementTurn(look: Look, turn: number, e: DrawElement): number | 
   if (!p?.accents?.length) return null;
   const action = actionOf(e);
   if (action !== null) return keyGroup(action) % p.accents.length;
-  if (p.spread !== 'parts' || e.kind === 'text' || e.kind === 'frame' || e.kind === 'banner' || e.kind === 'party' || e.kind === 'fleet' || e.kind === 'target' || e.kind === 'help' || e.kind === 'squad') return null;
+  if (p.spread !== 'parts' || e.kind === 'text' || e.kind === 'frame' || e.kind === 'banner') return null;
   return (turn + 1 + Math.round(e.at[0] / e.at[2]) + Math.round(e.at[1] / e.at[3])) % p.accents.length;
 }
 

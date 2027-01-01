@@ -111,7 +111,7 @@ fn code_is_1_to_512_unreserved_characters() {
 #[test]
 fn secret_is_only_the_token_in_its_shape() {
     assert!(secret_set("token", TOKEN).is_ok());
-    assert_eq!(secret_set("door", TOKEN), Err(WasmError::UnknownType));
+    assert_eq!(secret_set("pass", TOKEN), Err(WasmError::UnknownType));
     assert_eq!(secret_set("Token", TOKEN), Err(WasmError::UnknownType));
     assert_eq!(
         one(r#"{"t":"secret_delete","name":"pass"}"#),
@@ -152,15 +152,15 @@ fn secret_is_only_the_token_in_its_shape() {
 
 #[test]
 fn answer_caps() {
-    let close = r#"{"t":"ws_close"}"#.to_string();
+    let clear = r#"{"t":"timer_clear","slot":1}"#.to_string();
     assert_eq!(
-        parse_answer(&answer(&vec![close.clone(); 32]))
+        parse_answer(&answer(&vec![clear.clone(); 32]))
             .unwrap()
             .len(),
         32
     );
     assert_eq!(
-        parse_answer(&answer(&vec![close; 33])),
+        parse_answer(&answer(&vec![clear; 33])),
         Err(WasmError::TooManyActions)
     );
     // 256 KiB is the whole answer, whatever it holds.
@@ -173,14 +173,6 @@ fn answer_caps() {
     assert_eq!(parse_answer(b"[]"), Ok(vec![]));
     assert_eq!(parse_answer(b"{}"), Err(WasmError::Malformed));
     assert_eq!(parse_answer(b"[1"), Err(WasmError::Malformed));
-}
-
-#[test]
-fn ws_send_is_at_most_64_kib() {
-    let send =
-        |n: usize| one(&serde_json::json!({"t": "ws_send", "text": "x".repeat(n)}).to_string());
-    assert!(send(MAX_WS_SEND).is_ok());
-    assert_eq!(send(MAX_WS_SEND + 1), Err(WasmError::TooLarge("text")));
 }
 
 #[test]
@@ -207,7 +199,7 @@ fn status_rules() {
         assert!(st(json!({"t": "status", "state": s})).is_ok(), "{s}");
     }
     assert!(st(json!({"t": "status", "state": "connected", "member": "Pilot One"})).is_ok());
-    // Each reason of its own state; the host-only ones never.
+    // Each reason of its own state.
     for r in StatusReason::ALL {
         let state = serde_json::to_value(r.state()).unwrap();
         let mut v = json!({"t": "status", "state": state, "reason": r});
@@ -217,12 +209,7 @@ fn status_rules() {
         if r.state() == StatusState::Unreachable {
             v["retry_in_s"] = json!(4);
         }
-        let got = st(v);
-        if r.is_host_only() {
-            assert_eq!(got, Err(WasmError::HostOnly("reason")), "{r:?}");
-        } else {
-            assert!(got.is_ok(), "{r:?}");
-        }
+        assert!(st(v).is_ok(), "{r:?}");
     }
     assert_eq!(
         st(json!({"t": "status", "state": "refused", "reason": "token_expired"})),
@@ -238,11 +225,11 @@ fn status_rules() {
     );
     // Free text: as an unknown field, as a reason, as a state.
     assert_eq!(
-        st(json!({"t": "status", "state": "refused", "reason": "relay_says", "text": "hi"})),
+        st(json!({"t": "status", "state": "refused", "reason": "server_says", "text": "hi"})),
         Err(WasmError::UnknownField)
     );
     assert_eq!(
-        st(json!({"t": "status", "state": "refused", "reason": "the relay is down"})),
+        st(json!({"t": "status", "state": "refused", "reason": "the server is down"})),
         Err(WasmError::UnknownType)
     );
     assert_eq!(
@@ -301,36 +288,19 @@ fn status_rules() {
     );
 }
 
+/// What plugins built for 2.3.0 send: read, and written with the words of now.
 #[test]
-fn team_is_at_most_32_kib() {
-    let member = serde_json::json!({
-        "name": "Pilot", "me": false, "host": false, "row": "ship", "lead": false,
-        "shared": {"ship": true, "pilot": true, "flight": true, "location": true},
-        "place": "p".repeat(60),
-    });
-    let team = |n: usize| {
-        serde_json::json!({
-            "t": "team", "link": "live", "count": n, "fleet": [], "squads": [],
-            "pulses": {"downs": 0, "deads": 0, "helps": 0},
-            "members": vec![member.clone(); n],
-        })
-        .to_string()
-    };
-    assert!(one(&team(12)).is_ok());
-    assert_eq!(one(&team(400)), Err(WasmError::TooLarge("team")));
-}
-
-#[test]
-fn room_id_grammar() {
-    assert!(valid_room_id("0123456789abcdef0123456789abcdef"));
-    for id in [
-        "0123456789abcdef0123456789abcde",
-        "0123456789abcdef0123456789abcdef0",
-        "0123456789ABCDEF0123456789abcdef",
-        "0123456789abcdef0123456789abcdeg",
-        "0123456789abcdef0123456789abcde\n",
+fn the_first_names_of_two_reasons_still_count() {
+    for (old, state, new) in [
+        ("relay_says", "refused", "server_says"),
+        ("relay_busy", "unreachable", "server_busy"),
     ] {
-        assert!(!valid_room_id(id), "{id:?}");
+        let mut v = json!({"t": "status", "state": state, "reason": old});
+        if state == "unreachable" {
+            v["retry_in_s"] = json!(4);
+        }
+        let got = one(&v.to_string()).unwrap();
+        assert_eq!(serde_json::to_value(&got).unwrap()[0]["reason"], new);
     }
 }
 
@@ -343,22 +313,18 @@ fn errors_and_debug_print_no_value() {
     .unwrap_err();
     assert_eq!(e, WasmError::WrongType);
     assert!(!e.to_string().contains(secret));
-    let a = one(&format!(r#"{{"t":"ws_send","text":"{secret}"}}"#)).unwrap();
+    let a = one(&format!(
+        r#"{{"t":"store_set","key":"a","value":"{secret}"}}"#
+    ))
+    .unwrap();
     assert!(!format!("{a:?}").contains(secret));
     let a = secret_set("token", TOKEN).unwrap();
     assert!(!format!("{a:?}").contains("Y2xhaW1z"));
 }
 
 #[test]
-fn debug_prints_no_player_data_or_relay_text() {
+fn debug_prints_no_player_data_or_server_text() {
     let planted = [
-        "Secret Place",
-        "Secret System",
-        "My Room",
-        "Real Name",
-        "fedcba9876543210fedcba9876543210",
-        "made-up-pass",
-        "the relay says this",
         "Pilot Planted",
         "net:hooks.example.com/in/planted/",
         "planted.example.org",
@@ -372,58 +338,44 @@ fn debug_prints_no_player_data_or_relay_text() {
     let debug = [
         format!(
             "{:?}",
-            ev(
-                json!({"t": "help", "on": true, "place": planted[0], "system": planted[1],
-                "left_s": 30})
-            )
-            .unwrap()
-        ),
-        format!(
-            "{:?}",
             ev(start(|h| {
-                h["settings"] = json!({"room": planted[2], "name": planted[3],
-                    "room_id": planted[4]});
-                h["secrets"] = json!({"token": TOKEN, "pass": planted[5]});
-                h["grants"] = json!([planted[8]]);
+                h["secrets"] = json!({"token": TOKEN});
+                h["grants"] = json!([planted[1]]);
             }))
             .unwrap()
         ),
         format!(
             "{:?}",
-            ev(json!({"t": "ws_closed", "code": 1008, "reason": planted[6]})).unwrap()
-        ),
-        format!(
-            "{:?}",
-            one(&json!({"t": "status", "state": "connected", "member": planted[7]}).to_string())
+            one(&json!({"t": "status", "state": "connected", "member": planted[0]}).to_string())
                 .unwrap()
         ),
         format!(
             "{:?}",
             one(
-                &json!({"t": "net_request", "id": 1, "host": planted[9], "method": "POST",
-                "path": planted[10], "authorization": planted[11], "body": planted[12]})
+                &json!({"t": "net_request", "id": 1, "host": planted[2], "method": "POST",
+                "path": planted[3], "authorization": planted[4], "body": planted[5]})
                 .to_string()
             )
             .unwrap()
         ),
         format!(
             "{:?}",
-            one(&json!({"t": "store_set", "key": planted[13], "value": planted[12]}).to_string())
+            one(&json!({"t": "store_set", "key": planted[6], "value": planted[5]}).to_string())
                 .unwrap()
         ),
         format!(
             "{:?}",
-            ev(json!({"t": "store_value", "id": 1, "key": planted[13], "value": planted[12]}))
+            ev(json!({"t": "store_value", "id": 1, "key": planted[6], "value": planted[5]}))
                 .unwrap()
         ),
         format!(
             "{:?}",
-            ev(json!({"t": "store_keys", "id": 1, "keys": [planted[13]]})).unwrap()
+            ev(json!({"t": "store_keys", "id": 1, "keys": [planted[6]]})).unwrap()
         ),
         format!(
             "{:?}",
             ev(json!({"t": "log_events", "seq": 1, "dropped": 0,
-                "items": [{"kind": "zone", "data": {"class": planted[15]}}]}))
+                "items": [{"kind": "zone", "data": {"class": planted[8]}}]}))
             .unwrap()
         ),
         format!(
@@ -431,7 +383,7 @@ fn debug_prints_no_player_data_or_relay_text() {
             ev_body(
                 json!({"t": "log_lines", "level": "raw", "seq": 1, "lines": 1, "dropped": 0,
                     "cut": 0, "held_back": 0}),
-                planted[14].as_bytes()
+                planted[7].as_bytes()
             )
             .unwrap()
         ),
@@ -484,13 +436,6 @@ fn every_closed_list_round_trips() {
             StatusReason::ALL.iter().any(|r| r.state() == s)
         );
     }
-    assert_eq!(
-        StatusReason::ALL
-            .iter()
-            .filter(|r| r.is_host_only())
-            .count(),
-        3
-    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -518,7 +463,7 @@ fn ev_body(fields: serde_json::Value, body: &[u8]) -> Result<Event, WasmError> {
 /// A good `start`, changed by `edit`.
 fn start(edit: impl FnOnce(&mut serde_json::Value)) -> serde_json::Value {
     let mut h = json!({
-        "t": "start", "mode": "publish", "settings": {"room": "Test Wing"},
+        "t": "start",
         "secrets": {}, "random": RANDOM, "app_version": "2.3.0", "api": "1",
     });
     edit(&mut h);
@@ -540,13 +485,9 @@ fn event_body_caps_and_utf8() {
         ev_body(lines, &vec![b'x'; MAX_LOG_BODY + 1]),
         Err(WasmError::TooLarge("body"))
     );
-    let text = json!({"t": "ws_text"});
-    assert!(ev_body(text.clone(), &vec![b'x'; MAX_INBOUND_ROOM]).is_ok());
-    assert_eq!(
-        ev_body(text.clone(), &vec![b'x'; MAX_INBOUND_ROOM + 1]),
-        Err(WasmError::TooLarge("body"))
-    );
-    for h in [http, text, json!({"t": "frame"})] {
+    let lines = json!({"t": "log_lines", "level": "raw", "seq": 1, "lines": 1, "dropped": 0,
+        "cut": 0, "held_back": 0});
+    for h in [http, lines] {
         assert_eq!(
             ev_body(h.clone(), b"ok \xff\xfe"),
             Err(WasmError::BodyNotUtf8),
@@ -556,53 +497,11 @@ fn event_body_caps_and_utf8() {
 }
 
 #[test]
-fn help_event_rules() {
-    let help = |place: &str, system: &str, left: u32| {
-        ev(json!({"t": "help", "on": true, "place": place, "system": system, "left_s": left}))
-    };
-    let p64 = "p".repeat(MAX_PLACE);
-    let p65 = "p".repeat(MAX_PLACE + 1);
-    assert!(help(&p64, &p64, HELP_LEFT_MAX_S).is_ok());
-    assert!(ev(json!({"t": "help", "on": false, "left_s": 0})).is_ok());
-    assert_eq!(help("a", "b", 301), Err(WasmError::Invalid("left_s")));
-    assert_eq!(help(&p65, "b", 1), Err(WasmError::Invalid("place")));
-    assert_eq!(help("a\n", "b", 1), Err(WasmError::Invalid("place")));
-    assert_eq!(help("a", &p65, 1), Err(WasmError::Invalid("system")));
-    assert_eq!(help("a", "b\u{7}", 1), Err(WasmError::Invalid("system")));
-    // 64 characters, not bytes.
-    assert!(help(&"é".repeat(MAX_PLACE), "b", 1).is_ok());
-}
-
-#[test]
 fn timer_event_slot() {
     assert!(ev(json!({"t": "timer", "slot": 7})).is_ok());
     assert_eq!(
         ev(json!({"t": "timer", "slot": 8})),
         Err(WasmError::Invalid("slot"))
-    );
-}
-
-#[test]
-fn ws_closed_rules() {
-    let closed = |code: Option<u32>, reason: &str| {
-        let mut h = json!({"t": "ws_closed", "reason": reason});
-        if let Some(c) = code {
-            h["code"] = json!(c);
-        }
-        ev(h)
-    };
-    assert!(closed(None, "").is_ok());
-    assert!(closed(Some(1000), "ok").is_ok());
-    assert!(closed(Some(4999), &"r".repeat(MAX_CLOSE_REASON)).is_ok());
-    assert_eq!(closed(Some(999), ""), Err(WasmError::Invalid("code")));
-    assert_eq!(closed(Some(5000), ""), Err(WasmError::Invalid("code")));
-    assert_eq!(
-        closed(Some(1000), &"r".repeat(MAX_CLOSE_REASON + 1)),
-        Err(WasmError::Invalid("reason"))
-    );
-    assert_eq!(
-        closed(Some(1000), "a\u{1b}[2J"),
-        Err(WasmError::Invalid("reason"))
     );
 }
 
@@ -622,7 +521,7 @@ fn http_event_status_range() {
 fn start_event_rules() {
     assert!(ev(start(|_| {})).is_ok());
     type Edit = fn(&mut serde_json::Value);
-    let cases: [(Edit, &str); 13] = [
+    let cases: [(Edit, &str); 6] = [
         (|h| h["random"] = json!(RANDOM[..63]), "random"),
         (|h| h["random"] = json!(RANDOM.to_uppercase()), "random"),
         (|h| h["app_version"] = json!(""), "app_version"),
@@ -631,66 +530,39 @@ fn start_event_rules() {
             "app_version",
         ),
         (|h| h["app_version"] = json!("2.3.0 beta"), "app_version"),
-        (|h| h["settings"]["room"] = json!(""), "settings.room"),
         (
-            |h| h["settings"]["room"] = json!("r".repeat(MAX_LABEL + 1)),
-            "settings.room",
-        ),
-        (|h| h["settings"]["name"] = json!(" Pilot"), "settings.name"),
-        (
-            |h| h["settings"]["name"] = json!("Pi\nlot"),
-            "settings.name",
-        ),
-        (|h| h["secrets"]["pass"] = json!(""), "secrets.pass"),
-        (
-            |h| h["secrets"]["pass"] = json!("p".repeat(MAX_PASSWORD + 1)),
-            "secrets.pass",
-        ),
-        (
-            |h| h["secrets"]["invite"] = json!("FEDCBA9876543210FEDCBA9876543210"),
-            "secrets.invite",
-        ),
-        (
-            |h| h["secrets"]["invite"] = json!("fedcba98"),
-            "secrets.invite",
+            |h| h["secrets"]["token"] = json!("aGVhZGVy.Y2xhaW1z"),
+            "secrets.token",
         ),
     ];
     for (edit, field) in cases {
         let h = start(edit);
         assert_eq!(ev(h.clone()), Err(WasmError::Invalid(field)), "{h}");
     }
-    assert!(
-        ev(start(
-            |h| h["secrets"]["pass"] = json!("p".repeat(MAX_PASSWORD))
-        ))
-        .is_ok()
+    assert_eq!(
+        ev(start(|h| h["secrets"]["pass"] = json!("made-up"))),
+        Err(WasmError::UnknownField)
     );
 }
 
-/// A plugin without the relay's capabilities gets no `mode`, `settings` or `secrets`.
+/// A plugin without a kept sign-in gets no `secrets`.
 #[test]
-fn start_without_the_relay_profile() {
+fn start_without_secrets() {
     let bare = |grants: serde_json::Value| {
         ev(start(|h| {
             let h = h.as_object_mut().unwrap();
-            for k in ["mode", "settings", "secrets"] {
-                h.remove(k);
-            }
+            h.remove("secrets");
             h.insert("grants".into(), grants);
         }))
     };
     let e = bare(json!(["log:events", "net:hooks.example.com/in/abc/"])).unwrap();
     let EventKind::Start {
-        mode,
-        settings,
-        secrets,
-        grants,
-        ..
+        secrets, grants, ..
     } = &e.kind
     else {
         panic!("a start");
     };
-    assert!(mode.is_none() && settings.is_none() && secrets.is_none());
+    assert!(secrets.is_none());
     assert_eq!(grants.len(), 2);
     let longest = "g".repeat(MAX_GRANT);
     let most: Vec<String> = (0..MAX_GRANTS).map(|i| format!("g{i}")).collect();
@@ -702,16 +574,16 @@ fn start_without_the_relay_profile() {
         json!([""]),
         json!(["g".repeat(MAX_GRANT + 1)]),
         json!(more),
-        json!(["team", "team"]),
+        json!(["data", "data"]),
         json!(["log: events"]),
         json!(["log:\u{e9}"]),
     ] {
         assert_eq!(bare(bad), Err(WasmError::Invalid("grants")));
     }
     for bad in [
-        json!("team"),
-        json!(["team", null]),
-        json!([["team"]]),
+        json!("data"),
+        json!(["data", null]),
+        json!([["data"]]),
         json!([1]),
     ] {
         assert_eq!(bare(bad.clone()), Err(WasmError::WrongType), "{bad}");
@@ -750,11 +622,11 @@ fn sign_in_event_rules() {
 #[test]
 fn actions_are_objects_with_named_fields() {
     for bad in [
-        r#"[["ws_close"]]"#,
+        r#"[["sign_in_open"]]"#,
         r#"[["timer_set",3,50]]"#,
         r#"[["status","connected",null,null,"Pilot One"]]"#,
         r#"[1]"#,
-        r#"["ws_close"]"#,
+        r#"["sign_in_open"]"#,
     ] {
         assert_eq!(
             parse_answer(bad.as_bytes()),
@@ -762,40 +634,10 @@ fn actions_are_objects_with_named_fields() {
             "{bad}"
         );
     }
-    assert_eq!(Action::parse(br#"["ws_close"]"#), Err(WasmError::WrongType));
     assert_eq!(
         Action::parse(br#"["timer_set",3,50]"#),
         Err(WasmError::WrongType)
     );
-    let team = |edit: fn(&mut serde_json::Value)| {
-        let mut t = json!({
-            "t": "team", "link": "live", "count": 1, "fleet": [0], "squads": [
-                {"id": "sq.a", "name": "Alpha", "type": "flight"}],
-            "pulses": {"downs": 0, "deads": 0, "helps": 0},
-            "target": {"id": "t1", "age_s": 1},
-            "members": [{
-                "name": "Pilot", "me": true, "host": false, "row": "ship", "lead": false,
-                "shared": {"ship": true, "pilot": true, "flight": true, "location": true},
-                "help": {"age_s": 1, "left_s": 2},
-            }],
-        });
-        edit(&mut t);
-        one(&t.to_string())
-    };
-    assert!(team(|_| {}).is_ok());
-    let bad: [fn(&mut serde_json::Value); 8] = [
-        |t| t["pulses"] = json!([1, 2, 3]),
-        |t| t["members"][0]["shared"] = json!([true, true, true, true]),
-        |t| t["members"][0]["help"] = json!([1, 2]),
-        |t| t["target"] = json!(["t1", null, null, 1]),
-        |t| t["squads"][0] = json!(["sq.a", "Alpha", "flight"]),
-        |t| t["members"][0] = json!(["Pilot", true]),
-        |t| t["fleet"] = json!([[0]]),
-        |t| t["members"] = json!([null]),
-    ];
-    for (i, edit) in bad.into_iter().enumerate() {
-        assert_eq!(team(edit), Err(WasmError::WrongType), "case {i}");
-    }
 }
 
 #[test]
@@ -862,29 +704,21 @@ fn null_is_not_an_absent_field() {
         json!({"t": "status", "state": "off", "member": null}),
         json!({"t": "status", "state": "off", "reason": null}),
         json!({"t": "http_post", "id": 1, "route": "refresh", "verifier": null}),
-        json!({"t": "team", "link": "off", "me": null, "count": 0, "members": [], "fleet": [],
-            "squads": [], "pulses": {"downs": 0, "deads": 0, "helps": 0}}),
     ] {
         assert_eq!(one(&bad.to_string()), Err(WasmError::WrongType), "{bad}");
     }
     assert_eq!(
-        ev(json!({"t": "help", "on": true, "place": null, "left_s": 1})),
+        ev(json!({"t": "store_value", "id": 1, "key": "a", "value": null})),
         Err(WasmError::WrongType)
     );
-    assert_eq!(
-        ev(json!({"t": "signals", "data": null})),
-        Err(WasmError::WrongType)
-    );
-    // The filtered data itself is the host's JSON, arrays and nulls and all.
-    assert!(ev(json!({"t": "signals", "data": {"a": [1, null, [2]]}})).is_ok());
 }
 
 #[test]
 fn a_key_given_twice_refuses_the_message() {
     for bad in [
-        r#"[{"t":"ws_close","t":"ws_open"}]"#,
+        r#"[{"t":"timer_clear","t":"sign_in_open"}]"#,
         r#"[{"t":"status","state":"off","state":"connected"}]"#,
-        r#"[{"t":"team","link":"off","count":0,"members":[],"fleet":[],"squads":[],"pulses":{"downs":0,"deads":0,"deads":1,"helps":0}}]"#,
+        r#"[{"t":"sql","id":1,"sql":"SELECT 1","id":2}]"#,
     ] {
         assert_eq!(
             parse_answer(bad.as_bytes()),
@@ -907,7 +741,7 @@ fn a_key_given_twice_refuses_the_message() {
     );
     assert_eq!(
         Event::parse(
-            br#"{"v":1,"t":"ws_open","t":"timer","now_ms":1,"mono_ms":1}"#,
+            br#"{"v":1,"t":"game","t":"timer","now_ms":1,"mono_ms":1}"#,
             b""
         ),
         Err(WasmError::DuplicateKey)
@@ -916,10 +750,6 @@ fn a_key_given_twice_refuses_the_message() {
 
 #[test]
 fn event_fields_are_objects_with_named_fields() {
-    assert_eq!(
-        ev(start(|h| h["settings"] = json!(["Test Wing"]))),
-        Err(WasmError::WrongType)
-    );
     assert_eq!(
         ev(start(|h| h["secrets"] = json!([TOKEN]))),
         Err(WasmError::WrongType)
@@ -934,14 +764,11 @@ fn event_fields_are_objects_with_named_fields() {
 fn serde_deserialize_runs_every_rule() {
     // The public `Deserialize` is no way around the checks.
     let refused = [
-        json!([{"t": "status", "state": "refused", "reason": "other_room"}]),
-        json!([{"t": "status", "state": "refused", "reason": "origin_not_allowed"}]),
-        json!([{"t": "status", "state": "needs_sign_in", "reason": "token_other_relay"}]),
+        json!([{"t": "status", "state": "refused", "reason": "token_expired"}]),
         json!([{"t": "status", "state": "needs_sign_in", "reason": "sign_in_failed",
             "sign_in_error": "denied"}]),
-        json!([{"t": "ws_send", "text": "x".repeat(MAX_WS_SEND + 1)}]),
         json!([{"t": "sign_in_open", "challenge": "short"}]),
-        json!([["ws_close"]]),
+        json!([["timer_clear", 1]]),
     ];
     for v in refused {
         let text = v.to_string();
@@ -951,13 +778,13 @@ fn serde_deserialize_runs_every_rule() {
             &text[..text.len().min(120)]
         );
     }
-    assert!(serde_json::from_str::<Vec<Action>>(r#"[{"t":"ws_close"}]"#).is_ok());
-    assert!(serde_json::from_str::<Action>(r#"{"t":"ws_close","t":"ws_open"}"#).is_err());
+    assert!(serde_json::from_str::<Vec<Action>>(r#"[{"t":"timer_clear","slot":1}]"#).is_ok());
+    assert!(serde_json::from_str::<Action>(r#"{"t":"timer_clear","slot":1,"slot":2}"#).is_err());
     assert!(
-        serde_json::from_str::<StatusAction>(r#"{"state":"refused","reason":"other_room"}"#)
+        serde_json::from_str::<StatusAction>(r#"{"state":"refused","reason":"token_expired"}"#)
             .is_err()
     );
-    assert!(serde_json::from_str::<StatusAction>(r#"["refused","relay_says"]"#).is_err());
+    assert!(serde_json::from_str::<StatusAction>(r#"["refused","server_says"]"#).is_err());
     assert!(serde_json::from_str::<StatusAction>(r#"{"state":"waiting"}"#).is_ok());
     // The error text names no value.
     let e = serde_json::from_str::<StatusAction>(r#"{"state":"s3cr3t-made-up"}"#).unwrap_err();
@@ -981,28 +808,25 @@ fn member_takes_the_display_label_rule() {
 }
 
 #[test]
-fn hidden_format_is_starorg_share_s() {
-    for c in (0..=0x10FFFF_u32).filter_map(char::from_u32) {
-        assert_eq!(
-            is_hidden_format(c),
-            starorg_share::is_hidden_format(c),
-            "U+{:04X}",
-            c as u32
-        );
-    }
-    for s in [
-        "Pilot One",
-        " Pilot",
-        "Pilot\u{202E}",
-        "",
-        "Pilot\u{7}",
-        "é",
+fn hidden_format_characters() {
+    for c in [
+        '\u{AD}',
+        '\u{61C}',
+        '\u{180E}',
+        '\u{200B}',
+        '\u{200F}',
+        '\u{2028}',
+        '\u{202E}',
+        '\u{2060}',
+        '\u{2069}',
+        '\u{FEFF}',
+        '\u{E0001}',
+        '\u{E007F}',
     ] {
-        assert_eq!(
-            valid_display_label(s),
-            starorg_share::display_label(s).as_deref() == Some(s),
-            "{s:?}"
-        );
+        assert!(is_hidden_format(c), "U+{:04X}", c as u32);
+    }
+    for c in ['a', ' ', 'é', 'メ', '\u{2010}', '\u{2027}', '\u{1F680}'] {
+        assert!(!is_hidden_format(c), "U+{:04X}", c as u32);
     }
 }
 
@@ -1013,28 +837,10 @@ fn head_json_refuses_what_parse_would() {
         mono_ms: 1,
         kind,
     };
-    let ok = at(EventKind::WsClosed {
-        code: Some(1000),
-        reason: Opaque("bye".into()),
-    });
+    let ok = at(EventKind::Timer { slot: 1 });
     assert!(Event::parse(ok.head_json().unwrap().as_bytes(), b"").is_ok());
     let bad = [
-        at(EventKind::WsClosed {
-            code: Some(1000),
-            reason: Opaque("r".repeat(MAX_CLOSE_REASON + 1)),
-        }),
-        at(EventKind::Help {
-            on: true,
-            place: Some(Opaque("p".repeat(MAX_PLACE + 1))),
-            system: None,
-            left_s: 1,
-        }),
-        at(EventKind::Help {
-            on: true,
-            place: None,
-            system: None,
-            left_s: HELP_LEFT_MAX_S + 1,
-        }),
+        at(EventKind::Timer { slot: 8 }),
         at(EventKind::SignInResult {
             result: SignInOutcome::Failed,
             error: Some(SignInError::Rejected),

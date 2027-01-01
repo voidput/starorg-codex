@@ -1,7 +1,7 @@
 ---
 title: Next
 tags: [docs, plans, next]
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 
 # Next
@@ -17,9 +17,8 @@ info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGE
 - Repair time in component text: the line and its switch shipped (`repair_time`, #88). Left: check in game that `timeToRepair` is the time players mean, the app's line list, the tag builder's `repair` choice, the user guide
 - Wikelo trades (active spec; tracking issue to be created): the `wikelo` MCP tool and the trade list in `diff` are built. Left, waiting for sc-gamedata fields: timers, locations, release flags on every trade; and the owner's check of the choices in the spec ([spec](../specs/wikelo-trades.md))
 - Navigation, 2.2 (the page, places, `nav/go` links, live guidance, the cockpit parts and the parts over the game are built). Left: the check in the game (accuracy, which way the turn goes, the parts over the real game), Lab and Snares links both ways — [[specs/nav-game-overlay]] ([plain](../specs/nav-game-overlay.md))
-- 2.1 (owner 2026-12-25, on `dev`): [ore targets](../specs/ore-targets.md) (blueprint plan -> Mining targets) and the [radial wheel](../specs/radial-wheel.md) element + wheel pack; owner checks both in the real app. 2.2: [on-foot HUD](../specs/on-foot-hud.md) needs no work (the On foot design has it); [ship deck map](../specs/ship-deck-map.md) spike (owner ask 2026-12-25); [party and fleet view on the relay](../specs/relay-party-fleet.md) (active spec, moved from 2.3 by the owner 2026-12-25; tracking issue to be created; no relay change: the app joins with `recv` or as a viewer; both steps built and on `local/2.2` (step 1 crate and backend, step 2 designer parts and settings); only the owner's checks are left: downed, revived and dead in game). Overview: [2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
+- 2.1 (owner 2026-12-25, on `dev`): [ore targets](../specs/ore-targets.md) (blueprint plan -> Mining targets) and the [radial wheel](../specs/radial-wheel.md) element + wheel pack; owner checks both in the real app. 2.2: [on-foot HUD](../specs/on-foot-hud.md) needs no work (the On foot design has it); [ship deck map](../specs/ship-deck-map.md) spike (owner ask 2026-12-25). Overview: [2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
 - 2.3, built on `feat/private-patch-repos-22` (2026-12-27): private patch repos with a fine-grained access token in the keyring ([#64](https://github.com/voidput/starorg-codex/issues/64)). Left: the owner's check with a real private repository and token, the keyring on a Microsoft Store install, the spec's open questions (expiry warning, shared tokens) — [[specs/private-patch-repos]] ([plain](../specs/private-patch-repos.md))
-- 2.3 (specs active, brought up to date and verified 2026-12-28; [#199](https://github.com/voidput/starorg-codex/issues/199)): [plugin sandbox](../specs/plugin-sandbox.md) and the [relay plugin](../specs/relay-plugin.md): the telemetry relay leaves the app and is installed from GitHub; 2.1 and 2.2 keep it built in. Nothing is built. Phases A and B (S1 to S14, S18, S19) change no shipped build and may merge during 2.2; phase C is 2.3. First tasks, no owner input needed: S1 (`starorg-share`), S2 (engine), S3 (interface types), S4 (package reader), S7 (`starorg-plugin-net`). Owner first: the three repositories, the plugin signing key and its spare, hardware-key sign-in on the account, the Store answer; and Open 8 to 10 of the sandbox spec (room check in the host, rejoin by itself in 2.3, the unreleased room-id protocol).
 - Plugins from a file (22.15 of the [plugin sandbox](../specs/plugin-sandbox.md)): anybody can install one since 2026-12-31. Left: a double click on a `.starorg` file opens the app with its review (file association in the installers and for the AppImage; the file must go the same way as a picked one).
 - [Global keys](../specs/hotkeys.md): built 2026-12-30. Left: a real press with the game in front on KDE (Wayland), X11 and Windows.
 - [Screen reader (OCR) that plugins extend](../specs/screen-reader.md): draft, four questions for the owner, then the trial of the reading engines.
@@ -44,7 +43,6 @@ in the review; sizes are S (an hour or two), M (half a day to a day), L (more).
 - Timers: when hangar alerts are turned on, or a warning time is raised, inside the warning window, should the warning come at once, or only from the next cycle as now? (`app/src-tauri/src/timers.rs:41`) [59-8]
 - Game overlay: should End preview end only the preview, or also hide the live overlay while the game runs, as it does now? (`app/src-tauri/src/game_overlay/host.rs:899`) [91-2]
 - Settings backup: should Undo also remove the files a restore added, or never delete, as now (then say so in the toast)? (`app/src/components/backups/SettingsRestoreDialog.svelte:80`) [124-7]
-- Relay: may the app keep the status word (hostile, friendly) of targets that are not the called one, so the word shows when the host moves Priority to an existing target, or does every other entry stay dropped unread? (`crates/starorg-relay/src/team.rs:1118`) [204-1]
 
 ### Unsure
 

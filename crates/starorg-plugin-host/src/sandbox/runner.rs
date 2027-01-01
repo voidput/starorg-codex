@@ -12,7 +12,7 @@ use starorg_plugin_api::wasm::{Action, Event, EventKind, Opaque, Secrets, StopRe
 use super::gate;
 use super::grants::{GrantError, Granted};
 use super::inbox::{Command, Control, EventSink, Inbox, Pushed, served};
-use super::service::{Cx, Outcome, Service, StartProfile, StopCause, Tally};
+use super::service::{Cx, Outcome, Service, StopCause, Tally};
 use super::status::{StatusBoard, StatusService};
 use super::timers::Timers;
 use super::totals::{Seat, Totals};
@@ -123,7 +123,7 @@ pub struct RunnerParts {
     /// 32 fresh random bytes as 64 lowercase hex characters; `None`: the system has none.
     pub random: Box<dyn Fn() -> Option<String> + Send>,
     pub app_version: String,
-    /// Told every refusal by fixed names (`"action"`, `"ws_open"`), from any thread. Must not
+    /// Told every refusal by fixed names (`"action"`, `"net_request"`), from any thread. Must not
     /// wait.
     pub on_denied: Arc<dyn Fn(&'static str, &'static str) + Send + Sync>,
     /// The plugin's switches and their values, for `start`.
@@ -252,35 +252,16 @@ impl Runner {
         self.instance = Some(instance);
         self.tally.add(|c| c.starts += 1);
         let (mut data, mut game_running, mut token) = (None, None, None);
-        let mut profile = None;
         self.each_service(|s, cx| {
             s.on_start(cx);
             data = data.or_else(|| s.start_data());
-            profile = profile.take().or_else(|| s.start_profile());
             game_running = game_running.or_else(|| s.start_game());
             token = token.take().or_else(|| s.start_token());
         });
-        let token = token.filter(|_| self.granted.has_value("secrets", "token"));
-        // The adapter that has a profile says all of it; else there is only a kept sign-in.
-        let (mode, settings, secrets) = match profile {
-            Some(StartProfile {
-                mode,
-                settings,
-                secrets,
-            }) => (Some(mode), settings.map(Box::new), secrets),
-            None => (
-                None,
-                None,
-                token.map(|t| Secrets {
-                    token: Some(t),
-                    pass: None,
-                    invite: None,
-                }),
-            ),
-        };
+        let secrets = token
+            .filter(|_| self.granted.has_value("secrets", "token"))
+            .map(|t| Secrets { token: Some(t) });
         self.call(EventKind::Start {
-            mode,
-            settings,
             secrets,
             grants: self.granted.to_strings().into_iter().map(Opaque).collect(),
             data,

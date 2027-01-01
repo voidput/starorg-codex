@@ -8,7 +8,7 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
+import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, SETTINGS_BACKUP_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
 import type { TreeItem } from './navTree.ts';
 
 export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
@@ -131,8 +131,6 @@ export interface SettingEntry {
   words?: string;
   /** Shown only while the Developer tools plugin is on (`settings.advanced.developer_mode`). */
   dev?: boolean;
-  /** Shown only in a build with the relay (`RelayStatus.available`; no shipped build since 2.3). */
-  relay?: boolean;
   /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
   /** Shown only in a build that takes plugins from a file; every one but the Microsoft Store's. */
@@ -165,7 +163,6 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-missions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
   { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Cockpit display', one: 'Windowed, Borderless or Fullscreen; its monitor, sets and page on Cockpits > Display settings.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
   { id: 'tele-follow', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: "Follow what I'm doing", one: 'The Live telemetry page goes back to Now when what you do in game changes, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
-  { id: 'relay', cat: 'addons', sec: 'Telemetry relay', plugin: RELAY_PLUGIN, label: "Share with your team's relay", one: 'Its address, sign-in, what is sent, and seeing your team.', words: 'relay team share see my team teammates party fleet', relay: true, anchor: 'tele-relay' },
   { id: 'notifications', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
   { id: 'tele-sounds', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
   { id: 'tele-mute', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
@@ -251,7 +248,6 @@ const PLUGIN_SECTIONS: Record<string, string> = {
   'tele-sounds-h': TELEMETRY_PLUGIN,
   'tele-more': TELEMETRY_PLUGIN,
   'telemetry-bridge': BRIDGE_PLUGIN,
-  'tele-relay': RELAY_PLUGIN,
   experimental: MCP_PLUGIN,
   'dev-mode': DEVTOOLS_PLUGIN,
   'devtools-workers': DEVTOOLS_PLUGIN,
@@ -302,15 +298,13 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
 
 /**
  * Every word of the query must appear in the entry's label, sentence, section or extra words. Label
- * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default),
- * LAN view entries only with `lan` (LAN view is in this build; every shipped one), private plugins
+ * hits rank first. LAN view entries only with `lan` (LAN view is in this build; every shipped one), private plugins
  * only with `own` (no shipped build).
  */
-export function searchSettings(query: string, devMode: boolean, relay = false, lan = false, own = false): { hits: SettingEntry[]; hiddenDev: number } {
+export function searchSettings(query: string, devMode: boolean, lan = false, own = false): { hits: SettingEntry[]; hiddenDev: number } {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return { hits: [], hiddenDev: 0 };
   const matches = SETTINGS_INDEX.filter((e) => {
-    if (e.relay && !relay) return false;
     if (e.lan && !lan) return false;
     if (e.own && !own) return false;
     const hay = fold(`${e.label} ${e.one} ${e.sec} ${e.words ?? ''}`);
@@ -436,13 +430,12 @@ export function advancedSummary(): string {
 }
 
 /**
- * Live telemetry's line: "Off", or the mode and where the data goes: "on this PC only", or the
- * relay host and, while LAN view listens (`lanOn`), the paired devices on the network.
+ * Live telemetry's line: "Off", or the mode and where the data goes: "on this PC only", or,
+ * while LAN view listens (`lanOn`), the paired devices on the network.
  */
-export function telemetrySummary(enabled: boolean, triggers: boolean, relayHost: string | null, lanOn = false): string {
+export function telemetrySummary(enabled: boolean, triggers: boolean, lanOn = false): string {
   if (!enabled) return 'Off';
-  const to = [relayHost ? `relay sharing to ${relayHost}` : '', lanOn ? 'paired devices on your network (LAN view)' : ''].filter(Boolean);
-  return `${triggers ? 'Metrics + actions' : 'Metrics'} · ${to.length ? to.join(' · ') : 'on this PC only'}`;
+  return `${triggers ? 'Metrics + actions' : 'Metrics'} · ${lanOn ? 'paired devices on your network (LAN view)' : 'on this PC only'}`;
 }
 
 // Keyboard -------------------------------------------------------------------------------

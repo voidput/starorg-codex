@@ -1,8 +1,8 @@
-//! The `starorg-codex://` links: how they reach the app and what the app does with them. Six
+//! The `starorg-codex://` links: how they reach the app and what the app does with them. Five
 //! kinds, routed by host in [`deliver`]:
 //!
 //! - `starorg-codex://open/<screen>?q=<text>` ([`crate::openlink`]): opens a screen with its
-//!   search filled in. Only navigates; works in every build, with or without the relay.
+//!   search filled in. Only navigates.
 //! - `starorg-codex://nav/go?...` ([`crate::navlink`]): the Navigation page on one spot. An open
 //!   link from there on.
 //! - `starorg-codex://fleet/import?ships=...` ([`crate::fleetlink`]): the Ships screen's import
@@ -11,16 +11,18 @@
 //!   sandboxed plugin declares. Nothing happens without the user's press, and the window comes
 //!   forward the same way whether or not there is such a plugin.
 //! - `starorg-codex://overlay/...` ([`receive_overlay`]): the overlay card's two test buttons.
-//! - `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md, "Join link"): the
-//!   rest of this page.
+//! - `starorg-codex://overlay/...`: see "Stream overlay links" below.
+//!
+//! Any other link is ignored with one Activity line that gives its length, never the link itself;
+//! the window stays where it is.
 //!
 //! A link reaches the app three ways, all on Linux and Windows:
 //!
 //! 1. **Cold start**: the OS starts `starorg-codex-app "<link>"`. The deep-link plugin reads
 //!    that argument while it starts; [`at_setup`] picks it up with `get_current()`. The page
 //!    may not be loaded yet, so the link is only held here until the UI asks for it
-//!    (`relay_pending_link`, `open_pending_link` for an open link, `open_pending_fleet_link` for a
-//!    ship list, `plugin_link_pending` for a plugin link).
+//!    (`open_pending_link` for an open link, `open_pending_fleet_link` for a ship list,
+//!    `plugin_link_pending` for a plugin link).
 //! 2. **Second instance**: the app already runs. The single-instance plugin (registered
 //!    first) finds it, hands it the new process's arguments and ends the new process;
 //!    [`on_second_instance`] runs in the running app.
@@ -32,16 +34,8 @@
 //! ship list or plugin link is the exception ([`command_line_only`]): its strict check needs the
 //! text as it was sent, which only the command line has, so paths 1 and 2 read it there and path 3
 //! passes it over.
-//! [`PendingLinks`] also treats a link it holds already as one arrival.
-//!
-//! What the app does with a join link: it checks it with [`starorg_relay::parse_join_link`] and
-//! nothing else, keeps it as the pending join (the latest wins, it expires after
-//! [`PENDING_TTL`], it is cleared when the UI fetches or dismisses it), brings the main window
-//! to the front (also out of the tray) and emits [`RELAY_LINK_EVENT`] so the UI opens its
-//! confirm dialog. The link never turns on Live telemetry, the relay or a data group and never
-//! carries a token: only `relay_accept_join`, after the user clicked Join, saves its address,
-//! room and invite. Anything that is not a valid join link is dropped with one Activity line
-//! that gives its length and the reason, never the link itself.
+//! The pending links also treat one they hold already as one arrival. A link is forgotten after
+//! [`PENDING_TTL`].
 //!
 //! **Stream overlay links** (`starorg-codex://overlay/sample`, `overlay/sample-off`,
 //! `overlay/test-alert`; [`receive_overlay`]) come the same three ways. They are how a program
@@ -50,7 +44,7 @@
 //! the overlay is on and listening and never turns it, Live telemetry or anything else on; it
 //! carries no value (a query, a fragment or any other path is refused), does not bring the
 //! window forward, and a repeated `sample` does not restart the 5 minutes. One Activity line
-//! each. They do not need the relay.
+//! each.
 //!
 //! Only `[exe, link]` is a link launch: that is how the OS starts a handler, and the only form
 //! the deep-link plugin accepts. A link next to other arguments is refused, and a link is never
@@ -61,196 +55,44 @@
 //! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
 //! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
 //! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
-//! `/usr` or `/opt` (a packaged install). A build without the relay registers too (open,
-//! ship list and overlay links work there); its relay join links are ignored with an Activity line.
+//! `/usr` or `/opt` (a packaged install). Every build registers.
 
-use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
 use crate::contract::types::LogLevel;
-use crate::relay::RelayHost;
 use std::ffi::OsString;
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-
-pub use crate::contract::relay::RELAY_LINK_EVENT;
 
 /// The scheme, without `://` (also in `tauri.conf.json` and `app/scripts/msix.ts`; tests keep
 /// the three in step).
-pub const SCHEME: &str = starorg_relay::link::SCHEME;
+pub const SCHEME: &str = "starorg-codex";
 
 /// A pending link nobody fetched is forgotten after this.
 pub const PENDING_TTL: Duration = Duration::from_secs(10 * 60);
 
-/// Longest link looked at (the same bound as the relay crate's parser).
+/// Longest link looked at.
 pub const MAX_LINK: usize = 2048;
 
-// ---------------------------------------------------------------------------------------
-// The pending link
-// ---------------------------------------------------------------------------------------
-
-struct Pending {
-    link: String,
-    at: Instant,
-}
-
-/// The one join link waiting for the user's confirm dialog. Holds a link that
-/// [`check_link`] accepted; acts on nothing.
-#[derive(Default)]
-pub struct PendingLinks(Mutex<Option<Pending>>);
-
-/// What [`PendingLinks::offer_at`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Offer {
-    /// Kept (replacing an older link): show the window and tell the UI.
-    New,
-    /// The same link is pending already (one launch seen by two paths): nothing to do.
-    Same,
-}
-
-impl PendingLinks {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Pending>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Keep `link` as the pending join; the latest wins.
-    pub fn offer_at(&self, link: String, now: Instant) -> Offer {
-        let mut p = self.lock();
-        if let Some(old) = p.as_ref()
-            && old.link == link
-            && now.saturating_duration_since(old.at) < PENDING_TTL
-        {
-            return Offer::Same;
-        }
-        *p = Some(Pending { link, at: now });
-        Offer::New
-    }
-
-    /// The pending link, cleared; `None` when there is none or it expired.
-    pub fn take_at(&self, now: Instant) -> Option<String> {
-        self.lock()
-            .take()
-            .filter(|p| now.saturating_duration_since(p.at) < PENDING_TTL)
-            .map(|p| p.link)
-    }
-
-    /// [`Self::take_at`], and it stays pending: the dialog can only say what is missing first.
-    #[cfg(feature = "relay-plugin")]
-    pub fn peek_at(&self, now: Instant) -> Option<String> {
-        self.lock()
-            .as_ref()
-            .filter(|p| now.saturating_duration_since(p.at) < PENDING_TTL)
-            .map(|p| p.link.clone())
-    }
-
-    /// Forget the pending link (the user closed the dialog).
-    pub fn dismiss(&self) {
-        *self.lock() = None;
-    }
-
-    /// A link is pending and not expired.
-    pub fn is_pending_at(&self, now: Instant) -> bool {
-        self.lock()
-            .as_ref()
-            .is_some_and(|p| now.saturating_duration_since(p.at) < PENDING_TTL)
-    }
-}
-
 /// Why a link was dropped, for the Activity line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dropped {
-    /// Longer than [`MAX_LINK`].
-    TooLong,
     /// The link came with other command-line arguments.
     ExtraArguments,
-    /// [`starorg_relay::parse_join_link`] refused it.
-    Refused(starorg_relay::LinkError),
-    /// This build has no relay ([`crate::relay::RELAY_AVAILABLE`]): every link is ignored.
-    NotAvailable,
+    /// No kind of link the app has.
+    Unknown,
 }
 
 impl Dropped {
     /// Short reason; never a part of the link.
-    pub fn reason(&self) -> String {
+    pub fn reason(self) -> &'static str {
         match self {
-            Dropped::TooLong => "it is too long".into(),
-            Dropped::ExtraArguments => "it came with other command-line arguments".into(),
-            Dropped::Refused(e) => RelayLinkRefusal::of(e).message,
-            Dropped::NotAvailable => "sharing with a relay is not available in this version".into(),
+            Dropped::ExtraArguments => "it came with other command-line arguments",
+            Dropped::Unknown => "it is not a link the app knows",
         }
     }
-}
-
-/// The check a link gets before it is held: its length, then the relay crate's parser.
-/// Returns the link in the URL parser's form, so the same link read from the command line
-/// and from the plugin's event compares equal.
-pub fn check_link(raw: &str) -> Result<String, Dropped> {
-    if raw.len() > MAX_LINK {
-        return Err(Dropped::TooLong);
-    }
-    let link = raw.trim();
-    starorg_relay::parse_join_link(link).map_err(Dropped::Refused)?;
-    let link = tauri::Url::parse(link)
-        .map(String::from)
-        .unwrap_or_else(|_| link.to_string());
-    // The parser's form is the same link; checked again all the same.
-    starorg_relay::parse_join_link(&link).map_err(Dropped::Refused)?;
-    Ok(link)
 }
 
 /// The Activity line for a dropped link: its length and the reason only.
-pub fn dropped_line(len: usize, why: &Dropped) -> String {
-    format!(
-        "Telemetry relay: a link was ignored ({len} characters): {}",
-        why.reason()
-    )
-}
-
-/// Check `raw` and hold it as the pending join (at `now`). Writes one Activity line either
-/// way. Returns whether the window should come forward and the UI be told.
-///
-/// A host without the relay ([`RelayHost::available`]) holds nothing: the link is not even
-/// parsed, the window stays where it is, and the Activity line says why.
-pub fn receive_at(host: &RelayHost, raw: &str, now: Instant) -> bool {
-    if !host.available() {
-        host.log_line(
-            LogLevel::Info,
-            dropped_line(raw.len(), &Dropped::NotAvailable),
-        );
-        return false;
-    }
-    match check_link(raw) {
-        Ok(link) => match host.links().offer_at(link, now) {
-            Offer::New => {
-                host.log_line(
-                    LogLevel::Info,
-                    "Telemetry relay: a join link is waiting for you to confirm it \
-                     (nothing was turned on)"
-                        .into(),
-                );
-                true
-            }
-            Offer::Same => false,
-        },
-        Err(why) => {
-            host.log_line(LogLevel::Warn, dropped_line(raw.len(), &why));
-            false
-        }
-    }
-}
-
-/// `relay_pending_link`: the pending link with the dialog's view of it, cleared.
-pub fn take_pending(host: &RelayHost) -> Option<RelayPendingLink> {
-    if !host.available() {
-        return None;
-    }
-    #[cfg(feature = "relay-plugin")]
-    if host.missing_plugin().is_some() {
-        let link = host.links().peek_at(Instant::now())?;
-        let check = host.parse_link(&link);
-        return Some(RelayPendingLink { link, check });
-    }
-    let link = host.links().take_at(Instant::now())?;
-    let check = host.parse_link(&link);
-    Some(RelayPendingLink { link, check })
+pub fn dropped_line(len: usize, why: Dropped) -> String {
+    format!("Link: one was ignored ({len} characters): {}", why.reason())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -273,7 +115,7 @@ pub enum OverlayLink {
 pub const OVERLAY_LINK_HOST: &str = "overlay";
 
 /// Whether `raw` is addressed to the overlay (`starorg-codex://overlay`, then nothing, `/`,
-/// `?` or `#`): such a link is never looked at as a join link, valid or not.
+/// `?` or `#`), valid or not.
 pub fn is_overlay_link(raw: &str) -> bool {
     let prefix = format!("{SCHEME}://{OVERLAY_LINK_HOST}");
     let raw = raw.trim();
@@ -617,22 +459,28 @@ fn decide<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Registration {
 // The app shell
 // ---------------------------------------------------------------------------------------
 
-fn host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<RelayHost> {
-    use crate::contract::relay::RelayBackend;
+fn backend<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Option<std::sync::Arc<dyn crate::contract::Backend>> {
     use tauri::Manager;
-    let b = app.try_state::<crate::contract::BackendState>()?;
-    Some(RelayBackend::relay_host(b.0.as_ref()).clone())
+    app.try_state::<crate::contract::BackendState>()
+        .map(|b| b.0.clone())
+}
+
+/// One Activity line about a link.
+fn log<R: tauri::Runtime>(app: &tauri::AppHandle<R>, level: LogLevel, line: &str) {
+    if let Some(b) = backend(app) {
+        b.link_activity(level, line);
+    }
 }
 
 /// An overlay link is done at once ([`receive_overlay`]; the window stays where it is). An open
 /// or place link goes to [`deliver_open`], a ship list to [`deliver_fleet`], a plugin link to
-/// [`deliver_plugin`]. Anything else is a relay link: hold `raw` if it is a valid join link, then bring the window forward and tell
-/// the UI.
+/// [`deliver_plugin`]. Anything else is ignored.
 fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     if is_overlay_link(raw) {
-        use tauri::Manager;
-        if let Some(b) = app.try_state::<crate::contract::BackendState>() {
-            receive_overlay(b.0.as_ref(), raw);
+        if let Some(b) = backend(app) {
+            receive_overlay(b.as_ref(), raw);
         }
         return;
     }
@@ -648,14 +496,7 @@ fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
         deliver_plugin(app, raw);
         return;
     }
-    let Some(host) = host(app) else {
-        return;
-    };
-    if receive_at(&host, raw, Instant::now()) {
-        use tauri::Emitter;
-        crate::tray::show_main(app);
-        let _ = app.emit(RELAY_LINK_EVENT, ());
-    }
+    log_dropped(app, raw.len(), Dropped::Unknown);
 }
 
 /// Hold `raw` if it is a valid open link ([`crate::openlink`]); then bring the window forward
@@ -665,13 +506,8 @@ fn deliver_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     let Some(pending) = app.try_state::<crate::openlink::PendingOpen>() else {
         return;
     };
-    let host = host(app);
-    let log = |level, msg| {
-        if let Some(h) = &host {
-            h.log_line(level, msg);
-        }
-    };
-    if let Some(link) = crate::openlink::receive_at(&pending, raw, Instant::now(), log) {
+    let say = |level, msg: String| log(app, level, &msg);
+    if let Some(link) = crate::openlink::receive_at(&pending, raw, Instant::now(), say) {
         crate::tray::show_main(app);
         let _ = app.emit(crate::contract::open::OPEN_LINK_EVENT, link);
     }
@@ -685,12 +521,8 @@ fn deliver_fleet<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     let Some(pending) = app.try_state::<crate::openlink::PendingOpen<FleetLink>>() else {
         return;
     };
-    let host = host(app);
-    let new = crate::fleetlink::receive_at(&pending, raw, Instant::now(), |level, msg| {
-        if let Some(h) = &host {
-            h.log_line(level, msg);
-        }
-    });
+    let say = |level, msg: String| log(app, level, &msg);
+    let new = crate::fleetlink::receive_at(&pending, raw, Instant::now(), say);
     if new {
         crate::tray::show_main(app);
         let _ = app.emit(FLEET_LINK_EVENT, ());
@@ -710,8 +542,8 @@ fn deliver_plugin<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     };
     let now = Instant::now();
     if let Arrival::Over { say } = desk.arrives(now) {
-        if let Some(h) = host(app).filter(|_| say) {
-            h.log_line(LogLevel::Warn, OVER_LINE.into());
+        if say {
+            log(app, LogLevel::Warn, OVER_LINE);
         }
         return;
     }
@@ -719,23 +551,18 @@ fn deliver_plugin<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     let link = match parse(raw) {
         Ok(link) => link,
         Err(why) => {
-            if let Some(h) = host(app) {
-                let (level, line) = refused_line(raw, why);
-                h.log_line(level, line);
-            }
+            let (level, line) = refused_line(raw, why);
+            log(app, level, &line);
             return;
         }
     };
     crate::tray::show_main(app);
     let app = app.clone();
     let look = move || {
-        let backend = app.try_state::<crate::contract::BackendState>();
-        let backend = backend.map(|b| b.0.clone());
+        let backend = backend(&app);
         let packages = backend.as_ref().and_then(|b| b.plugins_packages());
         let (level, line) = desk.receive(&link, packages.map(|p| p.links()), now);
-        if let Some(h) = host(&app) {
-            h.log_line(level, line);
-        }
+        log(&app, level, &line);
         let _ = app.emit(PLUGIN_LINK_EVENT, ());
     };
     // Without a thread the link is dropped, like one too many.
@@ -779,9 +606,7 @@ fn on_url<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &str) {
 }
 
 fn log_dropped<R: tauri::Runtime>(app: &tauri::AppHandle<R>, len: usize, why: Dropped) {
-    if let Some(h) = host(app) {
-        h.log_line(LogLevel::Warn, dropped_line(len, &why));
-    }
+    log(app, LogLevel::Warn, &dropped_line(len, why));
 }
 
 /// In the `setup` hook, after the tray (which may have hidden the window): the link this
@@ -812,8 +637,6 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             on_url(&handle, u.as_str());
         }
     });
-    // Every build registers dev and portable runs: open links work without the relay (a
-    // relay link in such a build reaches `deliver` and is ignored there).
     register_scheme(app);
 }
 

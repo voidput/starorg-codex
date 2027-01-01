@@ -1148,8 +1148,8 @@ fn display_list() -> &'static Listed {
     LIST.get_or_init(|| listed(include_str!("../display-commands.json")))
 }
 
-/// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens
-/// and reads the teammates. Nothing it can call sends anything. `arranging` counts only while the
+/// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens,
+/// and sends nothing. `arranging` counts only while the
 /// player arranges it on screen ([`arranging`]).
 fn game_overlay_commands() -> &'static Listed {
     static LIST: std::sync::OnceLock<Listed> = std::sync::OnceLock::new();
@@ -1815,7 +1815,6 @@ mod tests {
             "telemetry_configure",
             "telemetry_alerts_configure",
             // Behind the app switches: never as they are (`contract::app_switches`).
-            "set_relay_settings",
             "plugin_set_enabled",
             "game_overlay_set",
             "overlay_configure",
@@ -1836,13 +1835,13 @@ mod tests {
         }
     }
 
-    /// The game overlay's window reads and never acts: two commands, neither sends anything; three
+    /// The game overlay's window reads and never acts: one command, which sends nothing; three
     /// more while the player arranges it.
     #[test]
-    fn the_game_overlay_may_call_its_two_commands_and_no_other() {
+    fn the_game_overlay_may_call_its_one_command_and_no_other() {
         let label = crate::game_overlay::LABEL;
         let its = game_overlay_commands();
-        assert_eq!(its.commands, ["game_overlay_ready", "relay_team"]);
+        assert_eq!(its.commands, ["game_overlay_ready"]);
         assert_eq!(
             its.arranging,
             [
@@ -1953,7 +1952,7 @@ mod tests {
     /// must not reach it, or it belongs here.
     #[test]
     fn every_display_command_is_blocked_by_a_draft_or_does_not_act() {
-        const ONLY_READS_OR_IS_THE_WINDOWS_OWN: [&str; 30] = [
+        const ONLY_READS_OR_IS_THE_WINDOWS_OWN: [&str; 29] = [
             "get_settings",
             "telemetry_status",
             "telemetry_start",
@@ -1980,7 +1979,6 @@ mod tests {
             "telemetry_sessions",
             "telemetry_usage",
             "cockpit_layouts_get",
-            "relay_team",
             "timers_get",
             "design_draft_hide",
             "design_draft_on_display",
@@ -1989,12 +1987,7 @@ mod tests {
         let l = display_list();
         assert_eq!(
             l.draft_blocks,
-            [
-                "telemetry_trigger",
-                "relay_need_help",
-                "open_lab",
-                "app_switch_set"
-            ]
+            ["telemetry_trigger", "open_lab", "app_switch_set"]
         );
         for c in &l.commands {
             let sorted = usize::from(l.draft_blocks.contains(c))

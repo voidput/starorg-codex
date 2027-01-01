@@ -3,7 +3,7 @@
    * Build on screen's inspector (docs/plans/specs/game-overlay.md, Build on screen): the selected
    * part's own settings over the game, in a small plate. Its size, how it comes and goes, when it
    * shows (always, or one context of the page logic; a rule made in the editor is kept and named),
-   * a party list's options for this part only, and duplicate, order and remove. Each change is one
+   * and duplicate, order and remove. Each change is one
    * step to undo (ArrangeLayer.svelte keeps the history). No text field: the keys stay the
    * layer's. The editor's words for the same settings (OverlayEditor.svelte, ElementInspector.svelte).
    */
@@ -17,8 +17,8 @@
   import ArrangePlate from './ArrangePlate.svelte';
   import './arrange.css';
   import type { At } from '@/lib/designer/arrangeFloat';
-  import { EFFECTS, EFFECT_LABEL, MAX_PARTS, PART_SCALE, PART_SCALE_STEP, type Effect, type OverlayPart, type PartyOpts } from '@/lib/designer/overlayDesigns';
-  import { SHOW_CHOICES, hasParty, panelParty, showChoice, showRule } from '@/lib/designer/partOptions';
+  import { EFFECTS, EFFECT_LABEL, MAX_PARTS, PART_SCALE, PART_SCALE_STEP, type Effect, type OverlayPart } from '@/lib/designer/overlayDesigns';
+  import { SHOW_CHOICES, showChoice, showRule } from '@/lib/designer/partOptions';
   import type { Panel } from '@/lib/designer/panel';
   import { ruleWords } from '@/lib/designer/ruleEdit';
   import type { Rule } from '@/lib/designer/rules';
@@ -34,7 +34,6 @@
     onsize,
     oneffect,
     onshow,
-    onparty,
     onduplicate,
     onorder,
     onremove,
@@ -53,7 +52,6 @@
     onsize: (to: number) => void;
     oneffect: (e: Effect) => void;
     onshow: (r: Rule | undefined) => void;
-    onparty: (o: PartyOpts | undefined) => void;
     onduplicate: () => void;
     onorder: (by: 1 | -1) => void;
     onremove: () => void;
@@ -66,11 +64,6 @@
   /** The next 5 % step up or down from where it is (a corner drag leaves it between steps). */
   const stepTo = (by: 1 | -1) => (by > 0 ? Math.floor(size / PART_SCALE_STEP + 1e-6) + 1 : Math.ceil(size / PART_SCALE_STEP - 1e-6) - 1) * PART_SCALE_STEP;
   const shows = $derived(showChoice(part.show));
-  const party = $derived(hasParty(panel));
-  const opts = $derived(part.party ?? panelParty(panel));
-  function set(k: keyof PartyOpts, v: boolean) {
-    onparty({ ...opts, [k]: v });
-  }
 </script>
 
 <ArrangePlate id="arr-inspector" label="Selected part: {name}" width={320} {start}>
@@ -103,21 +96,6 @@
     </select>
     <p class="arr-p" id="{uid}-show-now">{#if shows === 'own' && part.show}{ruleWords(part.show)}. Another choice here replaces it; the editor builds others.{:else if part.show}Over the game only then. Here it is drawn faintly while the made-up values do not match.{:else}Shows whenever its page does.{/if}</p>
     {#if part.alerts}<p class="arr-p">Empty while there is no alert. It shows alerts of Warning and up while Notifications are on: no session alerts (server, ping, connection), none that name a place, and CrimeStat ones only with the game overlay's CrimeStat switch on.</p>{/if}
-
-    {#if party}
-      <fieldset class="set" {disabled} aria-describedby="{uid}-party">
-        <legend class="arr-h">Party list</legend>
-        <p class="arr-p" id="{uid}-party">For this part only. Squads count when your party room has them.</p>
-        <label class="arr-check"><input type="checkbox" checked={!!part.party} onchange={(e) => onparty(e.currentTarget.checked ? { ...opts } : undefined)} data-party-own />Own settings for this part</label>
-        <label class="arr-check"><input type="checkbox" disabled={!part.party} checked={opts.hide_me} aria-describedby="{uid}-me" onchange={(e) => set('hide_me', e.currentTarget.checked)} />Leave me out of the list</label>
-        <p class="arr-hint" id="{uid}-me">You are not listed; only your teammates.</p>
-        <label class="arr-check"><input type="checkbox" disabled={!part.party} checked={opts.squads} onchange={(e) => set('squads', e.currentTarget.checked)} />Group by squad</label>
-        <label class="arr-check"><input type="checkbox" disabled={!part.party || !opts.squads || opts.my_squad_only} checked={opts.my_squad_first} aria-describedby="{uid}-first" onchange={(e) => set('my_squad_first', e.currentTarget.checked)} />My squad first</label>
-        <p class="arr-hint" id="{uid}-first">Your squad at the top; when rows run short, the other squads fold to one line each.</p>
-        <label class="arr-check"><input type="checkbox" disabled={!part.party || !opts.squads} checked={opts.my_squad_only} aria-describedby="{uid}-only" onchange={(e) => set('my_squad_only', e.currentTarget.checked)} />My squad only</label>
-        <p class="arr-hint" id="{uid}-only">Only your squad's members. In no squad, the part says so.</p>
-      </fieldset>
-    {/if}
 
     <h3 class="arr-h">This part</h3>
     <div class="arr-row">

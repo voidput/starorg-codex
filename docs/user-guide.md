@@ -1781,7 +1781,7 @@ environment variables set, no schema), as long as the screen is open:
   treats you, so the line can stay after you are healed. Not every game build writes the notice:
   no line does not mean you are unhurt. With Notifications on, **injury_severe** (critical) and
   **injury_moderate** (warning) toast and speak ("Severe injury, torso"); **injury_minor** is
-  off by default. Phones and tablets in LAN view can show it like the vitals; your team never gets it.
+  off by default. Phones and tablets in LAN view can show it like the vitals.
 
 These are the game's unofficial debug lines: a patch can change or drop them. The app reads
 only what the game added since the last read, twice a second, and keeps the newest 200 events.
@@ -2226,7 +2226,7 @@ some are missed.
 
 **Telemetry settings** in the page's status strip opens the few settings you change while
 playing, beside the cockpit (docked on a wide window, over the page on a narrow one; Esc or the
-X closes it; only one drawer shows at a time, so it closes Relay settings or Pair a device when
+X closes it; only one drawer shows at a time, so it closes Pair a device when
 it opens, and the other way round):
 
 - **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Overlays & screens > Designer > **Notifications**).
@@ -2330,7 +2330,7 @@ arrived a moment ago.
 
 #### Overlays over the game from your assistant
 
-"Make me an overlay for over the game with my team on the left and my vitals": the assistant can draft
+"Make me an overlay for over the game with my speed on the left and my vitals": the assistant can draft
 an overlay for your stream or for over the game on your own monitor, and asks which you mean. For the
 game it makes the canvas your monitor's size: the app tells it the pixels of the monitor the game overlay
 shows on (the one you chose on the **Game overlay** page, else your main one), never its name. When the app
@@ -2338,12 +2338,12 @@ has not told it yet, the assistant asks you.
 
 With each draft the assistant gets advice for the game, which it follows unless you want otherwise: keep
 the middle of the screen free, keep away from the edge, not too small to read over the moving picture,
-not too many parts at once. Its pictures show made-up teammates, never your team.
+not too many parts at once. Its pictures show made-up values.
 
 Then it is your turn, as for any draft: on **Overlays & screens > Cockpits**, **Save as new** (or
 **Replace**). Then on **Overlays & screens > Designer > Overlays**, the overlay's card has **Show in game**,
 and **Build on screen** to add, move, size and set its parts over the game. The assistant cannot save, show or
-arrange an overlay or turn anything on. Teammates, CrimeStat and alert sounds stay yours to turn on.
+arrange an overlay or turn anything on. CrimeStat and alert sounds stay yours to turn on.
 
 ### Cockpit display (second screen)
 
@@ -2372,7 +2372,7 @@ name, with a button for Full dashboard.
 quantum destination and *how far to climb for quantum travel* near a planet or moon. The ready-made cockpits
 have them where they help, and the Designer has the panels **Place** and **Climb height** for yours. They show only in the
 app's own windows on this PC: the displays, Cockpit view and the cockpit on Live telemetry. On a stream, a
-phone or tablet, through the relay and in other programs the same place reads **Not shown here**.
+phone or tablet and in other programs the same place reads **Not shown here**.
 They are on by default. To hide them on one display, turn off **Place and destination** in Cockpits >
 Display settings (**What it shows**); each display has its own switch, and Cockpit view has one above the
 open cockpit.
@@ -2550,8 +2550,8 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   seconds more for the log to name the server) or **As soon as the game starts**. For the first,
   the app reads the game's local telemetry in the background while the game runs, even with the
   Live telemetry page closed, and Record sessions and alerts use that stream too. It goes where
-  the live data already goes: nowhere outside this PC, unless relay sharing (the data you
-  chose) or LAN view (your paired devices) is on. A **Stop** ends the wait until the next game
+  the live data already goes: nowhere outside this PC, unless LAN view
+  (your paired devices) is on. A **Stop** ends the wait until the next game
   start. **Check for the game every** (5, 10, 30 or 60
   seconds, 10 by default) is how often the app looks for the game program while it waits.
   Close the display by hand and it stays closed until the game stops and starts again; **Close
@@ -2629,246 +2629,6 @@ telemetry page, in the cockpit display and on a paired phone or tablet (LAN view
 Credit: the colours, border shapes and weights of each maker's HUD were pulled from the game by
 **AdobeWan AVS**.
 
-### Share with a relay
-
-**Not in this version.** The relay left the app in 2.3 and returns as a separate plugin, which is not out yet.
-Nothing in the app sends to a relay, signs in to one or reads its keyring entries, whatever was on
-before.
-
-- **After an update from 2.2 or older** sharing and See my team have stopped. The Telemetry relay is no longer in
-  the Plugins list, and Team relay and Relay settings are gone. The app does not say this by itself.
-- **Your settings are kept, unused**: the address, room, name, data groups and choices (`[relay]` in `config.toml`), and
-  the sign-in and room password in your system's keyring. If you go back to 2.2 it finds them, and
-  sharing follows its start setting there (it asks first unless you chose **Reconnect by myself**). To remove the sign-in, click **Sign out** in 2.2 before you
-  update, or delete the entries in your keyring's own app.
-- **A join link** does nothing here but add a line to Activity.
-- **Team parts** (Party, My squad, Fleet list, Called target, Need help) stay in your designs and can
-  still be placed. They say that they need the relay plugin.
-
-**The rest of this section is how the relay works in 2.0 to 2.2.**
-
-**Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
-of your live data you choose, so the team sees each other on the relay's page. It sends
-nothing until all of these are true:
-
-- the **Telemetry relay** plugin is on ([Plugins](#plugins); off by default);
-- Live telemetry is on and streaming the game (never the practice stream or a replay);
-- you clicked **Start sharing** and answered its question;
-- a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
-  nothing);
-- a room is set, with its password, or an invite from a join link;
-- you are signed in to that relay (**Sign in** opens the relay's Discord sign-in in your
-  browser; or paste a client token from the relay's page);
-- at least one data group is on.
-
-With the plugin off, the Team relay page only says "Telemetry relay is off." with a link to its
-switch, and the relay is nowhere else in the app. With it on, the same relay panel is on
-**Live > Sharing > Team relay**, on the plugin's page in Settings and behind **Relay settings** on the **Live telemetry** page (the gear button
-in the status strip; the drawer docks on the right of a wide window and covers a narrower one; Esc,
-the X or a click beside it closes it), so you can change it while you play:
-
-- On top, always open: whether it shares and why not, with **Start sharing** (grey until nothing is
-  missing; it asks first) or **Stop sharing**. Stopping keeps your sign-in and choices.
-- **Relay and room**: a join link, or the address, room, password and your name.
-- **Sign-in**: **Sign out** removes the sign-in and stops sharing.
-- **What is sent**: one switch per kind of data, with its exact fields.
-
-- **Your team**: the **See my team** switch ([below](#see-my-team)). It is apart from sharing.
-- **Starting and leaving**: what happens without a click (below).
-
-**When the app starts again**, it joins no room by itself. If you were sharing or seeing your team
-when it closed, the Live telemetry page asks "Room “test125”: reconnect?" (on another page a
-notice in the corner asks). The app checks only that the relay answers; whether the room is still
-open shows once you join. **Reconnect** turns on again what was on, with the same kinds of data.
-**Not now** keeps it all off; the room stays filled in and the app asks again at its next start.
-If the relay cannot be reached, it says so, with **Try again**. If the room is gone (or its
-password changed), Reconnect shows "Room “test125” has closed." and **Dismiss** switches it off.
-Set **When the app starts** to **Reconnect by myself** to skip the question.
-
-A relay that knows room ids (newer relays; this part may still change) lets the app check the
-room for real when you are signed in: "Room “test125” is open, 3 online. Reconnect?"; "A different
-room uses the name “test125” now." (the room you were in closed and someone made another under the
-name: **Join the new room** only if you know it is yours); or "Room “test125” is closed, or you are
-no longer in it." with **Dismiss** only. If the relay refuses the room from last time when you
-reconnect, the same "different room" notice comes, and nothing retries by itself.
-
-**When the game is closed**, the app leaves the room after **Leave the room when the game has been
-closed for** (5, 10 or 15 minutes, or Never; 10 by default), as Stop sharing does: you stay signed
-in. Meanwhile the page says "Game closed. Leaving the room in 7 min." with **Stay connected** (stays
-until the game next starts). Afterwards it says "Left the room: the game was closed for 10
-minutes.", and when the game starts again it asks before it reconnects. Started sharing without the
-game running? The time counts from your click.
-
-The three parts are closed, each with a line that says what is set; the first one that still needs
-something is open.
-
-**Once the relay plugin is out** ([not yet](#share-with-a-relay); up to 2.2 the relay is part of the app), all
-of the above stays the same, and:
-
-- **Install** it first, on the Team relay page or on its page under **Settings > Add-ons > Plugins**.
-  You see what it asks for before anything is installed. The app keeps your choices, the
-  connection and the sign-in; the plugin gets only the data you share, only while you share it.
-- An update, removing it, or a version that StarOrg stopped ends sharing and See my team.
-  Turning the plugin off ends sharing. The app does not ask to reconnect after that: click
-  **Start sharing** again. If the app cannot save that sharing ended, it does not install the update.
-- If the plugin is off or cannot run when the app starts, the app forgets the room it would have
-  reconnected to.
-- **Uninstall** always deletes the relay sign-in and the room password from this PC, also with
-  **Keep its data**. The address and room stay unless you tick **Also forget the relay address and
-  room**.
-
-#### Set up the relay
-
-In 2.0 to 2.2 only ([not in this version](#share-with-a-relay)). You need a relay your team runs, a room on it and its password (or a join link), and a Discord
-account that relay lets in. Then:
-
-1. **Settings > Add-ons > Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
-   the app and sends nothing.
-2. **Set up step by step** on the plugin's page (or on Live > Sharing > Team relay). It opens at the
-   first thing still missing.
-3. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
-   before that.
-4. To stop, click **Stop sharing** in either place. Turning the plugin off
-   stops too.
-
-If something stops it, the plugin's page, the Team relay page and the setup say the same thing and what to do:
-
-| It says | Do this |
-|---|---|
-| Sign in again / your sign-in ended | **Sign in**: your browser opens the relay's Discord sign-in |
-| The sign-in was not allowed | Try again and allow it in the browser; if the relay itself says no, ask who runs it |
-| The relay refused the connection | **Check room and password**, then **Try again** |
-| The relay cannot be reached | Check the address; the app keeps trying by itself |
-| The room has ended | The relay closed the room for good; the app does not reconnect. Join another one |
-| The relay needs a new permission for this room | Ask who runs the relay; the app does not reconnect |
-| Another connection took over | You share from another PC or app with the same account and name; **Try again** takes it back |
-| Waiting for someone in the room to let you in | They have to let you in; nothing to do here |
-| Waiting for the game | Start the game with Live telemetry on |
-
-The setup has five steps:
-
-1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
-   relay host is shown large with its room; only **Use this relay** fills them in.
-2. **Room**: the room name and its password (not asked when the join link had an invite), and
-   your name in the room if you want another one than your sign-in's.
-3. **Sign in**: **Sign in with Discord** opens your browser (**Cancel** while it waits), or
-   **Paste a token instead**. Skipped when you are signed in to this relay already.
-4. **What to send**: one switch per group, all off at first, each with its exact field list,
-   and what is never sent. You need at least one group that sends.
-5. **Review**: the relay, room, sign-in and groups, each with **Change**, and who can read
-   what you send. **Turn on sharing** is the only button that turns sharing on; **Save without
-   turning on** keeps everything off.
-
-Each step is saved when you click **Next**, which stays greyed out with a sentence saying what
-is missing. **Back** keeps what you typed. Closing the wizard part way keeps what you saved and
-turns nothing on. After the last step it shows the live status (connecting, sharing, or what
-still stops it). Everything stays editable in the section itself.
-
-Where the relay is a plugin you install there is no step-by-step setup: the page opens at the first
-part that is missing.
-
-The section says which of these is missing. The groups, all off at first, each list the exact
-fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
-oxygen, heart rate, role, and while See my team is on whether you are down, incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
-**Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
-**Contract** (they send nothing yet). A preview shows the next message as it would leave the
-PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
-shard, and game actions are never sent.
-
-The token and the room password stay in your system's keyring, tied to that relay and room.
-**Sign out** forgets the token; **Stop sharing** keeps it. A short loss of the game's
-service keeps the connection for about 15 seconds; longer, or closing the stream or the app,
-ends it.
-
-A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
-relay's host and room; **Use this relay** saves the address, room and invite and opens the setup
-at what is still missing. It never turns on
-Live telemetry, sharing or a group, and never signs you in: you still do each yourself. If the
-Telemetry relay plugin is off, the dialog says that accepting turns it on too; it then connects
-to nothing until you start sharing or See my team. If
-sharing is on and the link names another relay or room, accepting it turns sharing off (the
-dialog says so first): turn it on again to share in the new room.
-([privacy](privacy.md#telemetry-relay-off-by-default))
-
-How a join link reaches the app:
-
-- Discord does not open `starorg-codex://` links. Your org shares the relay's own page link
-  (`https://<relay>/#room=...&invite=...`); that page has an **Open in Star Org Codex** button.
-- The link starts the app, or goes to the copy that is open already (also from the tray). The
-  window comes to the front with the dialog. Nothing else happens until you click **Use this
-  relay**.
-- The link only fills in the dialog. It carries no sign-in, and nothing is sent because of it:
-  sharing to a new room always waits until you turn sharing on for it.
-- The dialog waits 10 minutes. After that, open the link again.
-- A link that is not a valid join link is ignored. Activity notes it, with its length and the
-  reason only.
-- The installers register the link: deb, rpm, the Windows installer and the Microsoft Store
-  version. The AppImage and a copy you unpacked yourself register it the first time they start,
-  unless an installed copy handles it already. To set it up by hand on Linux, see
-  [Linux](linux.md#the-app-link-starorg-codex).
-
-#### See my team
-
-In 2.0 to 2.2 only ([not in this version](#share-with-a-relay)). **Off by default.** See my team shows the other members of your room inside the app, in a panel of your
-cockpit. Turn it on in **Relay settings**, under Your team. You need what sharing needs (the address,
-the room, a sign-in, the game streaming), but no data group: you can see your team and share nothing.
-Everyone in the room then sees that you are there, with your Discord user id and name. The line under the switch says
-whether you are connected, or what is missing.
-
-Then open the ready-made screen **Team**, or add one of the ready-made panels to a screen of yours:
-
-- **Party** in three sizes: full rows, compact rows (one line a member) and a small strip. A row has a
-  sign for the state, the name (yours is marked YOU, the room's host has a star), the ship or "On
-  foot", and hull and shields in a ship or health on foot, each as a bar with its number.
-  **Leave me out of the list** (in the element's settings, off by default) lists only your
-  teammates; the heading still counts you, and alone in the room the part shows "No teammates yet".
-- **My squad**: your squad in the room, its type, the squad it reports to, its lead, and how many of
-  it are up and down. It says "You are in no squad" or "This room has no squads" otherwise.
-- **Fleet list**: who is in a ship, the worst hull first, with place and fuel.
-- **Called target**: the target the room called, who called it and how long ago.
-- **Need help**: who called for help, where, and how long the call still runs, and your own key.
-
-Over the game and on a stream overlay a team part draws nothing while there is nothing to show: no
-room, the relay not connected, nobody in the room but you, no target or no call. In the app, on a
-cockpit screen and on a device it says why instead, unless its **Draw nothing while there is nothing
-to show** is ticked.
-
-What a row can say instead of numbers:
-
-| It says | It means |
-|---|---|
-| INCAPACITATED (INCAP where it is narrow) | They are down and can be revived. The time is how long. |
-| DOWN | Their health reads 0. The game did not say whether they are incapacitated or dead. **With the game's current build most rows say this.** |
-| DEAD | The game itself said so |
-| Not shared | They do not share this. It is not 0 %. |
-| STALE | Nothing came for 15 seconds or more |
-| DISCONNECTED | They left the room a moment ago |
-
-Members who are down come first, then the dead, then the rest. At most 12 are shown; the heading counts all.
-
-**Squads.** When your room has squads (whoever may edit the room sets them on the relay's own web
-page; the app only reads them), the party lists its rows under a heading a squad: the name, the type
-as a word (command, flight, ground, support, logistics) with a small tick in a colour of your look,
-and how many are in it. Your squad comes first and the head reads, for example, "PARTY 9 · ALPHA 4";
-members in no squad come last under "No squad". When the part is too short, the other squads fold to
-one line each, such as "Bravo · flight 5: 1 down", and who is down or dead in them stays listed. The
-strip and the fleet list keep their order by squad with the tick beside each name, without headings.
-Need help names the squad beside the caller. In the element's settings: **Group by squad** (on),
-**My squad first** (on) and **My squad only** (off). A room without squads draws the list as before.
-Squads are never shown on a stream, a paired device, LAN view or to the MCP server.
-
-**Need help**: hold the key. It sends the name of the place you are at to your room, never
-coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while
-you share and are in the room; when it cannot call, the key says why (not sharing, not connected to
-your room, or a relay that does not carry calls for help). An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
-
-The team's data stays in this PC's memory and is gone when you stop. It never goes to a phone or
-tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
-with that source's own switch on. Three alerts (teammate down, dead, needs help) follow your
-[Notifications](telemetry-alerts.md#alerts-about-your-team) choice. In a version of the app without
-the relay (2.3) the parts read "Needs the relay plugin, which is not installed".
-([privacy](privacy.md#see-my-team-its-own-switch-off-by-default))
-
 ### Telemetry bridge
 
 **Off by default.** The telemetry bridge lets other programs on this PC read your live
@@ -2908,8 +2668,8 @@ switch.
 Activity notes when the bridge starts, stops or cannot start, and each key press a program
 asks for (the action, and whether it was done or refused); never a read. After one refused
 key press, the next refused ones for 10 seconds are counted into a single line. While the
-bridge is on, the game stream keeps running with the Live telemetry page closed, so relay
-sharing, alerts and shard history keep running too when their own switches are on. Opening
+bridge is on, the game stream keeps running with the Live telemetry page closed, so
+alerts and shard history keep running too when their own switches are on. Opening
 `http://127.0.0.1:8765/` in a browser shows a short page that says what the bridge is and lists
 the routes programs use; it shows no data and runs no script. The routes
 it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
@@ -3151,9 +2911,7 @@ like, placed anywhere.
    packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
    its name or its group, without accents and in any case; every word you type must match. Esc or
    the cross clears it. Under it you pick the groups (**Where from**, **What it shows** or **No
-   groups**) and the order (**As listed**, **Name** or **Size**). Parts that cannot work right now are not in the list at all: the party parts
-   (Party, My squad, Fleet list, Called target, Need help) need the
-   [relay plugin](#share-with-a-relay), which is not installed, and the Navigation parts
+   groups**) and the order (**As listed**, **Name** or **Size**). Parts that cannot work right now are not in the list at all: the Navigation parts
    appear only while Navigation is on. A line at the foot of the list says so, and
    the list changes by itself when you switch Navigation. Parts already on
    your overlay stay where they are, and you can still move, duplicate or remove them. The ready-made
@@ -3218,7 +2976,7 @@ telemetry on; the Stream overlay switch and OBS are not needed.
    and turn on **Show over the game**.
 2. Start the game. The overlay comes with it and goes when the game stops. The line under the
    switch says what is happening now, or what is missing.
-3. **Preview for 20 s** shows it with made-up values and teammates, with or without the game. **Hide now** takes
+3. **Preview for 20 s** shows it with made-up values, with or without the game. **Hide now** takes
    it away until you press **Show again** or the game stops.
 
 On the page you also choose:
@@ -3238,8 +2996,7 @@ On the page you also choose:
   the focus). Where the desktop cannot tell (a native Wayland game off KDE, gamescope), the page
   says so and the overlay stays visible while the game runs.
 
-Party, called target, fleet and need help parts draw nothing here: they need the
-[relay plugin](#share-with-a-relay), which is not installed. Buttons on a panel are lamps, and an
+Buttons on a panel are lamps, and an
 overlay makes no sound here.
 
 The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and
@@ -3294,7 +3051,7 @@ was called Arrange on screen) builds the overlay where you will see it, over the
 desktop: add and remove parts, place and size them, and set each part. Only this button and **New
 overlay on screen** start it.
 
-- Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
+- Every part gets a frame and shows made-up values, also parts that a rule hides
   right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
   at its saved (or kept) place when building ends. Drag a part to move it. A corner scales it, text
   and all; a side sizes its box only (so does Shift on a corner). It snaps to the screen's edges and
@@ -3305,17 +3062,15 @@ overlay on screen** start it.
   editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
 - **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
   stays folded, here and in the editor), with **Search parts** on top when the keys reach the
-  overlay. As in the editor, the party parts are not offered in this version and the
-  Navigation parts only while Navigation is on; a line at the foot of the drawer says so. Click a part to add it: it lands in a free place away from the middle of the screen. Or
+  overlay. As in the editor, the
+  Navigation parts are offered only while Navigation is on; a line at the foot of the drawer says so. Click a part to add it: it lands in a free place away from the middle of the screen. Or
   drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
   folded to its title row; it stays where you put it until you close the app.
 - Click a part for its settings, in a small panel beside it: **Size** - and + (5 % a press, from
   40 % to 300 %), how it **comes and goes** (no effect, fade, slide), when it **Shows** (always, or
   only in a ship, on foot, in a ground vehicle, in quantum travel, mining or salvaging; a rule you
   made in the editor is named and kept until you pick another), and **Duplicate**, **Bring
-  forward**, **Send back** and **Remove**. On a party list you can also give this part its own
-  **Leave me out of the list**, **Group by squad**, **My squad first** and **My squad only**
-  (tick **Own settings for this part** first). Every change can be undone with **Undo** or Ctrl+Z
+  forward**, **Send back** and **Remove**. Every change can be undone with **Undo** or Ctrl+Z
   (Ctrl+Shift+Z or Ctrl+Y redoes). With the keys: Delete removes the picked part, Ctrl+D copies it.
 - Pages, looks, page rules and the overlay's own settings stay in the overlay editor. **Open in
   editor** goes there: with nothing changed at once, else it asks first: **Save and open**, **Open
@@ -3371,7 +3126,7 @@ there is no tray), so nothing opens over the game.
 - **GNOME on Wayland** cannot put a window over a fullscreen game. Use a phone, a second screen or OBS.
 
 A capture of the whole monitor (a screen share, or Display Capture in OBS) shows this window,
-with your teammates, and CrimeStat if you turned it on. A capture of the game alone does not.
+with CrimeStat if you turned it on. A capture of the game alone does not.
 
 If the overlay's page stops, the app goes on. On Linux it opens the page again by itself; after the
 third time it waits for **Try again**. On Windows it does not notice yet: turn **Show over the game**
@@ -3615,7 +3370,7 @@ heading since the last fix); *You are there* within 500 m; *Position is hidden* 
 
 **Who can see it:** you, on your screen. A screen capture of that monitor (OBS's display capture, for
 one) shows it too; a game capture does not. A stream overlay in OBS never shows these parts, and your
-position never goes to the relay, the bridge, the MCP server or another plugin. On paired phones and the
+position never goes to the bridge, the MCP server or another plugin. On paired phones and the
 cockpit it shows only with their own switches.
 
 Times are worked out from the game's data for a level horizon. Hills and height shift them, and **no
@@ -4041,16 +3796,6 @@ A row is in one of five states:
 - **Stopped**: it stopped after an error, with the error and **Try again**. It never restarts
   by itself.
 - **Not in this version**: the plugin is not part of this build; its switch cannot be used.
-
-**Telemetry relay.** Not in this list since 2.3, and nothing of it runs
-([what happens to your settings](#share-with-a-relay)). In 2.0 to 2.2 its switch puts the relay into the app and never starts sharing. Off (the
-default, also after an update from 1.x), nothing of the relay runs, shows or reads your keyring. On,
-its page shows the relay panel ([above](#share-with-a-relay)): the relay and room, the sign-in,
-what is sent, and **Start sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.
-Turning the plugin off while it shares asks too, stops at once and keeps the address, room, sign-in
-and choices. Another address stops sharing until you start it again. If sharing was on in 1.x, the
-page and Team relay ask "Start it again?" once. **Sign out** stops sharing; signing in again
-does not start it.
 
 **Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
 pauses: Telemetry bridge."). Paused plugins keep their switches and start again by themselves

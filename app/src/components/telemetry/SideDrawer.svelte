@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * A side drawer of the Live telemetry page, so the cockpit stays in view (Relay settings,
-   * Telemetry settings). It covers the right side of the page area (`#main`) from top to bottom,
+   * A side drawer of the Live telemetry page, so the cockpit stays in view (Telemetry
+   * settings, Pair a device). It covers the right side of the page area (`#main`) from top to bottom,
    * below the app header:
    * - docked when that area is wide ([`drawerMode`]): the page makes room (`reserve`, bound by
    *   the screen) and stays usable; a non-modal region;
@@ -16,7 +16,7 @@
   import { tick, type Component, type Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { Button } from '@/components/ui/button';
-  import { DRAWER_WIDTH, drawerMode } from '@/lib/relay';
+  import { DRAWER_WIDTH, drawerMode } from '@/lib/sideDrawer';
   import { MOTION, leave, rise, slide } from '@/lib/motion';
 
   let {

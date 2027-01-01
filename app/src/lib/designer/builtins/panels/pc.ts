@@ -1,7 +1,7 @@
 /**
  * Built-in panels: this PC only (docs/plans/specs/v2-panel-designer.md, "The names of places, on this
- * PC only"). They read `pc.*` (lib/designer/pcValues.ts): on a stream, a phone, an overlay or over the
- * relay they say "Not shown here", so no ready-made design for one of those holds them. No rule may
+ * PC only"). They read `pc.*` (lib/designer/pcValues.ts): on a stream, a phone or an overlay
+ * they say "Not shown here", so no ready-made design for one of those holds them. No rule may
  * read a `pc.*` value; what comes and goes does by the bus. Read-only data; one author at a time
  * owns this file.
  */

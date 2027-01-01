@@ -1,4 +1,4 @@
 {
   "expect": "a key given twice",
-  "answer_raw": "[{\"t\":\"ws_close\",\"t\":\"ws_open\"}]"
+  "answer_raw": "[{\"t\":\"timer_clear\",\"t\":\"sign_in_open\"}]"
 }

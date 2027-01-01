@@ -119,12 +119,6 @@ export function logLevels(asked: PluginLogPick): PluginLogPick[] {
 
 type Size = (bytes: number) => string;
 
-const SHARED: Record<string, string> = {
-  frame: 'your live readings',
-  signals: 'single readings of your ship and suit',
-  session: 'your play session',
-  help: 'the calls for help you send',
-};
 const CONTENT: Record<string, string> = { looks: 'themes', panels: 'widgets', mfds: 'layouts', overlays: 'overlay templates' };
 /** One document of a review, by its kind. */
 export const CONTENT_ONE: Record<string, string> = { looks: 'theme', panels: 'widget', mfds: 'layout', overlays: 'overlay template' };
@@ -144,8 +138,6 @@ export function givenText(grant: string, size: Size): string | null {
       return { events: 'be told what happens in your game, with ship types and place names', redacted: "read the game's log, with your handle and other players' names", raw: "read the complete game log, with nothing removed" }[value] ?? `read the game's log (${value})`;
     case 'net':
       return `send to and read from ${value}`;
-    case 'user_origin':
-      return 'connect to the address you enter for it';
     case 'sign_in':
       return 'open your browser for a sign-in when you press Connect';
     case 'secrets':
@@ -160,14 +152,10 @@ export function givenText(grant: string, size: Size): string | null {
       return 'show values of its own in your cockpit windows';
     case 'content':
       return `bring ${words(value, CONTENT)} for the designer`;
-    case 'shared':
-      return `get ${words(value, SHARED)}`;
     case 'links':
       return 'get links made for it, each after you said yes';
     case 'opens':
       return 'show buttons on its page that open a web page or a screen of StarOrg Codex when you press them';
-    case 'team':
-      return 'show the members of a team, with their names and readings';
     default:
       return grant;
   }
@@ -266,7 +254,6 @@ export const shortHash = (sha256: string): string => sha256.slice(0, 12);
 const KINDS: Record<string, string> = {
   log: "the game's log",
   net: 'internet access',
-  user_origin: 'your own address',
   sign_in: 'a sign-in',
   secrets: 'keeping a sign-in',
   storage: 'saved values',
@@ -274,8 +261,6 @@ const KINDS: Record<string, string> = {
   memory: 'more memory',
   values: 'live values',
   content: 'cockpit content',
-  shared: 'what you share',
-  team: 'your team',
   links: 'links',
   opens: 'buttons that open something',
 };

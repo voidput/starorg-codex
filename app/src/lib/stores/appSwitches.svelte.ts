@@ -67,7 +67,7 @@ class AppSwitches {
       this.#poll = setInterval(() => document.visibilityState !== 'hidden' && this.#again(), POLL_MS);
       document.addEventListener('visibilitychange', this.#seen);
       this.#off = getTransport()
-        .then((t) => Promise.all([t.onTelemetryStatus(this.#again), t.onTelemetryAlerts(this.#again), t.onRelay(this.#again), t.onRelayAsk(this.#again), t.onPlugins(this.#again), t.onGameOverlay(this.#again)]))
+        .then((t) => Promise.all([t.onTelemetryStatus(this.#again), t.onTelemetryAlerts(this.#again), t.onPlugins(this.#again), t.onGameOverlay(this.#again)]))
         .catch(() => []);
     }
     let done = false;

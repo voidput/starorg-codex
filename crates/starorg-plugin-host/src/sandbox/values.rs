@@ -2,7 +2,7 @@
 //! sets against what it declared, and the one map that holds the latest of each.
 //!
 //! They are **not** signals. Nothing here can reach the signal bus, so nothing that reads the bus
-//! (alert rules, lights, bindings, the bridge, the MCP server, the relay) can see one: whoever
+//! (alert rules, lights, bindings, the bridge, the MCP server) can see one: whoever
 //! shows them asks this map.
 
 use std::collections::{BTreeMap, VecDeque};

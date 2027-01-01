@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -36,8 +36,7 @@ Not in scope (owned elsewhere)
 Non-goals
 
 - No consumer moves to the bus in P1 (assumption, see Open 1). The bridge still reads
-  `BridgeHub`; the windows and the LAN view still get `TelemetryEvent`; the relay still gets
-  `RelayFeed`. P1 proves the bus carries the same facts; P2 switches readers.
+  `BridgeHub`; the windows and the LAN view still get `TelemetryEvent`. P1 proves the bus carries the same facts; P2 switches readers.
 - No signal can cause a game action. The bus has no call that reaches `TriggerGate`, and no
   value type carries an action name.
 - No provider-defined signals. Ids come from the catalogue only; a publish for an unknown id
@@ -389,7 +388,7 @@ parsed. They read `NoData` while "Read Game.log events" is off, and the contract
   and states read `N/A`; counts stay.
 - They do not come from a frame, so a stale stream leaves them (`Publisher::frames_stale`). They
   are in `game.*`, so a wildcard for that family matches them; none can name anything.
-- Nothing of it is in the Game.log view the windows, the bridge, the LAN view and the relay get, so
+- Nothing of it is in the Game.log view the windows, the bridge and the LAN view get, so
   no stream golden changed.
 
 The family `actor` is the seventh. A plugin that reads `game.*` does not get it: it is its own grant.
@@ -408,7 +407,7 @@ first eight guns in the game's order, `weapons.weapons[]`.
 - The entity name ends in the number of that one item: it is dropped before anything is published
   as a signal (`starorg-telemetry` `guns.rs`), so the text is a model name and the class stays
   plain. A paired device gets them as other ship data, and its raw frame without that number too;
-  the bridge's raw frame keeps the game's own names; the relay gets neither.
+  the bridge's raw frame keeps the game's own names.
 
 **Version 5** (`CATALOGUE_VERSION` 5, 6 signals, all plain, appended): injuries from Game.log's
 HUD notices ([telemetry-injuries](telemetry-injuries.md)).
@@ -426,7 +425,7 @@ HUD notices ([telemetry-injuries](telemetry-injuries.md)).
 
 **Version 6** (`CATALOGUE_VERSION` 6, 30 signals, all `Class::Identity`, appended): `nav.*`, from the plugin
 Navigation ([nav-game-overlay.md](nav-game-overlay.md)): the step, the destination, the way to it and six
-places around the pilot. They say where the player is, so no wildcard, stream, relay, light or bridge gets
+places around the pilot. They say where the player is, so no wildcard, stream, light or bridge gets
 them; a cockpit window and a paired device get them only through the plugin's own two switches
 (`OwnScreens.position`, `telemetry_signals_device`).
 
@@ -473,7 +472,7 @@ six shield faces of the player's own ship starts to recharge, worked out by
   fits (0.2 s), else the stock one as `estimate`. Measured values stay in memory, per ship, until the app
   closes or the stream's source or channel changes.
 - They go where `ship.shield` goes: windows, the stream overlay's panels that draw them, a paired
-  device, plugins allowed to read `ship.*`. No field was added to the frame, so the bridge's frame, the relay and
+  device, plugins allowed to read `ship.*`. No field was added to the frame, so the bridge's frame and
   the stream overlay's bar are as before.
 
 ### 5. The bus
@@ -523,8 +522,7 @@ hub's `wait_change` model (`telemetry_hub.rs:557`) with the change set added.
 
 **Epochs.** `begin` returns a rising number, as `Running::session` does. A batch that
 arrives with an old epoch is dropped. `forward()` checks the session under its lock and
-publishes after it, so a frame of an old stream can arrive after the next stream began;
-the relay tap solves the same race the same way (`telemetry.rs:124-128`).
+publishes after it, so a frame of an old stream can arrive after the next stream began.
 
 **Change streams and rate caps.** Each subscription holds one dirty bit per catalogue id and
 a `Condvar`. `publish` compares each value with the stored one, stores it, sets the bits and
@@ -553,7 +551,7 @@ Dependencies do not widen what `Access` allows.
 notifies. It runs no code it was handed. Rules:
 
 1. A publisher calls `begin`, `publish`, `stale` and `end` with none of its own locks held.
-   For `forward()` that is after line 1349, where the relay feed already sits.
+   For `forward()` that is after line 1349.
 2. A subscriber reads on its own thread and may take any lock it likes after `changes`
    returns.
 3. The bus lock is a leaf: nothing is locked while it is held.
@@ -571,7 +569,7 @@ built-in-only key in `v2-plugin-host.md`), and no `Access` can grant them.
 
 ```rust
 pub enum FrameClass {
-    /// The frame as the game sent it. Main window, display window, relay.
+    /// The frame as the game sent it. Main window, display window.
     Raw,
     /// The frame as the 1.x bridge serves it: `mask_frame` applied, nothing else.
     BridgeV1,
@@ -611,7 +609,7 @@ pub fn link_batch(status: &str, channel: Option<&str>) -> Batch;
 |---|---|---|
 | `TelemetryHost::begin` (`telemetry.rs:1246`, `hub.begin`) | new session number, hub reset | `publisher.begin(source)` after the caller drops the state lock; `game.link = starting` |
 | `forward()`, under the lock (`telemetry.rs:1271-1348`) | hub push, alerts, context, folds | copy out `active_now()` and the context for the batch. Nothing is published here |
-| `forward()`, after the lock (`telemetry.rs:1349`) | usage, relay feed, history, recorder, sink | `publisher.frame(..)` and `publisher.publish(frame_batch(..))`. One `Arc` of the raw frame is shared with `RelayFeed::Frame` (`telemetry.rs:1364`) |
+| `forward()`, after the lock (`telemetry.rs:1349`) | usage, history, recorder, sink | `publisher.frame(..)` and `publisher.publish(frame_batch(..))`. |
 | status events in `forward()` (`telemetry.rs:1277`) | `hub.set_link` | `link_batch` after the lock |
 | stale thread (`telemetry.rs:1818`, `stale_context`, `telemetry.rs:619`) | clears `active_now`, advances context | `publisher.stale(epoch)`; `game.link = stale` |
 | Game.log thread (`telemetry.rs:2648-2670`) | `hub.set_gamelog`, event alerts | after its lock block: `gamelog_batch`, and pulses for the event alerts |
@@ -624,7 +622,7 @@ What does **not** change in P1:
 - `BridgeHub` keeps its fields, its lock, its `seq` and every method. Its pushes stay where
   they are, under the state lock; the hub runs no outside code, so that is safe. The bridge
   routes, the SSE pump (`bridge.rs:895-930`) and `/api/control-states` read the hub as today.
-- `deliver_event` (`telemetry.rs:133`), the `Sink`, the LAN tap, `RelayFeed` and its ordering,
+- `deliver_event` (`telemetry.rs:133`), the `Sink`, the LAN tap,
   history, the recorder and the alert delivery path are untouched.
 - No contract type, command or sample changes. No `config.toml` key is read or written.
 
@@ -652,7 +650,7 @@ first-party code asks for more (Open 10).
 
 | Id | Size | Depends on | What | How it is checked |
 |---|---|---|---|---|
-| S1 | M | - | Golden harness in the app crate: a fixed list of frames from `starorg_telemetry::mock::frame` at fixed times, synthetic Game.log lines (`gamelog/mock.rs`), a fixed clock. Capture bridge route bodies and SSE order, the LAN projection, the relay feed sequence (empty for a mock run: the relay is fed by a live game stream only, `telemetry.rs:1358`), the alert sequence, the `TelemetryEvent` stream. One harness for the three specs: the capture list is LT1 in `v2-telemetry-plugin.md`, the bridge route files are B1 in `v2-bridge-and-mcp-plugins.md` | New tests pass on the tree before any other task; goldens committed |
+| S1 | M | - | Golden harness in the app crate: a fixed list of frames from `starorg_telemetry::mock::frame` at fixed times, synthetic Game.log lines (`gamelog/mock.rs`), a fixed clock. Capture bridge route bodies and SSE order, the LAN projection, the alert sequence, the `TelemetryEvent` stream. One harness for the three specs: the capture list is LT1 in `v2-telemetry-plugin.md`, the bridge route files are B1 in `v2-bridge-and-mcp-plugins.md` | New tests pass on the tree before any other task; goldens committed |
 | S2 | S | - | Crate `starorg-signals`: `SignalDef`, `Kind`, `Class`, `Value`, `Sample`, `Selector`. Workspace member, lints, `cli-deps` pattern, `no_http.rs`, release-please entry | Gates; `cli-deps` job fails when the CLI is made to depend on it (tried once, not committed) |
 | S3 | M | S2 | The version 1 table and `catalogue.golden.json`; append-only test; id format test (lower case, dots, no reuse) | Unit tests |
 | S4 | M | S2 | `Bus`, `Publisher`, `Subscription`: latest value, `seq`, epochs, dirty bits, sources, `max_hz`, single owner per family, `Access` | Unit tests listed under Tests |

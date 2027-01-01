@@ -14,14 +14,14 @@ import { lookIdsInUse, panelIdsInUse, putLook, putPanel, type LayoutsParts, type
 import { isBuiltinLookId, type Look } from './look.ts';
 import { overlayLookRefs, overlayPanelRefs, playsSound, renameRefs, type OverlayDesign, type OverlayPage } from './overlayDesigns.ts';
 import { wantedPage } from './pageLogic.ts';
-import { hasTeamPart, type Panel } from './panel.ts';
+import type { Panel } from './panel.ts';
 import { evalRule, type RuleValues } from './rules.ts';
 import { toRuleValues } from './values.ts';
 import { lookFor, makerLook, sampleValues, type MakerSeen } from './viewer.ts';
 
 /** Made-up values for a moment of play, with these alerts on. */
 export function overlaySample(step: MockSignalStep, t: number, alerts: readonly string[] = []): TelemetrySignals {
-  // No plugin's values and no place: an overlay is not sent any. The server stays, as the team and
+  // No plugin's values and no place: an overlay is not sent any. The server stays, as the
   // Navigation parts do: over the game it shows, and this may be a design for there.
   const { plugin_values: _own, pc_values: _here, ...s } = sampleValues(step, t);
   const values = { ...s.values };
@@ -106,11 +106,6 @@ export function withOwnItems(l: LoadedLayouts, parts: LayoutsParts, d: OverlayDe
   }
   return { parts: next, design: panels.size || looks.size ? renameRefs(d, panels, looks) : d, copied };
 }
-
-/** Said where a design goes to a stream: its team parts draw nothing there (overlay_design.rs has no Teammates switch). */
-export const TEAM_OFF_STREAM = 'Its team parts show nothing on a stream, only over the game. To show your team on a stream, use the panel as an overlay of its own, with Show teammates on.';
-/** A team part is on one of the design's pages. */
-export const hasTeamParts = (d: OverlayDesign, panelOf: (ref: string) => Panel | null): boolean => overlayPanelRefs(d).some((r) => hasTeamPart(panelOf(r)));
 
 /** Overlay designs that use a panel or a look, but for `except`. */
 export function overlaysUsing(designs: readonly OverlayDesign[], kind: 'panel' | 'look', id: string, except: string | null = null): OverlayDesign[] {

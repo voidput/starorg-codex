@@ -46,6 +46,10 @@ impl OverlayBackend for MockBackend {
         self.log(level, None, None, line);
     }
 
+    fn link_activity(&self, level: LogLevel, line: &str) {
+        self.log(level, None, None, line);
+    }
+
     fn overlay_after_switch(&self) {
         let _ = self.telemetry_bridge_sync();
     }

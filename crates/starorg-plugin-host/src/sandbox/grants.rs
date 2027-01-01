@@ -10,9 +10,7 @@ pub use starorg_plugin_api::LogGrant;
 use starorg_plugin_api::manifest::net_entry;
 pub use starorg_plugin_api::manifest::{MAX_DATA, MAX_PLUGIN_MEMORY as MAX_MEMORY, MAX_VALUES};
 use starorg_plugin_api::wasm::{MAX_GRANT, MAX_GRANTS};
-use starorg_plugin_api::{
-    ContentGrant, MAX_STORAGE, Manifest, SecretGrant, SharedGrant, UserOriginGrant,
-};
+use starorg_plugin_api::{ContentGrant, MAX_STORAGE, Manifest, SecretGrant};
 
 /// Kinds that gate no action and no event: kept for the review of an update. What `opens` allows
 /// is done by the app, at the user's press.
@@ -105,20 +103,11 @@ const GRAMMAR: &[(&str, Form)] = &[
     ("log", Form::One(|v| LogGrant::parse(v).is_some())),
     ("net", Form::Many(|v| NetGrant::parse(v).is_some())),
     ("storage", Form::One(|v| storage_bytes(v).is_some())),
-    (
-        "shared",
-        Form::Many(|v| SharedGrant::ALL.iter().any(|g| g.as_str() == v)),
-    ),
-    (
-        "user_origin",
-        Form::Many(|v| UserOriginGrant::ALL.iter().any(|g| g.as_str() == v)),
-    ),
     ("sign_in", Form::Flag),
     (
         "secrets",
         Form::Many(|v| SecretGrant::ALL.iter().any(|g| g.as_str() == v)),
     ),
-    ("team", Form::Flag),
     ("data", Form::One(|v| number(v, MAX_DATA).is_some())),
     (
         "values",
@@ -275,10 +264,7 @@ impl Granted {
 
     /// Does it get anything about the player (spec 22.4.5)?
     pub fn has_player_data(&self) -> bool {
-        self.has("log")
-            || self.has("shared")
-            || self.has("team")
-            || self.values("signals").any(|v| v.starts_with("identity."))
+        self.has("log") || self.values("signals").any(|v| v.starts_with("identity."))
     }
 
     /// Player data and a way off this PC together: what the louder line and its dialog are for.
@@ -288,7 +274,7 @@ impl Granted {
 
     /// Can it send anything off this PC (spec 22.4.5)? Decides whether "list too old" stops it.
     pub fn has_way_out(&self) -> bool {
-        ["net", "net_ws", "user_origin"].iter().any(|n| self.has(n))
+        ["net", "net_ws"].iter().any(|n| self.has(n))
     }
 
     /// The grants a manifest asks for, in the strings `installed.toml` holds.
@@ -297,13 +283,9 @@ impl Granted {
         let mut out: Vec<String> = c.net.iter().map(|n| format!("net:{n}")).collect();
         out.extend(c.log.map(|l| format!("log:{}", l.as_str())));
         out.extend(c.storage.map(|bytes| format!("storage:{bytes}")));
-        out.extend(c.shared.iter().map(|g| format!("shared:{}", g.as_str())));
-        let origins = c.user_origin.iter();
-        out.extend(origins.map(|g| format!("user_origin:{}", g.as_str())));
         out.extend(c.secrets.iter().map(|g| format!("secrets:{}", g.as_str())));
         for (name, on) in [
             ("sign_in", c.sign_in),
-            ("team", c.team),
             ("links", c.links),
             ("opens", c.opens),
         ] {
@@ -330,11 +312,8 @@ impl Granted {
                 "log" => c.log >= LogGrant::parse(v),
                 "net" => c.net.iter().any(|h| h == v),
                 "storage" => c.storage >= storage_bytes(v),
-                "shared" => c.shared.iter().any(|g| g.as_str() == v),
-                "user_origin" => c.user_origin.iter().any(|g| g.as_str() == v),
                 "sign_in" => c.sign_in,
                 "secrets" => c.secrets.iter().any(|g| g.as_str() == v),
-                "team" => c.team,
                 "links" => c.links,
                 "opens" => c.opens,
                 "data" => c.data >= number(v, MAX_DATA),

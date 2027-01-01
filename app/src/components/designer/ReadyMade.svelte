@@ -14,21 +14,13 @@
   import type { Snippet } from 'svelte';
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
-  import { designNeeds } from '@/lib/designer/partConditions';
-  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
-  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { themeName } from '@/lib/designer/themes';
   import { designer } from '@/lib/designer/store.svelte';
+  import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { PREVIEW_T, SAMPLE_MAKER, pageLook, panelFor, sampleValues, themeThere } from '@/lib/designer/viewer';
 
   let { onopen, onduplicate, actions, full = false, level = 2, theme = null }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3; /** Drawn in this theme (a look's id, or `maker`); null: each its own look. */ theme?: string | null } = $props();
-
-  void partNeeds.ensure();
-  /** Without the relay a cockpit of team parts only (Team) is not listed; one with some says that those stay empty. */
-  const ready = $derived(readyDesigns());
-  const emptyHere = (d: Design) => !!partNeeds.met.absent?.includes('relay') && designNeeds(d, (r) => panelFor(r, {})).includes('relay');
-  const partNeedsWhy = 'Its team parts need the relay plugin, which is not installed, and stay empty. The rest works.';
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -54,14 +46,14 @@
 <section class="grid gap-2" aria-labelledby="{uid}-h">
   <div class="flex flex-wrap items-end justify-between gap-2">
     <div>
-      <svelte:element this={`h${level}`} id="{uid}-h" class="text-[15px] font-semibold">Ready-made <span class="text-muted-foreground text-[12.5px] font-normal">({ready.length})</span></svelte:element>
+      <svelte:element this={`h${level}`} id="{uid}-h" class="text-[15px] font-semibold">Ready-made <span class="text-muted-foreground text-[12.5px] font-normal">({BUILTIN_DESIGNS.length})</span></svelte:element>
       <!-- Cockpits says it once in its own intro line (`actions` given). -->
       {#if !actions}<p class="text-muted-foreground text-[12.5px]">Open one to use it now. Duplicate one to change it. Drawn with made-up values.</p>{/if}
     </div>
     <Segmented ariaLabel="Preview on" size="sm" bind:value={shape} options={SHAPES.map((s) => ({ id: s, label: SHAPE_LABEL[s].split(' ')[0]! }))} />
   </div>
   <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-3">
-    {#each ready as b (b.design.id)}
+    {#each BUILTIN_DESIGNS as b (b.design.id)}
       {@const d = b.design}
       <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5" use:watch={d.id}>
         <div class="grid h-[190px] place-items-center">
@@ -76,7 +68,6 @@
         <div class="min-w-0">
           <svelte:element this={`h${level + 1}`} class="truncate text-[13.5px] font-semibold">{d.name}</svelte:element>
           <p class="text-[12.5px]">{b.about}</p>
-          {#if emptyHere(d)}<p class="text-warning text-[12.5px]" data-relay-absent>{partNeedsWhy}</p>{/if}
           <!-- UI redesign: the facts as small chips, not one grey line. -->
           <ul class="mt-1.5 flex flex-wrap gap-1" aria-label="About {d.name}">
             <li><Badge variant="muted">Made for {d.made_for ?? 'pointer'}</Badge></li>

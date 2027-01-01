@@ -38,8 +38,8 @@ import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, LOG_LISTS, MAX_LOG_ROWS, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, SLICE_GOES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
-  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PRESS_KINDS, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
+  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, SLICE_GOES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES, PAGES_GOES,
+  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PRESS_KINDS, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { MENU_DEPTH, MENU_SLICES } from '../src/lib/designer/wheelMenu.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
@@ -183,13 +183,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   emotes: { about: 'Every emote the game lists (its own category of emotes), by name, as keys of at least 44 px: as many as fit, with Previous, Next and "2 / 5" where they do not all. One press sends one emote. While the list is not read it says what it waits for. Nothing over the game and on a stream. Binds no signal; for a few chosen ones use button or wheel.', fields: {} },
   logbook: { about: 'A list of the player\'s own log. `steps`: the steps of the contract the game follows, each done, now, open (named, nothing more logged), failed or withdrawn; the game names a step only once it comes up and never says which is next. `contracts`: the open contracts, the followed one first, with steps done and time left where the game says it. `cooldowns`: when each contract is back, estimates in words. `sessions`: earlier sessions with time played, contracts done and drops. `totals`: the same since counting began. No money anywhere. Binds no signal. This PC\'s own windows only: "On the PC only" on a paired device, left out over the game and on a stream.', fields: { of: req(oneOf(LOG_LISTS)), rows: int(1, MAX_LOG_ROWS, 'Rows at most; as many as fit without it.') } },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
-  app_switch: { about: 'Turns one part of the app on or off on the player\'s PC. The app names it and says its state; give it no words. Starting to share with a relay always asks there first. Sends nothing to the game.', fields: { switch: req(oneOf(SWITCH_IDS)), icon } },
+  app_switch: { about: 'Turns one part of the app on or off on the player\'s PC. The app names it and says its state; give it no words. Turning on what serves or sends data always asks there first. Sends nothing to the game.', fields: { switch: req(oneOf(SWITCH_IDS)), icon } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
-  party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show. Over the game and on a stream an empty part (or one listing only the player) always draws nothing.'), hide_me: bool('Leave the player\'s own row out: only the teammates are listed. The head count still counts the player; alone, the part shows its empty line.'), squads: bool('Rows under a heading a squad (name, type, count) when the room has squads, those in none last. Default true; a strip has no headings, its chips go by squad.'), my_squad_first: bool('The player\'s squad first; when rows run short the other squads fold to one line each ("Bravo · flight 5: 1 down"), their down and dead members still listed. Default true.'), my_squad_only: bool('Only the player\'s squad. Default false; in no squad the part says so.'), label } },
-  squad: { about: 'The player\'s own squad in a relay room: its name and type, the squad it reports to, its lead, members up and down. As `party`; "You are in no squad" or "This room has no squads" otherwise.', fields: { hide_empty: bool(), label } },
-  fleet: { about: 'The room\'s ships, the worst hull first. As `party`; `strip` is the three worst.', fields: { size: oneOf(TEAM_SIZES), max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
-  target: { about: 'The target someone in the room called. As `party`.', fields: { hide_empty: bool(), label } },
-  help: { about: 'Who in the room called for help and where, and the key that calls (held 0.6 s; it sends the name of the player\'s place to the room, nothing to the game).', fields: { max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8), fill: bool('The rows grow and spread over the whole box: for a list read from afar, with `size` xl.') } },
   nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height; "Type /showlocation" while there is no fix. Where the player is: "Position is hidden" on each screen until the player shows it there with its own switch of the plugin Navigation (this PC\'s cockpit, paired devices, over the game). Shows on the game overlay; never on a stream or OBS page.', fields: { plain: bool('Words only, no heading scale: the compact "way to a place".') } },
   nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
@@ -289,12 +284,6 @@ export const OVERLAY: Fields = {
       effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
       scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given. Size the box by the same factor, so the panel keeps its layout.'),
       bare: bool('No title, background or frame; text outlined. For small panels near the middle.'),
-      party: object({
-        hide_me: bool('Your own row is not listed.'),
-        squads: bool('Rows under their squad\'s name; true unless given.'),
-        my_squad_first: bool('Your squad first; true unless given.'),
-        my_squad_only: bool('Only your squad.'),
-      }, 'This part\'s own party list options, put on every party list of its panel; the panel\'s own unless given. The overlay reads all four when it is there.'),
     }, 'Drawn in this order: a later one lies over an earlier one.')),
   }, undefined, 1)),
   logic: DESIGN.logic!,
@@ -460,8 +449,7 @@ export const EXAMPLE = {
 };
 
 /**
- * An overlay over the game on a 4K monitor: teammates at the left without the player's own row,
- * vitals at the lower left, the ship's shields and hull a size larger at the lower right while in a
+ * An overlay over the game on a 4K monitor: the followed contract's steps at the left, vitals at the lower left, the ship's shields and hull a size larger at the lower right while in a
  * ship, the alerts at the upper right. The middle stays free. It must import without an issue.
  */
 export const GAME_EXAMPLE = {
@@ -473,9 +461,9 @@ export const GAME_EXAMPLE = {
     {
       format: PANEL_FORMAT,
       version: PANEL_VERSION,
-      name: 'Teammates',
-      size: { default: [8, 9], min: [5, 3], max: [24, 12] },
-      elements: [{ kind: 'party', at: [0, 0, 24, 24], size: 'compact', hide_me: true, hide_empty: true, my_squad_first: true }],
+      name: 'Contract',
+      size: { default: [8, 3], min: [5, 2], max: [24, 6] },
+      elements: [{ kind: 'progress', at: [0, 0, 24, 24], signal: 'mission.tracked.objectives_done', goal_signal: 'mission.tracked.objectives_total', time: 'mission.tracked.ends_at', style: 'bar', label: 'Steps' }],
     },
   ],
   looks: [],
@@ -492,7 +480,7 @@ export const GAME_EXAMPLE = {
           id: 'page-1',
           name: 'Page 1',
           parts: [
-            { id: 'team', panel: 'u0', x: 0.017, y: 0.3, w: 0.15, h: 0.3 },
+            { id: 'contract', panel: 'u0', x: 0.017, y: 0.45, w: 0.15, h: 0.12 },
             { id: 'vitals', panel: 'builtin-vitals', x: 0.017, y: 0.74, w: 0.15, h: 0.22 },
             { id: 'shields', panel: 'builtin-shields', x: 0.79, y: 0.62, w: 0.19, h: 0.34, scale: 1.25, show: { signal: 'game.in_ship', is: true } },
             { id: 'alerts', alerts: true, x: 0.75, y: 0.03, w: 0.23, h: 0.25 },
@@ -528,8 +516,6 @@ export function guide(): Record<string, unknown> {
   checkStacks();
   const ok = buildPreview(EXAMPLE as unknown as Record<string, unknown>);
   if (!ok.ok || ok.preview.unreadable.length || ok.preview.panels.some((p) => p.issues.length || p.newer.length) || ok.preview.design?.missing.length) throw new Error(`the example does not import: ${JSON.stringify(ok)}`);
-  const team = ['builtin-party', 'builtin-party-compact', 'builtin-party-strip', 'builtin-my-squad', 'builtin-fleet', 'builtin-called-target', 'builtin-need-help'];
-  if (team.some((id) => !BUILTIN_PANELS[id])) throw new Error('a team panel named in the guide is gone');
   const game = buildPreview(GAME_EXAMPLE as unknown as Record<string, unknown>);
   if (!game.ok || game.preview.unreadable.length || game.preview.panels.some((p) => p.issues.length || p.newer.length) || game.preview.overlay?.missing.length || game.preview.overlay?.design.pages[0]?.parts.length !== 4) throw new Error(`the game example does not import: ${JSON.stringify(game)}`);
   const usable = SIGNALS.filter((s) => s.retired === null);
@@ -596,7 +582,7 @@ export function guide(): Record<string, unknown> {
           'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so parts read the same on 4K. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Size its box by the same factor.',
           `Keep 3 % of the shorter side from every edge: ${safePx({ w: 1920, h: 1080 })} px on 1080, ${safePx({ w: 3840, h: 2160 })} px on 2160.`,
           'Six parts a page or fewer, large; give the rest a show rule or a page of its own with page logic.',
-          'Parts only over the game: the team panels (builtin-party, builtin-party-compact, builtin-party-strip, builtin-my-squad, builtin-fleet, builtin-called-target, builtin-need-help, or a panel with a party, squad, fleet, target or help element). On a stream and on the LAN view they are never drawn. They are empty until the player turns on "See my team" in a relay room, and the app offers them in its parts lists only while the player is in a relay room (the Navigation parts only while Navigation is on); a design may still hold them. hide_me on a party element leaves the player\'s own row out; squads, my_squad_first and my_squad_only group it by the room\'s squads.',
+          'The app offers the Navigation parts in its parts lists only while Navigation is on; a design may still hold them.',
           'CrimeStat and alert sounds stay the player\'s switches, on the Game overlay page: leave crime_stat and sound out.',
           'design_draft answers with advice for the game: follow it unless the player wants otherwise. Then look at design_picture for the places, not the type size.',
           'Only the player saves it, shows it over the game and arranges it on the monitor: design_draft_status says how.',

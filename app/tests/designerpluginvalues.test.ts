@@ -208,7 +208,7 @@ test('panel_says_which_plugin: under every look, and bare panels too', () => {
   assert.match(body, /<header class=\{bare && !from \? 'cp-sr' : 'cp-head'\}/);
   assert.match(body, /\n    \{#if from\}<span class="cp-from" style:color=\{sure\.ink\} style:background=\{sure\.plate\} style:font-family=\{FACE_STACK\.inter\}>\{from\}<\/span>\{\/if\}/, 'on no other condition');
   // Its rule reads nothing of the look, and no other rule touches it.
-  const css = ['customPanel', 'controls', 'instruments', 'team', 'jumpView', 'palette'].map((f) => readFileSync(new URL(`../src/components/designer/${f}.css`, import.meta.url), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = ['customPanel', 'controls', 'instruments', 'jumpView', 'palette'].map((f) => readFileSync(new URL(`../src/components/designer/${f}.css`, import.meta.url), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...css.matchAll(/([^{}]*\.cp-from[^{}]*)\{([^}]*)\}/g)];
   assert.equal(rules.length, 1);
   assert.doesNotMatch(rules[0]![2]!, /var\(--look|display|opacity|visibility/);

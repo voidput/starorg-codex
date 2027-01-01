@@ -58,11 +58,6 @@ export const PART_DOES: Readonly<Record<ElementKind, null | 'actions' | 'switch'
   wheel: 'actions',
   // Its page slices are said by doesOf.
   wheel_menu: 'actions',
-  party: null,
-  fleet: null,
-  target: null,
-  help: { does: 'A key that, held, calls your team for help with the name of your place, and takes the call back.' },
-  squad: null,
   nav_strip: null,
   nav_radar: null,
   timers: null,

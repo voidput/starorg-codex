@@ -30,9 +30,8 @@
   import { copyName } from '@/lib/designer/editor';
   import { dropOverlayDesign, restoreOverlayDesign } from '@/lib/designer/layouts';
   import { groupKey, groupLabel, packGroups, shareOverlay, type DesignShare, type PackItem } from '@/lib/designer/packItems';
-  import { TEAM_OFF_STREAM, hasTeamParts } from '@/lib/designer/overlayUse';
   import type { OverlaySource } from '@/lib/designer/overlaySources';
-  import { THEME_MAKER, panelFor } from '@/lib/designer/viewer';
+  import { THEME_MAKER } from '@/lib/designer/viewer';
   import { designer } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
   import { app } from '@/lib/stores/app.svelte';
@@ -73,11 +72,9 @@
   function open(slot: OverlaySlot | null, start: OverlayDesign) {
     editing = { slot, start, key: ++keySeq };
   }
-  /** "Make a design from this": the team it shows on stream does not come along, so say so. */
+  /** "Make a design from this". */
   function fromPanel(src: OverlaySource) {
-    const d = { ...fromSource('overlay', src), name: copyName(src.name, names) };
-    if (src.teammates && hasTeamParts(d, (ref) => panelFor(ref, designer.panels))) toast('warning', 'Your team is not on the stream in this design', TEAM_OFF_STREAM);
-    open(null, d);
+    open(null, { ...fromSource('overlay', src), name: copyName(src.name, names) });
   }
   let opened = false;
   $effect(() => {

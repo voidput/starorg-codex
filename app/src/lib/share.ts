@@ -12,7 +12,6 @@ export const SHARE_WORDS: Record<Exclude<ShareState['mark'], 'loading' | 'gone'>
 
 const LINE: Record<ShareScreenId, string> = {
   'share-bridge': 'Stream Deck keys and dashboards on this PC read the live data.',
-  'share-relay': "What you choose goes to your team's room, off this PC.",
   'share-lan': 'The live data on your own phone or tablet on this network.',
   'share-overlay': 'Your ship, alerts and contract in OBS, served only on this PC.',
 };

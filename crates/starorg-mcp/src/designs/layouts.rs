@@ -125,13 +125,14 @@ impl Layouts {
             return Self::empty(State::Damaged);
         };
         let mut designs: Vec<(String, Value)> = Vec::new();
-        for l in layouts {
+        for mut l in layouts {
             let id = l["id"].as_str().filter(|s| valid_id(s)).map(str::to_string);
             // Other layout objects (a later kind) and an id used twice are the app's to sort out.
             if let Some(id) = id
                 && l["kind"] == "design"
                 && !designs.iter().any(|(d, _)| *d == id)
             {
+                super::retired::drop_places(&mut l);
                 designs.push((id, l));
             }
         }
@@ -144,6 +145,10 @@ impl Layouts {
             overlays: overlays
                 .into_iter()
                 .filter(|(id, v)| overlay_slot(id) && v["kind"] == "overlay")
+                .map(|(id, mut v)| {
+                    super::retired::drop_parts(&mut v);
+                    (id, v)
+                })
                 .collect(),
         }
     }
@@ -543,9 +548,11 @@ fn unknown_kinds(v: &Value, out: &mut Vec<String>) {
 }
 
 /// An element with the fields of its kind; one of a kind this build does not know keeps only its
-/// kind and place, as in a shared file.
+/// kind and place, as in a shared file. One that left the app is left out.
 fn element(v: &Value) -> Option<Value> {
-    let kind = v["kind"].as_str()?;
+    let kind = v["kind"]
+        .as_str()
+        .filter(|k| !super::retired::is_retired_kind(k))?;
     let Some(e) = guide::table(guide::part("elements")).get(kind) else {
         let at: Value = v["at"].as_array()?.iter().filter_map(scalar).collect();
         return super::check::plain_word(kind).then(|| json!({"kind": kind, "at": at}));

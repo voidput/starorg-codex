@@ -10,7 +10,8 @@
 //!   8 tones.
 //! - **Buttons become state lamps**: their state signal and label only; the action is never
 //!   served, and the overlay has no route that presses.
-//! - Unknown kinds are placeholders (their place only).
+//! - Unknown kinds are placeholders (their place only); the parts that left the app
+//!   ([`starorg_mcp::designs::retired`]) are not read at all.
 //! - One scan budget a panel ([`SCAN_BUDGET`]): every element, case, lamp, map entry and tone
 //!   looked at counts, kept or not, so a hostile document costs a bounded time.
 //! - Bindings: catalogue ids only; an element bound to an id this build lacks keeps its place as a
@@ -29,6 +30,7 @@
 
 use super::rules::{self, removed_char, valid_signal_id};
 use serde_json::{Map, Value as Json, json};
+use starorg_mcp::designs::retired::is_retired_kind;
 use starorg_signals::{Class, Kind, Severity, SignalId, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -235,10 +237,6 @@ struct Ctx {
     added: Vec<&'static str>,
     /// What is left of [`SCAN_BUDGET`]; never given back.
     budget: usize,
-    /// The source shows teammates.
-    teammates: bool,
-    /// A teammates' part was kept.
-    team: bool,
     /// The Navigation parts are kept ([`PanelPrivacy::position`]).
     position: bool,
     /// [`PanelPrivacy::server`].
@@ -499,62 +497,12 @@ const MAX_STATES: usize = 8;
 const BANNER_CHARS: usize = 40;
 const SESSION_SIGNAL: &str = "mission.session.play_time";
 const SIZES: [&str; 3] = ["m", "l", "xl"];
-/// The parts that show a relay's teammates (docs/plans/specs/relay-party-fleet.md): other
-/// people's data. A paired device never gets them, a stream overlay only with its source's
-/// Teammates switch on ([`project_panel_with`]).
-pub const TEAM_KINDS: [&str; 5] = ["party", "squad", "fleet", "target", "help"];
-
-/// How much of a teammate a part shows, and its rows at most (panel.ts `TEAM_SIZES`,
-/// `MAX_TEAM_ROWS`).
-const TEAM_SIZES: [&str; 3] = ["full", "compact", "strip"];
-const MAX_TEAM_ROWS: f64 = 12.0;
-
-/// A teammates' part, only for a source that shows them.
-fn team_part(
-    kind: &str,
-    o: &Map<String, Json>,
-    mut out: Map<String, Json>,
-    cx: &mut Ctx,
-) -> Option<Json> {
-    if !cx.teammates {
-        return None;
-    }
-    if let Some(s) = o.get("show") {
-        let r = rules::validate(s).ok()?;
-        cx.rule_reads(&r);
-        out.insert("show".into(), rules::to_json(&r));
-    }
-    out.insert("kind".into(), json!(kind));
-    if matches!(kind, "party" | "fleet")
-        && let Some(v) = pick(o, "size", &TEAM_SIZES)
-    {
-        out.insert("size".into(), v);
-    }
-    if !matches!(kind, "target" | "squad")
-        && let Some(v) = num_in(o, "max", 1.0, MAX_TEAM_ROWS, true)
-    {
-        out.insert("max".into(), v);
-    }
-    flag(o, "hide_empty", &mut out);
-    // "Leave me out of the list": the party's own row only.
-    // "Leave me out of the list" and the squad options (docs/plans/specs/relay-squads.md): the
-    // party's own. A stream gets no squads (overlay/panels.rs `stream_team`): there it draws flat.
-    if kind == "party" {
-        for k in ["hide_me", "squads", "my_squad_first", "my_squad_only"] {
-            flag(o, k, &mut out);
-        }
-    }
-    text_field(o, "label", 24, &mut out);
-    cx.team = true;
-    Some(Json::Object(out))
-}
-
 fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
     let kind = o.get("kind").and_then(Json::as_str).unwrap_or("");
     let mut out = Map::new();
     out.insert("at".into(), json!(at));
-    if TEAM_KINDS.contains(&kind) {
-        return team_part(kind, o, out, cx);
+    if is_retired_kind(kind) {
+        return None;
     }
     let known = [
         "readout",
@@ -1204,31 +1152,17 @@ fn list(v: Option<&Json>, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Vec<J
 pub struct Projected {
     pub panel: Json,
     pub signals: BTreeSet<String>,
-    /// It has a teammates' part (never without `teammates`).
-    pub team: bool,
 }
 
-/// The stored panel projected by allowlist, without the teammates' parts; `None` when it is not a
-/// version 1 panel.
+/// The stored panel projected by allowlist, for a source with every switch off; `None` when it is
+/// not a version 1 panel.
 pub fn project_panel(v: &Json) -> Option<Projected> {
-    project_panel_with(v, false)
+    project_panel_for(v, PanelPrivacy::default())
 }
 
-/// [`project_panel`], with the teammates' parts when `teammates` says so.
-pub fn project_panel_with(v: &Json, teammates: bool) -> Option<Projected> {
-    project_panel_for(
-        v,
-        PanelPrivacy {
-            teammates,
-            ..PanelPrivacy::default()
-        },
-    )
-}
-
-/// [`project_panel`] for a source with these switches: the teammates' parts with `teammates`, the
-/// Navigation parts with `position`. CrimeStat is the served values' business.
+/// [`project_panel`] for a source with these switches: the Navigation parts with `position`.
+/// CrimeStat is the served values' business.
 pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
-    let teammates = privacy.teammates;
     let o = v.as_object()?;
     if o.get("format").and_then(Json::as_str) != Some("starorg-codex-panel")
         || o.get("version").and_then(Json::as_u64) != Some(1)
@@ -1240,8 +1174,6 @@ pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
         signals: BTreeSet::new(),
         added: Vec::new(),
         budget: SCAN_BUDGET,
-        teammates,
-        team: false,
         position: privacy.position,
         server: privacy.server,
     };
@@ -1332,7 +1264,6 @@ pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
     Some(Projected {
         panel: Json::Object(out),
         signals: cx.signals,
-        team: cx.team,
     })
 }
 
@@ -1413,11 +1344,9 @@ pub fn project_look(v: &Json) -> Option<Json> {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PanelPrivacy {
     pub crime_stat: bool,
-    /// The team parts and the relay's teammates in them.
-    pub teammates: bool,
     /// The Navigation parts are drawn, and `nav.*` passes where the answer holds it. Only the
     /// game overlay, the player's own screen, sets it; that answer holds `nav.*` only with
-    /// Navigation's "Show my position over the game" on. No stream, LAN screen or relay has it.
+    /// Navigation's "Show my position over the game" on. No stream or LAN screen has it.
     pub position: bool,
     /// The server the player is on ([`SERVER_IDS`]) passes where the answer holds it. As
     /// `position`: only the game overlay sets it, and only its answer holds it.
@@ -1744,7 +1673,6 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             h: dim("h", 40, 2160, 360),
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
-                teammates: o.get("teammates") == Some(&Json::Bool(true)),
                 // A stream: never where the player is, nor on which server.
                 position: false,
                 server: false,
@@ -1763,7 +1691,7 @@ pub fn page_config(
     panels: &BTreeMap<String, Json>,
     looks: &BTreeMap<String, Json>,
 ) -> Option<(Json, Projected)> {
-    let p = project_panel_with(panels.get(&src.panel)?, src.privacy.teammates)?;
+    let p = project_panel_for(panels.get(&src.panel)?, src.privacy)?;
     let look = match looks.get(&src.look).and_then(project_look) {
         Some(l) => json!({ "doc": l }),
         None => json!({ "builtin": src.look }),
@@ -1777,6 +1705,7 @@ pub fn page_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use starorg_mcp::designs::retired::RETIRED_KINDS;
 
     fn panel(elements: Json) -> Json {
         json!({"format": "starorg-codex-panel", "version": 1, "name": "T", "size": {"default": [8, 6]}, "elements": elements})
@@ -1865,14 +1794,17 @@ mod tests {
         );
     }
 
-    /// Teammates' parts are in no stream, alone or inside a stack.
+    /// The parts that left the app are dropped, alone or inside a stack, and the rest stays; a panel
+    /// of nothing else is an empty one. A saved source's switch for them changes nothing.
     #[test]
-    fn sinks_refuse_the_parts() {
-        let mut els: Vec<Json> = TEAM_KINDS
+    fn parts_that_left_the_app_are_dropped() {
+        let mut els: Vec<Json> = RETIRED_KINDS
             .iter()
             .enumerate()
             .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "CANARY"}))
             .collect();
+        let only = project_panel(&panel(json!(els))).unwrap();
+        assert_eq!(only.panel["elements"], json!([]));
         els.push(json!({"kind": "stack", "at": [0, 6, 12, 12],
             "cases": [{"when": {"signal": "control.gear", "is": "DOWN"}, "elements": [
                 {"kind": "help", "at": [0, 6, 12, 12], "label": "CANARY"}]}],
@@ -1880,48 +1812,16 @@ mod tests {
             {"kind": "party", "at": [0, 6, 12, 12], "label": "CANARY"},
             {"kind": "text", "at": [0, 6, 12, 12], "text": "Inside"}]}));
         els.push(json!({"kind": "text", "at": [0, 18, 6, 6], "text": "Kept"}));
-        let p = project_panel(&panel(Json::Array(els))).unwrap();
+        let p = project_panel(&panel(json!(els))).unwrap();
         let text = p.panel.to_string();
         assert!(text.contains("Kept") && text.contains("Inside"), "{text}");
         assert!(!text.contains("CANARY"), "{text}");
-        for k in TEAM_KINDS {
+        for k in RETIRED_KINDS {
             assert!(!text.contains(&format!("\"{k}\"")), "{k}: {text}");
         }
-    }
-
-    /// With the source's Teammates switch on: the four parts, their named fields only.
-    #[test]
-    fn team_parts_wait_for_their_switch() {
-        let v = panel(json!([
-            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "hide_me": true, "squads": false, "my_squad_first": false, "my_squad_only": "yes", "label": "Wing", "script": "x"},
-            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99, "hide_me": true, "squads": false},
-            {"kind": "squad", "at": [12, 12, 6, 6], "max": 3, "my_squad_only": true, "hide_empty": true},
-            {"kind": "target", "at": [0, 12, 12, 12]},
-            {"kind": "help", "at": [18, 12, 6, 12], "show": {"signal": "no", "above": "x"}},
-        ]));
-        let off = project_panel(&v).unwrap();
-        assert!(!off.team);
-        assert_eq!(off.panel["elements"], json!([]));
-        let on = project_panel_with(&v, true).unwrap();
-        assert!(on.team);
-        assert_eq!(
-            on.panel["elements"],
-            json!([
-                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "hide_me": true, "squads": false, "my_squad_first": false, "label": "Wing"},
-                {"kind": "fleet", "at": [12, 0, 12, 12]},
-                {"kind": "squad", "at": [12, 12, 6, 6], "hide_empty": true},
-                {"kind": "target", "at": [0, 12, 12, 12]},
-            ]),
-            "named fields only (hide_me and the squad options: a party's only); a part whose rule fails is left out"
-        );
-        let src = |t: Json| {
-            let o = json!({"panel": "p-1", "teammates": t});
-            sources(&BTreeMap::from([("panel-1".to_owned(), o)])).remove(0)
-        };
-        assert!(src(json!(true)).privacy.teammates);
-        for t in [json!(false), json!("true"), json!(1), Json::Null] {
-            assert!(!src(t).privacy.teammates);
-        }
+        let saved = json!({"panel": "p-1", "teammates": true});
+        let src = sources(&BTreeMap::from([("panel-1".to_owned(), saved)])).remove(0);
+        assert_eq!(src.privacy, PanelPrivacy::default());
     }
 
     #[test]
@@ -2042,7 +1942,7 @@ mod tests {
                 {"label": "Lights", "action": "v_lights", "when": {"signal": "control.lights", "is": "ON"}}]}]},
             {"kind": "sounds", "at": [12, 6, 6, 6], "label": "Alert sounds"},
             {"kind": "emotes", "at": [18, 6, 6, 6]},
-            {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "relay", "label": "Relay"},
+            {"kind": "app_switch", "at": [12, 12, 6, 6], "switch": "telemetry", "label": "Telemetry"},
             {"kind": "logbook", "at": [12, 12, 6, 6], "of": "sessions"},
             {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},
             {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"},
@@ -2141,12 +2041,11 @@ mod tests {
             "{:?}",
             p.signals
         );
-        for (crime_stat, teammates) in [(false, false), (true, true)] {
+        for crime_stat in [false, true] {
             let ids = served_ids(
                 &p,
                 PanelPrivacy {
                     crime_stat,
-                    teammates,
                     position: false,
                     server: false,
                 },
@@ -2166,7 +2065,6 @@ mod tests {
     #[test]
     fn over_the_game_the_navigation_parts_are_kept_and_nothing_else_of_identity() {
         let own = PanelPrivacy {
-            teammates: true,
             position: true,
             ..PanelPrivacy::default()
         };
@@ -2204,7 +2102,6 @@ mod tests {
         // The same panel for a stream, whatever its other switches: no part, no value.
         let stream = PanelPrivacy {
             crime_stat: true,
-            teammates: true,
             position: false,
             server: false,
         };
@@ -2273,10 +2170,10 @@ mod tests {
     fn a_saved_stream_source_never_shows_the_position() {
         let doc = BTreeMap::from([(
             "panel-1".to_owned(),
-            json!({"panel": "p-1", "teammates": true, "crime_stat": true, "position": true}),
+            json!({"panel": "p-1", "crime_stat": true, "position": true}),
         )]);
         let src = sources(&doc);
-        assert!(src[0].privacy.teammates && !src[0].privacy.position);
+        assert!(src[0].privacy.crime_stat && !src[0].privacy.position);
     }
 
     /// The light at a place is where the player goes: kept over the game with the position shown,

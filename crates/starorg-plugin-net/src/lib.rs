@@ -1,56 +1,38 @@
-//! Host network services for sandboxed plugins ([plugin sandbox spec] section 9, task S7).
+//! Host network services for sandboxed plugins ([plugin sandbox spec] sections 9 and 22.4.2).
 //!
-//! A sandboxed plugin has no socket. What it may ask for over the network, the host does here,
-//! with no relay protocol knowledge beyond what section 9 lists:
+//! A sandboxed plugin has no socket. What it may ask for over the network, the host does here:
 //!
-//! - [`target`]: the address check on **every** WebSocket connect, POST and GET: every answer of
-//!   the name lookup sorted into public, private or link-local, and loopback; refused when any
-//!   answer is in a class the user has not confirmed, unspecified, multicast or reserved, or
-//!   when the port is one of the app's own; the connection goes to a checked address with the
-//!   typed host name for TLS ([`check_target`]);
-//! - [`ws`]: one WebSocket on the fixed path `/ws`, text only, with section 7's caps, the
-//!   reconnect floor, the final-close lock (host state keyed by address and room, outside any
-//!   connection) and the host's typed read of `room_id` from a `welcome` ([`WsService`]);
-//! - [`http`]: the two POSTs, `exchange` and `refresh`, as a closed enum ([`Post`]): the host
-//!   adds the code or the token; no redirect; 6 a minute ([`PostService`]);
-//! - [`rooms`]: the host's room check, `GET /rooms` with the token and `GET /healthz` with
-//!   nothing of the player ([`RoomCheck`]);
+//! - [`named`]: requests to the hosts a plugin's manifest names, and the exchange of a sign-in
+//!   there ([`NamedService`]);
+//! - [`target`]: the address check on **every** request: each answer of the name lookup must be
+//!   a plain public address, and the connection goes to a checked address with the host name
+//!   for TLS ([`check_target`]);
+//! - [`http`]: the agent, the answer and the failure classes;
 //! - [`signin`]: the loopback callback listener, the `state` and the browser URL built from a
 //!   challenge it validates ([`CallbackListener`], [`SignInStart`]). It does not open the
-//!   browser (the app does).
+//!   browser (the app does);
+//! - [`secret`]: a value that never shows in `Debug` or logs.
 //!
-//! The original code lives in `starorg-relay` (`publisher.rs`, `signin.rs`, `rooms.rs`) and
-//! stays there until task S16; this crate holds copies reshaped into host services. Nothing in
-//! the running app calls it yet (phase A).
-//!
-//! Secrets, player and team data are never in `Debug`, logs or error text. Only the desktop
-//! app may depend on this crate; the CLI and the MCP server never (`no_http.rs`, CI
-//! `cli-deps`).
+//! Secrets and player data are never in `Debug`, logs or error text. Only the desktop app may
+//! depend on this crate; the CLI and the MCP server never (`no_http.rs`, CI `cli-deps`).
 //!
 //! [plugin sandbox spec]: ../../../docs/plans/specs/plugin-sandbox.md
 
 pub mod http;
 pub mod named;
-pub mod rooms;
+pub mod secret;
 pub mod signin;
 pub mod target;
-pub mod ws;
 
-pub use http::{HttpAnswer, Post, PostFailure, PostService};
+pub use http::{HttpAnswer, PostFailure};
 pub use named::{
     ExchangeAt, InFlight, NamedHost, NamedRequest, NamedService, SHARED_HOSTS, Ticket,
     is_shared_host,
 };
-pub use rooms::{HealthError, RoomCheck};
+pub use secret::Secret;
 pub use signin::{CallbackListener, PendingExchange, SignInError, SignInStart, SignInTarget};
-/// For the code and what an exchange answered.
-pub use starorg_share::Secret;
 pub use target::{
-    AddrClass, CheckError, Checked, Confirmed, Policy, Refusal, Resolve, SystemResolver, Target,
-    check_target,
-};
-pub use ws::{
-    FinalCloseLocks, OpenRefused, SendRefused, WsEvent, WsFailure, WsMode, WsOpen, WsService,
+    AddrClass, CheckError, Checked, Refusal, Resolve, SystemResolver, Target, check_target,
 };
 
 use std::collections::VecDeque;

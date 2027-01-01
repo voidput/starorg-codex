@@ -5,9 +5,7 @@
   import SwitchRow, { SWITCH_INDENT } from '@/components/common/SwitchRow.svelte';
   import { AUTOSTART_LABEL, autostartLine } from '@/lib/autostart';
   import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, autoWhat, backgroundNote, type AutoTrigger } from '@/lib/displayAutoOpen';
-  import { relaySendsTo } from '@/lib/relay';
   import { lan } from '@/lib/stores/lan.svelte';
-  import { relay } from '@/lib/stores/relay.svelte';
   import type { Draft } from './draft.svelte';
   import { active, overlayChoice, screensChoice, startupChoice, wants, type Facts, type StartupChoice } from './features';
 
@@ -63,7 +61,7 @@
               <SelectField id="start-when" ariaLabel="When they open" options={AUTO_TRIGGERS.map((t) => ({ id: t, label: AUTO_TRIGGER_LABELS[t] }))} value={c.trigger} onchange={(v: AutoTrigger) => (draft.startup.trigger = v)} class="w-full max-w-80" />
             </div>
             {#if gone}<p class="text-warning text-[12.5px]">The set it opened is gone: it opens what you opened last.</p>{/if}
-            {#if c.trigger !== 'start'}<p class="text-muted-foreground text-[12.5px]">{backgroundNote(relaySendsTo(relay.status), lan.sharing)}</p>{/if}
+            {#if c.trigger !== 'start'}<p class="text-muted-foreground text-[12.5px]">{backgroundNote(lan.sharing)}</p>{/if}
           </div>
           <SwitchRow id="start-close" label="Close them when the game closes" checked={c.close} onchange={(v) => (draft.startup.close = v)} />
         {/if}

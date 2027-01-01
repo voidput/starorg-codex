@@ -125,7 +125,6 @@ fn rows() -> &'static [SlotDef] {
             stub: stub.leak(),
             source: None,
             keys: &[],
-            adapter: Adapter::None,
             memory: s.memory,
             wasm: s.wasm,
             sent_per_day: s.sent_per_day,

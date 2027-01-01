@@ -2,7 +2,7 @@
 title: "2.x plugin framework threat model"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 
 # 2.x plugin framework threat model
@@ -26,13 +26,8 @@ Non-goals
 - A program already running with the user's rights. It can read `config.toml`, the profile,
   `Game.log` and the app's memory without any plugin. Nothing here defends against it. The
   model does make sure a plugin is not a cheaper way to become that program.
-- What the relay and the LAN view send. Both read the built-in raw frame and keep
-  their own specs ([telemetry-relay.md](telemetry-relay.md), [telemetry-lan-view.md](telemetry-lan-view.md)).
-  They appear here only where a plugin could reach them.
-  Since 2026-12-23 the relay is a built-in plugin (`tools.starorg.relay`): its switch, state and
-  audit lines go through the host, which gets the relay's host name, the groups and a fixed
-  reason, never a token, password, invite, room, name or the relay's own words (canary tests in
-  `app/src-tauri/src/plugins/relay/tests.rs`).
+- What the LAN view sends. It reads the built-in raw frame and keeps its own spec
+  ([telemetry-lan-view.md](telemetry-lan-view.md)). It appears here only where a plugin could reach it.
 - The game's own telemetry service and the vendor's firmware. We only choose what we send.
 - The legal question of the Virpil protocol facts (umbrella, open decision 3).
 - Designs. Each sibling spec owns its mechanism; this document says what the mechanism must
@@ -52,7 +47,7 @@ only for the first Virpil cut.
 | A2 | The game-action path | A press the player did not make is automation, and may be destructive | `TelemetryHost::trigger` (`app/src-tauri/src/telemetry.rs:2912`), `TriggerGate` (`crates/starorg-telemetry/src/trigger.rs`) |
 | A3 | The install and the profile: `global.ini`, `USER.cfg`, `profile.toml`, backups, `config.toml` | A wrong write breaks the game's text or leaves the telemetry line set | `starorg-core`; the app's data folders |
 | A4 | The user's devices | A wrong report can change firmware state; the Virpil LED interface also has a flash-write report (umbrella 5.1) | Not opened by the app today |
-| A5 | Network egress | The only way A1 leaves the PC | `starorg-net`, the relay, the updater |
+| A5 | Network egress | The only way A1 leaves the PC | `starorg-net`, the sandbox's own network code (`starorg-plugin-net`), the updater |
 | A6 | The app's own integrity | An update or a plugin that replaces code inherits everything above | Signed updater ([updates](../../updates.md)); `unsafe_code = "forbid"` (`Cargo.toml:57`) |
 
 ### Trust levels
@@ -289,7 +284,7 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 - App switches (`app_switch_set`, [cockpit-controls.md](cockpit-controls.md)) are under R29 and R30 too: no
   alert rule, page rule, `show` rule or signal flips one, no plugin, `/v2` route or MCP tool reaches it, and one
   press is one request. The list is a closed enum; a display may call it, a paired device, a stream, the game
-  overlay and a draft may not (`REMOTE_NEVER`, `draft_blocks`). Starting the relay, the stream overlay,
+  overlay and a draft may not (`REMOTE_NEVER`, `draft_blocks`). Starting the stream overlay,
   the bridge or Dumper's Repo only asks in the main window, whatever was on before.
 - Residual: a 1.x-style API client can poll and press on its own. That is true today and it
   is the client author's code; the action scope and its prompt say so.
@@ -686,7 +681,7 @@ P0 produces documents and a checklist. No code.
   minimum set, and TM4 ties each to a named test in a sibling spec.
 - When built, the full AGENTS.md gate list applies to each phase, including the Store clippy
   and test line and `cargo deny` for any HID or WebAssembly dependency.
-- Golden: only what proves "unchanged": bridge route bytes, the MCP tool list, relay and LAN
+- Golden: only what proves "unchanged": bridge route bytes, the MCP tool list, LAN
   view frames. Goldens come from the mock, never from a recording of a real session.
 - Canary: one synthetic handle and one synthetic ship name, set in every mock field that can
   carry text, searched for in every non-identity output. Synthetic values only.

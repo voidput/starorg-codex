@@ -934,9 +934,9 @@ fn a_private_package_reads_by_its_own_key() {
     };
     assert_eq!(above("net = [\"api.example.org\"]\n"), Ok(()));
     for caps in [
-        "team = true\n",
+        "actions = true\n",
         "net = [\"shared.example.com\"]\n",
-        "user_origin = [\"ws\"]\n",
+        "signals = [\"ship.*\"]\n",
     ] {
         assert!(
             matches!(above(caps), Err(PackageError::Ceiling(_))),

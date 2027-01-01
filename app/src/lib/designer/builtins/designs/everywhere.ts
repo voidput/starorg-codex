@@ -1,12 +1,12 @@
 /**
  * Everywhere (docs/plans/specs/cockpit-controls.md, "Not only for ships"): one cockpit whose main page
  * is for what the player does now: flying, a turret, on foot, a ground vehicle, mining or salvage, a
- * passenger. Each has its own pages under it; Missions, Stats, Team, Timers and Session are shared, so
+ * passenger. Each has its own pages under it; Missions, Stats, Timers and Session are shared, so
  * always one press away, and stay until the player goes back.
  *
  * - The situations are the page logic's own (pageLogic.ts FOLLOW_RULES) and the seat (`game.mode`).
  *   Quantum travel shows Quantum, under Pilot. A mining or salvage turret has the tool, not the guns.
- * - 24 pages, the most a design holds. So the emotes are with the actions, the refinery with the ship, mining
+ * - 23 pages, one under the most a design holds. So the emotes are with the actions, the refinery with the ship, mining
  *   and salvage are one page, and in a ground vehicle and as a passenger the way to a place is a tab.
  * - An upright phone has no room for the shared tabs: the main pages have keys for them at the bottom.
  * - Not in the game's data, so nowhere here: gun heat, ammunition, a hold's fill, a vehicle's slope.
@@ -20,7 +20,6 @@ import { landing } from './landing.ts';
 import { missions, stats } from './missions.ts';
 import { quantum } from './quantum.ts';
 import { status } from './status.ts';
-import { team } from './team.ts';
 
 const ALWAYS = 'builtin-always-pages';
 const under = (parent: string, p: BuiltinPageBody, id = p.id, name = p.name): BuiltinPageBody => ({ ...p, id, name, parent });
@@ -83,14 +82,13 @@ const turret = page({
 const targets = page({
   id: 'targets',
   name: 'Targets',
-  // The game sends no target: what is known is what threatens the ship and what the team calls.
-  panels: { threats: 'builtin-threats-ship', called: 'builtin-called-target', chart: 'builtin-shield-chart' },
-  tabs: { chart: ['builtin-fleet'] },
+  // The game sends no target: what is known is what threatens the ship, and how ship and gunner hold.
+  panels: { threats: 'builtin-threats-ship', you: 'builtin-you', chart: 'builtin-shield-chart' },
   forms: {
-    strip: { threats: [0, 0, 11, 12], called: [11, 0, 13, 3], chart: [11, 3, 13, 9] },
-    ...both({ threats: [0, 0, 14, 12], called: [14, 0, 10, 3], chart: [14, 3, 10, 9] } as const),
-    tall: { threats: [0, 0, 24, 5], called: [0, 5, 24, 2], chart: [0, 7, 24, 5] },
-    column: { threats: [0, 0, 24, 5], called: [0, 5, 24, 2], chart: [0, 7, 24, 5] },
+    strip: { threats: [0, 0, 11, 12], you: [11, 0, 13, 3], chart: [11, 3, 13, 9] },
+    ...both({ threats: [0, 0, 14, 12], you: [14, 0, 10, 3], chart: [14, 3, 10, 9] } as const),
+    tall: { threats: [0, 0, 24, 5], you: [0, 5, 24, 2], chart: [0, 7, 24, 5] },
+    column: { threats: [0, 0, 24, 5], you: [0, 5, 24, 2], chart: [0, 7, 24, 5] },
   },
 });
 
@@ -260,7 +258,6 @@ export default builtinDesign({
     passenger,
     shared(missions),
     shared(stats, 'stats', 'Stats'),
-    shared(team),
     shared(timers),
     shared(status, 'session', 'Session'),
   ],

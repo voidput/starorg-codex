@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { optionsSummary, settingsBehind, auditKindText, DUMPERS_PLUGIN, groupedTree, partyOf, pluginGroups, pluginParents, pluginsSummary, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { optionsSummary, settingsBehind, auditKindText, DUMPERS_PLUGIN, groupedTree, partyOf, pluginGroups, pluginParents, pluginsSummary, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, pluginAbsent, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
 import { pluginOfSection } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
@@ -49,7 +49,7 @@ test('sentences and lists', () => {
   assert.equal(sentence('pick a channel'), 'Pick a channel.');
   assert.equal(sentence('Port 8765 is in use.'), 'Port 8765 is in use.');
   assert.equal(refsText('Needs', row(list, 'tools.starorg.bridge').requires), 'Needs: Live telemetry');
-  assert.equal(refsText('Used by', row(list, 'tools.starorg.telemetry').used_by), 'Used by: Telemetry bridge, Telemetry relay');
+  assert.equal(refsText('Used by', row(list, 'tools.starorg.telemetry').used_by), 'Used by: Telemetry bridge');
   assert.equal(refsText('Needs', []), null);
 });
 
@@ -168,7 +168,7 @@ test("a row without a party (an older sample) is the app's own; a third-party pl
 
 test('Dumper\'s Repo follows network.dumpers in the in-browser mock', () => {
   let on = false;
-  const m = createPluginsMock(list, undefined, { relay: () => ({}) as never, setRelayPlugin: () => {}, telemetryRuns: false, dumpers: { get: () => on, set: (v) => void (on = v) } });
+  const m = createPluginsMock(list, undefined, { telemetryRuns: false, dumpers: { get: () => on, set: (v) => void (on = v) } });
   assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).enabled, false);
   m.handlers.plugin_set_enabled({ req: { id: DUMPERS_PLUGIN, enabled: true, confirm: false } });
   assert.ok(on);
@@ -200,7 +200,7 @@ test('sandboxed plugins in the mock: absent by default; a review is answered onc
   assert.throws(() => plain.handlers.plugins_repair_stop_list(), { message: 'not available in this version of the app' });
 
   const packages = { list: samples.plugins_list_packages, review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
-  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages });
+  const m = createPluginsMock(list, undefined, { telemetryRuns: false, packages });
   const installed = (id: string) => row(m.handlers.plugins_list(), id).package!.installed;
   assert.equal(m.handlers.plugins_list().packages!.stop_list_damaged, false);
   assert.throws(() => m.handlers.plugins_repair_stop_list(), { code: 'invalid' }, 'only a damaged list');
@@ -234,14 +234,14 @@ test('Connect and Disconnect in the mock: only a running plugin that signs in, a
   const packages = { list: structuredClone(samples.plugins_list_packages), review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
   const id = 'com.example.feed';
   const feed = packages.list.plugins.find((p: { id: string }) => p.id === id)!;
-  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const m = createPluginsMock(list, undefined, { telemetryRuns: false, packages }).handlers;
   const signedIn = () => row(m.plugins_list(), id).package!.signed_in;
   assert.equal(signedIn(), false);
   assert.throws(() => m.plugin_sign_in({ req: { id } }), { code: 'invalid' }, 'it does not ask for a sign-in');
 
   feed.package!.installed!.grants.push('sign_in');
   feed.enabled = true;
-  const own = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const own = createPluginsMock(list, undefined, { telemetryRuns: false, packages }).handlers;
   const now = () => row(own.plugins_list(), id).package!.signed_in;
   own.plugin_sign_in({ req: { id } });
   assert.equal(now(), true);
@@ -262,7 +262,7 @@ test('private keys in the mock: refused without sandboxed plugins; a key is adde
     kept: samples.plugins_kept_data,
     keys: samples.private_keys,
   };
-  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages }).handlers;
+  const m = createPluginsMock(list, undefined, { telemetryRuns: false, packages }).handlers;
   const keys = m.private_keys();
   assert.equal(keys.state, 'ok');
   assert.equal(keys.plugins[0].key_id, keys.keys[0].key_id);
@@ -279,4 +279,13 @@ test('private keys in the mock: refused without sandboxed plugins; a key is adde
   // The private review is boxed twice: its standing, and the louder line when there is one.
   const own = samples.plugin_review_private;
   assert.deepEqual([own.origin, own.standing, own.private.label], ['private', 'private', keys.keys[0].label]);
+});
+
+test('a read list without the row says the plugin is not here; a missing or broken list says nothing', () => {
+  const id = 'tools.starorg.bridge';
+  const without: PluginList = { ...list, plugins: list.plugins.filter((p) => p.id !== id) };
+  assert.equal(pluginAbsent(list, id), false);
+  assert.equal(pluginAbsent(without, id), true);
+  assert.equal(pluginAbsent(null, id), false);
+  assert.equal(pluginAbsent({ ...without, plugins: [], error: 'The plugins could not be started.' }, id), false);
 });

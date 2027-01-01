@@ -18,7 +18,6 @@ export const SWITCH_LABEL: Readonly<Record<SwitchId, string>> = {
   alert_sounds: 'Alert sounds',
   game_overlay: 'Game overlay',
   stream_overlay: 'Stream overlay',
-  relay: 'Relay sharing',
   page_follow: 'Page follow',
   plugin_bridge: 'Telemetry bridge',
   plugin_joysticks: 'Joystick slots',
@@ -34,7 +33,6 @@ export const SWITCH_ICON: Readonly<Record<SwitchId, IconName>> = {
   alert_sounds: 'volume-2',
   game_overlay: 'layers',
   stream_overlay: 'radio',
-  relay: 'users',
   page_follow: 'waypoints',
   plugin_bridge: 'plug',
   plugin_joysticks: 'sliders-horizontal',
@@ -63,7 +61,7 @@ export const unknownStates = (): AppSwitchState[] =>
   SWITCH_IDS.flatMap((id) => (id === 'page_follow' ? [] : [{ id, name: SWITCH_LABEL[id], on: null, phase: null, available: false, reason: NOT_KNOWN, asks: false }]));
 
 /** On, and not working: the player's switch stays "on", so it can be switched off. */
-export const PHASE_WORD: Readonly<Record<AppSwitchPhase, string>> = { waiting: 'On, waiting', not_connected: 'On, not connected', failed: 'On, failed' };
+export const PHASE_WORD: Readonly<Record<AppSwitchPhase, string>> = { waiting: 'On, waiting', failed: 'On, failed' };
 
 export interface SwitchHost {
   /** Null until the app has answered. */
@@ -125,7 +123,6 @@ export const SWITCH_ABOUT: Readonly<Record<SwitchId, string>> = {
   alert_sounds: 'Mutes the alert sounds and brings them back as they were.',
   game_overlay: 'Shows and hides the overlay over the game.',
   stream_overlay: 'Stops the overlay for streaming programs at once. Starting always asks in the app on the PC.',
-  relay: 'Stops sharing at once. Starting always asks in the app on the PC.',
   page_follow: "Whether this screen's pages change with what you do. For this window only.",
   plugin_bridge: 'The plugin that lets programs on this PC read the live values. Turning it on always asks in the app on the PC.',
   plugin_joysticks: 'The plugin that keeps your joysticks in their places.',

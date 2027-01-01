@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # StarOrg Codex docs
@@ -57,7 +57,6 @@ updated: 2026-12-30
 - [Crafting data: recipes, quality and blueprint sources in the MCP server](plans/specs/crafting-data.md)
 - [Wikelo trades: what he wants, what he gives, what changed](plans/specs/wikelo-trades.md)
 - [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
-- [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
 - [UI/UX redesign: research and proposal](plans/specs/ui-ux-redesign.md)
 - [Setup: one wizard for every feature](plans/specs/feature-setup.md)
 - [StarOrg Instrument Design Language: overlays and MFD craft](plans/specs/instrument-design-language.md)
@@ -106,13 +105,10 @@ updated: 2026-12-30
 - [Radial wheel element and wheel pack (2.1)](plans/specs/radial-wheel.md)
 - [On-foot HUD panel pack (already shipped as the On foot design)](plans/specs/on-foot-hud.md)
 - [Ops calendar on StarOrg (2.3)](plans/specs/ops-calendar.md)
-- [Party and fleet view on the relay (2.2)](plans/specs/relay-party-fleet.md)
 - [Plugins from a file: install one, or make and sign your own](private-plugins.md)
-- [Plugin sandbox (2.3): WebAssembly plugins, first for the relay](plans/specs/plugin-sandbox.md)
+- [Plugin sandbox (2.3): WebAssembly plugins](plans/specs/plugin-sandbox.md)
 - [Trade log: a ledger of commodity trades from Game.log, as a sandboxed plugin](plans/specs/trade-log.md)
-- [Relay plugin (2.3): the telemetry relay leaves the app](plans/specs/relay-plugin.md)
 
-- [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)
 - [Global keys](plans/specs/hotkeys.md)
 - [Screen reader (OCR) that plugins extend (draft)](plans/specs/screen-reader.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)

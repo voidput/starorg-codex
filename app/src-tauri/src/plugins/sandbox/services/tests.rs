@@ -15,7 +15,7 @@ use starorg_plugin_host::sandbox::{
 };
 use starorg_plugin_net::{CheckError, HttpAnswer, PostFailure, Refusal};
 
-use super::super::slots::{Adapter, DEFAULT_MEMORY, DEFAULT_SENT_PER_DAY, DEFAULT_WASM};
+use super::super::slots::{DEFAULT_MEMORY, DEFAULT_SENT_PER_DAY, DEFAULT_WASM};
 use super::*;
 
 pub const ID: &str = "tools.starorg.sandboxtest";
@@ -32,7 +32,6 @@ pub fn slot(id: &'static str, sent_per_day: u64) -> SlotDef {
             repo: "example",
         }),
         keys: &[],
-        adapter: Adapter::None,
         memory: DEFAULT_MEMORY,
         wasm: DEFAULT_WASM,
         sent_per_day,
