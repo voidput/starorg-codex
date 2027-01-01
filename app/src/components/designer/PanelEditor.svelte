@@ -48,6 +48,7 @@
     KIND_LABEL,
     PALETTE_GROUPS,
     TEMPLATES,
+    addTwoWay,
     newElement,
     setLayer,
     blankPanel,
@@ -78,6 +79,8 @@
     type Arrangement,
     type LayerRef,
   } from '@/lib/designer/editor';
+  import { TWO_WAY, TWO_WAY_IDS, twoWayHint, type TwoWayId } from '@/lib/designer/twoWay';
+  import PanelIcon from './elements/PanelIcon.svelte';
   import { parsePanel, toStored, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { SHAPE_LABEL, SCREEN_FRAMES } from '@/lib/designer/designs';
@@ -266,6 +269,18 @@
     commit(setLayer(r.panel, ref, layer.elements.map((e, i) => (i === r.index ? (structuredClone({ ...t, at: e.at }) as unknown as typeof e) : e))));
     selected = r.index;
     say = `Added ${TEMPLATES[id].label}. Change its words, action and rules in the inspector.`;
+  }
+  /** One key for a switch, by the switch's name: its states, words, icons and both actions are filled in. */
+  function addSwitch(id: TwoWayId) {
+    if (readonly || automatic) return;
+    const r = addTwoWay(panel, ref, id);
+    if (!r.ok) {
+      say = r.reason === 'too_many' ? 'A panel holds 48 elements at most.' : 'No free room on the panel.';
+      return;
+    }
+    commit(r.panel);
+    selected = r.index;
+    say = `Added the two-way button ${TWO_WAY[id].label}.`;
   }
   /** Kinds that need a square to look like themselves. */
   const ROUND: readonly ElementKind[] = ['gauge', 'compass', 'levels', 'dial', 'shield', 'ship'];
@@ -529,6 +544,26 @@
             {#each PALETTE_GROUPS as pg (pg.label)}
               <li class="text-muted-foreground pt-1.5 text-[11.5px] font-semibold">{pg.label}</li>
               {#if pg.label === 'Controls'}
+                <li class="border-primary/50 rounded-md border px-2 py-1.5" data-two-way>
+                  <span class="block text-[12.5px] font-medium">Two-way button</span>
+                  <span class="text-muted-foreground block text-[11px]">One key that shows the state now; a press does the opposite. Pick the switch:</span>
+                  <span class="mt-1.5 grid grid-cols-2 gap-1">
+                    {#each TWO_WAY_IDS as id (id)}
+                      {@const pair = 'sent' in TWO_WAY[id]}
+                      <button
+                        type="button"
+                        class="hover:bg-accent/50 focus-visible:ring-ring/60 flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border px-1.5 py-1 text-left text-[12px] outline-none focus-visible:ring-2 disabled:opacity-50"
+                        disabled={readonly || automatic || (pair && !!stack)}
+                        title={pair && stack ? 'Not inside a stack: add it beside the stack' : twoWayHint(id)}
+                        aria-label="Add the two-way button {TWO_WAY[id].label}: {twoWayHint(id)}"
+                        onclick={() => addSwitch(id)}
+                      >
+                        <PanelIcon name={TWO_WAY[id].icon} class="size-3.5 shrink-0" /><span class="min-w-0 leading-tight">{TWO_WAY[id].label}</span>{#if pair}<span class="text-muted-foreground ml-auto shrink-0" aria-hidden="true">*</span>{/if}
+                      </button>
+                    {/each}
+                  </span>
+                  <span class="text-muted-foreground mt-1.5 block text-[11px]">* The game does not report these reliably: the key shows what StarOrg Codex last sent, and both choices until then.</span>
+                </li>
                 {#each Object.entries(TEMPLATES) as [id, t] (id)}
                   <li>
                     <button

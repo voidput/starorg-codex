@@ -6,7 +6,7 @@
  * tests/designersignals.test.ts fails when this file and a fresh generation differ.
  */
 
-export const CATALOGUE_VERSION = 9;
+export const CATALOGUE_VERSION = 10;
 
 export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity' | 'actor' | 'nav' | 'timers';
 export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits' | 'bpm' | '°C' | 'kg/m³';
@@ -402,6 +402,9 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "ship.face5.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
   { id: "ship.face6.recharge", family: 'ship', kind: { t: 'state', keys: ["none","counting","at_least","estimate","waiting"] }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
   { id: "ship.face6.recharge_in", family: 'ship', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 9, retired: null, verified: true, needsShip: true },
+  { id: "control.sent.doors", family: 'control', kind: { t: 'state', keys: ["NONE","OPEN","CLOSED"] }, identity: false, since: 10, retired: null, verified: true, needsShip: true },
+  { id: "control.sent.door_locks", family: 'control', kind: { t: 'state', keys: ["NONE","LOCKED","UNLOCKED"] }, identity: false, since: 10, retired: null, verified: true, needsShip: true },
+  { id: "control.sent.vtol", family: 'control', kind: { t: 'state', keys: ["NONE","ON","OFF"] }, identity: false, since: 10, retired: null, verified: true, needsShip: true },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

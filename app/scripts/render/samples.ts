@@ -14,6 +14,7 @@
  * | hidden | in a ship, the position not allowed on this screen: no `nav.*` at all |
  * | noship | on foot: every ship value reads NO SHIP (the foot sample, named for a ship's panel) |
  * | old | in a ship, the game's link gone quiet: every panel marked STALE |
+ * | moving, sentopen, sentclosed | in a ship: the gear on its way; doors, locks and VTOL last sent open, unlocked and on with the gear down, or closed, locked and off with it up |
  * | qoff, qspool, qcal, qready, qarrive, qblind, qcool | a quantum jump, phase by phase: drive off, spooling, calibrating (60 %), ready, the last seconds, in a jump without figures, cooling down |
  */
 import type { SignalWire, TelemetrySignals } from '../../src/lib/contract/telemetry.ts';
@@ -21,7 +22,7 @@ import type { FollowPage } from '../../src/lib/followPage.ts';
 import { SIGNALS, type SignalDef } from '../../src/lib/designer/signals.ts';
 import { PREVIEW_T, sampleValues } from '../../src/lib/designer/viewer.ts';
 
-export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high', 'nofix', 'stale', 'arrived', 'hidden', 'noship', 'old', 'qoff', 'qspool', 'qcal', 'qready', 'qarrive', 'qblind', 'qcool'] as const;
+export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high', 'nofix', 'stale', 'arrived', 'hidden', 'noship', 'old', 'moving', 'sentopen', 'sentclosed', 'qoff', 'qspool', 'qcal', 'qready', 'qarrive', 'qblind', 'qcool'] as const;
 export type SampleName = (typeof SAMPLES)[number];
 export interface Sample {
   values: TelemetrySignals | null;
@@ -98,6 +99,15 @@ export function sampleOf(name: SampleName, now = NOW): Sample {
   if (name === 'none') return { values: null, context: null };
   if (name === 'qoff' || name === 'qspool' || name === 'qcal' || name === 'qready' || name === 'qarrive' || name === 'qblind' || name === 'qcool') return jumpPhase(name, now);
   if (name === 'nofix' || name === 'stale' || name === 'arrived' || name === 'hidden') return navState(name, now);
+  if (name === 'moving' || name === 'sentopen' || name === 'sentclosed') {
+    const base = sampleValues('ship', PREVIEW_T, now);
+    const open = name === 'sentopen';
+    const set: Record<string, SignalWire> =
+      name === 'moving'
+        ? { 'control.gear': { key: 'DEPLOYING', on: true, pending: true, caution: true } }
+        : { 'control.gear': state(open ? 'DOWN' : 'UP', open), 'control.sent.doors': state(open ? 'OPEN' : 'CLOSED', open), 'control.sent.door_locks': state(open ? 'UNLOCKED' : 'LOCKED', !open), 'control.sent.vtol': state(open ? 'ON' : 'OFF', open) };
+    return { values: { ...base, values: { ...base.values, ...set } }, context: 'ship' };
+  }
   if (name === 'noship') return { values: sampleValues('foot', PREVIEW_T, now), context: 'foot' };
   if (name === 'old') {
     const base = sampleValues('ship', PREVIEW_T, now);

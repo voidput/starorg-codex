@@ -3257,7 +3257,34 @@
       "retired": null,
       "since": 9,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "control.sent.doors",
+      "kind": "state:NONE|OPEN|CLOSED",
+      "needs_ship": true,
+      "retired": null,
+      "since": 10,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "control.sent.door_locks",
+      "kind": "state:NONE|LOCKED|UNLOCKED",
+      "needs_ship": true,
+      "retired": null,
+      "since": 10,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "control.sent.vtol",
+      "kind": "state:NONE|ON|OFF",
+      "needs_ship": true,
+      "retired": null,
+      "since": 10,
+      "verified": true
     }
   ],
-  "version": 9
+  "version": 10
 }

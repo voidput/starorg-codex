@@ -10,6 +10,7 @@
   import type { IconName, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { TONE_WORD, isMissing, readingText, type Reading } from '@/lib/designer/values';
+  import { isSentId } from '@/lib/designer/sent';
   import { inUtc } from '@/lib/designer/zone';
   import { Rise } from '@/lib/designer/glide';
   import MissingFace from './MissingFace.svelte';
@@ -20,7 +21,9 @@
   const unverified = $derived(!!def && def.family === 'control' && !def.verified);
   /** A warning light that is fine is not lit. */
   const fine = $derived(r.t === 'state' && (r.key === 'nominal' || r.key === 'OK' || r.key === 'NOM'));
-  const lit = $derived(!unverified && !fine && ((r.t === 'state' && (r.on === true || (r.on === null && !['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED'].includes(r.key)))) || (r.t === 'bool' && r.v) || (r.t === 'alert' && r.active)));
+  /** What this app last sent is not what is so: never lit. */
+  const sent = $derived(!!def && isSentId(def.id));
+  const lit = $derived(!unverified && !sent && !fine && ((r.t === 'state' && (r.on === true || (r.on === null && !['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED'].includes(r.key)))) || (r.t === 'bool' && r.v) || (r.t === 'alert' && r.active)));
   /** The state's length in characters: the word shrinks to fit its cell (customPanel.css). */
   const wordLength = $derived(wrong || isMissing(r) ? 7 : unverified ? 7 : readingText(r, def, { map, utc }).length);
   const pending = $derived(!unverified && r.t === 'state' && r.pending);

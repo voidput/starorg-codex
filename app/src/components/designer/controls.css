@@ -1,7 +1,7 @@
 /*
  * The keys of a panel (elements/KeyFace.svelte): every colour from the look's variables. On is a
  * filled tile in the accent with its ink, like a lit switch; off a quiet dark one; moving an accent
- * outline with a striped edge; not known a dashed, hatched one. Caution and warning are an edge and
+ * outline with a striped edge; what was last sent a dotted, unfilled one; not known a dashed, hatched one. Caution and warning are an edge and
  * a corner with "!", beside the word. Loaded with the app's controls only: an overlay has no keys.
  */
 .cp-el[data-kind='button'],
@@ -112,7 +112,7 @@
 .cp[data-button='keycap'] .cp-key {
   --key-strip: color-mix(in srgb, var(--look-muted) 40%, transparent);
 }
-.cp[data-button='keycap'] .cp-key:not([data-look='unknown']) .ab-btn {
+.cp[data-button='keycap'] .cp-key:not([data-look='unknown'], [data-look='sent']) .ab-btn {
   background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
   border-width: 1px;
   border-color: color-mix(in srgb, var(--key-line) 75%, transparent);
@@ -172,8 +172,8 @@
   border-color: var(--look-accent);
   box-shadow: inset 0 1px 4px var(--cp-well), 0 0 calc(var(--look-glow) * 10px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 28%), transparent);
 }
-/* Not known: no face, the key's own dashed edge over its hatch. */
-.cp[data-button='keycap'] .cp-key[data-look='unknown'] .ab-btn::before {
+/* Not known, or only last sent: no face, the key's own dashed or dotted edge. */
+.cp[data-button='keycap'] .cp-key:is([data-look='unknown'], [data-look='sent']) .ab-btn::before {
   content: none;
 }
 .cp[data-button='keycap'] .cp-key[data-dim] .ab-btn::before {
@@ -260,6 +260,20 @@
 .cp-key[data-look='unknown'] .cp-kf-word {
   font-weight: 600;
 }
+/* What this app last sent, not what the game reports: a dotted edge, no fill, the word in small letters. */
+.cp-key[data-look='sent'] .cp-kf-word {
+  white-space: pre;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.cp-key[data-look='sent'] .ab-btn {
+  border-style: dotted;
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--look-muted) 80%, transparent);
+  box-shadow: none;
+  background: transparent;
+}
 .cp-kf-label[data-two] {
   white-space: normal;
   text-align: center;
@@ -315,6 +329,10 @@
 .cp-key[data-dim] .cp-kf-word,
 .cp-key[data-dim] .cp-knob {
   opacity: 0.6;
+}
+/* On its way it takes no press, but its state is still the thing to read. */
+.cp-key[data-dim][data-look='moving'] .cp-kf-word {
+  opacity: 1;
 }
 .cp-key[data-dim] .ab-btn {
   box-shadow: none;

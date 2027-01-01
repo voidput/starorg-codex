@@ -17,6 +17,7 @@
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
 import { isPcHidden, isPcId } from './pcValues.ts';
+import { isSentId, sentWords } from './sent.ts';
 import { isServerId } from './serverValues.ts';
 import { defOf, isPluginId, pluginSourcesKnown } from './pluginValues.ts';
 import { signalDef, type SignalDef } from './signals.ts';
@@ -458,7 +459,7 @@ export function readingText(r: Reading, def: SignalDef | undefined, opts: { form
     case 'text':
       return r.v;
     case 'state':
-      return mapped(r.key);
+      return def && isSentId(def.id) ? sentWords(mapped(r.key)) : mapped(r.key);
     case 'alert':
       return mapped(r.active ? 'active' : 'clear') === (r.active ? 'active' : 'clear') ? (r.active ? 'ACTIVE' : 'CLEAR') : mapped(r.active ? 'active' : 'clear');
     case 'pulse':

@@ -20,6 +20,7 @@ use crate::gamelog::missions::MissionsView;
 use crate::gamelog::missions::cooldowns::{MissionCooldowns, ReadyStage, ready_stage};
 use crate::gamelog::missions::health::{HealthLevel, ServerNet};
 use crate::guns::GunState;
+use crate::sent::{self, Sent};
 use crate::shields::{FACE_SLOTS, Recharge};
 
 /// Map group id to signal id, in map order. A pin test holds the two tables together.
@@ -159,6 +160,31 @@ fn controls(batch: &mut Batch, index: &Index, raw: Option<&Json>) {
         };
         batch.set(id, value);
     }
+}
+
+/// What this app last sent for the switches the game does not report. Without a vehicle there is
+/// nothing it could be about.
+fn last_sent(batch: &mut Batch, ship: bool, sent: Sent) {
+    for (s, on) in sent::SWITCHES.iter().zip(sent.0) {
+        let id = sig(s.signal);
+        let key = match on {
+            None => sent::NONE,
+            Some(true) => s.on,
+            Some(false) => s.off,
+        };
+        let value = match ship {
+            true => state_value(id, key, on, false, false),
+            false => Value::NoShip,
+        };
+        batch.set(id, value);
+    }
+}
+
+/// [`last_sent`] alone, between two frames: right after a press.
+pub fn sent_batch(sent: Sent) -> Batch {
+    let mut batch = Batch::new();
+    last_sent(&mut batch, true, sent);
+    batch
 }
 
 // ---- ship ---------------------------------------------------------------------------------
@@ -734,6 +760,8 @@ pub struct FrameInput<'a> {
     /// When each shield face starts to recharge ([`crate::shields::RechargeTracker`]); empty when
     /// nothing follows them.
     pub recharge: &'a [Recharge],
+    /// What was last sent from this seat ([`crate::sent::LastSent::step`] of this frame).
+    pub sent: Sent,
 }
 
 /// Every `control.*`, `ship.*` and `actor.*` signal, every `alert.*` level, and the frame part of
@@ -742,6 +770,7 @@ pub fn frame_batch(index: &Index, input: FrameInput<'_>) -> Batch {
     let mut batch = Batch::new();
     let raw = Some(&input.frame.raw).filter(|r| !r.is_null());
     controls(&mut batch, index, raw);
+    last_sent(&mut batch, input.frame.snapshot.ship.is_some(), input.sent);
     ship(&mut batch, input.frame.snapshot.ship.as_ref());
     if input.frame.snapshot.ship.is_some() {
         ship_more(&mut batch, input.frame, input.jump, input.recharge);
