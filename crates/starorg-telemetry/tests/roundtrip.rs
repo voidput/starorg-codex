@@ -733,8 +733,13 @@ async fn a_probed_port_gets_no_passphrase_until_it_answers_as_the_service() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn end_to_end_the_port_from_a_synthetic_game_log_wins_over_50051() {
     // The mock game on a non-default port, named by a synthetic Game.log in a temp channel.
-    let (game, schema, _, _) = serve_full(Duration::ZERO, Some("Bearer e2e"), false).await;
-    assert_ne!(game.port(), 50051);
+    // The system picks the port, and now and then it picks 50051: then another one.
+    let (game, schema) = loop {
+        let (game, schema, _, _) = serve_full(Duration::ZERO, Some("Bearer e2e"), false).await;
+        if game.port() != 50051 {
+            break (game, schema);
+        }
+    };
     let ch = tempfile::tempdir().unwrap();
     std::fs::write(
         ch.path().join("Game.log"),
