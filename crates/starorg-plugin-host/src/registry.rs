@@ -361,6 +361,7 @@ impl Registry {
                             || caps.signal_sources.has(Source::Mock),
                     ),
                     ("sign_in", caps.sign_in),
+                    ("user_server", caps.user_server),
                     ("secrets", !caps.secrets.is_empty()),
                     ("log", caps.log.is_some()),
                     ("data", caps.data.is_some()),

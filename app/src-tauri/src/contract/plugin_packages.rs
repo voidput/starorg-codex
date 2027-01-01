@@ -254,6 +254,9 @@ pub struct PluginPackage {
     /// A new list comes when it changes, except that `waiting` turns into `failed` by itself when
     /// a step takes over 150 seconds.
     pub sign_in_phase: PluginSignInPhase,
+    /// It signs in at a server whose address the user has not entered yet
+    /// (`plugin_set_address`): Connect does nothing before that.
+    pub needs_address: bool,
     pub installed: Option<PluginInstalled>,
 }
 
@@ -471,6 +474,9 @@ pub struct PrivatePluginInfo {
     pub own_id: String,
     pub key_id: String,
     pub installed: bool,
+    /// The host name of the server the user entered for it. Here and nowhere else: the plugin
+    /// list goes to every window and says only `needs_address`.
+    pub address: Option<String>,
 }
 
 impl std::fmt::Debug for PrivatePluginInfo {
@@ -515,6 +521,7 @@ impl From<&PrivateList> for PrivateKeys {
                     own_id: p.own_id.to_string(),
                     key_id: p.key.to_string(),
                     installed: false,
+                    address: None,
                 })
                 .collect(),
         }
@@ -597,6 +604,21 @@ pub struct PluginLogRequest {
 pub struct PluginDataLimitRequest {
     pub id: String,
     pub bytes: u64,
+}
+
+/// `plugin_set_address`: the server of a plugin that was given `user_server`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginAddressRequest {
+    pub id: String,
+    /// What the user typed or pasted; only its host name is kept. `None`: take it away.
+    pub address: Option<String>,
+}
+
+impl std::fmt::Debug for PluginAddressRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PluginAddressRequest({})", self.id)
+    }
 }
 
 /// What an uninstall does with what the plugin saved. The user answers; there is no default.
@@ -744,6 +766,7 @@ pub trait PluginPackages: Send + Sync {
     fn install(&self, req: PluginInstallRequest) -> CmdResult<()>;
     fn set_log(&self, req: PluginLogRequest) -> CmdResult<()>;
     fn set_data_limit(&self, req: PluginDataLimitRequest) -> CmdResult<()>;
+    fn set_address(&self, req: PluginAddressRequest) -> CmdResult<()>;
     fn delete_data(&self, id: &str) -> CmdResult<()>;
     fn start_empty(&self, id: &str) -> CmdResult<()>;
     fn uninstall(&self, req: PluginUninstallRequest) -> CmdResult<()>;

@@ -224,6 +224,8 @@ export interface PluginPackage {
   signed_in: boolean;
   /** A new list comes when it changes, except that `waiting` turns into `failed` by itself when a step takes over 150 seconds. */
   sign_in_phase: PluginSignInPhase;
+  /** The user has yet to enter the address of its server: it cannot sign in before. The address itself is only in `private_keys`. */
+  needs_address: boolean;
   installed: PluginInstalled | null;
 }
 
@@ -329,6 +331,8 @@ export interface PrivatePluginInfo {
   own_id: string;
   key_id: string;
   installed: boolean;
+  /** The host name of the server the user entered for it, if it asks for one. */
+  address: string | null;
 }
 
 /** `private_keys`: the one answer, beside a review, that names the user's keys and the ids of what they signed. For the main window only. */
@@ -396,6 +400,7 @@ export interface PluginCommandMap {
   plugin_install: [{ req: PluginInstallRequest }, PluginList];
   plugin_set_log: [{ req: { id: string; log: PluginLogPick } }, PluginList];
   plugin_set_data_limit: [{ req: { id: string; bytes: number } }, PluginList];
+  plugin_set_address: [{ req: { id: string; address: string | null } }, PluginList];
   plugin_delete_data: [{ req: { id: string } }, PluginList];
   plugin_start_empty: [{ req: { id: string } }, PluginList];
   plugin_sign_in: [{ req: { id: string } }, PluginList];
@@ -426,6 +431,7 @@ export const PLUGIN_COMMANDS = [
   'plugin_install',
   'plugin_set_log',
   'plugin_set_data_limit',
+  'plugin_set_address',
   'plugin_delete_data',
   'plugin_start_empty',
   'plugin_sign_in',
@@ -462,6 +468,8 @@ export const pluginsApi = {
   install: (ticket: number, log?: PluginLogPick) => call('plugin_install', { req: { ticket, log } }),
   setLog: (id: string, log: PluginLogPick) => call('plugin_set_log', { req: { id, log } }),
   setDataLimit: (id: string, bytes: number) => call('plugin_set_data_limit', { req: { id, bytes } }),
+  /** The server of a private plugin that asks for one (`user_server`): a link or a host name as the user typed it; null takes it away. Another address deletes the sign-in and restarts the plugin. */
+  setAddress: (id: string, address: string | null) => call('plugin_set_address', { req: { id, address } }),
   deleteData: (id: string) => call('plugin_delete_data', { req: { id } }),
   startEmpty: (id: string) => call('plugin_start_empty', { req: { id } }),
   /** The user's press on Connect, and nothing else: the running plugin may open the browser once. `signed_in` changes when it is done. */

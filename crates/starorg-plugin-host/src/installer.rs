@@ -82,6 +82,10 @@ pub trait Side: Confirm {
     /// a package of it brought goes off, but those in `keep`. An error is a text for the window,
     /// and nothing is installed then.
     fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String>;
+    /// The server the user enters for the private plugin `id`, which is stopped; `None`: none. A
+    /// sign-in that is under way ends and the kept one is deleted before another address is there.
+    /// Without a change nothing happens. An error is a text for the window.
+    fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), String>;
     /// Something the plugin list shows has changed.
     fn changed(&self);
 }
@@ -837,6 +841,9 @@ impl Installer {
         self.side
             .keep_switches(slot, keep)
             .map_err(Refusal::Other)?;
+        if !package.manifest.capabilities.user_server {
+            self.side.set_server(slot, None).map_err(Refusal::Other)?;
+        }
         let version = package.version();
         let over = review.over_old_list;
         let sha256 = package.sha256;
@@ -966,6 +973,23 @@ impl Installer {
             .max(saved::data_used(&self.data, id));
         self.held(id, || self.change(id, |e| e.given.data_limit = Some(limit)))?;
         Ok(limit)
+    }
+
+    /// The address of the server the user enters, for a plugin that was given `user_server`;
+    /// `None` takes it away. The plugin is stopped meanwhile and starts afresh. `host` is checked
+    /// by the caller and is in no error.
+    pub fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), Refusal> {
+        let _work = self.begin()?;
+        self.known(id)?;
+        let installed = self.installed()?;
+        let entry = installed.get(id).ok_or(InstalledError::NotInstalled)?;
+        let given = Granted::parse(&entry.given.capabilities).unwrap_or_default();
+        if !given.has("user_server") {
+            return Err(Refusal::NotAsked);
+        }
+        self.held(id, || {
+            self.side.set_server(id, host).map_err(Refusal::Other)
+        })
     }
 
     /// Deletes the plugin's database; the plugin stays.

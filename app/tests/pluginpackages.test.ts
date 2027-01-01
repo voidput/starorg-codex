@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { KEEP_NOBODYS, KNOWN_STATES, MAX_KEY_LABEL, codeParts, droppedText, givenText, isSecretKey, limitChoices, logLevels, needsUser, originText, packagesHere, privateHere, privateOf, rowName, shortHash, signInText, signedBy, stateHelp, warnings } from '../src/lib/pluginPackages.ts';
+import { KEEP_NOBODYS, KNOWN_STATES, MAX_KEY_LABEL, addressToSave, asksAddress, codeParts, connectHint, droppedText, givenText, isSecretKey, limitChoices, logLevels, needsUser, originText, packagesHere, privateHere, privateOf, rowName, shortHash, signInText, signedBy, stateHelp, warnings } from '../src/lib/pluginPackages.ts';
 import { groupedTree, isEmptySlot, pluginGroups, pluginMark, pluginsSummary } from '../src/lib/plugins.ts';
 import { searchSettings } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
-import { STATE_TEXT, privateScenario } from '../src/lib/contract/mock-private-plugins.ts';
+import { STATE_TEXT, USER_SERVER_TEXT, privateScenario } from '../src/lib/contract/mock-private-plugins.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const rust = readFileSync(new URL('../../crates/starorg-plugin-host/src/sandbox/package_state.rs', import.meta.url), 'utf8');
@@ -120,7 +120,7 @@ test('the mock: install, uninstall, remove a key, repair', () => {
   const again = m.plugin_review_file()!;
   m.plugin_install({ req: { ticket: again.ticket, log: 'events' } });
   assert.equal(signedBy(m.private_keys(), '00112233445566FF'), 1);
-  assert.deepEqual(privateOf(m.private_keys(), ONE), { label: 'my key', own_id: 'org.example.bridge' });
+  assert.deepEqual(privateOf(m.private_keys(), ONE), { label: 'my key', own_id: 'org.example.bridge', address: null });
   const on = mock('on');
   const l = on.private_key_remove({ req: { key_id: '00112233445566FF', saved: 'keep' } });
   assert.ok(l.plugins.filter((p) => p.package).every((p) => !p.package!.installed));
@@ -195,4 +195,56 @@ test('data nobody owns is not promised back', () => {
   assert.equal(mock('keys-unreadable').private_keys().nobodys_data, false);
   assert.match(KEEP_NOBODYS, /not given to any plugin/);
   assert.ok(!/there again/.test(KEEP_NOBODYS));
+});
+
+test('the address of the server: nothing signs in before there is one, and another one ends the sign-in', () => {
+  const pkg = (m: ReturnType<typeof mock>) => m.plugins_list().plugins.find((p) => p.id === ONE)!.package!;
+  const address = (m: ReturnType<typeof mock>) => privateOf(m.private_keys(), ONE).address;
+  const set = (m: ReturnType<typeof mock>, a: string | null) => m.plugin_set_address({ req: { id: ONE, address: a } });
+  const m = mock('noaddress');
+  assert.ok(asksAddress(pkg(m).installed) && pkg(m).needs_address);
+  assert.throws(() => m.plugin_sign_in({ req: { id: ONE } }), { code: 'invalid', message: /address of your server/ });
+  for (const bad of ['', 'localhost', 'http://a.example.org', 'https://192.0.2.7/', 'https://a.example.org:8443', 'user-server.invalid']) assert.throws(() => set(m, bad), { code: 'invalid' }, bad);
+  assert.ok(pkg(m).needs_address);
+  set(m, 'https://Codex.example.org/welcome?code=1');
+  assert.equal(address(m), 'codex.example.org');
+  m.plugin_sign_in({ req: { id: ONE } });
+  set(m, 'codex.example.org');
+  assert.ok(pkg(m).signed_in, 'the same address changes nothing');
+  // The list goes to every window: it says whether there is one, never which.
+  assert.ok(!JSON.stringify(m.plugins_list()).includes('codex.example.org'));
+  set(m, 'other.example.org');
+  assert.deepEqual([pkg(m).signed_in, pkg(m).needs_address], [false, false]);
+  set(m, null);
+  assert.ok(pkg(m).needs_address && address(m) === null);
+  const s = mock('server');
+  assert.equal(address(s), 'codex.example.org');
+  s.plugin_uninstall({ req: { id: ONE, saved: 'keep' } });
+  assert.equal(address(s), null);
+  // One whose maker named the host is asked for none.
+  const on = mock('on');
+  assert.ok(!asksAddress(pkg(on).installed) && !pkg(on).needs_address && !asksAddress(null));
+  assert.throws(() => set(on, 'a.example.org'), { code: 'invalid' });
+});
+
+test('the page says what Connect waits for, the address first', () => {
+  const on = { enabled: true, running: true, needs_address: false };
+  assert.equal(connectHint(on), null);
+  assert.match(connectHint({ ...on, needs_address: true })!, /address/);
+  assert.match(connectHint({ enabled: false, running: false, needs_address: true })!, /address/);
+  assert.match(connectHint({ ...on, enabled: false, running: false })!, /Turn the plugin on/);
+  assert.match(connectHint({ ...on, running: false })!, /run first/);
+  assert.equal(addressToSave('  ', null), null);
+  assert.equal(addressToSave('a.example.org', 'a.example.org'), null);
+  assert.equal(addressToSave(' https://a.example.org/x ', 'a.example.org'), 'https://a.example.org/x');
+  assert.match(givenText('user_server', size)!, /server whose address you enter/);
+  assert.match(droppedText(['user_server']), /address you enter/);
+  const page = readFileSync(new URL('../src/components/settings/plugins/PackagePluginPage.svelte', import.meta.url), 'utf8');
+  assert.ok(page.indexOf('data-address') < page.indexOf('Connect…'), 'above Connect');
+  assert.match(page, /Whoever runs that server can read what this plugin sends/);
+  // The words of the mock's review are the host's.
+  const review = readFileSync(new URL('../../crates/starorg-plugin-host/src/review.rs', import.meta.url), 'utf8').replace(/\\\n\s*/g, '');
+  assert.ok(review.includes(USER_SERVER_TEXT.replace('16 MiB', '{}')));
+  const file = mock('noaddress').plugin_review_file()!;
+  assert.ok(file.lines.some((l) => l.kind === 'user_server' && l.more) && !file.lines.some((l) => l.kind === 'net'));
 });

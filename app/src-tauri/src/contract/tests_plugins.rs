@@ -212,6 +212,7 @@ pub(super) fn packages_list(from: &PluginList) -> PluginList {
         sent_per_day: 4 << 20,
         signed_in: false,
         sign_in_phase: PluginSignInPhase::None,
+        needs_address: false,
         installed,
     };
     let feed = PluginInstalled {
@@ -421,6 +422,7 @@ fn private_keys() -> PrivateKeys {
             own_id: "org.example.bridge".into(),
             key_id: PRIVATE_KEY_ID.into(),
             installed: true,
+            address: Some("api.example.org".into()),
         }],
     }
 }
@@ -555,6 +557,10 @@ fn without_sandboxed_plugins_nothing_is_said_of_them() {
         (
             "plugin_set_data_limit",
             json!({ "id": "com.example.feed", "bytes": 1 }),
+        ),
+        (
+            "plugin_set_address",
+            json!({ "id": "com.example.feed", "address": "https://api.example.org" }),
         ),
         ("plugin_delete_data", id.clone()),
         ("plugin_start_empty", id.clone()),
@@ -1360,6 +1366,10 @@ fn nothing_that_sends_names_the_plugin_values() {
             "private_keys",
             "PrivateKeys",
             "PrivateReviewInfo",
+            // The server the user entered for a private plugin.
+            "ServerAddress",
+            "PluginAddressRequest",
+            "plugin_set_address",
             "plugin_review",
             "private.toml",
             "sandbox::values",

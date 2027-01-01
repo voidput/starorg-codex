@@ -148,6 +148,8 @@ export function givenText(grant: string, size: Size): string | null {
       return `keep a database on this PC, up to the limit you set (it would like ${bytes()})`;
     case 'memory':
       return `use up to ${bytes()} of memory while it runs`;
+    case 'user_server':
+      return 'send to and read from the server whose address you enter';
     case 'values':
       return 'show values of its own in your cockpit windows';
     case 'content':
@@ -209,10 +211,26 @@ export function dataText(d: PluginData): string | null {
 }
 
 /** The user's name for the key of a private row, and the id inside its package. */
-export function privateOf(keys: PrivateKeys | null, slot: string): { label: string | null; own_id: string | null } {
+export function privateOf(keys: PrivateKeys | null, slot: string): { label: string | null; own_id: string | null; address: string | null } {
   const p = Array.isArray(keys?.plugins) ? keys.plugins.find((x) => x.slot === slot) : undefined;
   const k = p ? keys!.keys.find((x) => x.key_id === p.key_id) : undefined;
-  return { label: k?.label ?? null, own_id: p?.own_id ?? null };
+  return { label: k?.label ?? null, own_id: p?.own_id ?? null, address: p?.address ?? null };
+}
+
+/** Does it talk to a server whose address the user enters? */
+export const asksAddress = (i: PluginInstalled | null): boolean => !!i?.grants.includes('user_server');
+
+/** What the page says above Connect; null: nothing is missing. `running`: it is on and nothing stops it. */
+export function connectHint(p: { enabled: boolean; running: boolean; needs_address: boolean }): string | null {
+  if (p.needs_address) return 'Enter the address of your server first.';
+  if (p.running) return null;
+  return p.enabled ? 'It has to run first.' : 'Turn the plugin on first.';
+}
+
+/** What Save sends; null: there is nothing to save. The host says what is wrong with an address. */
+export function addressToSave(typed: string, kept: string | null): string | null {
+  const t = typed.trim();
+  return t && t !== kept ? t : null;
 }
 
 /** The rows a key signed that are installed now. */
@@ -255,6 +273,7 @@ const KINDS: Record<string, string> = {
   log: "the game's log",
   net: 'internet access',
   sign_in: 'a sign-in',
+  user_server: 'a server whose address you enter',
   secrets: 'keeping a sign-in',
   storage: 'saved values',
   data: 'a database',

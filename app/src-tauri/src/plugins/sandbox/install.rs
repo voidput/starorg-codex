@@ -25,6 +25,7 @@ use starorg_plugin_host::review::{Ask, Refusal};
 use starorg_plugin_host::sandbox::PackageState;
 use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
 use starorg_plugin_host::{Host, SetOutcome, bundle};
+use starorg_plugin_net::ServerAddress;
 
 use super::links::AlwaysLinks;
 use super::packages::Packages;
@@ -182,12 +183,21 @@ impl Side for AppSide {
             .map_or(Ok(()), |p| p.forget_other_switches(keep))
     }
 
+    fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), String> {
+        let Some(plugin) = self.plugin(id) else {
+            return Ok(());
+        };
+        let address = host.map(ServerAddress::from_host).transpose();
+        plugin.set_server(address.map_err(|e| e.to_string())?.as_ref())
+    }
+
     fn removed(&self, id: &PluginId) -> Result<(), String> {
         // Every step, whatever became of the one before; what failed is said at the end. The
         // sign-in first, and whatever the user keeps of its data: it is not saved data.
         let plugin = self.plugin(id);
         let signed_out = plugin.map_or(Ok(()), |p| p.sign_out());
         // Another plugin may be next in a private slot.
+        let server = plugin.map_or(Ok(()), |p| p.forget_server());
         let private = plugin.filter(|p| p.slot().is_private());
         let switches = private.map_or(Ok(()), |p| p.forget_switches());
         let switches = switches.map_err(|why| format!("The plugin's options are kept: {why}"));
@@ -203,7 +213,7 @@ impl Side for AppSide {
         };
         let links = self.always.forget(id.as_str());
         let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
-        let steps = [signed_out, switches, off, links];
+        let steps = [signed_out, server, switches, off, links];
         let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
         match failed.is_empty() {
             true => Ok(()),
@@ -491,6 +501,7 @@ impl PluginPackages for Store {
             sent_per_day,
             signed_in: plugin.is_signed_in(),
             sign_in_phase: plugin.sign_in_phase().into(),
+            needs_address: plugin.needs_address(),
             installed: self.installer.view(&id).as_ref().map(Into::into),
         })
     }
@@ -714,6 +725,20 @@ impl PluginPackages for Store {
         self.on(&req.id, |i, id| i.set_data_limit(id, req.bytes).map(drop))
     }
 
+    fn set_address(&self, req: PluginAddressRequest) -> CmdResult<()> {
+        let plugin = self.known(&req.id)?;
+        let address = match req.address.as_deref().map(ServerAddress::parse) {
+            None => None,
+            Some(Ok(address)) => Some(address),
+            Some(Err(why)) => return Err(AppError::new(ErrorCode::Invalid, why.to_string())),
+        };
+        if address.is_some() && plugin.server() == address {
+            return Ok(());
+        }
+        let host = address.as_ref().map(ServerAddress::expose_host);
+        self.on(&req.id, |i, id| i.set_server(id, host))
+    }
+
     fn delete_data(&self, id: &str) -> CmdResult<()> {
         self.on(id, Installer::delete_data)
     }
@@ -728,6 +753,10 @@ impl PluginPackages for Store {
 
     fn sign_in(&self, id: &str) -> CmdResult<()> {
         let plugin = self.known(id)?;
+        if plugin.needs_address() {
+            let text = "Enter the address of your server first, then press Connect.";
+            return Err(AppError::new(ErrorCode::Invalid, text));
+        }
         plugin.sign_in().map_err(|e| {
             let text = match e {
                 ClickError::NotRunning => {
@@ -780,6 +809,10 @@ impl PluginPackages for Store {
                 for p in &mut out.plugins {
                     p.installed = PluginId::parse(&p.slot)
                         .is_ok_and(|id| self.side.packages.is_installed(&id));
+                    let plugin = self.side.plugins.iter().find(|x| x.slot().id == p.slot);
+                    p.address = (plugin.filter(|_| p.installed))
+                        .and_then(|x| x.server())
+                        .map(|a| a.expose_host().into());
                 }
                 Ok(out)
             }

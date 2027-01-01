@@ -6,7 +6,8 @@
  * places taken), `keys` (a key, nothing installed), `empty` (no key; the file
  * picked brings its new maker's), `no-keyring`,
  * `keys-unreadable`, `keys-nobodys` (the same, with data nobody owns), `keys-not-opened`, `blocklist` (the block list is damaged), `list`
- * (`installed.toml` does not read), `data` (its database is damaged), `content` (it brings cockpit
+ * (`installed.toml` does not read), `data` (its database is damaged), `server` (the user entered the address of its server),
+ * `noaddress` (they have yet to; the file picked asks for one too), `content` (it brings cockpit
  * content, a live value and an option; the documents are what a script put in the page, see
  * `PluginSample`), `update` (the file picked
  * replaces what is there), `store` (a build that takes none), and any code of
@@ -55,6 +56,10 @@ export const STATE_TEXT: Record<string, string> = {
   installed_list_not_opened: 'the list of installed plugins cannot be opened',
 };
 
+/** As crates/starorg-plugin-host/src/review.rs says it. */
+export const USER_SERVER_TEXT =
+  'Your server: this plugin can send to and read from one server whose address you enter on its page. Whoever runs that server can read what the plugin sends. StarOrg Codex does not check what it sends. It limits how often and how much: 16 MiB a day. The plugin is not told the address.';
+
 function row(n: number, installed: T.PluginInstalled | null, state = 'ready'): T.PluginInfo {
   const code = installed ? state : 'not_installed';
   return {
@@ -78,7 +83,7 @@ function row(n: number, installed: T.PluginInstalled | null, state = 'ready'): T
     setup: null,
     note: null,
     options: installed ? [{ key: 'sharing', label: 'Sharing', help: 'Off: the plugin is told not to send anything.', on: false }] : [],
-    package: { state: code, text: STATE_TEXT[code] ?? '', sent_today: installed ? 48_200 : 0, sent_per_day: 16 * MIB, signed_in: !!installed, sign_in_phase: 'none', installed },
+    package: { state: code, text: STATE_TEXT[code] ?? '', sent_today: installed ? 48_200 : 0, sent_per_day: 16 * MIB, signed_in: !!installed, sign_in_phase: 'none', needs_address: false, installed },
   };
 }
 
@@ -136,6 +141,10 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
     case 'data':
       one = installed({ data: { used: 12 * MIB, limit: 50 * MIB, asked: 200 * MIB, state: 'damaged' } });
       break;
+    case 'server':
+    case 'noaddress':
+      one = installed({ grants: ['data:209715200', 'log:events', 'secrets:token', 'sign_in', 'storage:65536', 'user_server'] });
+      break;
     case 'no-keyring':
       state = 'needs_keyring';
       break;
@@ -167,11 +176,18 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
   if (scenario === 'content') rows[0]!.options!.push({ key: 'from_zero', label: 'Start at zero', help: 'Off: it goes on from the number it had.', on: false, own: true });
   const no_answer = scenario === 'noanswer';
   const sign_in_ends = scenario === 'refused' || scenario === 'failed' ? scenario : undefined;
+  if (scenario === 'noaddress') Object.assign(rows[0]!.package!, { signed_in: false, needs_address: true });
   if (scenario === 'signedout' || no_answer || sign_in_ends) rows[0]!.package!.signed_in = false;
   if (scenario === 'store') for (const r of rows) r.state = { state: 'unavailable', why: 'store_build', provider: null };
-  for (const k of [keys, back]) if (k?.state === 'ok') rows.forEach((r, n) => r.package!.installed && k.plugins.push({ slot: r.id, own_id: n ? 'com.example.logcounter' : 'org.example.bridge', key_id: KEY, installed: true }));
+  for (const k of [keys, back]) if (k?.state === 'ok') rows.forEach((r, n) => r.package!.installed && k.plugins.push({ slot: r.id, own_id: n ? 'com.example.logcounter' : 'org.example.bridge', key_id: KEY, installed: true, address: scenario === 'server' && !n ? 'codex.example.org' : null }));
   const base = (scenario === 'empty' ? newMaker : undefined) ?? review ?? samples.review;
   const file: T.PluginReview = scenario === 'update' ? { ...base, id: rows[0]!.id, name: rows[0]!.name, version: '1.1.0', previous: '1.0.0', levels: [], dropped: ['data'], lines: base.lines.map((l, i) => ({ ...l, more: i === 0 })) } : { ...base, id: rows[one ? 1 : 0]!.id, name: rows[one ? 1 : 0]!.name };
+  if (scenario === 'noaddress')
+    file.lines = [
+      ...file.lines.filter((l) => l.kind !== 'net' && l.kind !== 'sign_in'),
+      { kind: 'user_server', text: USER_SERVER_TEXT, more: true },
+      { kind: 'sign_in', text: 'Sign-in: this plugin can open your browser at the server whose address you enter when you press Connect, and keep the sign-in it gets on this PC.', more: true },
+    ];
   const sample = pluginSample();
   if (sample) {
     const update = scenario === 'update';

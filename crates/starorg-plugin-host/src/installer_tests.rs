@@ -54,6 +54,8 @@ struct DeskState {
     /// `hold`, `resume`, `consent`, `removed` as they came.
     calls: Vec<String>,
     does_not_stop: bool,
+    /// The address the user entered; a change is a call too.
+    server: Option<String>,
     /// The consent cannot be ended on disk.
     consent_stays: bool,
     /// Changes the world while a plugin is told to stop.
@@ -84,6 +86,21 @@ impl Desk {
 
 impl Side for Desk {
     fn keep_switches(&self, _: &PluginId, _: &[String]) -> Result<(), String> {
+        Ok(())
+    }
+    fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), String> {
+        let new = host.map(str::to_string);
+        if lock(&self.0).server != new {
+            self.call(
+                if host.is_some() {
+                    "server"
+                } else {
+                    "no server"
+                },
+                id,
+            );
+            lock(&self.0).server = new;
+        }
         Ok(())
     }
     fn now(&self) -> u64 {
@@ -930,6 +947,11 @@ fn louder_line_names_what_leaves() {
         louder(&["log:redacted", "net:b.example.org", "net:a.example.org/x/"]).unwrap(),
         "This plugin can read the game's log with your handle, other players' names and in-game \
          ids and can send to a.example.org and b.example.org. What it reads can leave this PC."
+    );
+    assert!(
+        louder(&["log:events", "user_server", "net:z.example.org"])
+            .unwrap()
+            .contains("can send to z.example.org and the server whose address you enter.")
     );
     let raw = louder(&["log:raw", "net:a.example.org"]).unwrap();
     assert!(raw.contains(
@@ -2401,6 +2423,69 @@ fn a_named_sign_in_is_said_with_its_host() {
     assert_eq!(line(&same), (said("api.example.org"), false));
     let moved = bundle("1.1.0", "id.example.org");
     assert_eq!(line(&moved), (said("id.example.org"), true));
+}
+
+/// A plugin whose server the user enters says so before the install, and again when an update
+/// brings it. The address is changed with the plugin stopped, and goes when a version no longer
+/// asks for one.
+#[test]
+fn a_server_the_user_enters_is_said_and_kept_only_while_asked_for() {
+    const USERS: &str = "log = \"events\"\nsign_in = true\nsecrets = [\"token\"]\n\
+        user_server = true\n[sign_in]\nlogin = \"/in\"\ntoken = \"/token\"\n\
+        token_body = \"json\"";
+    const NAMED: &str = "net = [\"api.example.org\"]\nsign_in = true\nsecrets = [\"token\"]\n\
+        [sign_in]\nhost = \"api.example.org\"\nlogin = \"/in\"\ntoken = \"/token\"\n\
+        token_body = \"json\"";
+    let o = own();
+    o.add(&o.key);
+    let bundle = |version: &str, caps: &str| o.bundle_of(&o.key, SHARE, version, caps, "MIT");
+    let review = |bundle: &[u8]| o.s.app.review_bundle(bundle).unwrap().review;
+    let line = |r: &Review, kind: &str| {
+        let line = r.lines.iter().find(|l| l.kind == kind).unwrap();
+        (line.text.clone(), line.more)
+    };
+    let slot = o.install(&bundle("1.0.0", NAMED));
+    assert_eq!(
+        o.s.app.set_server(&slot, Some("me.example.org")),
+        Err(Refusal::NotAsked)
+    );
+
+    let r = review(&bundle("1.1.0", USERS));
+    let (text, more) = line(&r, "user_server");
+    assert!(more && text.contains("Whoever runs that server can read what the plugin sends."));
+    let (text, more) = line(&r, "sign_in");
+    assert!(more && text.contains("at the server whose address you enter"));
+    assert!(!format!("{r:?}").contains("user-server.invalid"));
+    let most = r.levels.last().unwrap().louder.clone().unwrap();
+    assert!(most.contains("can send to the server whose address you enter."));
+
+    o.s.answers(&[true, true]);
+    let t = o.s.app.review_bundle(&bundle("1.1.0", USERS)).unwrap();
+    let pick = Some(Pick::Level(LogGrant::Events));
+    o.s.app.install(t.number, pick).unwrap();
+    o.s.calls();
+    o.s.app.set_server(&slot, Some("me.example.org")).unwrap();
+    let calls = ["hold", "server", "resume"].map(|c| format!("{c} {slot}"));
+    assert_eq!(o.s.calls(), calls);
+    o.s.set(|s| s.does_not_stop = true);
+    let busy = o.s.app.set_server(&slot, None);
+    assert_eq!(busy, Err(Refusal::StillStopping));
+    o.s.set(|s| s.does_not_stop = false);
+    assert!(!o.s.calls().iter().any(|c| c.contains("server")));
+
+    // The next version has it too: nothing is asked again, and the address stays.
+    let next = bundle("1.2.0", USERS);
+    let r = review(&next);
+    assert!(!line(&r, "user_server").1 && !line(&r, "sign_in").1);
+    o.install(&next);
+    assert_eq!(lock(&o.s.desk.0).server.as_deref(), Some("me.example.org"));
+    // One that names its host: the address goes before the new files are there.
+    let named = bundle("1.3.0", NAMED);
+    assert!(review(&named).dropped.contains(&"user_server"));
+    o.install(&named);
+    assert_eq!(lock(&o.s.desk.0).server, None);
+    let none = o.s.app.set_server(&id(OTHER), None);
+    assert!(none.is_err());
 }
 
 /// Every link and button is a line of its own, and one that is new or changed asks again.

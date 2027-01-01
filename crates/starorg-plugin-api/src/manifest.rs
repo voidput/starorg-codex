@@ -46,6 +46,10 @@ pub const MAX_PLUGIN_MEMORY: u64 = 64 << 20;
 pub const MAX_NET: usize = 48;
 /// Longest path prefix of a `net` entry, in bytes, both slashes included.
 pub const MAX_NET_PREFIX: usize = 128;
+/// The host a plugin with `user_server` writes for the server whose address the user entered. The
+/// app puts that address in its place and never tells the plugin. `.invalid` is kept for names
+/// that exist nowhere (RFC 2606), so a request that slipped through would reach nobody.
+pub const USER_SERVER_HOST: &str = "user-server.invalid";
 /// Longest `description`, in characters.
 pub const MAX_DESCRIPTION_CHARS: usize = 120;
 /// Longest settings field key, in characters.
@@ -103,6 +107,8 @@ pub enum Rule {
     Memory,
     /// A `[sign_in]` table without the capability, to a host or path that `net` does not hold, or with a value outside its grammar.
     SignIn,
+    /// `user_server` without `sign_in`, or beside a `host` in `[sign_in]`.
+    UserServer,
     /// A `[links.<name>]` table without the capability, too many, or one that breaks a rule.
     Links,
     /// The same for an `[opens.<name>]` table.
@@ -110,7 +116,7 @@ pub enum Rule {
 }
 
 impl Rule {
-    pub const ALL: [Rule; 35] = [
+    pub const ALL: [Rule; 36] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -144,6 +150,7 @@ impl Rule {
         Rule::Content,
         Rule::Memory,
         Rule::SignIn,
+        Rule::UserServer,
         Rule::Links,
         Rule::Opens,
     ];
@@ -482,7 +489,8 @@ impl TokenBody {
 /// `[sign_in]`: where a plugin signs in (plugin-sandbox spec 22.15.8).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
-    /// One of the hosts in `capabilities.net`.
+    /// One of the hosts in `capabilities.net`, or [`USER_SERVER_HOST`] with
+    /// `capabilities.user_server`.
     pub host: String,
     /// Opened in the browser. Under a `net` entry of the host, as is `token`.
     pub login: String,
@@ -519,6 +527,9 @@ pub struct Capabilities {
     /// May open the browser sign-in with its loopback callback, on a click, at the
     /// named host of the manifest's `[sign_in]` table.
     pub sign_in: bool,
+    /// Talks to one server whose address the user enters on the plugin's page, and signs in
+    /// there. It calls that server [`USER_SERVER_HOST`]. Private plugins only.
+    pub user_server: bool,
     /// Secrets the host keeps for it. First-party only; empty: none.
     pub secrets: Vec<SecretGrant>,
     /// How much of `Game.log` it gets. First-party only; `None`: nothing.
@@ -555,6 +566,7 @@ impl Default for Capabilities {
             trusted: Vec::new(),
             screen: false,
             sign_in: false,
+            user_server: false,
             secrets: Vec::new(),
             log: None,
             data: None,
@@ -1054,6 +1066,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "trusted",
             "screen",
             "sign_in",
+            "user_server",
             "secrets",
             "log",
             "data",
@@ -1166,6 +1179,14 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
 
     let screen = opt_bool(t, AT, "screen")?.unwrap_or(false);
     let sign_in = opt_bool(t, AT, "sign_in")?.unwrap_or(false);
+    let user_server = opt_bool(t, AT, "user_server")?.unwrap_or(false);
+    if user_server && !sign_in {
+        return Err(err(
+            "capabilities.user_server",
+            Rule::UserServer,
+            "needs sign_in = true",
+        ));
+    }
     let secrets = closed_list(t, "secrets", Rule::Secrets, SecretGrant::parse, "token")?;
     let log = match t.get("log") {
         None => None,
@@ -1217,6 +1238,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         trusted,
         screen,
         sign_in,
+        user_server,
         secrets,
         log,
         data,
@@ -1384,7 +1406,8 @@ fn is_plain_path(path: &str) -> bool {
         && !path.split('/').any(|part| matches!(part, "." | ".."))
 }
 
-/// The `[sign_in]` table: a sign-in at a host the package names itself.
+/// The `[sign_in]` table: a sign-in at a host the package names itself, or at the server the user
+/// enters (`user_server`), which it cannot name.
 fn parse_sign_in(t: Option<&Table>, caps: &Capabilities) -> Result<Option<SignIn>, ManifestError> {
     const AT: &str = "sign_in";
     let Some(t) = t else { return Ok(None) };
@@ -1393,8 +1416,19 @@ fn parse_sign_in(t: Option<&Table>, caps: &Capabilities) -> Result<Option<SignIn
     if !caps.sign_in {
         return Err(err(AT, Rule::SignIn, "needs capabilities.sign_in = true"));
     }
-    let host = required_str(t, AT, "host")?;
-    if !caps.net.iter().any(|entry| split_net(entry).0 == host) {
+    let host = if caps.user_server {
+        if t.contains_key("host") {
+            return Err(err(
+                path(AT, "host"),
+                Rule::UserServer,
+                "leave it out: with capabilities.user_server the user enters the address",
+            ));
+        }
+        USER_SERVER_HOST
+    } else {
+        required_str(t, AT, "host")?
+    };
+    if !caps.user_server && !caps.net.iter().any(|entry| split_net(entry).0 == host) {
         return bad("host", "is none of the hosts in capabilities.net");
     }
     for key in ["login", "token"] {
@@ -1405,7 +1439,7 @@ fn parse_sign_in(t: Option<&Table>, caps: &Capabilities) -> Result<Option<SignIn
                 "give a path: '/' first, visible ASCII, no '%', '?', '#', ';', '\\', '\"', '//' or '..'",
             );
         }
-        if !net_holds(&caps.net, host, at) {
+        if !caps.user_server && !net_holds(&caps.net, host, at) {
             return bad(
                 key,
                 "is not under the path capabilities.net has for the host",
@@ -1454,7 +1488,8 @@ pub fn net_within(asked: &str, allowed: &str) -> bool {
 
 /// A host name for `net`: DNS labels of `a-z`, `0-9` and `-`, no IP literal, no wildcard, no
 /// port, scheme or path. Names that always mean this computer (`localhost`, `*.localhost`)
-/// are refused here too; the address-class check after resolution is P5's.
+/// are refused here too; the address-class check after resolution is P5's. So is
+/// [`USER_SERVER_HOST`]: it is no host, and only `user_server` gives it a meaning.
 fn check_host(host: &str) -> Result<(), String> {
     if host.contains('*') {
         return Err(format!(
@@ -1495,6 +1530,11 @@ fn check_host(host: &str) -> Result<(), String> {
     if host == "localhost" || host.ends_with(".localhost") {
         return Err(format!(
             "{host:?} always means this computer and is refused"
+        ));
+    }
+    if host == USER_SERVER_HOST {
+        return Err(format!(
+            "{host:?} stands for the server the user enters; ask for it with user_server = true"
         ));
     }
     Ok(())

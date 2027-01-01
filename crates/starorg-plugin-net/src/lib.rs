@@ -11,6 +11,8 @@
 //! - [`signin`]: the loopback callback listener, the `state` and the browser URL built from a
 //!   challenge it validates ([`CallbackListener`], [`SignInStart`]). It does not open the
 //!   browser (the app does);
+//! - [`server`]: the address of a server the user enters for a private plugin
+//!   ([`ServerAddress`]);
 //! - [`secret`]: a value that never shows in `Debug` or logs.
 //!
 //! Secrets and player data are never in `Debug`, logs or error text. Only the desktop app may
@@ -21,6 +23,7 @@
 pub mod http;
 pub mod named;
 pub mod secret;
+pub mod server;
 pub mod signin;
 pub mod target;
 
@@ -30,6 +33,7 @@ pub use named::{
     is_shared_host,
 };
 pub use secret::Secret;
+pub use server::{AddressError, ServerAddress};
 pub use signin::{CallbackListener, PendingExchange, SignInError, SignInStart, SignInTarget};
 pub use target::{
     AddrClass, CheckError, Checked, Refusal, Resolve, SystemResolver, Target, check_target,

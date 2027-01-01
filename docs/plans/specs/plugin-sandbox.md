@@ -2,7 +2,7 @@
 title: "Plugin sandbox (2.3): WebAssembly plugins"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Plugin sandbox (2.3): WebAssembly plugins
@@ -22,7 +22,8 @@ signals, and install from a file; the older rules it replaces are listed in 22.1
 2026-12-30** (22.15): private plugins, signed with a key the user added, and two additions to api
 `"1"`; 22.15.12: overlay templates, and content, live values and options for private plugins;
 22.16: links into a plugin and buttons on its page. **Amended on 2026-12-31** (22.15): anybody
-installs a plugin from a file, without Developer tools, in every build but the Store's.
+installs a plugin from a file, without Developer tools, in every build but the Store's. **Amended on
+2027-01-01** (22.15.13): the user enters the address of a private plugin's server.
 
 ## 1. Objective and scope
 
@@ -274,6 +275,7 @@ Manifest keys a sandboxed plugin has beside those of section 22, a minor of api 
 signal_sources = ["game"]      # the default: never a replay, never the mock
 sign_in        = true          # browser and loopback callback, by a click (22.15.8)
 secrets        = ["token"]     # kept by the host, per plugin and host
+user_server    = true          # private plugins alone: the user enters the host (22.15.13)
 ```
 
 Rules
@@ -355,7 +357,7 @@ The conflicts the amendment of 2026-12-29 settles are in 22.1.
 
 | Conflict | Settled as |
 |---|---|
-| R16 refuses loopback and private targets for sandboxed plugins | Holds as written for every host a manifest names, with no confirm that opens them (22.4.2). `net-user-address` stays built-in only |
+| R16 refuses loopback and private targets for sandboxed plugins | Holds as written for every host a manifest names, with no confirm that opens them (22.4.2), and for the one the user enters for a private plugin (22.15.13). `net-user-address` stays built-in only |
 | The reserved id | The slot (section 5) |
 | `signal_sources`: [the host spec](v2-plugin-host.md) gives `replay` and `mock` to any plugin; rule 1 of section 5 makes it one of the first-party keys | The stricter reading (S8): a list naming more than the game is refused for every plugin that is not a first-party built-in (loaded, or built in with `party = "third"`), `SealError::FirstPartyOnly`; in a package it is refused whatever the stub says (`CeilingError::NeverInAPackage`). `["game"]` written out still passes. The host spec carries a note at both places |
 
@@ -2594,7 +2596,8 @@ holds: the signature then says only that file and key belong together, not who m
 | `log` | up to `redacted` |
 | `net` | up to 2 entries; a host where anybody can have a place needs a path of its own |
 | `storage`, `data` | up to 1 MiB; up to 10 GiB, with 50 MiB until the user raises it |
-| `sign_in`, `secrets` | yes, at one of its own hosts (22.15.8), or it is not installed; `token` only |
+| `user_server` | yes, with `sign_in`; counts as one of the 2 entries of `net` (22.15.13) |
+| `sign_in`, `secrets` | yes, at one of its own hosts (22.15.8) or at the server the user enters, or it is not installed; `token` only |
 | `links`, `opens` | yes (22.16); an address on a shared host needs a path |
 | memory, module | 16 MiB, 1 MiB |
 | bytes sent a day | 16 MiB (proposal: no use is measured) |
@@ -2663,7 +2666,7 @@ commands refuse, and neither `private.toml` nor the keyring is read.
 
 | Threat | What stands against it |
 |---|---|
-| Somebody is talked into installing a stranger's plugin | The private maximum: the redacted log, never the raw one, to two named hosts, with a day's cap. The box **New maker** and a system dialog that say what it can do and that nobody checked it; the louder second dialog with log and net. **Accepted (12-31):** one press and a yes are enough, where before it took Developer tools and a pasted key |
+| Somebody is talked into installing a stranger's plugin | The private maximum: the redacted log, never the raw one, to two hosts, with a day's cap. The box **New maker** and a system dialog that say what it can do and that nobody checked it; the louder second dialog with log and net. **Accepted (12-31):** one press and a yes are enough, where before it took Developer tools and a pasted key |
 | A file carries a key to pass as a known maker's | A known key's file is read with the known key; another key for a pinned id, and a twin of a known key id, are refused. The name shown for a new maker is the plugin's own id, which anybody can choose: the fingerprint is what counts |
 | A private key is stolen | Nothing installs or updates by itself. The user removes the key, which uninstalls, and signs again with a new one |
 | A package made to do harm | The same reader, limits and engine as every package; no signature by a known key, no look at the manifest |
@@ -2677,7 +2680,9 @@ commands refuse, and neither `private.toml` nor the keyring is read.
 
 #### 22.15.8 Sign-in at a named host, and what is kept
 
-A plugin signs in at a host it names. The table is in the manifest
+A plugin signs in at a host it names, or **(2027-01-01)** at the one the user enters: then the table has
+no `host`, and what this section says of the host holds for that address (22.15.13). The table is in the
+manifest
 (`Rule::SignIn`):
 
 ```toml
@@ -2720,7 +2725,8 @@ state, the port or the address.
 (`plugin-secret-<32 hex digits>`). There is no file in its place. `plugins/secrets/<slot>.json`
 lists those hashes, so that every entry can be found again and deleted; it says nothing of a host.
 `start.secrets.token` is there only with `secrets`, for the host the table names and `net` still
-covers. A new version that signs in elsewhere gets nothing, and the old entry is deleted.
+covers, or for the address the user entered. A new version that signs in elsewhere gets nothing, and the
+old entry is deleted; so does another address.
 
 **Disconnect** (`plugin_sign_out`) is the app's. It works with the plugin off, blocked or failed,
 ends a sign-in that is under way, and starts a running plugin afresh (`stop sign_in_change`).
@@ -2871,6 +2877,90 @@ overlays, and widgets that show the plugin's own data.
 | An item takes the id of a built-in, a pack, another plugin or the player's | Ids are the host's; a taken one is left out there and refused again in the designer; the player's own wins |
 | An option's label talks the user into something, or looks like the app's words | The signs of a link's label only (22.16.1), in quotes and in a direction of its own in the review. Under "The plugin's own switches. The words are its maker's."; it gives the plugin no grant |
 | The own id leaks through a shared design | A shared design has the hash only. **Not covered:** who guesses the id can check the guess |
+
+#### 22.15.13 The user enters the address of the server (amendment of 2027-01-01)
+
+Until 2.3 a private plugin signs in only at the host its signed manifest names, so one file works with
+one server. Since 2.4 a manifest can leave the host to the user:
+
+```toml
+[plugin]
+min_app = "2.4.0"
+
+[capabilities]
+user_server = true             # the user enters one server on the plugin's page
+sign_in     = true             # has to be there
+secrets     = ["token"]
+
+[sign_in]                      # no `host`
+login      = "/auth/login"
+token      = "/auth/token"
+callback   = "/api/demo/callback"
+token_body = "form"
+```
+
+**The manifest** (`Rule::UserServer`, grant `user_server`). Refused: `user_server` without
+`sign_in = true`; a `host` beside it; a missing `host` without it; the name `user-server.invalid` in
+`net` or `opens`. The ceiling of the official list refuses `user_server` always. For a private plugin it
+counts as one of the two hosts. The interface stays api `"1"`, and a manifest without the key
+behaves as before.
+
+**What the plugin does.** It sends `net_request` to the fixed host `user-server.invalid`, and the app
+puts the address in. Login, exchange and these requests go to that one address. Hosts in `net` work
+beside it, with their own paths; the user's server has no path of its own, so every path on it is
+allowed.
+
+**What the user enters** (`ServerAddress::parse`): a link or a host name. The app keeps the host name in
+small letters and drops the path, the query and the fragment. What would change where data goes is
+refused and not dropped: `http`, a port other than 443, a user name or password. Refused too: IP
+addresses, names of one label, `localhost` and endings that are for local networks or for no server, and
+names not in ASCII (they can be entered in their `xn--` form). What is left is a host `net` could
+name, apart from one thing: a host where anybody can have a place is allowed here without a path, since
+the user picks it and not the maker. Every request checks the address the name leads to, as for a
+named host (section 9).
+
+**The command** is `plugin_set_address {id, address}`, from the main window only; `null` takes the
+address away. Without an address the plugin runs, a request to `user-server.invalid` fails as `refused`,
+Connect is off and refused, and the page says that the address is missing.
+
+**A change**, in this order, with the plugin stopped: the old address is deleted; a sign-in under way ends;
+the kept sign-in is deleted; the new address is written; the plugin starts again. A running plugin
+has the address it was started with, and a sign-in is kept for its host (22.15.8), so the old one
+cannot go to the new address, also when a step fails or the keyring deletes nothing. The same
+address once more changes nothing. An uninstall deletes the address, also when the saved data stays, and
+so does an update that does not ask for `user_server`.
+
+**Who knows the address.** It is in `plugins/servers/<slot>.txt` and in the answer to
+`private_keys`, which only the main window gets. `plugins_list`, which every window gets, has
+`needs_address` and no address. It is in no log, audit entry, `Debug` text, report or settings backup.
+The file is as open to other programs of the user as `installed.toml`.
+
+**The plugin is not told.** Nothing in `start`, an event, an error, a status or an option has it. A request
+to a host by name needs that name in `net`: a right guess reads as `refused`, like a wrong one. Where the
+address leads into a local network the plugin hears `network` and not `address_refused`. Bytes of
+the day are counted with the length of `user-server.invalid`. A redirect is `redirect`, without its target.
+
+**The review** has a line of its own, "Your server", which says that whoever runs the server can read what the
+plugin sends. It is news in an update that did not have it, and with the log it counts as a way out of
+the PC: the second question is asked.
+
+| Threat | What stands against it |
+|---|---|
+| The sign-in of one server goes to another | The order above; the entry is bound to its host; the address is fixed for the life of an instance |
+| The user is talked into entering a bad server | The page and the review say who can read what is sent. The sign-in there is a new one, made in the browser at that address. **Not covered:** the user trusts the wrong one |
+| The address is used to reach the PC or the home network | No IP address and no local name; every answer of the name service must be public, at every request |
+| The plugin finds out which server it talks to | See above. **Not covered:** the server's answers, and the token, are the server's own text and can name it |
+| A package names `user-server.invalid` to get past its `net` | The name is no host in any manifest, and without the grant it is refused |
+
+| Test | Shows |
+|---|---|
+| `a_server_the_user_enters`, `the_stand_in_is_no_host`, `a_users_server_counts_as_a_host_and_is_for_private_plugins_alone` | the manifest and the two ceilings |
+| `an_entered_address_is_a_net_host`, and the tests of `starorg-plugin-net/src/server.rs` | what can be entered |
+| `a_server_the_user_enters_is_said_and_kept_only_while_asked_for` | the review, the order, updates |
+| `a_request_to_the_stand_in_goes_to_the_users_server`, `a_kept_address_is_checked_again` | where requests go, and what the plugin hears |
+| `a_sign_in_at_the_users_server_is_for_that_address_alone` | sign-in, exchange, the kept entry, a keyring that deletes nothing |
+| `the_user_enters_the_address_of_the_server`, `the_address_goes_with_the_plugin_that_asked_for_it`, `the_address_is_in_no_output` | through the app's commands |
+| `pluginpackages.test.ts` | the page and the mock (`private=server`, `private=noaddress`) |
 
 ### 22.16 Links into a plugin, and buttons on its page (2026-12-30)
 

@@ -4,7 +4,7 @@
 //! hostile-package table, at the manifest level). All ids are made up.
 
 use starorg_plugin_api::manifest::{
-    LinkParamKind, MAX_LINK_LABEL, MAX_LINKS, OpenTarget, ValueKind,
+    LinkParamKind, MAX_LINK_LABEL, MAX_LINKS, OpenTarget, USER_SERVER_HOST, ValueKind, net_entry,
 };
 use starorg_plugin_api::{
     CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, TokenBody, Trusted,
@@ -40,9 +40,9 @@ const STUB: &str = "signals = [\"ship.*\", \"identity.shard\"]\n\
 
 #[test]
 fn the_counts_move_with_the_new_keys() {
-    // `secrets`, `log`, `data`, `values`, `content`, `memory`, `[sign_in]`, `links` and `opens`
-    // each have a rule of their own; `sign_in` is true or false and breaks only `Type`.
-    assert_eq!(Rule::ALL.len(), 35);
+    // `secrets`, `log`, `data`, `values`, `content`, `memory`, `[sign_in]`, `user_server`,
+    // `links` and `opens` each have a rule of their own; `sign_in` is true or false and breaks only `Type`.
+    assert_eq!(Rule::ALL.len(), 36);
     // No new trusted name: the sandbox keys are their own keys, not `trusted` entries.
     assert_eq!(Trusted::ALL.len(), 13);
     assert_eq!(SecretGrant::ALL.len(), 1);
@@ -62,8 +62,8 @@ fn absent_and_false_mean_none() {
     let none = parse("");
     let c = &none.capabilities;
     assert!(c.secrets.is_empty());
-    assert!(!c.sign_in);
-    let off = parse("sign_in = false\n");
+    assert!(!c.sign_in && !c.user_server);
+    let off = parse("sign_in = false\nuser_server = false\n");
     assert_eq!(off.capabilities, none.capabilities);
 }
 
@@ -1152,4 +1152,92 @@ fn sign_in_table() {
     }
     assert_eq!(names_its_sign_in(&m), Ok(()));
     assert_eq!(names_its_sign_in(&parse("")), Ok(()));
+}
+
+/// A sign-in at the server the user enters, with `more` under `[capabilities]`.
+fn at_the_users(more: &str) -> String {
+    format!(
+        "sign_in = true\nuser_server = true\n{more}\n[sign_in]\nlogin = \"/auth/login\"\n\
+         token = \"/auth/token\"\ntoken_body = \"json\""
+    )
+}
+
+/// `user_server` (spec 22.15.13): the package cannot name the server, and says so.
+#[test]
+fn a_server_the_user_enters() {
+    let m = parse(&at_the_users("secrets = [\"token\"]"));
+    assert!(m.capabilities.user_server && m.capabilities.net.is_empty());
+    assert_eq!(m.sign_in.as_ref().unwrap().host, USER_SERVER_HOST);
+    assert_eq!((private(&m), names_its_sign_in(&m)), (Ok(()), Ok(())));
+
+    let rule = |key: &str, rule| (key.to_string(), rule);
+    let capability = rule("capabilities.user_server", Rule::UserServer);
+    assert_eq!(refused("user_server = true"), capability);
+    assert_eq!(refused("user_server = true\nsign_in = false"), capability);
+    assert_eq!(
+        refused("user_server = \"api.example.org\"\nsign_in = true"),
+        rule("capabilities.user_server", Rule::Type)
+    );
+    // No host beside it, not even its own stand-in, and still one without it.
+    for host in ["api.example.org", USER_SERVER_HOST] {
+        let caps = at_the_users("net = [\"api.example.org\"]")
+            .replace("[sign_in]", &format!("[sign_in]\nhost = \"{host}\""));
+        assert_eq!(refused(&caps), rule("sign_in.host", Rule::UserServer));
+    }
+    let without =
+        |on: &str| at_the_users("net = [\"api.example.org\"]").replace("user_server = true", on);
+    for on in ["", "user_server = false"] {
+        assert_eq!(refused(&without(on)), rule("sign_in.host", Rule::Missing));
+    }
+    // The paths are held to the same grammar.
+    for bad in ["auth", "/a/../b", "/a?b", "//a", "https://api.example.org/"] {
+        let caps = at_the_users("").replace("/auth/login", bad);
+        assert_eq!(refused(&caps), rule("sign_in.login", Rule::SignIn), "{bad}");
+    }
+    // Without a table there is no place to sign in at.
+    let bare = parse("sign_in = true\nuser_server = true");
+    assert_eq!(names_its_sign_in(&bare), Err(CeilingError::NoSignInHost));
+}
+
+/// Nobody names the stand-in as a host, with the capability or without.
+#[test]
+fn the_stand_in_is_no_host() {
+    for entry in [
+        USER_SERVER_HOST.to_string(),
+        format!("{USER_SERVER_HOST}/a/"),
+    ] {
+        assert_eq!(net_entry(&entry), None);
+        let net = format!("net = [\"{entry}\"]");
+        for caps in [net.clone(), at_the_users(&net)] {
+            assert_eq!(
+                refused(&caps),
+                ("capabilities.net".to_string(), Rule::Net),
+                "{caps}"
+            );
+        }
+    }
+    let button = format!(
+        "opens = true\n[opens.a]\nlabel = \"Made up\"\nurl = \"https://{USER_SERVER_HOST}/a\""
+    );
+    assert_eq!(refused(&button).1, Rule::Opens);
+}
+
+/// One of the two hosts a private plugin may have, and never for a plugin of the official list.
+#[test]
+fn a_users_server_counts_as_a_host_and_is_for_private_plugins_alone() {
+    let one = parse(&at_the_users("net = [\"api.example.org\"]"));
+    assert_eq!(private(&one), Ok(()));
+    let two = "net = [\"api.example.org\", \"id.example.org\"]";
+    assert_eq!(
+        private(&parse(&at_the_users(two))),
+        Err(CeilingError::AboveCeiling("capabilities.net"))
+    );
+    assert_eq!(private(&parse(two)), Ok(()));
+    let asks = parse(&at_the_users(""));
+    for stub in [&parse(STUB), &asks] {
+        assert_eq!(
+            within_ceiling(&asks, stub),
+            Err(CeilingError::AboveCeiling("capabilities.user_server"))
+        );
+    }
 }

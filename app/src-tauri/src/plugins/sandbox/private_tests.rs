@@ -1024,6 +1024,196 @@ fn uninstall_and_key_removal_delete_secrets() {
     o.a.rt.shutdown();
 }
 
+/// A package that signs in at the server the user enters.
+const USERS: &str = "storage = \"64KiB\"\nsign_in = true\nuser_server = true\n\
+                     secrets = [\"token\"]\n[sign_in]\nlogin = \"/auth/login\"\n\
+                     token = \"/auth/token\"\ntoken_body = \"form\"";
+const MINE: &str = "mine.users.example.org";
+
+impl Own {
+    fn address(&self, address: Option<&str>) -> crate::contract::types::CmdResult<PluginList> {
+        self.a.plugin_set_address(PluginAddressRequest {
+            id: PRIVATE_SLOTS[0].into(),
+            address: address.map(Into::into),
+        })
+    }
+
+    fn address_file(&self) -> PathBuf {
+        let name = format!("plugins/servers/{}.txt", PRIVATE_SLOTS[0]);
+        self.dir.path().join(name)
+    }
+
+    /// A sign-in at [`MINE`] that was kept before.
+    fn signed_in_at_mine(&self) {
+        let data = Some(self.dir.path().to_path_buf());
+        Vault::new(PRIVATE_SLOTS[0], data, self.keyring.clone()).put(MINE, TOKEN);
+        assert!(self.package(0).signed_in);
+    }
+}
+
+/// Spec 22.15.13, from the install to another address: nothing signs in before there is one, and
+/// a change starts the plugin afresh without the old sign-in.
+#[test]
+fn the_user_enters_the_address_of_the_server() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let open = r#"{"t":"sign_in_open","challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}"#;
+    let wasm = guest("", WAITING, &format!("[{open}]"), "(call $answer)");
+    o.install(&o.with_code(OWN_ID, "1.0.0", USERS, &wasm));
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    assert!(o.package(0).needs_address);
+    let e = o.a.plugin_sign_in(Own::id(0)).unwrap_err();
+    assert!(
+        e.message.contains("address of your server"),
+        "{}",
+        e.message
+    );
+
+    for bad in [
+        "",
+        "http://mine.users.example.org",
+        "https://mine.users.example.org:8443/",
+        "https://me:pw@mine.users.example.org/",
+        "https://192.0.2.7/",
+        "localhost",
+        "mine",
+        "user-server.invalid",
+    ] {
+        let e = o.address(Some(bad)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid, "{bad}");
+        assert!(
+            !e.message.contains("mine") && !e.message.contains("pw"),
+            "{bad}"
+        );
+        assert!(o.package(0).needs_address && !o.address_file().exists());
+    }
+    o.address(Some(" https://Mine.users.example.org/welcome?code=1#a "))
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(o.address_file()).unwrap(), MINE);
+    assert!(!o.package(0).needs_address);
+    // It was started afresh: this press reaches an instance that has the address.
+    o.says(0, Some("Waiting"));
+    o.a.plugin_sign_in(Own::id(0)).unwrap();
+    until("the browser opens", || o.opened.lock().unwrap().len() == 1);
+    let url = o.opened.lock().unwrap()[0].clone();
+    assert!(url.starts_with(&format!("https://{MINE}/auth/login?port=")));
+
+    // Another address: the sign-in that was for the first is gone.
+    o.signed_in_at_mine();
+    o.address(Some(MINE)).unwrap();
+    assert!(o.package(0).signed_in, "the same address changes nothing");
+    o.address(Some("other.users.example.org")).unwrap();
+    assert!(!o.package(0).signed_in);
+    assert_eq!(o.keyring.secrets(), 0);
+    o.says(0, Some("Waiting"));
+    assert_eq!(o.row(0).unwrap().state, PluginStateInfo::Running);
+    o.address(None).unwrap();
+    assert!(o.package(0).needs_address && !o.address_file().exists());
+    o.says(0, Some("Waiting"));
+    o.a.rt.shutdown();
+}
+
+/// The address goes with the plugin, whatever else the user keeps, and with a version that does
+/// not ask for it any more. Nobody else can be given one.
+#[test]
+fn the_address_goes_with_the_plugin_that_asked_for_it() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    for saved in [PluginSavedAnswer::Keep, PluginSavedAnswer::Delete] {
+        o.install(&o.bundle(OWN_ID, "1.0.0", USERS, WAITING));
+        assert!(
+            o.package(0).needs_address,
+            "nothing is left of the last one"
+        );
+        o.address(Some(MINE)).unwrap();
+        let id = PRIVATE_SLOTS[0].into();
+        o.a.plugin_uninstall(PluginUninstallRequest { id, saved })
+            .unwrap();
+        assert!(!o.address_file().exists(), "{saved:?}");
+    }
+    o.install(&o.bundle(OWN_ID, "1.0.0", USERS, WAITING));
+    o.address(Some(MINE)).unwrap();
+    o.signed_in_at_mine();
+    o.install(&o.bundle(OWN_ID, "1.1.0", USERS, WAITING));
+    assert!(o.address_file().exists() && o.package(0).signed_in);
+    o.install(&o.bundle(OWN_ID, "1.2.0", SIGNS_IN, WAITING));
+    assert!(!o.address_file().exists() && !o.package(0).signed_in);
+    assert!(!o.package(0).needs_address);
+    assert_eq!(code(o.address(Some(MINE))), ErrorCode::Invalid);
+    assert!(!o.address_file().exists());
+    // An update that leaves `user_server` out does not touch the sign-in of any other plugin.
+    o.signed_in(0);
+    o.install(&o.bundle(OWN_ID, "1.3.0", SIGNS_IN, WAITING));
+    assert!(o.package(0).signed_in);
+    o.a.rt.shutdown();
+}
+
+/// The address is in its file and in the one answer the main window asks for, and nowhere else.
+#[test]
+fn the_address_is_in_no_output() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let ask = r#"[{"t":"net_request","id":1,"host":"guess.example.org","method":"GET","path":"/"},{"t":"status","state":"waiting"}]"#;
+    let review = o.install(&o.bundle(OWN_ID, "1.0.0", USERS, ask));
+    o.address(Some(MINE)).unwrap();
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    until("it was refused something", || {
+        !o.a.rt.host().audit().is_empty()
+    });
+    let host = o.a.rt.host();
+    let keys = o.a.private_keys().unwrap();
+    assert_eq!(keys.plugins[0].address.as_deref(), Some(MINE));
+    let list = o.a.plugins_list().unwrap();
+    let request = PluginAddressRequest {
+        id: PRIVATE_SLOTS[0].into(),
+        address: Some(MINE.into()),
+    };
+    let outputs = [
+        ("the list", json!(list).to_string()),
+        ("the list's Debug", format!("{list:?}{:?}", host.list())),
+        (
+            "the audit list",
+            format!("{:?}{:?}", host.audit(), o.a.plugins_audit()),
+        ),
+        ("Activity", format!("{:?}", host.log_lines())),
+        ("the report", crate::plugins::diagnostics_section(host)),
+        (
+            "the report's packages",
+            crate::plugins::packages_section(host, o.a.plugins_packages()),
+        ),
+        ("the review", json!(review).to_string()),
+        ("the keys' Debug", format!("{keys:?}")),
+        ("the request's Debug", format!("{request:?}")),
+        (
+            "the address's Debug",
+            format!("{:?}", o.plugins.last().unwrap().server()),
+        ),
+    ];
+    for (who, text) in outputs {
+        assert!(!text.contains("users.example"), "{who}");
+    }
+    let mut at = vec![o.dir.path().to_path_buf()];
+    while let Some(dir) = at.pop() {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            assert!(!path.to_string_lossy().contains("users.example"));
+            if path.is_dir() {
+                at.push(path);
+            } else if path != o.address_file() {
+                let text = std::fs::read(&path).unwrap();
+                let text = String::from_utf8_lossy(&text);
+                assert!(!text.contains("users.example"), "{}", path.display());
+            }
+        }
+    }
+    o.a.rt.shutdown();
+}
+
 /// It would have nowhere to sign in at.
 #[test]
 fn a_sign_in_without_a_host_is_not_installed() {

@@ -574,6 +574,11 @@ pub trait PluginBackend {
         changed(self, |p| p.set_data_limit(req))
     }
 
+    /// The server of a plugin that was given `user_server`. A change ends its sign-in.
+    fn plugin_set_address(&self, req: PluginAddressRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.set_address(req))
+    }
+
     /// Deletes the plugin's database; the plugin stays.
     fn plugin_delete_data(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
         changed(self, |p| p.delete_data(&req.id))
@@ -718,6 +723,7 @@ package_commands! {
     plugin_install(req: PluginInstallRequest);
     plugin_set_log(req: PluginLogRequest);
     plugin_set_data_limit(req: PluginDataLimitRequest);
+    plugin_set_address(req: PluginAddressRequest);
     plugin_delete_data(req: PluginIdRequest);
     plugin_start_empty(req: PluginIdRequest);
     plugin_sign_in(req: PluginIdRequest);
@@ -759,6 +765,7 @@ pub const PLUGIN_COMMAND_NAMES: &[&str] = &[
     "plugin_install",
     "plugin_set_log",
     "plugin_set_data_limit",
+    "plugin_set_address",
     "plugin_delete_data",
     "plugin_start_empty",
     "plugin_sign_in",

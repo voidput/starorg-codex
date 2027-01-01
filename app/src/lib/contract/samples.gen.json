@@ -42120,6 +42120,7 @@
             "version": "1.1.0",
             "yanked": false
           },
+          "needs_address": false,
           "sent_per_day": 4194304,
           "sent_today": 48200,
           "sign_in_phase": "none",
@@ -42178,6 +42179,7 @@
             "version": "1.1.0",
             "yanked": false
           },
+          "needs_address": false,
           "sent_per_day": 4194304,
           "sent_today": 0,
           "sign_in_phase": "none",
@@ -42244,6 +42246,7 @@
             "version": "1.1.0",
             "yanked": true
           },
+          "needs_address": false,
           "sent_per_day": 4194304,
           "sent_today": 0,
           "sign_in_phase": "none",
@@ -42279,6 +42282,7 @@
         "options": [],
         "package": {
           "installed": null,
+          "needs_address": false,
           "sent_per_day": 4194304,
           "sent_today": 0,
           "sign_in_phase": "none",
@@ -42435,6 +42439,7 @@
     "nobodys_data": false,
     "plugins": [
       {
+        "address": "api.example.org",
         "installed": true,
         "key_id": "00112233445566FF",
         "own_id": "org.example.bridge",

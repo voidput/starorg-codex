@@ -190,6 +190,32 @@ const shots = [
     await p.getByRole('button', { name: 'Connect…' }).waitFor();
     must((await p.getByText('Finish the sign-in').count()) === 0, 'it waits for the browser after Disconnect');
   }, own('signedout')],
+  ['page-address-missing', async (p) => {
+    await openPlugin(p);
+    must(await p.getByRole('button', { name: 'Connect…' }).isDisabled(), 'Connect works without an address');
+    await p.getByText('Enter the address of your server first').waitFor();
+  }, own('noaddress')],
+  ['page-address-refused', async (p) => {
+    await openPlugin(p);
+    await p.getByLabel('Address of your server').fill('http://192.0.2.7/');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await p.getByRole('alert').waitFor();
+    must((await p.getByLabel('Address of your server').inputValue()) === 'http://192.0.2.7/', 'what was typed is gone');
+  }, own('noaddress')],
+  ['page-address-entered', async (p) => {
+    await openPlugin(p);
+    await p.getByLabel('Address of your server').fill('https://codex.example.org/welcome?code=1');
+    await p.keyboard.press('Enter');
+    await p.locator('[data-address="set"]').waitFor();
+    await p.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'codex.example.org'));
+    must(await p.getByRole('button', { name: 'Connect…' }).isEnabled(), 'Connect is off with an address');
+  }, own('noaddress')],
+  ['page-address-removed', async (p) => {
+    await openPlugin(p);
+    await p.locator('[data-address="set"]').getByRole('button', { name: 'Remove' }).click();
+    await p.locator('[data-address="missing"]').waitFor();
+    must((await p.getByRole('button', { name: 'Disconnect' }).count()) === 0, 'the sign-in outlived the address');
+  }, own('server')],
   ['page-connect-waiting', async (p) => {
     await openPlugin(p);
     await p.getByRole('button', { name: 'Connect…' }).click();

@@ -340,7 +340,7 @@ impl Review {
                  key on your list of makers you trust. Whoever holds it can make more plugins and \
                  updates that this PC will offer to install. StarOrg cannot stop them. After your \
                  yes at install, such a plugin can read the game's log with your handle and other \
-                 players' names, send that to an internet address it names, and sign you in there."
+                 players' names, send that to an internet address it names or you enter, and sign you in there."
             )
         });
         Some(Ask {
@@ -674,6 +674,9 @@ pub fn louder_line(on: &Granted) -> Option<String> {
     let mut to: Vec<String> = on.net().map(|n| n.host.to_string()).collect();
     to.sort();
     to.dedup();
+    if on.has("user_server") {
+        to.push("the server whose address you enter".into());
+    }
     Some(format!(
         "This plugin can read {} and can send to {}. What it reads can leave this PC.",
         list(&what),
@@ -783,9 +786,24 @@ fn lines(
             .any(|g| net_within(&entry(n.host, n.prefix), &entry(g.host, g.prefix)));
         add("net", text, !covered);
     }
+    if asked.has("user_server") {
+        let text = format!(
+            "Your server: this plugin can send to and read from one server whose address you enter \
+             on its page. Whoever runs that server can read what the plugin sends. StarOrg Codex \
+             does not check what it sends. It limits how often and how much: {} a day. The plugin \
+             is not told the address.",
+            size_text(per_day),
+        );
+        add("user_server", text, !given.has("user_server"));
+    }
     if asked.has("sign_in") {
         let at = &package.manifest.sign_in;
         let text = match at {
+            Some(_) if asked.has("user_server") => {
+                "Sign-in: this plugin can open your browser at the server whose address you enter \
+                 when you press Connect, and keep the sign-in it gets on this PC."
+                    .into()
+            }
             Some(at) => format!(
                 "Sign-in: this plugin can open your browser at `{}` when you press Connect, and \
                  keep the sign-in it gets on this PC.",

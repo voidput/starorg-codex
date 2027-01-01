@@ -22,7 +22,7 @@ pub enum Need {
 const POST: Need = SIGN_IN;
 const SIGN_IN: Need = Need::AnyOf(&[("sign_in", None)]);
 const TOKEN: Need = Need::AnyOf(&[("secrets", Some("token"))]);
-const NET: Need = Need::AnyOf(&[("net", None)]);
+const NET: Need = Need::AnyOf(&[("net", None), ("user_server", None)]);
 const STORAGE: Need = Need::AnyOf(&[("storage", None)]);
 const DATA: Need = Need::AnyOf(&[("data", None)]);
 const VALUES: Need = Need::AnyOf(&[("values", None)]);

@@ -16,6 +16,8 @@ use starorg_plugin_host::sandbox::{
     Totals, audit_counts, audit_denied, run,
 };
 
+use starorg_plugin_net::ServerAddress;
+
 use super::engine::EngineGuest;
 use super::packages::Packages;
 use super::services::data::DataStart;
@@ -197,6 +199,28 @@ impl SlotPlugin {
         gone
     }
 
+    /// The address of the server the user entered for it.
+    pub fn server(&self) -> Option<ServerAddress> {
+        self.services.server(self.slot)
+    }
+
+    /// It was given `user_server`, and the user has entered no address yet.
+    pub fn needs_address(&self) -> bool {
+        PluginId::parse(self.slot.id)
+            .is_ok_and(|id| self.packages.grants(&id).iter().any(|g| g == "user_server"))
+            && self.server().is_none()
+    }
+
+    /// Another address, or none. Only while the plugin is stopped.
+    pub fn set_server(&self, address: Option<&ServerAddress>) -> Result<(), String> {
+        self.services.set_server(self.slot, address)
+    }
+
+    /// The plugin is gone.
+    pub fn forget_server(&self) -> Result<(), String> {
+        self.services.forget_server(self.slot)
+    }
+
     /// The user said yes to a link: the running plugin gets its name and checked values.
     pub fn hand_link(
         &self,
@@ -269,6 +293,11 @@ impl SlotPlugin {
             _ => None,
         };
         let sign_in = checked.as_ref().and_then(|c| c.sign_in().cloned());
+        // Read once: this instance has no other until it ends.
+        let server = match granted.has("user_server") {
+            true => self.services.server(self.slot),
+            false => None,
+        };
         let slug = checked.as_ref().and_then(|c| c.slug());
         let own = (checked.as_ref()).map_or_else(Vec::new, |c| c.switches());
         let values = checked.map(|c| c.values().to_vec()).unwrap_or_default();
@@ -293,6 +322,7 @@ impl SlotPlugin {
                 values,
                 slug,
                 sign_in,
+                server,
             }
         };
         let audit = ctx.clone();

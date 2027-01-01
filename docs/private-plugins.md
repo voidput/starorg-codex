@@ -1,7 +1,7 @@
 ---
 title: "Plugins from a file: install one, or make and sign your own"
 tags: [docs]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Plugins from a file: install one, or make and sign your own
@@ -20,7 +20,10 @@ The Microsoft Store version takes no plugins from files. All other builds do, si
 2. Read what it asks for, pick what it may read of the game's log if it asks, and press **Install**.
    Your system asks once more. If the plugin can send what it reads of the log to the internet, a
    second question says so.
-3. Turn on its switch. Most need Live telemetry. Some also have options of their own on their page, such as
+3. If its page asks for the **Address of your server**, paste a link to the server there and press
+   **Save**. Only the name of the server is kept. Whoever runs it can read what the plugin sends, so
+   enter only one you trust. Another address signs you out of the old one.
+4. Turn on its switch. Most need Live telemetry. Some also have options of their own on their page, such as
    **Sharing**, which starts off: a plugin that has it sends nothing until you turn it on.
 
 Is it the first plugin of this maker on this PC, the review says **New maker** and shows the
@@ -129,6 +132,7 @@ overlays. Put **Event counter** on a page of yours, or use a copy of **Counter d
 |---|---|
 | `log` | `"events"`, or `"redacted"`: the log's lines with player names. Never the complete log |
 | `net` | Two hosts. One where anybody can have a place needs a path of its own |
+| `user_server` | One server whose address the user enters ([below](#a-server-the-user-enters)). It counts as one of the two hosts |
 | `sign_in`, `secrets = ["token"]` | A sign-in at one of those hosts, started by your press of Connect |
 | `storage` | 1 MiB of small values |
 | `data` | A database of up to 10 GiB; it starts with 50 MiB until you allow more |
@@ -159,6 +163,37 @@ token      = "/auth/token"         # turns the code into a sign-in
 callback   = "/api/demo/callback"  # the way back on this PC; left out: "/cb"
 token_body = "form"                # or "json"
 ```
+
+### A server the user enters
+
+If everybody who uses your plugin has a server of their own, do not name a host. Since 2.4 the user can
+enter it:
+
+```toml
+[plugin]
+# id, name, version and so on
+min_app = "2.4.0"
+
+[capabilities]
+log         = "redacted"
+user_server = true             # needs `sign_in = true`
+sign_in     = true
+secrets     = ["token"]
+
+[sign_in]                      # without `host`
+login      = "/auth/login"
+token      = "/auth/token"
+callback   = "/api/demo/callback"
+token_body = "form"
+```
+
+- In `net_request` use the host `user-server.invalid`. The app sends the request to the address
+  the user entered. Do not put this name into `net`.
+- Hosts in `net` still work beside it: one, since the user's server counts as the other.
+- Your plugin is not told the address. Until there is one, its requests to `user-server.invalid` fail with
+  `refused`, and Connect is off. After a change it starts again, without the old sign-in.
+- The server needs a public name and HTTPS on port 443. IP addresses, other ports and names of a home
+  network are refused.
 
 ## Cockpit content
 

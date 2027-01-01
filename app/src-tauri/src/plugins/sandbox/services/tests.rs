@@ -63,12 +63,15 @@ struct Script {
     data: Arc<Mutex<Option<StartData>>>,
     game: Arc<Mutex<Option<bool>>>,
     token: Arc<Mutex<Option<String>>>,
+    /// Everything the plugin was ever told, `start` too.
+    told: Arc<Mutex<Vec<String>>>,
 }
 
 impl Script {
     /// Asks to be called again soon, so that a test can have it say something.
     fn answer(&self, e: &Event) -> Result<Answered, Fault> {
         e.validate().expect("the host makes valid events only");
+        lock(&self.told).push(serde_json::to_string(&e.kind).unwrap());
         if !matches!(e.kind, EventKind::Timer { .. } | EventKind::Start { .. }) {
             lock(&self.seen).push(e.kind.clone());
         }
@@ -138,6 +141,8 @@ impl Rig {
         sign_in: Option<SignIn>,
         change: impl FnOnce(Vec<Box<dyn Service>>) -> Vec<Box<dyn Service>>,
     ) -> Rig {
+        // As a start of the plugin reads it.
+        let server = (grants.contains(&"user_server")).then(|| services.server(slot));
         let audit: Arc<Mutex<Vec<String>>> = Arc::default();
         let changed = Arc::new(AtomicUsize::new(0));
         let (a, c) = (audit.clone(), changed.clone());
@@ -153,6 +158,7 @@ impl Rig {
             values: declared(),
             slug: Some("sandboxtest".into()),
             sign_in,
+            server: server.flatten(),
         };
         let clock = Arc::new(TestClock(Mutex::new((Instant::now(), T0))));
         let script = Script::default();
@@ -215,6 +221,11 @@ impl Rig {
     /// What `start` said of its database.
     pub fn data(&self) -> Option<StartData> {
         *lock(&self.script.data)
+    }
+
+    /// Everything it was told, as it reads it.
+    pub fn told(&self) -> String {
+        lock(&self.script.told).join("\n")
     }
 
     /// The sign-in `start` handed it.
@@ -460,7 +471,7 @@ fn net_rig(s: &Services, slot: &SlotDef, grants: &[&str], send: Send) -> Rig {
         let kept = s.kept(slot);
         all.retain(|s| s.name() != "net");
         let net = NetService::new(kept.net, kept.usage, slot.sent_per_day);
-        all.insert(0, Box::new(net.sending(send)));
+        all.insert(0, Box::new(net.with_server(s.server(slot)).sending(send)));
         all
     })
 }
@@ -530,6 +541,122 @@ fn a_request_needs_its_grant_and_brings_one_answer() {
             .is_empty()
     );
     assert_eq!(rig.control.counts().denied[&("action", "net_request")], 1);
+}
+
+/// Says which host it went to: a test's answer, as no server would know the plugin does not.
+fn echoes(t: starorg_plugin_net::Ticket) -> Result<HttpAnswer, PostFailure> {
+    Ok(HttpAnswer {
+        status: 200,
+        body: t.request().host.clone(),
+    })
+}
+
+fn redirects(t: starorg_plugin_net::Ticket) -> Result<HttpAnswer, PostFailure> {
+    drop(t);
+    Err(PostFailure::Redirect)
+}
+
+const STAND_IN: &str = "user-server.invalid";
+
+/// Spec 22.15.13: the stand-in goes to the address the user entered and to nowhere else, named
+/// hosts work beside it, and the plugin cannot find the address out.
+#[test]
+fn a_request_to_the_stand_in_goes_to_the_users_server() {
+    const MINE: &str = "a-quite-long-name.users.example.org";
+    let data = tempfile::tempdir().unwrap();
+    let s = services(data.path());
+    let a = slot(ID, DEFAULT_SENT_PER_DAY);
+    let grants = ["net:api.example.org", "user_server"];
+    let refused = |id| [http_failed(id, HttpFailClass::Refused)];
+    let body = |e: &[EventKind]| match e {
+        [EventKind::Http { body, .. }] => body.0.clone(),
+        other => panic!("{other:?}"),
+    };
+    // No address yet: it runs, its named host works, and nothing goes to the stand-in.
+    let mut rig = net_rig(&s, &a, &grants, echoes);
+    assert_eq!(rig.act(vec![request(1, STAND_IN, "/x")]), refused(1));
+    rig.act(vec![request(2, "api.example.org", "/x")]);
+    rig.stop();
+    let named = s.sent_today(&a).0;
+
+    let mine = ServerAddress::parse(MINE).unwrap();
+    s.set_server(&a, Some(&mine)).unwrap();
+    let mut rig = net_rig(&s, &a, &grants, echoes);
+    let ask = |rig: &mut Rig, id, host| {
+        let told = rig.act(vec![request(id, host, "/x")]);
+        if told.is_empty() { next(rig, 1) } else { told }
+    };
+    assert_eq!(body(&ask(&mut rig, 3, STAND_IN)), MINE);
+    // The count does not say how long the address is.
+    let more = (STAND_IN.len() - "api.example.org".len()) as u64;
+    assert_eq!(s.sent_today(&a).0 - named, named + more);
+    assert_eq!(
+        body(&ask(&mut rig, 4, "api.example.org")),
+        "api.example.org"
+    );
+    // Its real name is refused like any other: a guess that is right reads as a wrong one.
+    for host in [MINE, "other.example.org"] {
+        assert_eq!(rig.act(vec![request(5, host, "/x")]), refused(5));
+    }
+    rig.stop();
+    // Not without the grant, whatever address is kept.
+    let mut rig = net_rig(&s, &a, &grants[..1], echoes);
+    assert_eq!(rig.act(vec![request(6, STAND_IN, "/x")]), refused(6));
+    rig.stop();
+
+    // What failed says nothing of the address, nor that its name leads into a local network.
+    let sent = s.sent_today(&a).0;
+    let mut rig = net_rig(&s, &a, &grants, refused_address);
+    assert_eq!(
+        ask(&mut rig, 7, STAND_IN),
+        [http_failed(7, HttpFailClass::Network)]
+    );
+    assert_eq!(s.sent_today(&a).0, sent, "nothing was sent");
+    assert_eq!(
+        ask(&mut rig, 8, "api.example.org"),
+        [http_failed(8, HttpFailClass::AddressRefused)]
+    );
+    rig.stop();
+    let mut end = net_rig(&s, &a, &grants, redirects);
+    assert_eq!(
+        ask(&mut end, 9, STAND_IN),
+        [http_failed(9, HttpFailClass::Redirect)]
+    );
+    end.stop();
+    for rig in [&rig, &end] {
+        let log = lock(&rig.audit).join("\n");
+        for text in [rig.told(), log, format!("{:?}", rig.control.counts())] {
+            assert!(!text.contains("users.example.org"), "{text}");
+        }
+    }
+}
+
+/// The file holds one host name; anything else in it is no address.
+#[test]
+fn a_kept_address_is_checked_again() {
+    let data = tempfile::tempdir().unwrap();
+    let s = services(data.path());
+    let (a, b) = (slot(ID, 1000), slot("tools.starorg.othertest", 1000));
+    let mine = ServerAddress::parse("https://Me.Example.org/a?b=c").unwrap();
+    s.set_server(&a, Some(&mine)).unwrap();
+    let file = data.path().join(format!("plugins/servers/{ID}.txt"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "me.example.org");
+    assert_eq!(s.server(&a), Some(mine));
+    assert_eq!(s.server(&b), None);
+    for bad in [
+        "",
+        "192.0.2.7",
+        "localhost",
+        "Me.example.org",
+        "me.example.org\n",
+        STAND_IN,
+    ] {
+        std::fs::write(&file, bad).unwrap();
+        assert_eq!(s.server(&a), None, "{bad:?}");
+    }
+    s.set_server(&a, None).unwrap();
+    assert!(!file.exists());
+    s.forget_server(&a).unwrap();
 }
 
 #[test]

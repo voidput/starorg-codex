@@ -16,8 +16,9 @@ use std::time::Duration;
 
 use starorg_core::fsutil;
 use starorg_plugin_api::wasm::{Action, MAX_TOKEN, Opaque, SecretName, valid_token_shape};
-use starorg_plugin_host::sandbox::{Cx, Granted, Outcome, Service, StopCause};
+use starorg_plugin_host::sandbox::{Cx, Outcome, Service, StopCause};
 
+use super::server::Place;
 use super::signin::SignInDesk;
 use super::{Audit, Rate, in_background, lock};
 use crate::tokens::{self, Keyring, Slot};
@@ -303,7 +304,7 @@ pub struct SecretsService {
     desk: Arc<SignInDesk>,
     changes: Arc<Mutex<Rate>>,
     /// Where the plugin signs in.
-    host: String,
+    place: Place,
     /// The host is among the grants that are on.
     granted: bool,
     audit: Audit,
@@ -315,7 +316,7 @@ impl SecretsService {
         vault: Arc<Vault>,
         desk: Arc<SignInDesk>,
         changes: Arc<Mutex<Rate>>,
-        host: String,
+        place: Place,
         audit: Audit,
         changed: Arc<dyn Fn() + Send + Sync>,
     ) -> SecretsService {
@@ -323,7 +324,7 @@ impl SecretsService {
             vault,
             desk,
             changes,
-            host,
+            place,
             granted: false,
             audit,
             changed,
@@ -343,10 +344,6 @@ impl SecretsService {
     }
 }
 
-fn has_host(granted: &Granted, host: &str) -> bool {
-    granted.net().any(|n| n.host == host)
-}
-
 impl Service for SecretsService {
     fn name(&self) -> &'static str {
         "secrets"
@@ -357,14 +354,14 @@ impl Service for SecretsService {
     }
 
     fn on_start(&mut self, cx: &mut Cx<'_>) {
-        self.granted = has_host(cx.granted, &self.host);
+        self.granted = self.place.is_granted(cx.granted);
     }
 
     fn start_token(&mut self) -> Option<Opaque<String>> {
         if !self.granted {
             return None;
         }
-        let (vault, host) = (self.vault.clone(), self.host.clone());
+        let (vault, host) = (self.vault.clone(), self.place.host()?.to_string());
         let (tx, rx) = channel();
         std::thread::Builder::new()
             .name("plugin-secret".into())
@@ -386,7 +383,8 @@ impl Service for SecretsService {
         if !lock(&self.changes).take(cx.now) {
             return Outcome::Denied("rate_limited");
         }
-        let host = self.host.clone();
+        // Without an address nothing is granted, and there is nothing to give up.
+        let host = self.place.host().map(str::to_string);
         match action {
             Action::SecretSet {
                 name: SecretName::Token,
@@ -398,7 +396,7 @@ impl Service for SecretsService {
                 let good =
                     self.granted && valid_token_shape(&value.0) && self.desk.answered(&value.0);
                 let turn = good.then(|| self.vault.change_after(seen)).flatten();
-                let Some(turn) = turn else {
+                let (Some(turn), Some(host)) = (turn, host) else {
                     return Outcome::Denied("not_from_the_exchange");
                 };
                 let token = value.0.clone();
@@ -410,8 +408,10 @@ impl Service for SecretsService {
                 });
             }
             _ => {
-                let turn = self.vault.ask();
-                self.soon(move |v| v.delete(turn, &host));
+                if let Some(host) = host {
+                    let turn = self.vault.ask();
+                    self.soon(move |v| v.delete(turn, &host));
+                }
             }
         }
         Outcome::Taken

@@ -10,6 +10,8 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
+  import { Input } from '@/components/ui/input';
+  import { Label } from '@/components/ui/label';
   import ActionDialog from '@/components/common/ActionDialog.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
@@ -20,7 +22,7 @@
   import SavedDialog from './SavedDialog.svelte';
   import { pluginsApi, type PluginInfo, type PluginLogPick, type PluginSavedAnswer } from '@/lib/contract/plugins';
   import { fmtDateTime, fmtSize } from '@/lib/format';
-  import { LOG_WORDS, dataText, givenTexts, limitChoices, logLevels, needsUser, originText, privateOf, signInText, stateHelp, warnings } from '@/lib/pluginPackages';
+  import { LOG_WORDS, addressToSave, asksAddress, connectHint, dataText, givenTexts, limitChoices, logLevels, needsUser, originText, privateOf, signInText, stateHelp, warnings } from '@/lib/pluginPackages';
   import { isPrivateSlot, optionsSummary, pluginAnchor, sentence } from '@/lib/plugins';
   import { openLink } from '@/lib/links';
   import { revealSetting } from '@/lib/settingsNav.svelte';
@@ -41,7 +43,11 @@
   const busy = $derived(pluginPackages.busy.has(p.id));
   const error = $derived(pluginPackages.errorOf(p.id));
   const signsIn = $derived(k.signed_in || !!i?.grants.includes('sign_in'));
-  const canConnect = $derived(p.enabled && k.state === 'ready' && p.state.state === 'running');
+  const hint = $derived(connectHint({ enabled: p.enabled, running: p.enabled && k.state === 'ready' && p.state.state === 'running', needs_address: k.needs_address }));
+  const asks = $derived(asksAddress(i));
+  /** What was typed into the address field; null: it shows the one that is kept. */
+  let typed = $state<string | null>(null);
+  const toSave = $derived(addressToSave(typed ?? '', mine.address));
   const from_file = $derived(!!plugins.list?.packages?.from_file);
   const may = $derived(i ? givenTexts(i, fmtSize) : []);
 
@@ -54,6 +60,7 @@
   const id = $derived(p.id);
   $effect(() => {
     void id;
+    typed = null;
     void plugins.load();
   });
   // The one end of a sign-in that comes without a new list is its time running out.
@@ -63,6 +70,13 @@
     return () => clearInterval(t);
   });
   const connect = () => change(() => pluginsApi.signIn(p.id));
+  async function saveAddress(address: string | null) {
+    if ((await change(() => pluginsApi.setAddress(p.id, address))) !== 'done') return;
+    // The field shows what was kept, which is read with the keys.
+    await pluginPackages.load();
+    typed = null;
+    toast('success', address ? 'The address is saved' : 'The address is removed');
+  }
   const disconnect = () => change(() => pluginsApi.signOut(p.id));
 
   let askUninstall = $state(false);
@@ -141,13 +155,24 @@
       <PluginSection title="Sign-in" summary={k.signed_in ? 'Signed in' : 'Not signed in'} open>
         <div class="flex flex-wrap items-center gap-2" role="status"><ToneBadge tone={k.signed_in ? 'success' : 'muted'} label={k.signed_in ? 'Signed in' : 'Not signed in'} />
           {#if signIn}<span class="text-[12.5px]" data-sign-in={k.sign_in_phase}>{signIn}</span>{/if}</div>
+        {#if asks}
+          <form class="grid max-w-xl gap-1" aria-label="Server of this plugin" data-address={k.needs_address ? 'missing' : 'set'} onsubmit={(e) => { e.preventDefault(); if (toSave) void saveAddress(toSave); }}>
+            <Label for="{pluginAnchor(p.id)}-address">Address of your server</Label>
+            <div class="flex flex-wrap items-center gap-2">
+              <Input id="{pluginAnchor(p.id)}-address" class="min-w-0 flex-1 basis-60 pointer-coarse:min-h-11" bind:value={() => typed ?? mine.address ?? '', (v) => (typed = v ?? '')} disabled={busy} autocomplete="off" autocapitalize="off" spellcheck={false} placeholder="https://codex.example.org" aria-describedby="{pluginAnchor(p.id)}-address-help" />
+              <Button type="submit" size="sm" class="pointer-coarse:min-h-11" disabled={busy || !toSave}>Save</Button>
+              {#if !k.needs_address}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void saveAddress(null)}>Remove</Button>{/if}
+            </div>
+            <p id="{pluginAnchor(p.id)}-address-help" class="text-muted-foreground max-w-[90ch] text-[12px]">Paste a link to it: only the name of the server is kept. Whoever runs that server can read what this plugin sends, so enter only one you trust. Another address, or none, signs you out and restarts the plugin.</p>
+          </form>
+        {/if}
         <p class="text-muted-foreground max-w-[90ch] text-[12.5px]">
-          {k.signed_in ? "The sign-in is kept in your system's password store. Disconnect deletes it from this PC; to end it at the other side too, do that there." : 'Connect opens your browser at the address the plugin named when you installed it.'}
+          {k.signed_in ? "The sign-in is kept in your system's password store. Disconnect deletes it from this PC; to end it at the other side too, do that there." : asks ? 'Connect opens your browser at the address of your server.' : 'Connect opens your browser at the address the plugin named when you installed it.'}
         </p>
         <div class="flex flex-wrap items-center gap-2">
-          {#if i.grants.includes('sign_in')}<Button size="sm" variant={k.signed_in ? 'outline' : 'default'} class="pointer-coarse:min-h-11" disabled={busy || !canConnect} onclick={() => void connect()}>{k.signed_in ? 'Sign in again…' : 'Connect…'}</Button>{/if}
+          {#if i.grants.includes('sign_in')}<Button size="sm" variant={k.signed_in ? 'outline' : 'default'} class="pointer-coarse:min-h-11" disabled={busy || !!hint} onclick={() => void connect()}>{k.signed_in ? 'Sign in again…' : 'Connect…'}</Button>{/if}
           {#if k.signed_in}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void disconnect()}>Disconnect</Button>{/if}
-          {#if !canConnect && i.grants.includes('sign_in')}<span class="text-muted-foreground text-[12px]">{p.enabled ? 'It has to run first.' : 'Turn the plugin on first.'}</span>{/if}
+          {#if hint && i.grants.includes('sign_in')}<span class="text-muted-foreground text-[12px]" data-connect-hint>{hint}</span>{/if}
         </div>
       </PluginSection>
     {/if}
@@ -200,7 +225,7 @@
           <p>While its switch is on, it may:</p>
           <ul class="list-disc pl-4" data-given>{#each may as t (t)}<li class="break-words">{t}</li>{/each}</ul>
         {:else}<p>It was given nothing.</p>{/if}
-        {#if i.grants.some((g) => g.startsWith('net:'))}<p>It sent {fmtSize(k.sent_today)} today, of at most {fmtSize(k.sent_per_day)} a day (UTC).</p>{/if}
+        {#if asks || i.grants.some((g) => g.startsWith('net:'))}<p>It sent {fmtSize(k.sent_today)} today, of at most {fmtSize(k.sent_per_day)} a day (UTC).</p>{/if}
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
           <dt>Version</dt><dd>{i.version}, installed {fmtDateTime(i.installed_at)}</dd>
           <dt>From</dt><dd>{originText(i)}</dd>

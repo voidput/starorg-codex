@@ -116,11 +116,18 @@ pub fn is_shared_host(host: &str) -> bool {
 }
 
 /// One granted `net` entry: a host, or a host and the start of every path on it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `Debug` leaves the host out: it can be the address a user entered.
+#[derive(Clone, PartialEq, Eq)]
 pub struct NamedHost {
     pub host: String,
     /// Starts and ends with `/`.
     pub prefix: Option<String>,
+}
+
+impl fmt::Debug for NamedHost {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NamedHost").finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -379,8 +386,8 @@ impl NamedService {
     }
 }
 
-/// Where a sign-in at a named host trades its code.
-#[derive(Debug, Clone, Copy)]
+/// Where a sign-in at a named host trades its code. No `Debug`, as the host can be the user's.
+#[derive(Clone, Copy)]
 pub struct ExchangeAt<'a> {
     pub host: &'a str,
     pub path: &'a str,
