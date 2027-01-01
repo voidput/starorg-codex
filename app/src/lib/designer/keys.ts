@@ -4,21 +4,25 @@
  *
  * - One press by a person sends one action. Nothing here presses: a rule only changes what is shown
  *   and which action a press would send.
- * - A state is what the game reports now, never a guess after a press.
+ * - A state is what the game reports now, never a guess after a press. What this app last sent for a
+ *   switch the game does not report (`control.sent.*`) is drawn as that: "Last sent: open", never lit.
+ * - A key whose action follows its state takes no press while that state is on its way.
  * - The action is fixed when the finger goes down (`guardDown`); if it changed under the finger in
  *   the last 300 ms before that, the press is ignored and said so.
  */
-import { evalRule, type RuleValues } from './rules.ts';
+import { evalRule, ruleSignals, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
 import type { SignalDef } from './signals.ts';
 import { MISSING_WORD, defaultTone, keyWord, isMissing, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import type { ButtonView } from '../cockpit/press.ts';
+import { offHold } from '../cockpit/offHold.ts';
+import { SENT_SHORT, SENT_WORDS, isSentId, sentWords } from './sent.ts';
 import { stateIndex, unreadable } from './keyState.ts';
 export { stateIndex, unreadable } from './keyState.ts';
 
-/** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
-export type KeyLook = 'on' | 'off' | 'moving' | 'unknown' | 'plain';
+/** How a key is drawn: lit, quiet, on its way, as last sent from here (not confirmed by the game), not known (no data, no ship), or without a state. */
+export type KeyLook = 'on' | 'off' | 'moving' | 'sent' | 'unknown' | 'plain';
 
 export interface KeyFaceView {
   look: KeyLook;
@@ -175,8 +179,19 @@ const PRESS = 'Press: ';
  */
 export const pressLine = (label: string, real: string): string => (label && !saysIt(label, real) ? `${PRESS}${real}` : '');
 
+/**
+ * Where a press leads, for a key whose own words already name its action: "Press: up", or "Hold: open"
+ * for the risky half. In small letters, while an action's name starts with a capital (a test checks
+ * them all): so `pressOnly` tells this line, which is only for where there is room, from the one that
+ * is never left out.
+ */
+const leadLine = (action: string, state: string): string => `${offHold(action) ? 'Hold: ' : PRESS}${DOES[state] ?? state.toLowerCase()}`;
+/** States that read better as what the press does. */
+const DOES: Readonly<Record<string, string>> = { CLOSED: 'close', LOCKED: 'lock', UNLOCKED: 'unlock' };
+const isLead = (line: string): boolean => /^(Press|Hold): \p{Ll}/u.test(line);
+
 /** The part of a key's line that stays while it cannot be pressed: what it would send, never a note. */
-export const pressOnly = (hint: string): string => (hint.startsWith(PRESS) ? hint : '');
+export const pressOnly = (hint: string): string => (hint.startsWith(PRESS) && !isLead(hint) ? hint : '');
 
 /** The line under a key's name, but for "Press: ...": an answer to a press, or a note. */
 export interface KeyLine {
@@ -227,6 +242,7 @@ export function keyFace(o: { label: string; icon?: IconName; action: string; r: 
   // guessed, also for a group never seen changing in a real session.
   if (isMissing(r) || (o.def && o.def.family === 'control' && !o.def.verified)) return { ...base, look: 'plain', word: '', note: STATE_UNKNOWN };
   const key = r.t === 'state' ? r.key : r.t === 'bool' ? (r.v ? 'ON' : 'OFF') : '';
+  if (o.def && isSentId(o.def.id)) return { ...base, look: 'sent', word: sentWords(key) };
   if (r.t === 'state' && r.pending) return { ...base, look: 'moving', word: key };
   const tone = defaultTone(r, o.def);
   const to = setsTo(o.action);
@@ -247,6 +263,18 @@ export interface ButtonNow {
   index: number;
   /** Why no state can be told, when none can. */
   lost?: MissingReading;
+  /** Why it takes no press in this state: it is on its way. */
+  wait?: string;
+}
+
+export const MOVING_WORDS = 'Moving: wait';
+
+/** The states a press from state `i` leads to, as far as the button itself says: the word of the one its action sets, or for a toggle the first drawn the other way. */
+function leadsTo(states: readonly ButtonState[], i: number, action: string): string | null {
+  const lit = (s: ButtonState) => s.look === 'on';
+  const sets = setsTo(action);
+  const to = states.find((s, k) => k !== i && s.look !== 'moving' && (sets ? 'is' in s.when && sets.includes(String(s.when.is)) : lit(s) !== lit(states[i]!)));
+  return to && to.label.toLowerCase() !== states[i]!.label.toLowerCase() ? to.label : null;
 }
 
 /** A button with states: what it shows and would send now. */
@@ -262,7 +290,15 @@ export function buttonNow(el: Pick<ButtonEl, 'action' | 'label' | 'icon' | 'stat
   const i = stateIndex(states, rule);
   const s = states[i];
   if (!s) return { face: { look: 'off', tone: null, label: name, word: '', icon: el.icon }, action: el.action, index: -1 };
-  return { face: { look: s.look ?? 'off', tone: s.tone ?? null, label: name, word: s.label, icon: s.icon ?? el.icon }, action: s.action ?? el.action, index: i };
+  const action = s.action ?? el.action;
+  const face: KeyFaceView = { look: s.look ?? 'off', tone: s.tone ?? null, label: name, word: s.label, icon: s.icon ?? el.icon };
+  const nothing = 'is' in s.when && s.when.is === 'NONE';
+  if (ruleSignals(s.when).some(isSentId)) Object.assign(face, { look: 'sent', word: nothing ? s.label : sentWords(s.label) });
+  // A key with one action for every state does the same thing in each: only one whose action follows its state waits.
+  const follows = states.some((x) => x.action && x.action !== el.action);
+  if (s.look === 'moving' && !s.action && follows) return { face, action, index: i, wait: MOVING_WORDS };
+  const to = states.some((x) => x.action) ? leadsTo(states, i, action) : null;
+  return { face: to ? { ...face, note: leadLine(action, to) } : face, action, index: i };
 }
 
 /** Why a control cannot be pressed now, in its own words; null when it can. */
@@ -395,18 +431,21 @@ export interface KeyFit {
 const run = (n: number, wide: number, em = 0.7) => n * em * wide;
 /** A state is in capitals: wider. */
 const CAPS = 0.82;
+/** "Last sent: open": small letters, and not as bold. */
+const SMALL = 0.62;
 
 /**
  * The parts of a key in a tile of `w` by `h` (inside its padding): the state word larger than the
  * name, the icon as large as the rest leaves. A low tile puts them in one line. The icon goes first,
  * then the note; the name and the state stay, 11 px at least, 9.5 where a word would be cut otherwise.
  */
-export function keyFit(i: { w: number; h: number; label: number; word: number; sub: number; icon: boolean; px: number; wide?: number; /** The name's longest word, when it has several. */ longest?: number }): KeyFit {
+export function keyFit(i: { w: number; h: number; label: number; word: number; sub: number; icon: boolean; px: number; wide?: number; /** The word is not in capitals. */ small?: boolean; /** Lines of the word (`word` is its longest). */ rows?: number; /** The name's longest word, when it has several. */ longest?: number }): KeyFit {
   const wide = i.wide ?? 1;
   const [w, h] = [Math.max(1, i.w), Math.max(1, i.h)];
   // 11 px where it fits; a narrow tile goes to 9.5 before a word is cut.
   const fit = (n: number, want: number, room: number, em?: number) => (n ? Math.max(9.5, Math.min(Math.max(want, 11), room / run(n, wide, em))) : 0);
-  const lines = (i.label ? 1 : 0) + (i.word ? 1 : 0);
+  const rows = i.rows ?? 1;
+  const lines = (i.label ? 1 : 0) + (i.word ? rows : 0);
   const LH = 1.2;
   const two = !!i.longest && i.longest < i.label && run(i.label, wide) * 11 > w && h >= (lines + 1) * 11 * LH + 2;
   const stack = h >= lines * 9.5 * LH + 2;
@@ -420,10 +459,10 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   }
   const big = Math.max(i.px, Math.min(w, h) * 0.13);
   let label = fit(two ? i.longest! : i.label, i.word ? big * 0.92 : big * 1.1, w);
-  let word = fit(i.word, big * 1.45, w, CAPS);
+  let word = fit(i.word, big * (i.small ? 1.1 : 1.45), w, i.small ? SMALL : CAPS);
   // A note of long words has no place in a very narrow tile: it stays for screen readers.
   let sub = i.sub && w >= 52 ? Math.max(11, Math.min(i.px * 0.8, 15)) : 0;
-  const words = () => (label * (two ? 2 : 1) + word) * LH + (sub ? sub * 1.25 * Math.ceil((run(i.sub, wide) * sub) / w) + 2 : 0);
+  const words = () => (label * (two ? 2 : 1) + word * rows) * LH + (sub ? sub * 1.25 * Math.ceil((run(i.sub, wide) * sub) / w) + 2 : 0);
   /** Down to `floor`, never up to it. */
   const shrink = (floor: number) => {
     while (words() > h && (label > floor || word > floor)) {
@@ -442,9 +481,28 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   return { stack: true, icon: r(icon), label: r(label), word: r(word), sub: r(sub), ...(two ? { two } : {}) };
 }
 
+/**
+ * "Last sent: open" in a tile: whole at 11 px, else on two lines, else "Sent: open", else "Open?". Never
+ * cut, and never as if it were so. `len`: its longest line.
+ */
+function sentFit(word: string, w: number, h: number, wide: number): { text: string; len: number; rows: number } {
+  const state = word.slice(SENT_WORDS.length);
+  const one = (text: string) => ({ text, len: text.length, rows: 1 });
+  const roomy = (s: string, px: number) => run(s.length, wide, SMALL) * px <= w;
+  if (w < 2 || roomy(word, 11)) return one(word);
+  // The name over it, and its own two lines.
+  if (h >= 3 * 11 * 1.2 + 2 && roomy(state, 11)) {
+    for (const head of [SENT_WORDS, SENT_SHORT]) if (roomy(head.trim(), 11)) return { text: `${head.trim()}\n${state}`, len: Math.max(head.trim().length, state.length), rows: 2 };
+  }
+  if (roomy(SENT_SHORT + state, 9.5)) return one(SENT_SHORT + state);
+  return one(`${state[0]!.toUpperCase()}${state.slice(1)}?`);
+}
+
 export interface KeyWords {
   /** The name drawn: the key's own, or its action's where the line "Press: ..." is not drawn. */
   label: string;
+  /** The state's word drawn: "Last sent: open" takes two lines or fewer words where it has no room. */
+  word: string;
   /** The line under it; left out (for screen readers) where `fit.sub` is 0. */
   sub: string;
   /** The key's own label gave way to the action's name. */
@@ -463,14 +521,25 @@ export function keyWords(i: { w: number; h: number; label: string; word: string;
   const answer = i.answer ?? '';
   const other = answer || (i.note ?? '');
   const longest = (s: string) => Math.max(...s.split(' ').map((x) => x.length));
-  const fit = (label: string, sub: string) => keyFit({ w: i.w, h: i.h, label: label.length, word: i.word.length, sub: sub.length, icon: i.icon, px: i.px, wide: i.wide, longest: longest(label) });
-  if (!i.press) return { label: i.label, sub: other, swapped: false, fit: fit(i.like ?? i.label, other) };
+  const small = i.word.startsWith(SENT_WORDS);
+  const sent = small ? sentFit(i.word, i.w, i.h, i.wide ?? 1) : { text: i.word, len: i.word.length, rows: 1 };
+  const word = sent.text;
+  const fit = (label: string, sub: string) => keyFit({ w: i.w, h: i.h, label: label.length, word: sent.len, sub: sub.length, icon: i.icon, px: i.px, wide: i.wide, longest: longest(label), small, rows: sent.rows });
+  if (!i.press) {
+    const f = fit(i.like ?? i.label, other);
+    // Where a press leads is only for where there is room: never at the cost of the state's own word.
+    if (isLead(other) && word) {
+      const bare = fit(i.like ?? i.label, '');
+      if (f.word < bare.word * 0.8) return { label: i.label, word, sub: other, swapped: false, fit: bare };
+    }
+    return { label: i.label, word, sub: other, swapped: false, fit: f };
+  }
   if (!answer) {
     const f = fit(i.like ?? i.label, i.press);
-    if (f.sub && run(longest(i.press), i.wide ?? 1) * f.sub <= i.w) return { label: i.label, sub: i.press, swapped: false, fit: f };
+    if (f.sub && run(longest(i.press), i.wide ?? 1) * f.sub <= i.w) return { label: i.label, word, sub: i.press, swapped: false, fit: f };
   }
   const real = i.press.slice(PRESS.length);
-  return { label: real, sub: other, swapped: true, fit: fit(real, other) };
+  return { label: real, word, sub: other, swapped: true, fit: fit(real, other) };
 }
 
 /** What sizes a wheel's slice: the longer of its label and, where that says something else, its action's name (`keyWords` may draw either). */

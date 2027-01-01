@@ -24,7 +24,9 @@ use starorg_telemetry::gamelog::missions::MissionsView;
 use starorg_telemetry::gamelog::missions::cooldowns::MissionCooldowns;
 use starorg_telemetry::live::LinkStatus;
 use starorg_telemetry::publish::{self, FRAME_FAMILIES, Link};
+use starorg_telemetry::sent::{LastSent, Seat, Sent, Ticket};
 use starorg_telemetry::shields::{Recharge, RechargeTracker, ShieldTable};
+use starorg_telemetry::trigger::TriggerStatus;
 
 /// Every family but `nav.*`, which is the Navigation plugin's ([`crate::navlive`]).
 const FAMILIES: [Family; 7] = [
@@ -66,6 +68,9 @@ struct Cut {
     /// When the shield faces recharge. What it measured of a ship outlives a stream of the same
     /// source and channel, and is never written down.
     recharge: RechargeTracker,
+    /// What was last sent from the seat the player is in, for switches the game does not report.
+    /// In memory only; a gap in the stream, its end and a new one forget it.
+    sent: LastSent,
 }
 
 impl Default for SignalFeed {
@@ -93,6 +98,7 @@ impl Default for SignalFeed {
                 cleared: true,
                 jump: publish::JumpProgress::default(),
                 recharge: RechargeTracker::default(),
+                sent: LastSent::default(),
             }),
         }
     }
@@ -138,6 +144,8 @@ impl SignalFeed {
             false => RechargeTracker::default(),
         };
         recharge.stop();
+        let mut sent = std::mem::take(&mut c.sent);
+        sent.forget();
         *c = Cut {
             session,
             epoch: Some(epoch),
@@ -148,6 +156,7 @@ impl SignalFeed {
             cleared: true,
             jump: publish::JumpProgress::default(),
             recharge,
+            sent,
         };
         self.publisher.publish(
             epoch,
@@ -158,6 +167,7 @@ impl SignalFeed {
     }
 
     fn clear(&self, c: &mut Cut, epoch: Epoch, link: Link, at_ms: u64) {
+        c.sent.forget();
         if !c.cleared {
             self.publisher.frames_stale(epoch, &FRAME_FAMILIES, at_ms);
             if let Some(e) = c.screens_epoch {
@@ -229,6 +239,40 @@ impl SignalFeed {
         c.recharge.step(frame, table)
     }
 
+    /// What was last sent from the seat of this frame; call it once a frame.
+    pub fn sent(&self, session: u64, seat: Option<Seat>) -> Sent {
+        let mut c = self.cut();
+        if c.session != session {
+            return Sent::default();
+        }
+        c.sent.step(seat)
+    }
+
+    /// Before a press goes to the game: what [`Self::press_answered`] wants back. `None` for an
+    /// action whose state the game reports or that has none.
+    pub fn press_begins(&self, action: &str) -> Option<Ticket> {
+        self.cut().sent.begin(action)
+    }
+
+    /// The game's answer to that press (`None`: none came): what was last sent reaches every
+    /// screen at once, not with the next frame.
+    pub fn press_answered(
+        &self,
+        ticket: Ticket,
+        action: &str,
+        status: Option<&TriggerStatus>,
+        at_ms: u64,
+    ) {
+        let mut c = self.cut();
+        if !c.sent.answer(ticket, action, status) {
+            return;
+        }
+        if let Some(epoch) = c.epoch {
+            let batch = publish::sent_batch(c.sent.sent());
+            self.publisher.publish(epoch, c.source, at_ms, batch);
+        }
+    }
+
     pub fn set_log_armistice(&self, session: u64, armistice: Option<bool>) {
         let mut c = self.cut();
         if c.session == session {
@@ -263,6 +307,10 @@ impl SignalFeed {
             },
         );
         batch.append(publish::link_batch(Link::Streaming, c.channel.as_deref()));
+        // A press may have been answered since this batch was built.
+        if c.sent.seated() {
+            batch.append(publish::sent_batch(c.sent.sent()));
+        }
         self.publisher.publish(epoch, c.source, at_ms, batch);
         if let (Some(e), Some(b)) = (c.screens_epoch, screens) {
             self.screens_pub.publish(e, c.source, at_ms, b);
@@ -343,6 +391,7 @@ impl SignalFeed {
     /// `ended`. Whatever is still on its way from the stopped stream is dropped.
     pub fn stop(&self, at_ms: u64) {
         let mut c = self.cut();
+        c.sent.forget();
         let Some(epoch) = c.epoch.take() else {
             return;
         };

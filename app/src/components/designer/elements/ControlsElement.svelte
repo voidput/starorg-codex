@@ -10,7 +10,8 @@
   import { WHEEL_CORNERS, wheelFace, wheelForm, wheelStep, wheelWord, type WheelSector } from '@/lib/designer/wheel';
   import { FACE_STACK } from '@/lib/designer/look';
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, pagesTarget, pressLine, sliceName, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
-  import { evalRule, type RuleValues } from '@/lib/designer/rules';
+  import { evalRule, ruleSignals, type RuleValues } from '@/lib/designer/rules';
+  import { SENT_NONE, isSentId, sentWords } from '@/lib/designer/sent';
   import { defOf } from '@/lib/designer/pluginValues';
   import { isMissing, keyWord, readSignal, readingText, unitOf, whyMissing } from '@/lib/designer/values';
   import { readoutFit } from '@/lib/designer/fit';
@@ -43,7 +44,10 @@
 
   // toggle
   const on = $derived(el.kind === 'toggle' && !lost && evalRule(el.when, rule));
-  const switchFace = $derived<KeyFaceView>({ look: lost ? 'unknown' : on ? 'on' : 'off', tone: null, label: el.kind === 'toggle' ? (el.label ?? keyName(humanName(on ? el.off : el.on))) : '', word: lost ? keyWord(lost) : on ? 'ON' : 'OFF', icon: el.kind === 'toggle' ? (el.icon ?? aboutAction(el.on).icon) : undefined });
+  /** Its rule reads what this app last sent, not what the game reports: said so, never lit. */
+  const sentIds = $derived(el.kind === 'toggle' ? ruleSignals(el.when).filter(isSentId) : []);
+  const sent = $derived(sentIds.length ? (sentIds.some((id) => rule[id] === 'NONE') ? SENT_NONE : sentWords(on ? 'ON' : 'OFF')) : '');
+  const switchFace = $derived<KeyFaceView>({ look: lost ? 'unknown' : sent ? 'sent' : on ? 'on' : 'off', tone: null, label: el.kind === 'toggle' ? (el.label ?? keyName(humanName(on ? el.off : el.on))) : '', word: lost ? keyWord(lost) : sent ? sent : on ? 'ON' : 'OFF', icon: el.kind === 'toggle' ? (el.icon ?? aboutAction(el.on).icon) : undefined });
 
   /** What the switch sends now, where its own label says something else. */
   const switchHint = $derived(el.kind === 'toggle' && el.label ? pressLine(el.label, humanName(on ? el.off : el.on)) : '');

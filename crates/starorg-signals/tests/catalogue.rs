@@ -173,7 +173,7 @@ fn version_1_has_151_signals() {
     assert_eq!(signals().iter().filter(|d| d.since == 1).count(), 151);
     let verified_controls = signals()
         .iter()
-        .filter(|d| d.family == Family::Control && d.verified)
+        .filter(|d| d.since == 1 && d.family == Family::Control && d.verified)
         .count();
     assert_eq!(verified_controls, 15);
     let levels = signals()
@@ -299,6 +299,29 @@ fn version_9_adds_the_recharge_of_six_shield_faces() {
         assert!(d.id.starts_with("ship.face") && d.needs_ship, "{}", d.id);
         assert_eq!(d.class, Class::Plain, "{}", d.id);
         assert!(!matches!(d.kind, Kind::Text { .. }), "{}", d.id);
+    }
+}
+
+#[test]
+fn version_10_adds_what_the_app_last_sent() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 10).collect();
+    let ids: Vec<_> = added.iter().map(|d| d.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "control.sent.doors",
+            "control.sent.door_locks",
+            "control.sent.vtol"
+        ]
+    );
+    for d in added {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(d.needs_ship, "{}", d.id);
+        assert!(
+            matches!(d.kind, Kind::State { keys } if keys[0] == "NONE"),
+            "{}",
+            d.id
+        );
     }
 }
 

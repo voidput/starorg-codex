@@ -6,29 +6,42 @@
  * - No key has a label of its own: a key whose word is not the action's shows both, on a line more.
  * - `state` is bound where the game confirms it and the words leave room. In the app a key reads its
  *   state from the control states anyway ("Gimbals · LOCKED", "Set Scan, now FLIGHT").
- * - Doors: the game does not report them reliably, so each key says what it does ("Lock doors")
- *   and none is a toggle.
+ * - Gear and doors are two-way buttons (../../twoWay.ts): the state now, and a press does the
+ *   opposite. The game does not report doors reliably, so theirs is what was last sent from here, and
+ *   a key for each choice until then ("Lock doors"); none sends the game's blind toggle.
  */
 import type { ButtonEl, Element, ReadoutEl, Rect, StepperEl } from '../../panel.ts';
+import { twoWay, type Split, type TwoWayId } from '../../twoWay.ts';
 import { panels, pilotSeat } from '../_panels.ts';
 
 type Key = Omit<ButtonEl, 'at'>;
 const key = (action: string, icon?: ButtonEl['icon'], state?: string): Key => ({ kind: 'button', action, ...(icon ? { icon } : {}), ...(state ? { state } : {}) });
 
+/** A two-way button in a list of keys: made at the place it gets. */
+interface Two {
+  two: TwoWayId;
+  split?: Split;
+}
+const put = (k: Key | Two, at: Rect): Element => ('two' in k ? twoWay(k.two, at, k.split) : { ...k, at });
+
 /** Keys in rows of `cols`, sharing the area evenly (its sides divide by the rows and columns). */
-function keys(list: readonly Key[], cols: number, [x, y, w, h]: Rect = [0, 0, 24, 24]): Element[] {
+function keys(list: readonly (Key | Two)[], cols: number, [x, y, w, h]: Rect = [0, 0, 24, 24]): Element[] {
   const cw = w / cols;
   const ch = h / Math.ceil(list.length / cols);
-  return list.map((k, i) => ({ ...k, at: [x + (i % cols) * cw, y + Math.floor(i / cols) * ch, cw, ch] }));
+  return list.map((k, i) => put(k, [x + (i % cols) * cw, y + Math.floor(i / cols) * ch, cw, ch]));
 }
 /** A group's row of three: the third is wider, for the longest words. */
-const three = ([a, b, c]: readonly [Key, Key, Key], y: number): Element[] => [
-  { ...a, at: [0, y, 8, 6] },
-  { ...b, at: [8, y, 7, 6] },
-  { ...c, at: [15, y, 9, 6] },
+const three = ([a, b, c]: readonly [Key | Two, Key | Two, Key | Two], y: number): Element[] => [
+  put(a, [0, y, 8, 6]),
+  put(b, [8, y, 7, 6]),
+  put(c, [15, y, 9, 6]),
 ];
 /** A key without its icon: in a phone's narrow cell the icon and a second line would push the name out. */
-const plain = ({ icon: _, ...k }: Key): Key => k;
+const plain = <K extends Key | Two>(k: K): K => {
+  if ('two' in k) return k;
+  const { icon: _, ...rest } = k as Key;
+  return rest as K;
+};
 /** What the app does, one key each, then the time. */
 const HEADER: Element[] = [
   ...(['telemetry', 'alert_sounds', 'game_overlay', 'page_follow'] as const).map((s, i): Element => ({ kind: 'app_switch', at: [i * 5, 0, 5, 24], switch: s })),
@@ -36,7 +49,7 @@ const HEADER: Element[] = [
 ];
 const heading = (text: string, at: Rect): Element => ({ kind: 'text', at, text, role: 'title' });
 
-const gear = key('v_toggle_landing_system', 'arrow-down', 'control.gear');
+const gear: Two = { two: 'gear' };
 const lights = key('v_lights', 'flashlight', 'control.lights');
 const shields = key('v_power_toggle_shields', 'shield-check', 'control.power.shields');
 const weapons = key('v_power_toggle_weapons', 'zap', 'control.power.weapons');
@@ -49,7 +62,7 @@ const prox = key('v_ifcs_proximity_assist_toggle', 'circle-dot');
 const SWITCHES = [gear, lights, shields, weapons, gsafe, esp, decoupled, prox];
 
 /** In twos; the last row gives its first key the room for "Coupling · DECOUPLED". */
-const pairs = (list: readonly Key[], wide: number): Element[] => [...keys(list.slice(0, 6), 2, [0, 0, 24, 18]), { ...list[6]!, at: [0, 18, wide, 6] }, { ...list[7]!, at: [wide, 18, 24 - wide, 6] }];
+const pairs = (list: readonly (Key | Two)[], wide: number): Element[] => [...keys(list.slice(0, 6), 2, [0, 0, 24, 18]), put(list[6]!, [0, 18, wide, 6]), put(list[7]!, [wide, 18, 24 - wide, 6])];
 
 const nav = key('v_master_mode_set_nav', 'globe');
 const scm = key('v_master_mode_set_scm', 'swords');
@@ -77,7 +90,8 @@ const dock = key('v_toggle_docking_request', 'plug');
 const CALLS = [ping, scan, hail, atc];
 const SCAN_ALL: Element[] = [...keys([ping, scan, hail, atc], 2, [0, 0, 24, 12]), { ...focus, at: [0, 12, 24, 6] }, { ...dock, at: [0, 18, 24, 6] }];
 
-const DOORS = [key('v_open_all_doors'), key('v_close_all_doors'), key('v_unlock_all_doors'), key('v_lock_all_doors')];
+/** One key each for the doors and their locks; the two keys of an unknown state lie as `split` says. */
+const doors = (split: Split): Two[] => [{ two: 'doors', split }, { two: 'door_locks', split }];
 
 export default panels({
   id: 'controls',
@@ -164,8 +178,8 @@ export default panels({
       title: 'Doors',
       size: { default: [7, 4], min: [6, 4], max: [16, 8] },
       needs: pilotSeat,
-      elements: keys(DOORS, 2),
-      shapes: { strip: { elements: keys(DOORS, 4) }, tall: { elements: keys(DOORS, 1) }, column: { elements: keys(DOORS, 1) } },
+      elements: keys(doors('column'), 2),
+      shapes: { strip: { elements: keys(doors('row'), 2) }, tall: { elements: keys(doors('column'), 1) }, column: { elements: keys(doors('column'), 1) } },
     },
     'builtin-scan-hail': {
       name: 'Scan and hail',

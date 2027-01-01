@@ -97,6 +97,7 @@ use starorg_telemetry::qtfloor::{QtFloors, QtHold};
 use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
+use starorg_telemetry::sent::Seat;
 use starorg_telemetry::shields::{Recharge, ShieldTable};
 use starorg_telemetry::trigger::{DANGEROUS, TriggerGate, TriggerableAction};
 use std::collections::{HashMap, VecDeque};
@@ -2162,6 +2163,7 @@ impl TelemetryHost {
                 log_armistice: self.signals.log_armistice(session),
                 jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
                 recharge: &recharge,
+                sent: self.signals.sent(session, Seat::of(f, context.mode)),
             },
         );
         (bus, alert_batch(input(&fired.seen)))
@@ -3120,6 +3122,8 @@ impl TelemetryHost {
                     log_armistice: None,
                     jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
                     recharge: &recharge,
+                    // Nothing is pressed in a recording.
+                    sent: Default::default(),
                 },
             );
             self.signals.frame(
@@ -3961,6 +3965,7 @@ impl TelemetryHost {
             }
         }
         let _release = Release(&self.state, action);
+        let ticket = self.signals.press_begins(action);
         let sent = match source {
             None => Err("live telemetry is not running; open the Live telemetry page".to_owned()),
             Some(Source::Mock { game, .. }) => {
@@ -3973,6 +3978,10 @@ impl TelemetryHost {
                 })
             }
         };
+        if let Some(t) = ticket {
+            let status = sent.as_ref().ok().map(|o| &o.status);
+            self.signals.press_answered(t, action, status, now_ms());
+        }
         match sent {
             Ok(o) => TelemetryTriggerResult {
                 action: action.to_owned(),
@@ -5293,6 +5302,94 @@ mod tests {
         host.signals.begin(session, From::Game, Some("LIVE"), 0);
         host.forward(session, LiveEvent::Frame(Box::new(shielded(14_000, true))));
         assert_eq!(left(), Value::NotAvailable);
+    }
+
+    /// The key of `control.sent.doors` on the bus; `None`: no data or no ship.
+    fn sent_doors(host: &TelemetryHost) -> Option<&'static str> {
+        use starorg_signals::{SignalId, Sources, Value};
+        let id = SignalId::of("control.sent.doors").unwrap();
+        match host.signal_bus().latest(id, Sources::ALL).value {
+            Value::State(s) => Some(s.key),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_press_the_game_took_is_what_was_last_sent_on_every_screen() {
+        use starorg_telemetry::trigger::TriggerStatus;
+        let host = TelemetryHost::default();
+        host.start_mock(target("PTU"), quiet());
+        let seated = || {
+            for _ in 0..1_000 {
+                if host.signals.press_begins("v_open_all_doors").is_some() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("in no seat within 10 s");
+        };
+        seated();
+        assert_eq!(sent_doors(&host), Some("NONE"));
+        // Refused: "Allow game actions" is off.
+        let r = host.trigger("v_open_all_doors", None, false, false);
+        assert!(r.refused.is_some());
+        assert_eq!(sent_doors(&host), Some("NONE"));
+        // Taken: there at once, not with the next frame, and the frames keep it.
+        let r = host.trigger("v_open_all_doors", None, false, true);
+        assert_eq!(r.outcome.map(|o| o.status), Some(TriggerStatus::Ok));
+        assert_eq!(sent_doors(&host), Some("OPEN"));
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(sent_doors(&host), Some("OPEN"));
+        host.trigger("v_close_all_doors", None, false, true);
+        assert_eq!(sent_doors(&host), Some("CLOSED"));
+        // The end of the stream forgets it, and a new one starts without it.
+        host.stop();
+        assert_eq!(sent_doors(&host), None);
+        host.start_mock(target("PTU"), quiet());
+        seated();
+        assert_eq!(sent_doors(&host), Some("NONE"));
+        host.stop();
+    }
+
+    #[test]
+    fn standing_up_another_ship_and_a_gap_forget_what_was_last_sent() {
+        use starorg_signals::Source as From;
+        use starorg_telemetry::trigger::TriggerStatus::Ok as Took;
+        let host = TelemetryHost::default();
+        let feed = host.signal_feed();
+        let seated = |vehicle: &str| {
+            Some(Seat {
+                vehicle: vehicle.into(),
+                role: "pilot",
+                seat: None,
+            })
+        };
+        let open = || {
+            let t = feed.press_begins("v_open_all_doors").expect("in a seat");
+            feed.press_answered(t, "v_open_all_doors", Some(&Took), 1);
+            assert_eq!(sent_doors(&host), Some("OPEN"));
+        };
+        feed.begin(1, From::Game, Some("LIVE"), 0);
+        // No seat yet: nothing a press could be about.
+        assert!(feed.press_begins("v_open_all_doors").is_none());
+        feed.sent(1, seated("TEST_A"));
+        open();
+        assert_ne!(feed.sent(1, seated("TEST_A")), Default::default());
+        assert_eq!(feed.sent(1, None), Default::default());
+        assert_eq!(feed.sent(1, seated("TEST_A")), Default::default());
+        open();
+        assert_eq!(feed.sent(1, seated("TEST_B")), Default::default());
+        open();
+        // The link is lost while a press is on its way: its answer is not of this stream's seat.
+        let late = feed.press_begins("v_close_all_doors").unwrap();
+        feed.link(1, &LinkStatus::Connecting, 2);
+        feed.sent(1, seated("TEST_B"));
+        feed.press_answered(late, "v_close_all_doors", Some(&Took), 3);
+        assert_eq!(feed.sent(1, seated("TEST_B")), Default::default());
+        // Another session's frame changes nothing.
+        open();
+        assert_eq!(feed.sent(2, None), Default::default());
+        assert_ne!(feed.sent(1, seated("TEST_B")), Default::default());
     }
 
     #[test]

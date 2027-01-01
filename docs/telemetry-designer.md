@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -160,14 +160,42 @@ question.
 
 Start from a template at the top of *Controls* and change its words, action and rules:
 
+- **Two-way button**: one key for a switch instead of two. Pick the switch by name: Gear, Lights, Doors, Door
+  locks, Shields, Weapons, Thrusters, VTOL, G-safe, Coupling, Gimbals, ESP or Light amp. Its words, icons and both
+  actions are filled in. See [Two-way buttons](#two-way-buttons).
 - **On / off switch**: one action turns it on, one off; its rule says when it is on.
 - **Button with states**: up to eight states, each with a rule, a word, an icon, a tone, how it looks
   (lit, quiet, on its way) and, if you like, its own action. The first state whose rule holds is
-  shown. With none, the button shows its label and sends its own action.
+  shown. With none, the button shows its label and sends its own action. Where the action follows the state, a
+  state that is *on its way* without an action of its own takes no press.
 - **Mode switch**: two to eight choices, the one in force lit.
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
   what you do. It can also open the overview of all pages, or go **Back to the page above**. It sends
   nothing to the game, so it also works on a view-only screen.
+
+#### Two-way buttons
+
+The large word is the state now, and a press does the opposite. Where there is room a small line says what the
+press does: *Press: up*. While the gear is moving the key says **MOVING** and takes no press.
+
+**Doors, door locks and VTOL** are different: the game does not report them reliably, so the key cannot know.
+It shows what StarOrg Codex itself last sent, and says so: **Last sent: open**, with a dotted edge and never lit.
+
+- **Nothing sent yet**: both choices are there, a key each (**Open doors** and **Close doors**).
+- It is remembered only once the game has accepted the press, and every screen and paired device shows the same.
+- It is forgotten when you leave the seat, change ship or seat, when the connection to the game is lost or stops, and when
+  StarOrg Codex closes. Then both choices are back.
+- A door used by hand or with the keyboard is not seen: the key still shows what was last sent. If it is wrong,
+  press it once: asking doors to do what they already did changes nothing, and the next press is the one you want.
+- The game's own *open / close* toggle is never sent by these keys. If you send it from elsewhere in StarOrg Codex, or if the game's
+  answer to a press is lost, the key forgets and shows both choices.
+
+**The risky half stays a hold**: opening and unlocking doors, and switching off shields, weapons or G-safe, take 0.6
+seconds (*Hold: open*). Thrusters off asks first on the PC and is never sent from a device. So a wrong state
+cannot turn a tap into the risky half.
+
+In the editor the doors, door locks and VTOL buttons are a **stack**: one case with the two-way key, and *else* with the two keys.
+Change the words in both.
 
 #### Wheel menu
 

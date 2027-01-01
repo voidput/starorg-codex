@@ -57,7 +57,7 @@
     {/if}
     {#if said.label}<span class="cp-kf-label" data-two={fit.two || undefined} data-real={said.swapped || undefined} style:font-size="{fit.label}px">{said.label}</span>{/if}
     {#if said.swapped}<span class="cp-sr"> (named {face.label})</span>{/if}
-    {#if face.word}<span class={fit.word ? 'cp-kf-word' : 'cp-sr'} style:font-size="{fit.word}px">{face.word}</span>{/if}
+    {#if said.word}<span class={fit.word ? 'cp-kf-word' : 'cp-sr'} style:font-size="{fit.word}px">{said.word}</span>{/if}
     {#if said.sub}<span class={fit.sub ? 'cp-kf-sub' : 'cp-sr'} data-sub data-sub-tone={subTone ?? undefined} style:font-size="{fit.sub}px">{said.sub}</span>{/if}
     {#if face.tone === 'warn' || face.tone === 'danger'}<span class="cp-sr"> ({face.tone === 'warn' ? 'caution' : 'warning'})</span>{/if}
   </span>

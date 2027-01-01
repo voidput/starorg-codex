@@ -43,6 +43,7 @@ import {
 } from './panel.ts';
 import { SHAPE_RATIO, touchIssues, type Shape } from './shapes.ts';
 import { defOf } from './pluginValues.ts';
+import { TWO_WAY, twoWay, type TwoWay, type TwoWayId } from './twoWay.ts';
 import type { SignalDef } from './signals.ts';
 
 export type Arrangement = 'default' | Shape;
@@ -483,6 +484,18 @@ export function addElement(panel: Panel, ref: LayerRef, kind: ElementKind, opts:
   const el = newElement(kind, rectOf(layer, { p: 'new', x: at.x, y: at.y, w, h }), opts.signal);
   const next = [...layer.elements, el];
   return { ok: true, panel: setLayer(panel, ref, next), index: next.length - 1 };
+}
+
+/** The two-way button of a switch at the first free place: one key, or, for a switch the game does not report, a stack with the two keys of its unknown state (not inside another stack). */
+export function addTwoWay(panel: Panel, ref: LayerRef, id: TwoWayId): AddResult {
+  const pair = (TWO_WAY[id] as TwoWay).sent;
+  const r = addElement(panel, ref, pair ? 'stack' : 'button');
+  if (!r.ok) return r;
+  const layer = layerOf(r.panel, ref)!;
+  const at = layer.elements[r.index]!.at;
+  // Two keys need two cells.
+  if (pair && (ref.stack || at[2] * at[3] < 2)) return { ok: false, reason: 'no_room' };
+  return { ok: true, index: r.index, panel: setLayer(r.panel, ref, layer.elements.map((e, i) => (i === r.index ? twoWay(id, at, at[2] >= at[3] ? 'row' : 'column') : e))) };
 }
 
 /** Element `i` of the layer to `x`, `y` (layer cells); null when it would overlap another (snaps back). */

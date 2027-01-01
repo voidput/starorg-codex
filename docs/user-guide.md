@@ -2724,6 +2724,11 @@ paired before this version. While it is on, the device's page has a **Screens** 
   they are dimmed with the reason. Dangerous actions stay on the PC.
 - Shields, Weapons and G-safe off, doors open and unlock need a 0.6 second hold, on a phone and on
   the PC's own screens: a tap says *Hold to switch off*. Everything else is a tap.
+- **Two-way keys**: one key shows the state now and a press does the opposite. The gear says *UP*, *DOWN*
+  or *MOVING* (then it takes no press). The game does not report doors reliably, so a door key shows what StarOrg
+  Codex last sent (*Last sent: open*, dotted edge), the same on every screen and device. Until something was sent from your
+  seat, and again after you leave it, both choices are shown. Add your own in the
+  [Designer](telemetry-designer.md#two-way-buttons).
 - A pack's screen is not offered: duplicate it in the Designer, and the copy is yours. A pack's
   single panel placed on your own screen reads as missing on a device: duplicate that panel too.
 - CrimeStat, your place, jurisdiction changes, the log's last event, log watches, the tracked
