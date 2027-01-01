@@ -914,9 +914,10 @@ fn a_bad_event_and_no_room_drop_one_event() {
     });
     s.settle();
     s.sink().push(text(1));
-    s.sink().push(EventKind::HttpFailed {
-        id: 0,
-        class: HttpFailClass::Timeout,
+    s.sink().push(EventKind::Http {
+        id: 1,
+        status: 0,
+        body: Opaque(String::new()),
     });
     s.sink().push(text(1));
     assert!(matches!(s.settle(), Step::Idle(None)));
@@ -1118,7 +1119,7 @@ fn a_sign_in_change_restarts_with_what_is_kept_then() {
 
     *lock(&kept) = Some("YQ.Yg.Yw");
     lock(&given).clear();
-    for grants in [&["sign_in"][..], &["storage:1"]] {
+    for grants in [&["sign_in"][..], &["content:looks"]] {
         settle(&mut run(grants).0);
     }
     assert_eq!(*lock(&given), [None, None]);

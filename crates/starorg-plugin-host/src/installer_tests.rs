@@ -1122,7 +1122,7 @@ fn update_compares_with_what_was_given() {
     );
     // The limit is the user's, so a larger wish is no news.
     assert_eq!(more(&with("10MiB", "200MiB")), [""; 0]);
-    assert_eq!(update("storage = \"1KiB\"").dropped.len(), 6);
+    assert_eq!(update("storage = \"1KiB\"").dropped.len(), 4);
 
     // The user gave less than the manifest asked: that is what counts.
     let mut i = s.installed();

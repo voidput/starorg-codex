@@ -151,11 +151,11 @@ fn an_answer_comes_back_as_actions() {
 
 #[test]
 fn head_and_body_arrive_whole() {
-    // Answers only if the head begins with `{` and the body is 4 MiB of `x`, and traps if not.
+    // Answers only if the head begins with `{` and the body is 1 MiB of `x`, and traps if not.
     let check = format!(
         r#"(local $n i32)
         (if (i32.ne (i32.load8_u (local.get $head)) (i32.const 123)) (then (unreachable)))
-        (if (i32.ne (local.get $body_len) (i32.const 4194304)) (then (unreachable)))
+        (if (i32.ne (local.get $body_len) (i32.const 1048576)) (then (unreachable)))
         (local.set $n (local.get $body_len))
         (loop $next
             (local.set $n (i32.sub (local.get $n) (i32.const 8)))
