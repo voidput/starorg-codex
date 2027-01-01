@@ -177,7 +177,7 @@ impl Packages {
             return PackageState::InstalledListUnreadable;
         };
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        let state = package_state(
+        package_state(
             id,
             &PackageFacts {
                 installed: s.installed.as_ref(),
@@ -189,8 +189,7 @@ impl Packages {
                 developer,
                 private: private.as_ref().map(|p| p.as_ref().map_err(|e| *e)),
             },
-        );
-        state
+        )
     }
 
     /// The stop list is damaged, so that a repair would take it. Not one that a newer app wrote,

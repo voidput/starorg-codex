@@ -45,3 +45,11 @@ paths = ['''app/.*\.(rs|ts)$''']
 description = "LAN view's published HMAC/SHA-256 test vectors (synthetic keys and MACs shared by the Rust and TypeScript tests); not credentials"
 targetRules = ["generic-api-key"]
 paths = ['''fixtures/lan-crypto-vectors\.json''']
+
+[[allowlists]]
+description = "The sample token of the plugin interface's test files: base64url of 'header.claims.signature'; not a credential"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+condition = "AND"
+regexes = ['''^aGVhZGVy\.Y2xhaW1z\.c2lnbmF0dXJl$''']
+paths = ['''crates/starorg-plugin-api/fixtures/wasm-v1/.*''']
