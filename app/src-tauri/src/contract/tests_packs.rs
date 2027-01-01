@@ -7,7 +7,6 @@
 use super::mock::MockBackend;
 use super::mock_packs::{SAMPLE_ID, sample_files};
 use super::packs::*;
-use super::relay::RelayBackend;
 use super::telemetry::TelemetryBackend;
 use super::tests::{app_src, names, ts_union};
 use super::types::ErrorCode;
@@ -467,15 +466,6 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
         name: "SECRET_HANDLE_Pilot42 C:/Users/secret".into(),
     })
     .unwrap();
-    let room = super::relay::RelaySettings {
-        room: "SECRET_ROOM".into(),
-        member_name: Some("SECRET_HANDLE_Pilot42".into()),
-        ..Default::default()
-    };
-    let _ = b.set_relay_settings(super::relay::RelaySettingsRequest {
-        settings: room,
-        password: Some("SECRET_TOKEN_pw".into()),
-    });
     {
         let mut t = b.tele();
         t.alerts.sounds.rules.insert(

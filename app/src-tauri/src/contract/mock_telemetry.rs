@@ -297,11 +297,6 @@ impl MockBackend {
         TelemetryLogWatches::of(all)
     }
 
-    /// Live telemetry's switch (the relay counts only while it is on).
-    pub(crate) fn telemetry_settings_enabled(&self) -> bool {
-        self.tele().settings.enabled
-    }
-
     /// The mock's sound library size (Settings > Storage).
     pub(crate) fn mock_sounds_usage(&self) -> (u64, u64) {
         let t = self.tele();
@@ -646,10 +641,6 @@ impl TelemetryBackend for MockBackend {
             self.telemetry.stop();
             self.telemetry.set_record(false);
         }
-        {
-            use crate::contract::relay::RelayBackend;
-            self.relay_host().set_telemetry_on(s.enabled);
-        }
         self.log(
             LogLevel::Info,
             None,
@@ -921,12 +912,7 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_alerts(&self) -> CmdResult<TelemetryAlerts> {
         let a = self.tele().alerts.clone();
-        // As a shipped build, whatever this one has: the samples stay one file.
-        Ok(crate::telemetry::alerts_view_with(
-            &self.telemetry,
-            &a,
-            true,
-        ))
+        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
     fn telemetry_alerts_configure(
@@ -950,12 +936,7 @@ impl TelemetryBackend for MockBackend {
             t.alerts = a.clone();
         }
         self.telemetry.set_alerts(&a);
-        // As a shipped build, whatever this one has: the samples stay one file.
-        Ok(crate::telemetry::alerts_view_with(
-            &self.telemetry,
-            &a,
-            true,
-        ))
+        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {

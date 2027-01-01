@@ -221,8 +221,8 @@ fn storage_saved_under_the_old_built_in_prefix_moves_to_the_new_one() {
     std::fs::create_dir_all(&plugins).unwrap();
     let body = |v: &str| format!("starorg-plugin-storage 1\nk={v}\n");
     std::fs::write(plugins.join("com.voidput.virpil.kv"), body("old")).unwrap();
-    std::fs::write(plugins.join("com.voidput.relay.kv"), body("old")).unwrap();
-    std::fs::write(plugins.join("tools.starorg.relay.kv"), body("new")).unwrap();
+    std::fs::write(plugins.join("com.voidput.bridge.kv"), body("old")).unwrap();
+    std::fs::write(plugins.join("tools.starorg.bridge.kv"), body("new")).unwrap();
     std::fs::write(plugins.join("com.example.lights.kv"), body("other")).unwrap();
     std::fs::write(plugins.join("com.voidput.kv"), body("odd")).unwrap();
 
@@ -253,8 +253,8 @@ fn storage_saved_under_the_old_built_in_prefix_moves_to_the_new_one() {
     assert_eq!(read("tools.starorg.virpil.kv"), Some(body("old")));
     assert_eq!(read("com.voidput.virpil.kv"), None);
     // The new name was already there: it wins, the old file stays as it was.
-    assert_eq!(read("tools.starorg.relay.kv"), Some(body("new")));
-    assert_eq!(read("com.voidput.relay.kv"), Some(body("old")));
+    assert_eq!(read("tools.starorg.bridge.kv"), Some(body("new")));
+    assert_eq!(read("com.voidput.bridge.kv"), Some(body("old")));
     assert_eq!(read("com.example.lights.kv"), Some(body("other")));
     assert_eq!(read("com.voidput.kv"), Some(body("odd")));
 }

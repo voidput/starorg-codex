@@ -6,7 +6,7 @@
  * `&look=<id>` another look for it. `&obs`: the stream overlay is on (`&obs=off`: the build has it,
  * its switch is off); `&answer=conflict|full|error`: what a save is answered; `&idle=<s>`: the
  * time without input; `&nokeys`; `&draft`: something was kept; `&unmet`: the drawer offers none of
- * the parts that need something (lib/designer/partConditions.ts), as with no relay room and Navigation off.
+ * the parts that need something (lib/designer/partConditions.ts), as with Navigation off.
  * `&cockpit=<ship>`: that ship's cockpit guides (lib/designer/cockpitZones.ts).
  * `&live`: first the live overlay as the host sends it (fixtures/game-overlay-page.json), and arranging
  * only when `__arrangeNow()` is called, with the host's `gone` before it; after its end a round as ever.

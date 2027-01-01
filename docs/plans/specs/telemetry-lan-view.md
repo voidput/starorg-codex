@@ -2,7 +2,7 @@
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -404,7 +404,7 @@ A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.t
 | Peer holding connections open | stall the server | Over-cap connections are answered off the accept thread |
 | Web page in a browser on the PC | reach the server | Same checks; that browser holds no key; pairing closed by default and limited |
 | DNS rebinding | read through its own name | Host must be the exact address; the attacker's origin has no key |
-| Internet | reach it | Private-address bind and peers only; no port mapping, relay or cloud |
+| Internet | reach it | Private-address bind and peers only; no port mapping or cloud |
 | Someone holding a stolen or borrowed paired phone | press actions in the game | "Allow actions" is off unless the player turned it on for that device on the PC; it needs "Allow game actions" and a running game too; dangerous actions are never pressed from a device (not listed, `403 pc_only`, a device's confirmation never counts); every press that reaches the game is in Activity with the device's name, and refused ones cannot push those lines out (first written, the rest counted); Remove (or the switch off) on the PC refuses the next press at once (residual: while all three are on, that phone can press non-dangerous actions until the player notices) |
 | Passive sniffer replaying a press | press again | A press is a signed request with a counter that only goes up: sent again it is `401` (tested) |
 | Web page on the paired phone (CSRF) | press through the phone's browser | No cookie or ambient credential; the key is in the page origin's storage, a foreign page cannot sign; Origin and JSON required |
@@ -439,7 +439,7 @@ is one more reason to open the page only at home.
 | Free only | No paid gate, no account; the same MIT app |
 | Unofficial marking | The pairing page carries the same unofficial fan project line as `README.md` |
 | Only player-initiated actions | Off unless the player turns on "Allow actions" for one paired device on the PC (with "Allow game actions" on and the game running): then one tap on that device is one press, through the same gate as the Actions tab, no hold, repeat or macro, at most 4 a second, each in Activity; dangerous actions (self destruct, eject...) only on the PC, never from a device; no device can turn its own actions on |
-| Telemetry stays on the player's device; no pooling | Data leaves the PC only to devices the player paired, on the same private network; no cloud, relay, account or analytics; one PC serves one player's stream; the device keeps only its key and page choice |
+| Telemetry stays on the player's device; no pooling | Data leaves the PC only to devices the player paired, on the same private network; no cloud, account or analytics; one PC serves one player's stream; the device keeps only its key and page choice |
 
 "On the player's device" is read here as "the player's own devices at home". That is an
 interpretation for the owner to weigh.

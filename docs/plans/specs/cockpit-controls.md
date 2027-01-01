@@ -2,13 +2,13 @@
 title: "Cockpit controls: header row, app switches, page groups and wheel menus (2.3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Cockpit controls: header row, app switches, page groups and wheel menus (2.3)
 
 Asked for by the owner on 2026-12-30: a header row on every screen that switches things in the app
-(plugins, the relay and so on), radial menus, widgets that open other pages or groups, and indicators
+(plugins and so on), radial menus, widgets that open other pages or groups, and indicators
 that are also buttons, or push-and-hold buttons.
 
 ## What the player gets
@@ -18,7 +18,7 @@ that are also buttons, or push-and-hold buttons.
    ordinary panel one row high, so it is made, themed and shared like any other. One for all displays, and
    a display may have its own. A phone draws it without app switches. Codex's own bar (move, window mode, Close) stays beside it.
 2. **App switches.** A new part that switches something in the app and shows whether it is on: telemetry,
-   alert sounds, game overlay, stream overlay, page follow, sharing to the relay, a plugin.
+   alert sounds, game overlay, stream overlay, page follow, a plugin.
 3. **Page groups.** A page can belong under another. It leaves the row of tabs and opens from a key, a
    wheel or the overview, with Back. A page overview shows every page as a tile.
 4. **Wheel menu.** A wheel whose slices are an action, a page, an app switch or a further ring; the hub
@@ -58,10 +58,10 @@ and sub panels for things like stats, missions").
 | On foot | body, health, oxygen, air and heat, light | Actions, Emotes, Surroundings, Way to a place |
 | Ground vehicle | speed, heading, slope, fuel, lamps | Guns, Way to a place |
 | Mining, salvage | the tool's own controls and hold | Refinery, Ship |
-| Passenger | where the ship is and how it does | Team, Way to a place |
+| Passenger | where the ship is and how it does | Way to a place |
 
 Always there, whatever the situation: **Missions** (contract and its steps, all active, cooldowns), **Stats** (this
-session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and server**.
+session, earlier ones, deaths, ships lost), **Timers**, **Session and server**.
 
 - The main page changes with the situation; a shared page the player opened stays until they go back.
 - An instrument with nothing to read in this seat leaves its room to the others. The turret's threats area is
@@ -73,7 +73,7 @@ session, earlier ones, deaths, ships lost), **Team**, **Timers**, **Session and 
   overheated state, the order of the steps to come, deaths and ships lost of earlier sessions, a slope for
   ground vehicles, the daylight where you stand.
 
-Built: `builtins/designs/everywhere.ts`, 24 pages (the limit). So some pages of the table are merged: the emotes
+Built: `builtins/designs/everywhere.ts`, 23 pages (the limit is 24). So some pages of the table are merged: the emotes
 with the actions, the refinery with the ship, mining with salvage; the way to a place is a tab in a ground vehicle and as a
 passenger. Four panels were made for it and one for its upright pages: ship and turret indicators that press, the tool
 controls of mining or salvage, the jump or what is left, and the keys to the shared pages. The presses are only on
@@ -84,8 +84,8 @@ hold's fill, and a passenger told from a crew station.
 
 - The app names a switch, never the design: a shared design cannot dress up one switch as another.
 - Displays get one narrow pair of commands, `app_switches_get` and `app_switch_set { id, on }`, over a closed
-  list. They never get the settings commands behind it (the relay's also carry its address and password).
-- Turning on what sends or serves data (relay, stream overlay, bridge, Dumper's Repo) always asks in the main
+  list. They never get the settings commands behind it.
+- Turning on what sends or serves data (stream overlay, bridge, Dumper's Repo) always asks in the main
   window on the PC; another plugin asks unless it ran since the app started. Turning off is direct.
 - A phone, a game overlay, a stream and an assistant's draft never switch anything in the app: the part
   reads "Set on the PC" there. No rule ever flips a switch (threat model, R29 and R30).

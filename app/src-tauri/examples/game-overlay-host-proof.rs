@@ -38,17 +38,17 @@ const PAGE: &str = "<!doctype html><meta charset=utf-8><style>html,body{margin:0
     background:transparent}div{position:absolute;width:60px;height:60px}</style>\
     <script src=/page.js></script>";
 
-/// Red: the teammates may be read and the settings may not. Green: the link. Blue: values came.
+/// Red: the settings may not be read. Green: the link. Blue: values came.
 const SCRIPT: &str = r#"
 const I = window.__TAURI_INTERNALS__;
-const s = { team: 0, refused: 0, link: '', values: 0, place: null, view: null };
+const s = { refused: 0, link: '', values: 0, place: null, view: null };
 function paint() {
   const g = { sample: 100, streaming: 200 }[s.link] ?? 30;
   document.body.replaceChildren(...(s.place && s.view ? s.view.parts : []).filter((id) => s.place.parts[id]).map((id) => {
     const d = document.createElement('div');
     d.style.left = s.place.parts[id][0] + 'px';
     d.style.top = s.place.parts[id][1] + 'px';
-    d.style.background = `rgb(${s.team && s.refused ? 250 : 10}, ${g}, ${s.values ? 150 : 50})`;
+    d.style.background = `rgb(${s.refused ? 250 : 10}, ${g}, ${s.values ? 150 : 50})`;
     return d;
   }));
 }
@@ -76,7 +76,6 @@ function on({ kind, data }) {
 }
 const handler = I.transformCallback((e) => on(e.payload));
 I.invoke('plugin:event|listen', { event: 'game-overlay-page', target: { kind: 'Any' }, handler }).then(async () => {
-  await I.invoke('relay_team').then(() => { s.team = 1; }, () => {});
   await I.invoke('get_settings').then(() => {}, () => { s.refused = 1; });
   await I.invoke('game_overlay_ready');
 });

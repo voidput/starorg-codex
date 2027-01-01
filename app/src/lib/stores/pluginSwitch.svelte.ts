@@ -4,7 +4,6 @@
  * components/settings/plugins/PluginConfirms.svelte:
  * - off, while others that are on need it: what else pauses (`needs_confirm`);
  * - on, while the one it needs is off: the switch is saved, then the way to that one;
- * - the relay off while it shares: that sharing stops and how to start it again;
  * - the local MCP server and Developer tools: how much memory their workers can take; model
  *   exports, an option of Developer tools, the same for an export.
  * Developer tools' switch is Developer mode's: after it, app.settings is read again. Dumper's
@@ -15,13 +14,11 @@ import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
-import { DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
-import { offConfirm } from '@/lib/relayplugin';
+import { DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, offProvider, optionQuestion, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { app } from './app.svelte';
 import { dumpers } from './dumpers.svelte';
 import { plugins } from './plugins.svelte';
-import { relay } from './relay.svelte';
 
 export interface Confirm {
   text: ConfirmText;
@@ -91,16 +88,8 @@ class PluginSwitch {
     this.busy.add(p.id);
     this.error = null;
     try {
-      if (!on && !ok && p.id === RELAY_PLUGIN) {
-        const s = await relay.load(true);
-        if (s?.settings.enabled) {
-          this.confirm = { text: offConfirm(s), run: () => this.set(p, false, true) };
-          return;
-        }
-      }
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       plugins.take(r.list);
-      if (p.id === RELAY_PLUGIN) await relay.load(true);
       // Its switch is a setting (Developer mode): read the settings again. Dumper's Repo's
       // (`network.dumpers`) is read again by `plugins.take` above.
       if (p.id === DEVTOOLS_PLUGIN) await app.loadSettings();

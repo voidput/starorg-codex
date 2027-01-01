@@ -452,7 +452,7 @@ const body = src.slice(src.indexOf('// ---- Values'), src.indexOf('// ---- Conta
 const { SCENARIOS, analyse } = new Function(`${body}; return { SCENARIOS, analyse };`)();
 if (what === 'scenarios') {
   const out = {};
-  for (const [n, sc] of Object.entries(SCENARIOS)) { const { steps, until } = sc.make(); out[n] = { spec: sc.spec, sample: sc.sample, patch: sc.patch ?? {}, extra: { ...(sc.extra ?? {}), team: !!sc.team }, steps, until, windows: sc.windows ?? [] }; }
+  for (const [n, sc] of Object.entries(SCENARIOS)) { const { steps, until } = sc.make(); out[n] = { spec: sc.spec, sample: sc.sample, patch: sc.patch ?? {}, extra: sc.extra ?? {}, steps, until, windows: sc.windows ?? [] }; }
   console.log(JSON.stringify(out));
 } else {
   const [name, mode] = arg.split(':');

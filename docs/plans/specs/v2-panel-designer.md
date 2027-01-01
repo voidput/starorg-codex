@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -955,8 +955,8 @@ that is not set up.
 
 ### Built so far: step U8 (the ready-made set)
 
-138 panels in 20 groups, 19 designs, 39 looks (17 makers), counted from the code on 2026-12-31. The
-list, best first: **Full dashboard**, Flight, Combat, Controls pad, **Pocket**, Pilot essentials, Team,
+131 panels in 19 groups, 18 designs, 39 looks (17 makers), counted from the code on 2026-12-31. The
+list, best first: **Full dashboard**, Flight, Combat, Controls pad, **Pocket**, Pilot essentials,
 Everywhere, Tactical MFD, Quantum travel, Navigation, Landing, Ship systems, On foot, Mining controls,
 Missions, Gunner, Ground vehicle, Session and server.
 
@@ -1246,7 +1246,7 @@ titles, cooldown names, the ship's own name, people and the wallet are not part 
   alone. A name goes in a `readout`: the `text` element holds fixed words, no signal.
 - **Guards.** A marker test: made-up names fed in are in this one answer and not on the bus, in a paired
   device's answer, the overlays' or the status. A word list over the source of all that serves, streams or
-  sends (LAN view, overlays, bridge, relay, MCP server: `nothing_that_sends_names_the_plugin_values`), and its twin over the frontend of the paired devices and
+  sends (LAN view, overlays, bridge, MCP server: `nothing_that_sends_names_the_plugin_values`), and its twin over the frontend of the paired devices and
   the overlay pages. The game overlay's window may not ask for the signals. Rules refuse `pc.` in both twins
   (`fixtures/designer-rules.json`), so nothing served by a rule can depend on a place. The overlay projection
   knows `qt_floor` and draws it without a floor.
@@ -1283,9 +1283,9 @@ region, so that players see which server they are on; then the pieces of it one 
   clears them at once. An Arena match shows none.
 - **An id of another shape** gives no name, code or number, only `pc.shard.id`, and that only for letters, digits, `_` and
   `-`, 64 at most: never an address. The game names no server but by its shard.
-- **Guards.** As the team parts: `PanelPrivacy.server` is false on every design as read and set by the game
+- **Guards.** `PanelPrivacy.server` is false on every design as read and set by the game
   overlay's host alone, so a stream's projection keeps the part and serves no value. Tests read what goes out: the
-  stream sources' bytes, the bridge's routes, a device's answer, the relay's feed, and the word list over the
+  stream sources' bytes, the bridge's routes, a device's answer, and the word list over the
   sources (`tests_plugins.rs`).
 - **Elsewhere** the part keeps its place and reads "Not shown here", also on a phone, where a panel of places is left out.
 - **`builtin-server-info`**, "Server info", in no ready-made cockpit or overlay: region, shard number and time large, the channel (and

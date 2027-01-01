@@ -15,7 +15,7 @@
 //!   a channel change), then one remembered on this PC (opt-in, [`remember`]: the OS keyring
 //!   or the app's owner-only token file, loaded into memory when a stream starts), then
 //!   USER.cfg's readings and the game profile's, the source that worked last first. Never
-//!   logged, never in a status, event, file (but the opted-in store) or the relay: the page
+//!   logged, never in a status, event or file (but the opted-in store): the page
 //!   only ever sees the source names.
 //! - **Port choice** ([`PortPrefs`], `docs/plans/specs/telemetry-port-discovery.md`): when the
 //!   log names a port other than a port chosen in Settings, the page asks ([`DialView::port_notice`],

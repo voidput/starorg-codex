@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # Now
@@ -20,7 +20,6 @@ Owner checks for what is on `local/2.2` (short, in a real install):
 
 - [ ] What changed this patch: after a game patch (two builds read), open Home, find the **What changed this patch** card, open a line for one of your ships and one of your blueprints and compare with the game — [[specs/patch-news]] ([plain](../specs/patch-news.md))
 - [ ] Navigation over the game: pick a place on the Navigation page, turn on **Show my position over the game**, add the Navigation parts to the game overlay, type `/showlocation` in the game; the heading strip, Way to a place and radar show over the game. End guidance: the strip and Way to a place vanish. Set **Stop guiding when this close** (Settings > Add-ons > Plugins > Navigation) to 1 km and fly in: guidance ends by itself and the parts vanish — [[specs/nav-game-overlay]] ([plain](../specs/nav-game-overlay.md))
-- [ ] Team parts when alone: with See my team on and a team part over the game and on a stream, sit alone in a relay room: nothing is drawn; a teammate joins: the parts show — [[specs/relay-party-fleet]] ([plain](../specs/relay-party-fleet.md))
 - [ ] Sidebar: drag its right edge wider and narrower, double-click the edge (default width), restart (width kept); press the cog at the bottom of the sidebar: Settings opens
 - [ ] Timers page: Game data > Timers; line the hangar up with the doors in game (Just opened / Just closed), start a printer countdown, turn an alert on and press Test, then let one fire with Live telemetry off — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
 
@@ -119,8 +118,7 @@ Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([pla
 Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-discovery]] ([plain](../specs/telemetry-port-discovery.md))
 
 - [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
-- [ ] Owner: check the port notice (Use / Keep) and Remember passphrase on Windows (spec steps 6 and 7, checklist §8b); relay terms question still open
-- [ ] Owner, before 2.0: on a real relay, sign in with Discord from the installed Windows and Store builds, share, stop, sign out, open a join link (tests and renders used stand-ins on this PC only) — [[specs/telemetry-relay]] ([plain](../specs/telemetry-relay.md#as-a-plugin-built-2026-12-23)); paste the relay lines of `docs/store-listing.md` into the Store listing
+- [ ] Owner: check the port notice (Use / Keep) and Remember passphrase on Windows (spec steps 6 and 7, checklist §8b)
 
 Settings tree and Live telemetry quick settings — [[specs/settings-tree]] ([plain](../specs/settings-tree.md))
 

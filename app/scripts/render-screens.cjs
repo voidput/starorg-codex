@@ -408,13 +408,13 @@ const shots = [
     await p.getByRole('button', { name: 'Telemetry settings' }).click();
     await p.locator('[data-quick-settings]').getByText('Volume').waitFor();
   }, '&telemetry=on&alerts=sound'],
-  ['telemetry-quick-relay-exclusive', 'telemetry', async (p) => {
+  ['telemetry-quick-pair-exclusive', 'telemetry', async (p) => {
     await p.getByRole('button', { name: 'Telemetry settings' }).click();
     await p.locator('[data-quick-settings]').waitFor();
-    // Over the page (narrow) the quick drawer is modal: the relay button is reached by a click event.
-    await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
+    // Over the page (narrow) the quick drawer is modal: the other button is reached by a click event.
+    await p.getByRole('button', { name: /^Pair a device/ }).first().dispatchEvent('click');
     await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
-  }, '&telemetry=on&alerts=sound&relay=ready'],
+  }, '&telemetry=on&alerts=sound&lan=on'],
   // The live data's pages (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
   // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
   ['cockpit-live', 'telemetry', async (p) => {
@@ -424,7 +424,7 @@ const shots = [
   ['cockpit-live-collapsed', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
     await p.getByRole('button', { name: /^Sharing, and the pages/ }).click();
-    await p.getByRole('menuitem', { name: 'Team relay' }).waitFor();
+    await p.getByRole('menuitem', { name: 'Programs on this PC' }).waitFor();
   }, '&telemetry=missions', true],
   // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
   // page: ready, a hold in progress, armed, disabled with the reason said once (game actions
@@ -480,49 +480,15 @@ const shots = [
     await p.getByRole('tab', { name: /^Stats/ }).click();
     await p.waitForTimeout(400);
   }, '&telemetry=missions'],
-  // Sharing: its three rows (Stream overlay is an entry of its own in the sidebar); then each way of sharing on its own page.
+  // Sharing: its three rows; then each way of sharing on its own page.
   ['cockpit-sharing', 'tele-sharing', async (p) => {
     const rows = p.getByRole('list', { name: 'Ways of sharing' }).getByRole('listitem');
     await rows.first().waitFor();
     const names = await rows.getByRole('heading').allInnerTexts();
-    if (names.join() !== 'Programs on this PC,Team relay,Phone or tablet') throw new Error(`ways of sharing: ${names.join()}`);
-  }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=sharing'],
+    if (names.join() !== 'Programs on this PC,Phone or tablet,Stream overlay') throw new Error(`ways of sharing: ${names.join()}`);
+  }, '&telemetry=on&plugins=on&lan=on&overlay=on'],
   ['cockpit-share-bridge', 'share-bridge', async (p) => p.getByRole('button', { name: /^Key presses/ }).waitFor(), '&plugins=on'],
   ['cockpit-share-bridge-off', 'share-bridge', async (p) => p.getByText('Telemetry bridge is off.').waitFor(), '&plugins=mix'],
-  ['cockpit-share-relay', 'share-relay', async (p) => p.getByRole('button', { name: 'Stop sharing' }).waitFor(), '&plugins=on&relay=sharing'],
-  ['cockpit-share-relay-team', 'share-relay', async (p) => {
-    await p.getByRole('switch', { name: 'See my team' }).click();
-    await p.locator('[data-relay-team] [role=status]').getByText(/./).first().waitFor();
-  }, '&plugins=on&relay=on'],
-  ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
-  // A build without the relay (every shipped one since 2.3): no row, no way of sharing, no page, and the team parts say why.
-  ['relay-absent-plugins', 'settings', async (p) => {
-    await p.locator('[data-cat="addons"]').click();
-    await p.locator('[data-tree-node="addons/plugins"]:visible').first().click();
-    await p.locator('#main [data-plugin]').first().waitFor();
-    if (await p.locator('[data-plugin="tools.starorg.relay"], [data-tree-node*="starorg.relay"]').count()) throw new Error('the Plugins list has a relay row');
-    if (/relay/i.test(await p.locator('#main').innerText())) throw new Error('the Plugins list names the relay');
-  }, '&telemetry=on&plugins=on&relay=unavailable'],
-  ['relay-absent-sharing', 'tele-sharing', async (p) => {
-    await p.locator('#main').getByText('Programs on this PC').first().waitFor();
-    if (/relay/i.test(await p.locator('body').innerText())) throw new Error('Sharing names the relay');
-  }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=unavailable'],
-  ['relay-absent-old-page', 'share-relay', async (p) => {
-    await p.locator('#main').getByText('Programs on this PC').first().waitFor();
-    if (/relay/i.test(await p.locator('body').innerText())) throw new Error('an old link to Team relay names the relay');
-  }, '&telemetry=on&plugins=on&relay=unavailable&relaylink=1'],
-  ['relay-absent-palette', 'home', async (p) => {
-    await p.keyboard.press('Control+k');
-    await p.getByRole('combobox').first().fill('relay');
-    await p.waitForTimeout(300);
-    if (/telemetry relay|team relay/i.test(await p.getByRole('dialog').innerText())) throw new Error('the palette offers the relay');
-  }, '&telemetry=on&plugins=on&relay=unavailable'],
-  ['relay-absent-team-cockpit', 'tele-screens', async (p) => {
-    const note = p.locator('[data-relay-absent]');
-    await note.first().waitFor();
-    if ((await note.count()) !== 1) throw new Error(`${await note.count()} cockpits say it`);
-    await note.scrollIntoViewIfNeeded();
-  }, '&telemetry=on&plugins=on&relay=unavailable'],
   ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
   ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],
   ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('list', { name: 'Your cockpits' }).getByRole('button', { name: /^Open .* on…$/ }).first().waitFor(), '&plugins=on&designer=demo'],

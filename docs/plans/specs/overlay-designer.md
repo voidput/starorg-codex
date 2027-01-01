@@ -2,7 +2,7 @@
 title: "2.2 overlay designer: whole stream overlays, built like cockpits"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 # 2.2 overlay designer: whole stream overlays, built like cockpits
@@ -156,7 +156,6 @@ which parts show are pure Rust (`designer/overlay_design.rs`). The stream comes 
 | The page takes its design from its address | `DesignOverlayApp.svelte` | A page of its own; the drawing becomes one component for both |
 | Drawn at the canvas's exact pixels, from the upper left | `.dov` | Places and one scale worked out in Rust, sent as `place` |
 | CrimeStat and sound are one switch per design | `crime_stat`, `sound` | CrimeStat is the window's own setting; no sound there at all |
-| Team parts are in no design | `read`, `serve` | `serve` takes them when the host says so; only that window does |
 | Four pages a design, eight in all; every page counts as an OBS page | `STREAMS_PER_ID`, `MAX_STREAMS`, `status` | Not a page of the server: not counted |
 | The per-page step lives in the server's pump | `overlay/designs.rs` `pump` | Moved into one type both hosts call |
 | One page state per design | `Follow` by slot | Each host keeps its own |
@@ -201,18 +200,16 @@ well); a ready-made overlay what its panels need (`overlayNeeds`).
 
 | Need | Kinds | Met while | Foot line of the Parts list |
 |---|---|---|---|
-| `relay` | `party`, `squad`, `fleet`, `target`, `help` (`TEAM_KINDS`): the built-in Team group | the relay is in this build and its plugin is on, **and** the connection is in a room (`publisher.state` `connected`, sharing or only seeing the team) | "Party parts appear while you are in a relay room." |
 | `navigation` | `nav_strip`, `nav_radar`: Heading strip, Way to a place, Planet radar; the ready-made **Navigation** | the Navigation plugin is on (or the plugin list cannot be read); not its "Show my position over the game" switch, which the parts show as "Position is hidden" | "Navigation parts appear when Navigation is on." |
 
 - **Only offering.** Parts already on an overlay are never removed or changed: they draw, and can be
   moved, duplicated and removed as ever. Opening a ready-made one by its link is not gated either.
 - **Foot.** One quiet line per unmet need that hides a row, under the Parts list, the drawer and the
   two lists of ready-made overlays (Designer > Overlays, Settings' Game overlay card).
-- **Live.** The app window reads the relay's status and the Plugins list from their stores
-  (`stores/partNeeds.svelte.ts` over `relay.svelte.ts` and `plugins.svelte.ts`, which follow the
-  `relay` and `plugins` events). Build on screen's kit carries each row's `needs` and the `facts` at
-  the start (`arrangeKit`); the overlay's window then follows the same two events itself
-  (`factsFromPlugins`, `factsFromRelay`: the connection only, never the teammates). It may listen to
+- **Live.** The app window reads the Plugins list from its store
+  (`stores/partNeeds.svelte.ts` over `plugins.svelte.ts`, which follows the `plugins` event). Build on screen's kit carries each row's `needs` and the `facts` at
+  the start (`arrangeKit`); the overlay's window then follows the same event itself
+  (`factsFromPlugins`). It may listen to
   every app event and call no other command for this.
 - **Every part where nothing is live.** A kit without `facts` (the browser mock's samples, an older
   kit) offers every part (`ALL_MET`); `&unmet` in the mock offers none of them. Previews, pictures and

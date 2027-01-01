@@ -3,7 +3,7 @@
  * docs/plans/specs/cockpit-group.md, "Sidebar groups by task"): Home · Game text (Enhancements,
  * Strings, Patches, Backups) · My stuff (Ships, Blueprints, Trade log while it is on) · Game data
  * (Shops, Commodities, Mining, Loot, Wikelo, Timers, Navigation while it is on) · Live (Live telemetry, Missions & stats, Sharing ›
- * Programs on this PC, Team relay, Phone or tablet) · Overlays & screens (Designer, Game overlay,
+ * Programs on this PC, Phone or tablet) · Overlays & screens (Designer, Game overlay,
  * Stream overlay, Cockpits) · Devices (Lights, Joysticks, each while its plugin is on) · Dev
  * (Explorer, Datasets, Diff, Files; only in Developer mode) · App (Activity, Settings). With
  * Developer mode on, Alt+9 opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff
@@ -19,7 +19,7 @@ export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | S
 /** Page ids of older versions, which still open the right place ([`landingOf`]). */
 export type OldScreenId = 'tele-display';
 /** The ways of sharing, each a page: under Sharing, and the stream overlay on its own. */
-export type ShareScreenId = 'share-bridge' | 'share-relay' | 'share-lan' | 'share-overlay';
+export type ShareScreenId = 'share-bridge' | 'share-lan' | 'share-overlay';
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
 
 export interface NavItem {
@@ -122,7 +122,6 @@ export const LIVE_GROUP: NavGroup = {
       key: '',
       children: [
         { id: 'share-bridge', label: 'Programs on this PC', description: 'The telemetry bridge: Stream Deck keys and dashboards read the live data', key: '' },
-        { id: 'share-relay', label: 'Team relay', description: "Your team's relay: what you choose is sent to the room while sharing runs", key: '' },
         { id: 'share-lan', label: 'Phone or tablet', description: 'LAN view: the live data on a device on your own network', key: '' },
       ],
     },
@@ -160,9 +159,9 @@ export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', de
 export const NAVIGATION_ITEM: NavItem = { id: 'nav', label: 'Navigation', description: 'The way to a place on a planet, and where it is day or night', key: '', badge: 'Experimental' };
 /** Trade log (experimental): last in the My stuff group while its plugin is on. */
 export const TRADES_ITEM: NavItem = { id: 'trades', label: 'Trade log', description: 'What you bought and sold at commodity terminals, from your game log', key: '', badge: 'Experimental' };
-export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'game-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
+export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-lan', 'share-overlay', 'game-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
 /** The rows of the Sharing page: the pages under it. */
-export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan'];
+export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-lan'];
 export const isShareScreen = (s: ScreenId): s is ShareScreenId => s === 'share-overlay' || (SHARE_SCREENS as readonly string[]).includes(s);
 /** A page of the live data (Live, Overlays & screens). While Live telemetry is off each says so, but the Designer. */
 export const isCockpitScreen = (s: ScreenId): s is CockpitScreenId => (COCKPIT_SCREENS as readonly string[]).includes(s);
@@ -277,7 +276,7 @@ export const groupOf = (id: ScreenId): GroupId | null => {
 /** The page's title in its header. */
 export const titleOf = (i: NavItem): string => i.title ?? i.label;
 
-/** A page's name where its place is not visible (the command palette): "Sharing: Team relay", "Devices: Lights". */
+/** A page's name where its place is not visible (the command palette): "Sharing: Phone or tablet", "Devices: Lights". */
 export const fullLabel = (i: NavItem): string => {
   const place = i.under ?? i.title;
   return place ? `${place}: ${i.label}` : i.label;

@@ -1,7 +1,7 @@
 /**
  * What the main window asks when a cockpit's app switch turns on something that sends data from
  * this PC, serves it or runs for the first time (docs/plans/specs/cockpit-controls.md, 1). Pure;
- * node tests (tests/switchask.test.ts). The relay has its own question (RelayStartDialog.svelte).
+ * node tests (tests/switchask.test.ts).
  */
 import type { AppSwitchId } from './contract/appSwitches.ts';
 import type { ConfirmText } from './plugins.ts';

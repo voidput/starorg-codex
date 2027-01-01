@@ -36,6 +36,7 @@ import { humanName } from '../actionNames.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
 import { SHAPES, isShape, type Shape } from './screenShape.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
+import { isRetiredKind } from './retired.ts';
 import { defOf, isPluginId } from './pluginValues.ts';
 import { isPcId } from './pcValues.ts';
 import { isServerId } from './serverValues.ts';
@@ -77,7 +78,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'logbook', 'pages', 'wheel_menu'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'app_switch', 'map', 'wheel', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes', 'logbook', 'pages', 'wheel_menu'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -90,13 +91,6 @@ export const TEXT_ROLES = ['title', 'label', 'note'] as const;
 export type TextRole = (typeof TEXT_ROLES)[number];
 export const BAR_DIRS = ['right', 'up'] as const;
 export const GAUGE_SWEEPS = [180, 240, 270] as const;
-/** The kinds that show the player's team (team.ts). They bind no signal; a stream source draws them only with its Teammates switch on, a paired device never. */
-export const TEAM_KINDS: readonly ElementKind[] = ['party', 'squad', 'fleet', 'target', 'help'];
-/** Three sizes of one design (`size` of `party` and `fleet`): two lines a member, one line, a chip. */
-export const TEAM_SIZES = ['full', 'compact', 'strip'] as const;
-export type TeamSize = (typeof TEAM_SIZES)[number];
-/** Members one part shows at most: what the relay client hands on. */
-export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
 export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'app_switch', 'logbook'];
 /**
@@ -605,44 +599,6 @@ export interface ShipEl extends Base {
   hull?: string;
   marks?: LampItem[];
 }
-interface TeamBase extends Omit<Base, 'size' | 'press'> {
-  label?: string;
-  /** Draw nothing while there is no team, target or call. */
-  hide_empty?: boolean;
-}
-/** Party frames: everyone in the room, the urgent ones first. */
-export interface PartyEl extends TeamBase {
-  kind: 'party';
-  size?: TeamSize;
-  max?: number;
-  /** Your own row is not listed, only your teammates; the head count still counts you. Absent: listed. */
-  hide_me?: boolean;
-  /** Rows under their squad's name when the room has squads (docs/plans/specs/relay-squads.md). Absent: on. */
-  squads?: boolean;
-  /** Your own squad's rows before the others. Absent: on. */
-  my_squad_first?: boolean;
-  /** Only your own squad's rows. Absent: off. */
-  my_squad_only?: boolean;
-}
-/** The room's ships, the worst hull first. */
-export interface FleetEl extends TeamBase {
-  kind: 'fleet';
-  size?: TeamSize;
-  max?: number;
-}
-/** Your squad in the room: its name and type, who it reports to, its lead, members up and down. */
-export interface SquadEl extends TeamBase {
-  kind: 'squad';
-}
-/** The target someone in the room called. */
-export interface TargetEl extends TeamBase {
-  kind: 'target';
-}
-/** Who called for help, and the key that calls. The key sends a place name to the room, nothing to the game. */
-export interface HelpEl extends TeamBase {
-  kind: 'help';
-  max?: number;
-}
 /** An element kind this build does not know: its place only, drawn as "needs a newer version". */
 export interface PlaceholderEl {
   kind: 'placeholder';
@@ -656,7 +612,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = LogbookEl | ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | WheelMenuEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
+export type Element = LogbookEl | ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PagesEl | WheelMenuEl | SoundsEl | AppSwitchEl | MapEl | WheelEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1374,14 +1330,6 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base, switch: oneOf(own(o, 'switch'), SWITCH_IDS)! } as AppSwitchEl, { icon: icon(o, path, ctx) });
     case 'map':
       return set({ kind, ...base } as MapEl, { label: label() });
-    case 'party':
-    case 'fleet':
-      return set({ kind, ...base } as PartyEl | FleetEl, { size: pick(o, 'size', TEAM_SIZES, path, ctx), max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), ...(kind === 'party' ? { hide_me: flag(o, 'hide_me', path, ctx), squads: flag(o, 'squads', path, ctx), my_squad_first: flag(o, 'my_squad_first', path, ctx), my_squad_only: flag(o, 'my_squad_only', path, ctx) } : {}), label: label() });
-    case 'target':
-    case 'squad':
-      return set({ kind, ...base } as TargetEl | SquadEl, { hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
-    case 'help':
-      return set({ kind, ...base } as HelpEl, { max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
     case 'stack': {
       if (depth >= MAX_DEPTH) {
         issue(ctx, { path, code: 'too_deep' });
@@ -1521,6 +1469,8 @@ function list(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx, o
       issue(ctx, { path, code: 'too_many', detail: `${v.length - i} not read` });
       break;
     }
+    // A part that left the app: its slot, its place and its words go to nobody.
+    if (isRetiredKind(own(obj(v[i]) ?? {}, 'kind'))) continue;
     // Reserve the element's own slot before its children are read, so nesting counts too.
     ctx.count += 1;
     if (ctx.count > MAX_ELEMENTS) {
@@ -1768,14 +1718,14 @@ function onlyPcWords(els: readonly Element[]): boolean {
 }
 
 /**
- * Drawn without its title and plate: page keys alone, or a message line or team parts (they have their
+ * Drawn without its title and plate: page keys alone, or a message line (its messages have their
  * own plates) given no title, or a line of this PC's own values one row high given none (the place
  * beside the warning line) or with app switches in it (a header row): a head would take the whole row.
  */
 export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel, 'size'>>): boolean {
   if (!p.elements.length) return false;
   if (!p.title && p.size?.default[1] === 1 && (onlyPcWords(p.elements) || p.elements.some((e) => e.kind === 'app_switch'))) return true;
-  return p.elements.every((e) => e.kind === 'page' || e.kind === 'pages') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+  return p.elements.every((e) => e.kind === 'page' || e.kind === 'pages') || (!p.title && isMessageLine(p));
 }
 
 /**
@@ -1889,11 +1839,6 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'text':
       case 'frame':
-      case 'party':
-      case 'fleet':
-      case 'target':
-      case 'help':
-      case 'squad':
       case 'placeholder':
         break;
       case 'bar':
@@ -1909,13 +1854,6 @@ export function signalsOf(panel: Panel): string[] {
   // overlay serves only what a panel reads (panel_overlay.rs `reads_bound` does the same).
   if (out.some(isEstimated)) add('nav.quality');
   return out;
-}
-
-/** The panel has a team part: a stream overlay asks about teammates only then. */
-export function hasTeamPart(p: Panel | null): boolean {
-  let n = 0;
-  if (p) for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => (TEAM_KINDS as readonly string[]).includes(e.kind) && n++);
-  return n > 0;
 }
 
 /** An element to draw now: stacks resolved, hidden ones left out (their space stays empty). */

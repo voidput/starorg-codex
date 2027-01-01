@@ -7,9 +7,6 @@
 import type { PluginGrant, PluginInfo, PluginList, PluginParty, PluginRef } from './contract/plugins';
 import type { StatusTone } from './format';
 
-/** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). No row in a build without it. */
-export const RELAY_PLUGIN = 'tools.starorg.relay';
-
 /** The local MCP server's plugin id: its page holds the connection details (McpPluginRow.svelte). */
 export const MCP_PLUGIN = 'tools.starorg.mcp';
 
@@ -100,19 +97,13 @@ export function pluginPhase(list: PluginList | null, id: string, failed = false)
 }
 
 /**
- * The plugin is not in this version: the list was read and has no row for it (the relay since 2.3),
+ * The plugin is not in this version: the list was read and has no row for it,
  * or its row says so. A host that could not build its list says nothing about it.
  */
 export function pluginAbsent(list: PluginList | null, id: string): boolean {
   if (!list || !Array.isArray(list.plugins)) return false;
   const p = list.plugins.find((x) => x.id === id);
   return p ? p.state.state === 'unavailable' : !list.error;
-}
-
-/** Not in this version, or a plugin the player installs and has not: nothing outside the Plugins list offers it. */
-export function notInstalled(list: PluginList | null, id: string): boolean {
-  const p = Array.isArray(list?.plugins) ? list.plugins.find((x) => x.id === id) : undefined;
-  return pluginAbsent(list, id) || (!!p?.package && !p.package.installed);
 }
 
 /** The plugins as a tree: each under the first plugin it needs, in the host's order. */
@@ -260,7 +251,7 @@ export function chipOf(p: PluginInfo): Chip {
     case 'running':
       return { label: 'On', tone: 'success' };
     case 'waiting':
-      // A plugin that keeps trying after an error says so in its reason's code (the relay).
+      // A plugin that keeps trying after an error says so in its reason's code.
       if (p.state.cause.kind === 'own' && p.state.cause.reason.code.startsWith('error_')) return { label: 'Error', tone: 'destructive' };
       return { label: 'Waiting', tone: 'warning' };
     case 'failed':
@@ -377,7 +368,6 @@ const TRUSTED: Record<string, string> = {
   'app-data': "reads and writes the app's own data folders",
   'game-data': "asks the app's game data",
   'listen-loopback': 'opens a server on this PC only (127.0.0.1)',
-  'net-user-address': 'connects to the one relay address you enter, and nowhere else',
   press: 'asks for key presses through the app (only with "Allow game actions" on)',
   services: "reads Live telemetry's sessions, missions and settings",
 };

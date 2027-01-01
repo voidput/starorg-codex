@@ -1,20 +1,15 @@
-//! The address check every connection goes through (spec section 9, "Every connection is
-//! checked"; threat model R16, enforcement point 4).
+//! The address check every connection of a sandboxed plugin goes through (spec section 9).
 //!
-//! [`check_target`] resolves the host name of a relay address, sorts **every** answer into
-//! [`AddrClass::Public`], [`AddrClass::Private`] (private and link-local) or
-//! [`AddrClass::Loopback`], and hands back only the addresses it checked. The WebSocket, the
-//! two POSTs and the two GETs of this crate connect to those addresses and nothing else, with
-//! the typed host name for TLS (SNI and the certificate name) and the `Host` header. No second
-//! lookup happens between the check and the connection.
+//! [`check_target`] resolves the host name, sorts **every** answer into [`AddrClass::Public`],
+//! [`AddrClass::Private`] (private and link-local) or [`AddrClass::Loopback`], and hands back
+//! only the addresses it checked. A request connects to those addresses and nothing else, with
+//! the host name for TLS (SNI and the certificate name) and the `Host` header. No second lookup
+//! happens between the check and the connection.
 //!
-//! Refused whatever the user confirmed: unspecified and multicast answers, the reserved
-//! ranges, a plain `ws://`/`http://` address whose answer is not loopback, and the app's own
-//! ports as the caller lists them at that moment ([`Refusal`]). An answer in a class the
-//! caller has not confirmed for this address refuses the whole name ([`CheckError::NotConfirmed`]):
-//! one public and one private record is not public.
+//! Every answer must be a plain public address: one public and one private record is not public.
+//! Nothing can be confirmed by the user, and an IPv6 address that stands for an IPv4 one is
+//! refused whatever it stands for.
 
-use starorg_share::RelayAddress;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -33,7 +28,7 @@ pub enum AddrClass {
     Loopback,
 }
 
-/// Why an address is refused whatever the user confirmed.
+/// Why an address is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     #[error("the address resolves to an unspecified address")]
@@ -42,66 +37,8 @@ pub enum Refusal {
     Multicast,
     #[error("the address resolves to a reserved or broadcast address")]
     Reserved,
-    #[error("an unencrypted address must resolve to this computer only")]
-    Insecure,
-    #[error("the address uses one of this app's own ports")]
-    OwnPort,
-    /// Only in strict mode ([`Policy::NAMED`]).
     #[error("the address is not a public one")]
     NotPublic,
-}
-
-/// The classes beyond public the user has confirmed for this address (one more confirm in host
-/// UI each, section 6). Public needs no confirm.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Confirmed {
-    pub private: bool,
-    pub loopback: bool,
-}
-
-impl Confirmed {
-    /// Only public answers.
-    pub const PUBLIC_ONLY: Self = Self {
-        private: false,
-        loopback: false,
-    };
-
-    pub fn allows(self, class: AddrClass) -> bool {
-        match class {
-            AddrClass::Public => true,
-            AddrClass::Private => self.private,
-            AddrClass::Loopback => self.loopback,
-        }
-    }
-
-    fn add(&mut self, class: AddrClass) {
-        match class {
-            AddrClass::Public => {}
-            AddrClass::Private => self.private = true,
-            AddrClass::Loopback => self.loopback = true,
-        }
-    }
-}
-
-/// What the caller knows at the moment of a connection: the classes confirmed for this
-/// address, and the app's own ports now (bridge, MCP, LAN view, overlay, the game's port).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Policy {
-    pub confirmed: Confirmed,
-    pub own_ports: Vec<u16>,
-    /// For a host a plugin names in its manifest: every answer must be a plain public address.
-    /// Nothing can be confirmed, and an IPv6 address that stands for an IPv4 one is refused
-    /// whatever it stands for.
-    pub strict: bool,
-}
-
-impl Policy {
-    /// The one policy for named hosts.
-    pub const NAMED: Self = Self {
-        confirmed: Confirmed::PUBLIC_ONLY,
-        own_ports: Vec::new(),
-        strict: true,
-    };
 }
 
 /// Where a connection should go.
@@ -114,37 +51,21 @@ pub struct Target<'a> {
     pub secure: bool,
 }
 
-impl<'a> From<&'a RelayAddress> for Target<'a> {
-    fn from(relay: &'a RelayAddress) -> Self {
-        Self {
-            host: relay.host(),
-            port: port_of(relay),
-            secure: relay.is_secure(),
-        }
-    }
-}
-
 /// Why nothing was connected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum CheckError {
     /// The name lookup failed, timed out or gave no address.
-    #[error("the relay's name could not be looked up")]
+    #[error("the name could not be looked up")]
     Lookup,
-    /// An answer is in a class the user has not confirmed for this address: the page asks.
-    /// Holds the classes that need a confirm.
-    #[error("the relay's address needs a confirm first")]
-    NotConfirmed(Confirmed),
     #[error(transparent)]
     Refused(Refusal),
 }
 
 impl CheckError {
-    /// The `http_failed` class of section 4 (`network`, `address_not_confirmed`,
-    /// `address_refused`).
+    /// The `http_failed` class of section 4 (`network`, `address_refused`).
     pub fn code(self) -> &'static str {
         match self {
             Self::Lookup => "network",
-            Self::NotConfirmed(_) => "address_not_confirmed",
             Self::Refused(_) => "address_refused",
         }
     }
@@ -183,26 +104,14 @@ impl Checked {
     }
 }
 
-/// The port a relay address connects to (its own, or 443 / 80).
-pub fn port_of(relay: &RelayAddress) -> u16 {
-    url::Url::parse(relay.auth_base())
-        .ok()
-        .and_then(|u| u.port_or_known_default())
-        .unwrap_or(if relay.is_secure() { 443 } else { 80 })
-}
-
-/// The one check before every WebSocket connect, POST and GET. Looks the name up (an IP
-/// literal is not looked up), within `limit`.
-pub fn check_target<'a>(
+/// The one check before every request. Looks the name up (an IP literal is not looked up),
+/// within `limit`.
+pub fn check_target(
     resolver: &Arc<dyn Resolve>,
-    target: impl Into<Target<'a>>,
-    policy: &Policy,
+    target: Target<'_>,
     limit: Duration,
 ) -> Result<Checked, CheckError> {
-    let Target { host, port, secure } = target.into();
-    if policy.own_ports.contains(&port) {
-        return Err(CheckError::Refused(Refusal::OwnPort));
-    }
+    let Target { host, port, secure } = target;
     let literal = host
         .strip_prefix('[')
         .and_then(|h| h.strip_suffix(']'))
@@ -216,21 +125,11 @@ pub fn check_target<'a>(
     if ips.is_empty() {
         return Err(CheckError::Lookup);
     }
-    let mut needs = Confirmed::default();
     for ip in &ips {
         let class = classify(*ip).map_err(CheckError::Refused)?;
-        if policy.strict && !(secure && class == AddrClass::Public && is_plain_public(*ip)) {
+        if !(secure && class == AddrClass::Public && is_plain_public(*ip)) {
             return Err(CheckError::Refused(Refusal::NotPublic));
         }
-        if !secure && class != AddrClass::Loopback {
-            return Err(CheckError::Refused(Refusal::Insecure));
-        }
-        if !policy.confirmed.allows(class) {
-            needs.add(class);
-        }
-    }
-    if needs != Confirmed::default() {
-        return Err(CheckError::NotConfirmed(needs));
     }
     let mut addrs: Vec<SocketAddr> = Vec::new();
     for ip in ips {
@@ -336,7 +235,7 @@ fn classify_v6(ip: Ipv6Addr) -> Result<AddrClass, Refusal> {
     if ip.is_multicast() {
         return Err(Refusal::Multicast);
     }
-    // The deprecated IPv4-compatible ::/96 and the SIIT ::ffff:0:0:0/96: never a relay.
+    // The deprecated IPv4-compatible ::/96 and the SIIT ::ffff:0:0:0/96: never a server.
     if s[..6] == [0; 6] || s[..6] == [0, 0, 0, 0, 0xffff, 0] {
         return Err(Refusal::Reserved);
     }
@@ -451,61 +350,39 @@ mod tests {
 
     const LIMIT: Duration = Duration::from_secs(2);
 
-    fn addr(s: &str) -> RelayAddress {
-        RelayAddress::parse_setting(s).unwrap()
+    fn secure(host: &str) -> Target<'_> {
+        Target {
+            host,
+            port: 443,
+            secure: true,
+        }
     }
 
     #[test]
     fn every_answer_is_sorted_and_the_strictest_wins() {
-        let relay = addr("wss://relay.test");
-        let public = Policy::default();
+        let refused = |r| Err(CheckError::Refused(r));
         // Public, then loopback for the same name: the second check refuses.
         let r = Stub::answering(&[&["203.0.113.7"], &["127.0.0.1"]]);
-        let ok = check_target(&r, &relay, &public, LIMIT).unwrap();
+        let ok = check_target(&r, secure("api.test"), LIMIT).unwrap();
         assert_eq!(ok.addrs(), &["203.0.113.7:443".parse().unwrap()]);
         assert_eq!(
-            check_target(&r, &relay, &public, LIMIT),
-            Err(CheckError::NotConfirmed(Confirmed {
-                private: false,
-                loopback: true
-            }))
+            check_target(&r, secure("api.test"), LIMIT),
+            refused(Refusal::NotPublic)
         );
-        // One public and one private record: not public.
-        let r = Stub::answering(&[&["203.0.113.7", "10.0.0.5"]]);
-        assert_eq!(
-            check_target(&r, &relay, &public, LIMIT),
-            Err(CheckError::NotConfirmed(Confirmed {
-                private: true,
-                loopback: false
-            }))
-        );
-        let both = Policy {
-            confirmed: Confirmed {
-                private: true,
-                loopback: false,
-            },
-            ..Policy::default()
-        };
-        assert_eq!(
-            check_target(&r, &relay, &both, LIMIT)
-                .unwrap()
-                .addrs()
-                .len(),
-            2
-        );
-        // A refused answer among good ones refuses the name, confirmed or not.
-        let all = Policy {
-            confirmed: Confirmed {
-                private: true,
-                loopback: true,
-            },
-            ..Policy::default()
-        };
-        for bad in ["0.0.0.0", "::", "224.0.0.1", "ff02::1", "::ffff:0.0.0.0"] {
+        // A refused answer among good ones refuses the name.
+        for bad in [
+            "10.0.0.5",
+            "0.0.0.0",
+            "::",
+            "224.0.0.1",
+            "ff02::1",
+            "::ffff:0.0.0.0",
+            "::ffff:203.0.113.7",
+        ] {
             let r = Stub::answering(&[&["203.0.113.7", bad]]);
             assert!(
                 matches!(
-                    check_target(&r, &relay, &all, LIMIT),
+                    check_target(&r, secure("api.test"), LIMIT),
                     Err(CheckError::Refused(_))
                 ),
                 "{bad}"
@@ -514,123 +391,22 @@ mod tests {
         // No answer at all.
         let r = Stub::answering(&[&[]]);
         assert_eq!(
-            check_target(&r, &relay, &all, LIMIT),
+            check_target(&r, secure("api.test"), LIMIT),
             Err(CheckError::Lookup)
         );
     }
 
     #[test]
-    fn mapped_and_translated_answers_need_the_confirm_of_their_ipv4() {
-        let relay = addr("wss://relay.test:8443");
-        for (answer, needs) in [
-            (
-                "::ffff:127.0.0.1",
-                Confirmed {
-                    private: false,
-                    loopback: true,
-                },
-            ),
-            (
-                "64:ff9b::7f00:1",
-                Confirmed {
-                    private: false,
-                    loopback: true,
-                },
-            ),
-            (
-                "::ffff:192.168.0.2",
-                Confirmed {
-                    private: true,
-                    loopback: false,
-                },
-            ),
-            (
-                "64:ff9b::a00:1",
-                Confirmed {
-                    private: true,
-                    loopback: false,
-                },
-            ),
-        ] {
-            let r = Stub::answering(&[&[answer]]);
-            assert_eq!(
-                check_target(&r, &relay, &Policy::default(), LIMIT),
-                Err(CheckError::NotConfirmed(needs)),
-                "{answer}"
-            );
-        }
-    }
-
-    #[test]
-    fn literals_are_not_looked_up_and_ports_are_compared() {
+    fn literals_are_not_looked_up() {
         // A resolver that would say public: a literal never asks it.
         let r = Stub::answering(&[&["203.0.113.7"]]);
-        for lit in [
-            "wss://127.0.0.1:9000",
-            "wss://[::1]:9000",
-            "ws://127.0.0.1:9000",
-        ] {
+        for lit in ["127.0.0.1", "[::1]", "10.0.0.1"] {
             assert_eq!(
-                check_target(&r, &addr(lit), &Policy::default(), LIMIT),
-                Err(CheckError::NotConfirmed(Confirmed {
-                    private: false,
-                    loopback: true
-                })),
+                check_target(&r, secure(lit), LIMIT),
+                Err(CheckError::Refused(Refusal::NotPublic)),
                 "{lit}"
             );
         }
-        let lo = Policy {
-            confirmed: Confirmed {
-                private: false,
-                loopback: true,
-            },
-            own_ports: vec![9000],
-            ..Policy::default()
-        };
-        assert_eq!(
-            check_target(&r, &addr("wss://[::1]:9000"), &lo, LIMIT),
-            Err(CheckError::Refused(Refusal::OwnPort))
-        );
-        // The default port counts as well.
-        let p443 = Policy {
-            own_ports: vec![443],
-            ..Policy::default()
-        };
-        assert_eq!(
-            check_target(&r, &addr("wss://relay.test"), &p443, LIMIT),
-            Err(CheckError::Refused(Refusal::OwnPort))
-        );
-        assert_eq!(port_of(&addr("ws://localhost")), 80);
-        assert_eq!(port_of(&addr("wss://relay.test")), 443);
-        assert_eq!(port_of(&addr("https://relay.test:8443")), 8443);
-    }
-
-    #[test]
-    fn plain_text_goes_to_this_computer_only() {
-        // `ws://localhost` whose name resolves elsewhere: refused, confirmed or not.
-        let all = Policy {
-            confirmed: Confirmed {
-                private: true,
-                loopback: true,
-            },
-            ..Policy::default()
-        };
-        for answer in ["192.168.1.2", "203.0.113.7", "::ffff:10.0.0.1"] {
-            let r = Stub::answering(&[&["127.0.0.1", answer]]);
-            assert_eq!(
-                check_target(&r, &addr("ws://localhost:8080"), &all, LIMIT),
-                Err(CheckError::Refused(Refusal::Insecure)),
-                "{answer}"
-            );
-        }
-        let r = Stub::answering(&[&["127.0.0.1", "::1"]]);
-        assert_eq!(
-            check_target(&r, &addr("ws://localhost:8080"), &all, LIMIT)
-                .unwrap()
-                .addrs()
-                .len(),
-            2
-        );
     }
 
     #[test]
@@ -645,12 +421,7 @@ mod tests {
         let r: Arc<dyn Resolve> = Arc::new(Slow);
         let t0 = std::time::Instant::now();
         assert_eq!(
-            check_target(
-                &r,
-                &addr("wss://relay.test"),
-                &Policy::default(),
-                Duration::from_millis(200)
-            ),
+            check_target(&r, secure("api.test"), Duration::from_millis(200)),
             Err(CheckError::Lookup)
         );
         assert!(t0.elapsed() < Duration::from_secs(2));

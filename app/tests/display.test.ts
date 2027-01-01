@@ -155,13 +155,12 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
   assert.match(store, /follow\(\): void \{\s*this\.followOthers\(\);\s*this\.listen\(\);/);
 });
 
-test('main.ts picks the root by the query; the display has no relay, sidebar or other screen', () => {
+test('main.ts picks the root by the query; the display has no sidebar or other screen', () => {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.match(main, /isDisplayWindow\(window\.location\.search\) \? import\('\.\/DisplayApp\.svelte'\) : import\('\.\/App\.svelte'\)/);
   const files = ['../src/DisplayApp.svelte', '../src/components/telemetry/display/DisplayBar.svelte', '../src/components/telemetry/display/DisplayPages.svelte', '../src/components/telemetry/display/DisplayShell.svelte'];
   for (const f of files) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
-    assert.doesNotMatch(src, /Relay|relay\.svelte|lib\/relay/, `${f} imports no relay code`);
     assert.doesNotMatch(src, /Sidebar|CommandPalette|screens\//, `${f} mounts no main-window shell`);
   }
 });

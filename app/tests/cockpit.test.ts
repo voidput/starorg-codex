@@ -101,19 +101,16 @@ const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url),
 test('each way of sharing has the same section as Settings, on a page of its own', () => {
   const sharing = src('components/screens/SharePage.svelte');
   // The Sharing page itself is the four rows: no settings on it.
-  assert.ok(!/<(Bridge|Relay|Lan|Overlay)\w*(Section|Panel)/.test(src('components/screens/SharingScreen.svelte')));
+  assert.ok(!/<(Bridge|Lan|Overlay)\w*(Section|Panel)/.test(src('components/screens/SharingScreen.svelte')));
   const settings = src('components/settings/TelemetryCategory.svelte');
   // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
   assert.ok(sharing.includes('<LanSection drawer />') && settings.includes('<LanSection />'));
   assert.ok(sharing.includes('<BridgeSection />') && src('components/settings/plugins/BridgePluginPage.svelte').includes('<BridgeSection />'), 'the bridge’s own page has the same sections');
-  assert.ok(sharing.includes('<RelayPanel />') && src('components/settings/plugins/RelayPluginPage.svelte').includes('<RelayPanel />'));
-  // The drawer leaves the reconnect question to the Live page itself (shown once, not twice).
-  assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelayPanel notice={false} />'), 'the drawer keeps it too');
   assert.ok(sharing.includes('<OverlaySection page />'));
   const overlayCard = src('components/settings/OverlaySection.svelte');
   assert.ok(overlayCard.includes('Not part of this build.'), 'a build without the overlay says so');
   assert.ok(!/later release/i.test(overlayCard), 'every shipped build has the overlay: no "later release"');
-  assert.ok(sharing.includes('{#if relay.on}') && sharing.includes('{#if lan.available}'));
+  assert.ok(sharing.includes('{#if lan.available}'));
 });
 
 test('the display mode is one component in both places; the open state is one store', () => {

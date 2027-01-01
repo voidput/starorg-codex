@@ -38,7 +38,7 @@ export function missingWords(r: MissingReading, where: NavWhere = 'own'): StepWo
 
 /**
  * Over the live game (not its Preview, nor anywhere else) a part draws nothing while it has nothing
- * to guide by, as an empty team part does there (team.ts `teamHidden`): no words over the game for a
+ * to guide by: no words over the game for a
  * switch left off or a way nobody asked for. The heading strip (and "Way to a place") goes while no
  * destination is picked; with one and no fix yet it stays, for "No fix yet" says what to do. The
  * radar needs no destination: it goes while there is no fix at all. A hidden position has neither.

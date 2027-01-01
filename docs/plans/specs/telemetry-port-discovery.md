@@ -2,7 +2,7 @@
 title: "Live telemetry: find the game's port and passphrase (Windows: never sees the game)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-20
+updated: 2026-12-31
 ---
 
 # Live telemetry: find the game's port and passphrase
@@ -95,7 +95,7 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   app session only**, for that channel only, and forgets it whenever the stream ends (the
   page's **Stop**, a host stop from elsewhere such as the bridge, a replay start) and on a
   **channel change**. Never in settings files, logs, events, status text (only `typed: true`), crash
-  output, the relay, recordings or the contract samples; `Debug` of every type that carries it
+  output, recordings or the contract samples; `Debug` of every type that carries it
   shows no value.
 - **Remember passphrase on this PC** (owner decision 2026-12-20; opt-in, off by default): a
   switch under the passphrase field and in Settings (More from Live telemetry). On, a
@@ -323,12 +323,7 @@ across players; incidents reported within 24 h. Where this app stands, from the 
   allowlisted actions. **Owner's reading (2026-12-20)**: a press from the local bridge (a
   Stream Deck key, a script on the player's PC) counts as player-initiated.
 - **Stays on the device**: the stream, history, alerts and recordings stay on the PC; the
-  telemetry bridge serves loopback only. The **telemetry relay** (send chosen live data to an
-  org's relay) is in every shipped build since 2.0, off by default: nothing is sent until the
-  user sets it up and starts it. Used, it sends telemetry off the PC and pools it across
-  players. **Decided
-  (owner, 2026-12-25)**: it ships, as a risk the owner accepts until the question is
-  answered ([party spec](relay-party-fleet.md), "Accepted risk").
+  telemetry bridge serves loopback only.
 - **Incidents within 24 h**: no process for this is written down in this repo
   (`SECURITY.md` covers vulnerability reports). **Owner's choice (2026-12-20)**: no incident
   process will be written.
@@ -341,4 +336,4 @@ across players; incidents reported within 24 h. Where this app stands, from the 
    unknown: Game.log reading is off, using <port>")?
 3. ~~Remember a typed passphrase~~ answered 2026-12-20: opt-in, built (Passphrase, above).
 4. Terms check, answered 2026-12-20: bridge presses count as player-initiated; no incident
-   process. The relay: answered 2026-12-25, above.
+   process.

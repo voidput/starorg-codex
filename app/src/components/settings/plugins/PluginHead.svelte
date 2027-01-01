@@ -9,8 +9,7 @@
   import { Switch } from '@/components/ui/switch';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { PluginInfo } from '@/lib/contract/plugins';
-  import RelayPluginRow from '@/components/settings/RelayPluginRow.svelte';
-  import { DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, SESSION_ONLY_TEXT, chipOf, isInstalled, missingProvider, pluginAnchor, sentence, stateLine } from '@/lib/plugins';
+  import { DEVTOOLS_PLUGIN, MCP_PLUGIN, SESSION_ONLY_TEXT, chipOf, isInstalled, missingProvider, pluginAnchor, sentence, stateLine } from '@/lib/plugins';
   import { heldChip, packageReady } from '@/lib/pluginPackages';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
@@ -64,10 +63,6 @@
     {#if p.session_only}<p class="text-muted-foreground">{SESSION_ONLY_TEXT}</p>{/if}
   {/if}
 </div>
-{#if p.id === RELAY_PLUGIN && !gone && !p.enabled && !p.package}
-  <!-- Off, it has one thing to say: that sharing was on before an update. -->
-  <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden busy={pluginSwitch.busy.has(p.id)} />
-{/if}
 {#if on && !needs && line?.retry}
   <div><Button size="sm" variant="outline" class="min-h-11" disabled={pluginSwitch.busy.has(p.id)} onclick={() => void pluginSwitch.retry(p)}>Try again</Button></div>
 {/if}

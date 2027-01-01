@@ -2,7 +2,7 @@
 title: "Navigation and in-game overlays, with StarOrg Lab and Snares links"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # Navigation and in-game overlays, with StarOrg Lab and Snares links
@@ -50,7 +50,7 @@ MIT). So: **use none of its code or data.** We do not need either.
 | Heading, altitude, speed, live | Yes | Codex Live telemetry |
 | Reading the clipboard with the game in front, KDE Wayland | Proven | Edge tile `savespot.py` (`wl-paste`) |
 | Snare spot, line to fly, "am I in position" | Yes | Lab `src/snares/` |
-| `starorg-codex://` links, cold start and running | Yes; relay join only | `app/src-tauri/src/deeplink.rs` |
+| `starorg-codex://` links, cold start and running | Yes | `app/src-tauri/src/deeplink.rs` |
 | Cards, looks, rules, editor | Yes | Designer; #160 for a free canvas |
 | A window over the game | **No** | new |
 
@@ -70,7 +70,7 @@ The in-game overlay is a **second place to show a #160 design**, not a second ed
 for OBS can be shown over the game, and the other way round.
 
 For now it is one switch in the app, not a plugin (2026-12-26, [game overlay](game-overlay.md),
-decision 6); it becomes one when a second reason comes.
+decision 5); it becomes one when a second reason comes.
 
 ### `nav.*` signals
 
@@ -78,8 +78,7 @@ decision 6); it becomes one when a second reason comes.
 heading), `nav.eta`, `nav.altitude_diff`, `nav.fix_age`, `nav.quality` (`fix`, `estimate`, `poor`,
 `none`), `nav.step`, `nav.sun` (later). For a snare: `nav.spot_offset`, `nav.in_position`.
 
-They tell where the player is, so: masked by default, own grant, **never on a stream overlay**, never sent
-to the relay.
+They tell where the player is, so: masked by default, own grant, **never on a stream overlay**.
 
 **As built** (`crates/starorg-signals`, version 6; `app/src-tauri/src/navlive/`): the first nine above without
 `nav.sun`, `nav.dest.body`, `nav.heading`, `nav.speed` and `nav.near1` to `nav.near6` (`name`, `distance`,
@@ -187,7 +186,7 @@ starorg-codex://nav/snare?v=1&ch=live&sys=Stanton&pos=<x>,<y>,<z>&r=20000
 - **A link is untrusted.** Rust parses it: known keys only, plain ids, finite numbers within the
   body or system, name at most 80 characters shown as text, whole link at most 2 KB. It only ever
   opens a "Go to ...?" card; it never starts navigation, presses anything or changes a setting.
-- Same path as relay join: one pending link, the newest wins, cleared when used or dismissed.
+- One pending link, the newest wins, cleared when used or dismissed.
 - Before any of this ships, the Lab button says "needs StarOrg Codex 2.x", since a browser gives no
   dependable sign that the link did nothing.
 
@@ -346,7 +345,7 @@ overlay](game-overlay.md) like any other.
   is for the game overlay; a stream leaves both parts out.
 
 **Privacy: who sees the position.** It follows "`nav.*` signals" above: masked by default, an own grant
-per place, never on a stream, never sent to the relay.
+per place, never on a stream.
 
 | Sink | Gets the position | How |
 |---|---|---|
@@ -354,11 +353,10 @@ per place, never on a stream, never sent to the relay.
 | Cockpit, display window | Only with **Show my position on this PC's cockpit** | as before |
 | Paired devices (LAN) | Only with **Show my position on paired devices** | as before |
 | Stream overlay, OBS design pages | Never | `position: false` for every source and design as read; the parts are dropped |
-| Relay | Never | no field of its allowlist names it (`filter.rs` test with every group on) |
 | Bridge, MCP, lights, other plugins | Never | identity class; no manifest names `nav.` |
 
 - **A switch of its own**, not the cockpit's: the game overlay is on the player's own screen, but a screen
-  capture of that monitor shows it (the Game overlay page says so for teammates and CrimeStat already). A
+  capture of that monitor shows it (the Game overlay page says so for CrimeStat already). A
   streamer who shows the way on a second-monitor cockpit has not agreed to have it on the captured
   monitor.
 - Over the game a readout or rule bound to `nav.*` reads it too (the cockpit's rule); every other identity

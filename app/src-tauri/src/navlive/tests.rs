@@ -376,7 +376,6 @@ fn over_the_game_the_parts_get_a_fix_from_the_clipboard_after_a_session_starts()
     .unwrap();
     d.privacy = PanelPrivacy {
         crime_stat: false,
-        teammates: true,
         position: true,
         server: false,
     };
@@ -636,7 +635,7 @@ fn streams_reports_and_logs_never_have_the_position() {
     assert!(!served.contains("nav."), "{served}");
 }
 
-/// The relay, the lights, the other plugins and the wildcards of any of them go by class.
+/// The lights, the other plugins and the wildcards of any of them go by class.
 #[test]
 fn no_navigation_signal_is_plain_and_no_other_plugin_asks_for_one() {
     let all = SignalId::all().map(SignalId::def);
@@ -647,7 +646,6 @@ fn no_navigation_signal_is_plain_and_no_other_plugin_asks_for_one() {
         TELEMETRY_MANIFEST,
         crate::plugins::BRIDGE_MANIFEST,
         crate::plugins::MCP_MANIFEST,
-        crate::plugins::RELAY_MANIFEST,
         crate::plugins::JOYSTICKS_MANIFEST,
         crate::plugins::DEVTOOLS_MANIFEST,
         include_str!("../../../../crates/starorg-plugin-virpil/plugin.toml"),
@@ -675,8 +673,6 @@ fn what_is_sent_or_recorded_never_reads_the_position() {
     for part in [
         "src/bridge",
         "src/bridge.rs",
-        "src/relay",
-        "src/relay.rs",
         "src/overlay",
         "src/overlay.rs",
         "src/telemetry",

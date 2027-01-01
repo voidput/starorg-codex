@@ -99,7 +99,7 @@ test('the switch reaches every part: viewer, page, panel, the display bar, and b
   assert.match(at('telemetry/display/DisplayDesignShell.svelte'), /viewPlaces\(viewWin\(mySlot\(\)\)\)[\s\S]*places\.on \?/);
   for (const f of ['telemetry/displays/DisplaySettings.svelte', 'screens/CockpitViewScreen.svelte']) {
     assert.match(at(f), /label="Place and destination"/);
-    assert.ok(at(f).includes("Only on this PC's own windows. Never on a stream, a phone or the relay."), f);
+    assert.ok(at(f).includes("Only on this PC's own windows. Never on a stream or a phone."), f);
   }
 });
 
@@ -155,7 +155,7 @@ test("the generated answer holds them, and only as the app's own window gets it"
   for (const [k, v] of others) for (const id of PC_IDS) assert.ok(!JSON.stringify(v).includes(`"${id}"`), k);
 });
 
-test('source guard: nothing a phone, the relay or an overlay page is built from names the block', () => {
+test('source guard: nothing a phone or an overlay page is built from names the block', () => {
   const root = new URL('../src/', import.meta.url);
   const files = (dir: string): string[] => readdirSync(new URL(dir, root), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${e.parentPath}/${e.name}`);
   const own = ['RemoteApp.svelte', 'remote.ts', 'GameOverlayApp.svelte', 'gameOverlay.ts', 'DesignOverlayApp.svelte', 'designOverlay.ts', 'PanelOverlayApp.svelte', 'panelOverlay.ts', 'OverlayApp.svelte', 'overlay.ts', 'lib/designer/gameOverlayPage.ts', 'lib/designer/designOverlay.ts', 'lib/designer/panelStream.ts', 'lib/contract/gameOverlay.ts', 'components/designer/DesignOverlayView.svelte'].map((f) => new URL(f, root).pathname);

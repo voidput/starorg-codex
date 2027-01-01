@@ -9,7 +9,6 @@ const TEXT: Record<CockpitScreenId, string> = {
   'tele-missions': 'Contracts, play time and recordings come from it.',
   'tele-sharing': 'There is nothing to share until it reads the game.',
   'share-bridge': 'The telemetry bridge serves its live data to programs on this PC.',
-  'share-relay': 'The relay sends its live data to your team.',
   'share-lan': 'LAN view shows its live data on your device.',
   'share-overlay': 'The overlay shows its live data in OBS.',
   'game-overlay': 'The overlay shows its live data over the game.',

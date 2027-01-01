@@ -100,13 +100,7 @@ pub enum Pushed {
 /// thought about.
 fn carried(kind: &EventKind) -> usize {
     match kind {
-        EventKind::Frame { body }
-        | EventKind::WsText { body }
-        | EventKind::Http { body, .. }
-        | EventKind::LogLines { body, .. } => body.0.len(),
-        EventKind::Signals { data } | EventKind::Session { data } => {
-            data.as_ref().map_or(0, |d| json(&d.0))
-        }
+        EventKind::Http { body, .. } | EventKind::LogLines { body, .. } => body.0.len(),
         EventKind::LogEvents { items, .. } => items
             .iter()
             .map(|i| size_of_val(i) + i.kind.len() + i.data.as_ref().map_or(0, |d| json(&d.0)))
@@ -133,10 +127,7 @@ fn carried(kind: &EventKind) -> usize {
         EventKind::Start { .. }
         | EventKind::Stop { .. }
         | EventKind::Timer { .. }
-        | EventKind::Help { .. }
         | EventKind::Game { .. }
-        | EventKind::WsOpen {}
-        | EventKind::WsClosed { .. }
         | EventKind::HttpFailed { .. }
         | EventKind::SignIn { .. }
         | EventKind::SignInResult { .. }
@@ -160,7 +151,6 @@ fn json(v: &Value) -> usize {
 /// The newest one says everything the waiting one said.
 fn replaces(new: &EventKind, waiting: &EventKind) -> bool {
     match (new, waiting) {
-        (EventKind::Frame { .. }, EventKind::Frame { .. }) => true,
         (EventKind::Game { .. }, EventKind::Game { .. }) => true,
         (EventKind::Timer { slot: a }, EventKind::Timer { slot: b }) => a == b,
         _ => false,

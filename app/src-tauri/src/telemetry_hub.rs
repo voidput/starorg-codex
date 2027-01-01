@@ -462,7 +462,7 @@ impl BridgeHub {
     /// Alerts the app delivered (none come while Notifications is Off): each gets the next id,
     /// joins the alert list and, as `ALERT`, the event list (sc-telemetry `_alert_event`).
     /// A Game.log event's sound (`sound_only`) is not an alert and is left out, and an alert
-    /// about a teammate (`local_only`) never leaves the app's own windows.
+    /// that is `local_only` never leaves the app's own windows.
     pub fn push_alerts(&self, alerts: &[Alert]) {
         let served = |a: &&Alert| !a.sound_only && !a.local_only;
         if !alerts.iter().any(|a| served(&a)) {

@@ -126,7 +126,7 @@ fn the_bus_agrees_with_the_bridge_and_the_engine() {
         alerts_agree(host);
         held |= !lock(&host.state).alerts.engine.active_now().is_empty();
 
-        // `Raw` is the frame the sink and the relay get.
+        // `Raw` is the frame the sink gets.
         let got = frames.latest(FrameClass::Raw).expect("a raw frame");
         assert_eq!(*got.value, raw);
         // `BridgeV1` is `/api/snapshot`'s `frame`, byte for byte.

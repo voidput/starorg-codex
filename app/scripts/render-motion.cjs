@@ -11,7 +11,7 @@
  * a dial's needle, the jump view's phase and drawing, the running animations, and every
  * requestAnimationFrame callback of the app with what it cost.
  *
- *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,radar,hit,hit-bars,team,alerts,overlay,wheel,jump-drake,jump-greys]
+ *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,radar,hit,hit-bars,alerts,overlay,wheel,jump-drake,jump-greys]
  *        [--modes on,reduced,look,still] [--every 80]
  *
  * Modes: `on` motion on; `reduced` the system's reduced motion; `look` a look with motion none
@@ -235,7 +235,6 @@ const SCENARIOS = {
   'hit-bars': { spec: { kind: 'panel', panel: panelOf([{ kind: 'gauge', at: [0, 0, 12, 24], signal: 'ship.hull', label: 'Hull', sweep: 240, tones, hit: true }, { kind: 'bar', at: [12, 0, 12, 8], signal: 'ship.hull', label: 'Hull', tones, hit: true }, { kind: 'levels', at: [12, 8, 12, 16], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull', tones }], hit: true }]), look: 'hud', w: 640, h: 360 }, sample: 'ship', make: () => ({ steps: [[400, 0.9, 'full'], [1200, 0.6, 'hit'], [2600, 0.2, 'critical'], [4200, 0.9, 'repaired']].map(([at, v, mark]) => ({ at, set: { 'ship.hull': v }, mark })), until: 5600 }), windows: [['hit', 1150, 1950, 50], ['critical', 2550, 3350, 50]] },
   radar: { spec: { kind: 'panel', panel: 'builtin-nav-radar', look: 'hud', w: 480, h: 480 }, sample: 'ship', make: radarSteps, windows: [['turn', 1250, 2250, 40], ['hair', 3500, 4300, 100]] },
   rows: { spec: { kind: 'panel', panel: ROWS, look: 'hud', w: 300, h: 160 }, sample: 'ship', make: () => levelSteps('ship.hull', (x) => ({ 'ship.fuel.hydrogen': 1 - x, 'ship.fuel.quantum': x / 2 })), windows: [['steps', 1200, 5400, 100]] },
-  team: { spec: { kind: 'panel', panel: panelOf([{ kind: 'party', at: [0, 0, 24, 24], size: 'full' }]), look: 'hud', w: 520, h: 520 }, sample: 'ship', team: true, make: () => { const l = levelSteps('x'); return { steps: l.steps.map((s) => ({ at: s.at, member: ['Test Pilot', { hull: s.set.x, health: s.set.x, shield: 1 - s.set.x }], mark: s.mark })), until: l.until }; }, windows: [['steps', 1200, 5400, 100], ['quick', 7000, 10200, 60]] },
   alerts: { spec: { kind: 'panel', panel: ALERTS, look: 'hud', w: 720, h: 420 }, sample: 'combat', patch: calm, make: alertSteps, windows: [['swap', 700, 2700, 80], ['pulse', 2700, 7600, 250], ['settle', 7500, 12000, 250]] },
   wheel: { spec: { kind: 'panel', panel: WHEEL, look: 'starorg', w: 440, h: 460, controls: true, input: 'pointer' }, sample: 'ship', make: wheelSteps, windows: [['point', 1100, 2000, 40], ['press', 2350, 3100, 25], ['lit', 3300, 4000, 40], ['hub', 4100, 7400, 150]] },
   overlay: { spec: { kind: 'overlay', w: 720, h: 420 }, sample: null, extra: { meters: [{ label: 'Hull', value: 0.5, low: 0.25, kind: 'hull' }, { label: 'Hydrogen', value: 0.5, low: 0.15, kind: 'tank' }, { label: 'Quantum', value: 0.5, low: 0.15, kind: 'tank' }], faces: [0.8, 0.6, 0.6, 0.7] }, make: overlaySteps, windows: [['in', 800, 3200, 80], ['meters', 3200, 5600, 80], ['leave', 5600, 10400, 250]] },
@@ -354,7 +353,7 @@ function analyse(name, mode, r) {
     const wrong = frames.filter((f) => f.fills?.[k] === 0).length;
     bad(wrong > 0, `${k.replace('|capside', '')}: the cap is not on the moving edge in ${wrong} frames`);
   }
-  // A team bar's cap and an overlay meter's cap against their fill's edge.
+  // An overlay meter's cap against its fill's edge.
   for (const k of keys.filter((x) => x.endsWith('|off'))) {
     let worst = 0;
     let when = 0;
@@ -443,7 +442,7 @@ async function sheet(browserWs, file, title, shots, crop) {
         }
         const spec = { ...sc.spec, ...(mode === 'look' ? (sc.spec.kind === 'overlay' ? { anim: 'off' } : { lookStill: true }) : {}), ...(mode === 'still' ? (sc.spec.kind === 'overlay' ? { anim: 'off' } : { game: 'live' }) : {}) };
         await page.send('Emulation.setDeviceMetricsOverride', { width: spec.w + 16, height: spec.h + 16, deviceScaleFactor: 1, mobile: false });
-        const size = await page.run(`window.mountStage(${JSON.stringify(spec)}, ${JSON.stringify(sc.sample)}, ${JSON.stringify(sc.patch ?? {})}, ${JSON.stringify({ ...(sc.extra ?? {}), team: !!sc.team })})`);
+        const size = await page.run(`window.mountStage(${JSON.stringify(spec)}, ${JSON.stringify(sc.sample)}, ${JSON.stringify(sc.patch ?? {})}, ${JSON.stringify(sc.extra ?? {})})`);
         const shots = [];
         page.on('Page.screencastFrame', (p) => {
           shots.push({ at: p.metadata.timestamp * 1000, data: p.data });

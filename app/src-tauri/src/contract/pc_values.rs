@@ -2,7 +2,7 @@
 //! in this PC's own windows alone (docs/plans/specs/v2-panel-designer.md, "The names of places, on
 //! this PC only"). They go one way: [`block`] into the answer of
 //! `TelemetryBackend::telemetry_signals` (`TelemetrySignals::pc_values`). Never on the signal bus,
-//! in no catalogue, and in no answer for a device, an overlay, the bridge, the relay, the MCP
+//! in no catalogue, and in no answer for a device, an overlay, the bridge, the MCP
 //! server or a recording; a part on one there reads "Not shown here"
 //! (`tests_plugins.rs` guards both the answers and the sources).
 //!

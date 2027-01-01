@@ -1893,51 +1893,6 @@ fn the_heart_rate_warns_once_and_rearms_well_below() {
 }
 
 #[test]
-fn the_team_rules_are_a_list_of_their_own() {
-    let team = team_rules();
-    let ids: Vec<&str> = team.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["team_down", "team_dead", "team_help"]);
-    for r in &team {
-        assert!(is_team_rule(&r.id) && !r.verified && r.enabled);
-        assert_eq!(r.cooldown_s, 10.0);
-        // Fixed words: nothing an event could fill in.
-        assert!(!r.message.contains('{') && !r.speech.as_deref().unwrap_or("").contains('{'));
-        assert_eq!(
-            apply_override(r, &RuleOverride::default()).as_ref(),
-            Ok(r),
-            "{}",
-            r.id
-        );
-    }
-    // In no list another reader walks.
-    assert!(defaults().iter().all(|r| !is_team_rule(&r.id)));
-    assert!(ids.iter().all(|id| !EVENT_SOUND_KINDS.contains(id)));
-    let mut e = AlertEngine::new(team);
-    let mut fired = |kind, now| {
-        e.evaluate_event(&EventInput::team(kind), now, 1)
-            .into_iter()
-            .map(|a| (a.text, a.sound))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        fired("team_down", 100.0),
-        [("Teammate down".to_string(), Some("critical".to_string()))]
-    );
-    assert!(fired("team_down", 105.0).is_empty(), "cooldown");
-    assert_eq!(
-        fired("team_dead", 105.0),
-        [("Teammate dead".to_string(), None)]
-    );
-    assert_eq!(
-        fired("team_help", 105.0),
-        [(
-            "A teammate needs help".to_string(),
-            Some("warn".to_string())
-        )]
-    );
-}
-
-#[test]
 fn an_injury_notice_fires_its_severity_rule_with_the_part() {
     use crate::gamelog::GameLog;
     use crate::gamelog::mock::iso;

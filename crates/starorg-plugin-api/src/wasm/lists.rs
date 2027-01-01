@@ -1,47 +1,21 @@
 //! The closed value lists of the sandbox interface (spec `plugin-sandbox.md` section 4, "Closed
-//! lists", and section 11). Fixed in task S3 from today's relay code: `Status` and its reason
-//! strings in `crates/starorg-relay/src/publisher.rs`, `AuthError` in `signin.rs`, the stop
-//! causes of section 4 ("Restart instead of trust") and the output types of `team.rs`.
+//! lists", and section 11).
 //!
 //! Every list is a closed enum: an unknown value refuses the message that carries it. The
 //! words shown for a code are the host's; no list carries free text.
 
 use serde::{Deserialize, Serialize};
 
-/// The mode the host works out and gives in `start`. Never changes for a running instance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Mode {
-    /// Sharing on, at least one group on, a live game stream.
-    Publish,
-    /// The same, and See my team on.
-    PublishReceive,
-    /// See my team on, not sharing, a live game stream: one hello a connection.
-    View,
-    /// Anything else: only sign-in and renewal; `ws_open` is refused.
-    Idle,
-}
-
 /// Why the host ends an instance (`stop` event). The instance is dropped after its answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {
-    /// Start or Stop sharing, See my team on or off, the last group off, the game stream
-    /// starting or ending (Live telemetry off among them).
+    /// Something it was started with is different now: an update, another grant.
     ModeChange,
-    /// A group turned off while others stay on.
-    GroupOff,
-    /// A stop or start the host made itself: the leave clock, the launch settle, the rejoin when
-    /// the game comes back, the answer to "Reconnect to the last room?".
-    HostSession,
-    /// The relay closed with 1008, 4401, 4402, 4403, 4409 or 4410.
-    FinalClose,
-    /// A changed address, room, name in the room or room password.
+    /// One of the plugin's own switches changed.
     SettingsChange,
-    /// A pasted token, a new browser sign-in while connected, Sign out, Remove saved sign-in.
+    /// The user signed out.
     SignInChange,
-    /// The user pressed Try again.
-    TryAgain,
     /// The plugin's switch turned off.
     SwitchedOff,
     /// The package was blocked (stop list).
@@ -55,14 +29,10 @@ pub enum StopReason {
 }
 
 impl StopReason {
-    pub const ALL: [StopReason; 12] = [
+    pub const ALL: [StopReason; 8] = [
         StopReason::ModeChange,
-        StopReason::GroupOff,
-        StopReason::HostSession,
-        StopReason::FinalClose,
         StopReason::SettingsChange,
         StopReason::SignInChange,
-        StopReason::TryAgain,
         StopReason::SwitchedOff,
         StopReason::Blocked,
         StopReason::Update,
@@ -207,7 +177,7 @@ pub enum DatabaseState {
 #[serde(rename_all = "snake_case")]
 pub enum HttpFailClass {
     /// The host did not send it: no sign-in waits for its exchange, the exchange was already
-    /// asked for, the verifier does not match the challenge, or no token is stored. For a
+    /// asked for, or the verifier does not match the challenge. For a
     /// `net_request`: the host, the path or the method is not one the plugin may use.
     Refused,
     /// Name lookup, connect or read failed.
@@ -220,43 +190,38 @@ pub enum HttpFailClass {
     TooBig,
     /// The answer is a redirect, which is never followed.
     Redirect,
-    /// The address resolved into a class the user has not confirmed for it (section 9).
-    AddressNotConfirmed,
-    /// Unspecified or multicast answer, or one of the app's own ports. For a `net_request`: any
-    /// answer that is not a public address.
+    /// The name resolved into an address that is not a public one.
     AddressRefused,
     /// More than the host's requests a minute, at once or, for a `net_request`, bytes a day.
     RateLimited,
 }
 
 impl HttpFailClass {
-    pub const ALL: [HttpFailClass; 9] = [
+    pub const ALL: [HttpFailClass; 8] = [
         HttpFailClass::Refused,
         HttpFailClass::Network,
         HttpFailClass::Timeout,
         HttpFailClass::Tls,
         HttpFailClass::TooBig,
         HttpFailClass::Redirect,
-        HttpFailClass::AddressNotConfirmed,
         HttpFailClass::AddressRefused,
         HttpFailClass::RateLimited,
     ];
 }
 
-/// A sign-in error code (from `AuthError` in `crates/starorg-relay/src/signin.rs`). The
-/// browser half is the host's: those codes come in `sign_in_result` and are refused in a
+/// A sign-in error code. The browser half is the host's: those codes come in `sign_in_result` and are refused in a
 /// `status`. The exchange and renewal half is the plugin's: those it may report in `status`,
 /// and the host never sends them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignInError {
-    /// Host: cannot listen on 127.0.0.1 (`AuthError::Listen`).
+    /// Host: cannot listen on 127.0.0.1.
     Listen,
     /// Host: the browser did not come back within 120 s.
     Timeout,
     /// Host: the user cancelled, or a restart interrupted the sign-in.
     Cancelled,
-    /// Host: the browser came back with an error (`AuthError::Denied`).
+    /// Host: the browser came back with an error.
     Denied,
     /// Host: a callback with another `state`.
     StateMismatch,
@@ -266,22 +231,20 @@ pub enum SignInError {
     Random,
     /// Host: the sign-in parameters (port, state, challenge) are not valid.
     InvalidParams,
-    /// Host: the stored token or the sign-in belongs to another relay address.
-    WrongRelay,
-    /// Plugin: the relay refused the exchange or renewal with an error code (400, 401, 403).
+    /// Plugin: the server refused the exchange or renewal with an error code (400, 401, 403).
     Rejected,
-    /// Plugin: the relay's login has expired: sign in again.
+    /// Plugin: the server's login has expired: sign in again.
     LoginRequired,
-    /// Plugin: the relay answered with another HTTP status.
+    /// Plugin: the server answered with another HTTP status.
     Http,
-    /// Plugin: the relay's answer was not understood.
+    /// Plugin: the server's answer was not understood.
     BadResponse,
     /// Plugin: the post failed (`http_failed`).
     Network,
 }
 
 impl SignInError {
-    pub const ALL: [SignInError; 14] = [
+    pub const ALL: [SignInError; 13] = [
         SignInError::Listen,
         SignInError::Timeout,
         SignInError::Cancelled,
@@ -290,7 +253,6 @@ impl SignInError {
         SignInError::BadCallback,
         SignInError::Random,
         SignInError::InvalidParams,
-        SignInError::WrongRelay,
         SignInError::Rejected,
         SignInError::LoginRequired,
         SignInError::Http,
@@ -310,22 +272,21 @@ impl SignInError {
                 | SignInError::BadCallback
                 | SignInError::Random
                 | SignInError::InvalidParams
-                | SignInError::WrongRelay
         )
     }
 }
 
-/// The state of a `status` action (today's `Status` in `publisher.rs`).
+/// The state of a `status` action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusState {
     Off,
     Connecting,
-    /// In the room's lobby until someone lets the user in.
+    /// The server has not let the user in yet.
     Waiting,
     Connected,
     NeedsSignIn,
-    /// Another connection of this account under the same name took over (close 1008).
+    /// Another connection of this account under the same name took over.
     Replaced,
     Refused,
     Unreachable,
@@ -352,59 +313,51 @@ impl StatusState {
     }
 }
 
-/// The reason code of a status, each of one state. The words are the host's. Today's texts
-/// are named per value (`publisher.rs`).
+/// The reason code of a status, each of one state. The words are the host's. The aliases are
+/// two codes' first names, which plugins built for 2.3.0 send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusReason {
-    /// needs_sign_in: no token is stored for this address.
+    /// needs_sign_in: there is no token.
     TokenMissing,
-    /// needs_sign_in: the relay closed with 4401, or the token's `exp` has passed.
+    /// needs_sign_in: the server no longer takes the token, or its time has passed.
     TokenExpired,
     /// needs_sign_in: the exchange or renewal failed; the status carries a `sign_in_error`.
     SignInFailed,
-    /// needs_sign_in, host only: the stored token belongs to another relay (it reads the claims).
-    TokenOtherRelay,
-    /// refused: the relay refused the connection (1008 other than "replaced"); the page shows
-    /// the host's cleaned close reason, marked "The relay says:".
-    RelaySays,
-    /// refused: "the relay's limits are too small to publish".
+    /// refused: the server refused the connection.
+    #[serde(alias = "relay_says")]
+    ServerSays,
+    /// refused: the server's limits are too small for the plugin.
     LimitsTooSmall,
-    /// refused, host only: close 4403, "origin not allowed".
-    OriginNotAllowed,
-    /// refused, host only: close 4409, `OTHER_ROOM_REASON`.
-    OtherRoom,
-    /// unreachable: the connection could not be made (network, TLS, HTTP answer to the upgrade).
+    /// unreachable: the connection could not be made (network, TLS, HTTP answer).
     ConnectFailed,
-    /// unreachable: "the relay did not answer the hello".
+    /// unreachable: the server did not answer the first message.
     NoHelloAnswer,
-    /// unreachable: "connection lost".
+    /// unreachable: the connection was lost.
     ConnectionLost,
-    /// unreachable: "the relay takes no data" (a send not taken within 10 s).
+    /// unreachable: the server takes no data.
     SendTimeout,
-    /// unreachable: close 1013, "the relay or the room is full".
-    RelayBusy,
-    /// unreachable: another close code; the page shows the host's cleaned close reason.
+    /// unreachable: the server is full.
+    #[serde(alias = "relay_busy")]
+    ServerBusy,
+    /// unreachable: the server closed the connection.
     Closed,
-    /// unreachable: "the relay ended the sign-in again" (a renewed token refused again).
+    /// unreachable: a renewed token was refused again.
     SignInEndedAgain,
 }
 
 impl StatusReason {
-    pub const ALL: [StatusReason; 15] = [
+    pub const ALL: [StatusReason; 12] = [
         StatusReason::TokenMissing,
         StatusReason::TokenExpired,
         StatusReason::SignInFailed,
-        StatusReason::TokenOtherRelay,
-        StatusReason::RelaySays,
+        StatusReason::ServerSays,
         StatusReason::LimitsTooSmall,
-        StatusReason::OriginNotAllowed,
-        StatusReason::OtherRoom,
         StatusReason::ConnectFailed,
         StatusReason::NoHelloAnswer,
         StatusReason::ConnectionLost,
         StatusReason::SendTimeout,
-        StatusReason::RelayBusy,
+        StatusReason::ServerBusy,
         StatusReason::Closed,
         StatusReason::SignInEndedAgain,
     ];
@@ -413,31 +366,16 @@ impl StatusReason {
     pub fn state(self) -> StatusState {
         use StatusReason as R;
         match self {
-            R::TokenMissing | R::TokenExpired | R::SignInFailed | R::TokenOtherRelay => {
-                StatusState::NeedsSignIn
-            }
-            R::RelaySays | R::LimitsTooSmall | R::OriginNotAllowed | R::OtherRoom => {
-                StatusState::Refused
-            }
+            R::TokenMissing | R::TokenExpired | R::SignInFailed => StatusState::NeedsSignIn,
+            R::ServerSays | R::LimitsTooSmall => StatusState::Refused,
             R::ConnectFailed
             | R::NoHelloAnswer
             | R::ConnectionLost
             | R::SendTimeout
-            | R::RelayBusy
+            | R::ServerBusy
             | R::Closed
             | R::SignInEndedAgain => StatusState::Unreachable,
         }
-    }
-
-    /// Set by the host from what it knows itself (a close code, the token's claims); a
-    /// `status` action that carries it is refused.
-    pub fn is_host_only(self) -> bool {
-        matches!(
-            self,
-            StatusReason::TokenOtherRelay
-                | StatusReason::OriginNotAllowed
-                | StatusReason::OtherRoom
-        )
     }
 }
 
@@ -451,18 +389,18 @@ pub enum SignInOutcome {
     Failed,
 }
 
-/// Where an `http_post` goes. The host adds the path and everything else.
+/// Where an `http_post` goes. The host adds everything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HttpRoute {
-    /// `/auth/exchange`, with the verifier; the host adds the code.
+    /// To the `token` path of the manifest's `[sign_in]`, with the verifier; the host adds the
+    /// code.
     Exchange,
-    /// `/auth/refresh`, with the stored token in the header; no body.
+    /// No host route serves it: the answer is `http_failed` with `refused`.
     Refresh,
 }
 
-/// The one secret a plugin may write or delete. The door (room password or invite) is the
-/// host's.
+/// The one secret a plugin may write or delete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SecretName {

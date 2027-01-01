@@ -1,6 +1,6 @@
 //! Content packs in contract form (docs/plans/specs/v2-content-packs.md, K1 and K2): the Packs
 //! section of Settings -> Add-ons, and the hand-off of a pack's looks and panels to the
-//! designer. Self-contained like [`super::relay`]: types, the [`PacksBackend`] half of the
+//! designer. Self-contained like [`super::lan`]: types, the [`PacksBackend`] half of the
 //! backend and the commands live here; both backends implement it over [`crate::packs`].
 //! Mirrored in `app/src/lib/contract/packs.ts`.
 //!

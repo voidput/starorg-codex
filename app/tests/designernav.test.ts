@@ -98,7 +98,7 @@ test('over the game the hint names its own switch; over the live game a hidden p
   assert.ok(!navGone('nav_strip', noFix, true) && navGone('nav_radar', noFix, true));
   assert.equal((stripOf(noFix) as { note: string }).note, 'No fix yet: type it in the game’s chat');
   assert.ok(!navGone('nav_strip', of(WAY), true) && !navGone('nav_radar', of(WAY), true), 'a way and a fix: both draw');
-  // Team-style: no title and no plate when it draws nothing, unless the player titled it.
+  // Like a quiet part: no title and no plate when it draws nothing, unless the player titled it.
   const ready = Object.values(BUILTIN_PANELS).filter((p) => p.elements.every((e) => e.kind === 'nav_strip' || e.kind === 'nav_radar'));
   assert.equal(ready.length, 3);
   for (const p of ready) assert.ok(!ownNavTitle(p.title), p.name);

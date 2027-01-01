@@ -2,7 +2,8 @@
   "expect": "missing field",
   "head": {
     "v": 1,
-    "t": "ws_open",
-    "now_ms": 1
+    "t": "timer",
+    "now_ms": 1,
+    "slot": 1
   }
 }

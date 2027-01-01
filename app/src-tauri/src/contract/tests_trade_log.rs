@@ -250,7 +250,6 @@ fn nothing_that_sends_data_knows_the_trades() {
     for p in [
         "crates/starorg-bridge/src",
         "crates/starorg-lan/src",
-        "crates/starorg-relay",
         "crates/starorg-mcp/src",
         "crates/starorg-net/src",
         "crates/starorg-cli/src",
@@ -263,7 +262,6 @@ fn nothing_that_sends_data_knows_the_trades() {
         "app/src-tauri/src/game_overlay",
         "app/src-tauri/src/lan",
         "app/src-tauri/src/lan.rs",
-        "app/src-tauri/src/relay.rs",
         "app/src-tauri/src/mcp.rs",
         "app/src-tauri/src/overlay",
         "app/src-tauri/src/overlay.rs",

@@ -1,7 +1,7 @@
 ---
 title: Release process
 tags: [release, ci]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Release process
@@ -106,30 +106,11 @@ built-in plugins with the same switches as before; no setting moved."
 
 The update from 1.13 is tested with a profile the released 1.13.0 wrote with every setting used
 (`app/src-tauri/tests/fixtures/update-1.13`, `a_1_13_profile_keeps_everything_and_nothing_new_is_on`):
-nothing is lost, only what was on is on, and relay sharing stops. On 2026-12-24 the real 1.13.0 also
-opened what 2.0 left and gave the same answers, except that relay sharing stayed off.
+nothing is lost and only what was on is on. On 2026-12-24 the real 1.13.0 also
+opened what 2.0 left and gave the same answers.
 
-The telemetry relay is in the default build of 2.0 to 2.2 only (the installers and the Store package; the
-1.x releases left it out, and so does 2.3: it is off in `default`, still tested with
-`--features relay`, and returns as a [separate plugin](plans/specs/relay-plugin.md)). Plugins
-from a file (feature `sandbox`) are in `default` since 2.3; the Store build compiles them and takes
-none. Release notes for 2.3 ([text](release-notes-2.3.0.md)) must say, in these words or shorter:
-
-- The Telemetry relay left the app and returns as a separate plugin, which is not out yet. Sharing
-  and See my team stop with this update.
-- Your relay settings and sign-in stay on your PC, unused; 2.2 finds them if you go back. Team parts
-  stay in your cockpits and say what they need.
-
-Release notes for 2.0 must say, in these words or shorter:
-
-- New: share chosen live telemetry with a relay your team runs (Settings > Add-ons > Plugins >
-  Telemetry relay). Off until you turn the plugin on, set it up and start sharing.
-- Whoever runs the relay and everyone in the room can read what you share, your Discord user id
-  and the name the relay shows. Other players' names, your wallet and ids are never sent.
-- `starorg-codex://relay/join` links work again: they fill in the setup, turn the plugin on if it is
-  off, and start nothing.
-- Sharing left on in 1.x is off after the update; the app asks once whether to start it again. The
-  sign-in, password and choices are kept.
+Plugins from a file (feature `sandbox`) are in `default` since 2.3; the Store build compiles them
+and takes none ([release notes](release-notes-2.3.0.md)).
 
 ## Release notes by hand
 

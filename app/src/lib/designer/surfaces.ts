@@ -8,7 +8,7 @@
  * (tests/designersurfaces.test.ts).
  */
 import './wheelMenu.ts';
-import { TEAM_KINDS, isPcOnly, signalsOf, walk, type Panel } from './panel.ts';
+import { isPcOnly, signalsOf, walk, type Panel } from './panel.ts';
 
 /** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
 export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high', 'alert.fired'];
@@ -51,8 +51,8 @@ export interface SurfaceReport {
   reasons: string[];
 }
 
-/** For each surface: whether the panel shows, and the reasons for what does not. `relay`: this version has it. */
-export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERVES, relay = true): SurfaceReport[] {
+/** For each surface: whether the panel shows, and the reasons for what does not. */
+export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERVES): SurfaceReport[] {
   const ids = signalsOf(panel);
   const place = ids.some(isPositionSignal);
   const identity = ids.filter((id) => isIdentitySignal(id) && !isPositionSignal(id));
@@ -63,9 +63,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
   ];
   const server = ids.filter(isServerId).map(signalWords);
   const buttons = count(panel, KEYS);
-  const team = count(panel, TEAM_KINDS) > 0;
   const common = [
-    ...(team && !relay ? ['The team parts need the relay plugin, which is not installed'] : []),
     ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
     ...unknown.map((id) => `${id} is not in this version: it reads "Needs a newer version"`),
   ];
@@ -94,7 +92,6 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
         ...(count(panel, ['logbook']) ? ['The logbook is left out: contracts and history stay on this PC'] : []),
         ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
-        ...(team && relay ? ["The team parts only with this source's Teammates switch on"] : []),
         ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
       ];
       return { surface, shown: true, reasons: [...common, ...extra] };
@@ -119,7 +116,6 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
           ...(count(panel, ['app_switch']) ? ['The app switches say "Set on the PC": a device never turns a part of the app on or off'] : []),
           ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
           ...(count(panel, ['logbook']) ? ['The logbook reads "On the PC only": contracts and history are not sent to a screen on a device'] : []),
-          ...(team && relay ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
         ],
       };
     }

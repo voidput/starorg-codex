@@ -10,7 +10,6 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
-  import { Checkbox } from '@/components/ui/checkbox';
   import ActionDialog from '@/components/common/ActionDialog.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
@@ -18,18 +17,15 @@
   import PluginLinks from './PluginLinks.svelte';
   import PluginOptions from './PluginOptions.svelte';
   import PluginSection from './PluginSection.svelte';
-  import RelayPluginPage from './RelayPluginPage.svelte';
   import SavedDialog from './SavedDialog.svelte';
   import { pluginsApi, type PluginInfo, type PluginLogPick, type PluginSavedAnswer } from '@/lib/contract/plugins';
   import { fmtDateTime, fmtSize } from '@/lib/format';
   import { LOG_WORDS, dataText, givenTexts, limitChoices, logLevels, needsUser, originText, privateOf, signInText, stateHelp, warnings } from '@/lib/pluginPackages';
-  import { RELAY_PLUGIN, isPrivateSlot, optionsSummary, pluginAnchor, sentence } from '@/lib/plugins';
+  import { isPrivateSlot, optionsSummary, pluginAnchor, sentence } from '@/lib/plugins';
   import { openLink } from '@/lib/links';
-  import { FORGET_ADDRESS, FORGET_SAVED_LABEL, LEFT_IN_KEYRING, RELAY_NOT_INSTALLED, SECRETS_GO } from '@/lib/relayslot';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { relaySlot } from '@/lib/stores/relaySlot.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
   let { p }: { p: PluginInfo } = $props();
@@ -44,9 +40,7 @@
   const warn = $derived(i ? warnings(i) : []);
   const busy = $derived(pluginPackages.busy.has(p.id));
   const error = $derived(pluginPackages.errorOf(p.id));
-  /** The relay has its own page inside this one: its sign-in and what an uninstall ends are there. */
-  const isRelay = $derived(p.id === RELAY_PLUGIN);
-  const signsIn = $derived(!isRelay && (k.signed_in || !!i?.grants.includes('sign_in')));
+  const signsIn = $derived(k.signed_in || !!i?.grants.includes('sign_in'));
   const canConnect = $derived(p.enabled && k.state === 'ready' && p.state.state === 'running');
   const from_file = $derived(!!plugins.list?.packages?.from_file);
   const may = $derived(i ? givenTexts(i, fmtSize) : []);
@@ -72,14 +66,11 @@
   const disconnect = () => change(() => pluginsApi.signOut(p.id));
 
   let askUninstall = $state(false);
-  /** The relay's address and room go too. */
-  let forget = $state(false);
   let askData = $state(false);
   let askEmpty = $state(false);
   /** The question names what it saved, as it is now. */
   async function openUninstall() {
     await plugins.load();
-    forget = false;
     askUninstall = true;
   }
   async function uninstall(saved: PluginSavedAnswer) {
@@ -87,7 +78,6 @@
     const [name, had, back] = [p.name, !!i?.saved_bytes, own ? 'private-plugins' : 'plugins'];
     const ran = await change(() => pluginsApi.uninstall(p.id, saved));
     if (ran === 'done') {
-      if (isRelay && forget) await relaySlot.answer('forget_address');
       toast('success', `${name} is uninstalled`, saved === 'keep' && had ? 'What it saved is kept.' : null);
       if (!(await revealSetting('addons', back))) await revealSetting('addons', 'plugins');
     }
@@ -110,10 +100,6 @@
   {#if k.state === 'blocked_by_starorg'}<Button size="sm" variant="link" class="px-0 pointer-coarse:min-h-11" onclick={() => void openLink('plugin-blocks')}>Why StarOrg stops a plugin <ExternalLink aria-hidden="true" /></Button>{/if}
 {/snippet}
 
-{#snippet forgetSaved()}
-  {#if isRelay && (relaySlot.savedSignIn || relaySlot.leftInKeyring)}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={relaySlot.busy} onclick={() => ((relaySlot.error = null), (relaySlot.forgetting = true))}>{FORGET_SAVED_LABEL}</Button>{/if}
-{/snippet}
-
 <div class="grid gap-2" data-package={k.state}>
   {#if error}<p class="text-destructive text-[12.5px]" role="alert">{error}</p>{/if}
   <PackageNotices />
@@ -131,23 +117,19 @@
     <p class="border-warning/40 bg-warning/10 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12.5px]"><TriangleAlert class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" /> {w}</p>
   {/each}
 
-  {#if isRelay && relaySlot.leftInKeyring}<p class="text-warning text-[12.5px]">{LEFT_IN_KEYRING}</p>{/if}
   {#if !i}
     <div class="grid gap-2 rounded-lg border px-3 py-2.5 text-[12.5px]">
-      {#if isRelay}<p>{RELAY_NOT_INSTALLED}</p>{/if}
       {#if k.state !== 'not_installed' && !noticed}<p class="text-warning" role="status">{sentence(k.text)}</p>{/if}
-      <p>{own ? 'Nothing is installed here.' : 'It is not installed.'}{k.signed_in && !isRelay ? ' A sign-in of it is still kept.' : ''}</p>
+      <p>{own ? 'Nothing is installed here.' : 'It is not installed.'}{k.signed_in ? ' A sign-in of it is still kept.' : ''}</p>
       <div class="flex flex-wrap gap-2">
         {#if own}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" onclick={() => void revealSetting('addons', 'private-plugins')}>Open private plugins <ArrowRight aria-hidden="true" /></Button>
         {:else if k.state === 'not_installed'}<Button size="sm" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void pluginPackages.fromIndex(p.id)}>{busy ? 'Reading the official list…' : 'Install…'}</Button>
           {#if from_file}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void pluginPackages.fromFile(p.id)}>Install from a file…</Button>{/if}{/if}
-        {#if k.signed_in && !isRelay}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void disconnect()}>Disconnect</Button>{/if}
+        {#if k.signed_in}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void disconnect()}>Disconnect</Button>{/if}
         {#if k.state === 'blocked_by_starorg'}{@render act(null)}{/if}
-        {@render forgetSaved()}
       </div>
     </div>
   {:else}
-    {#if isRelay && p.enabled && k.state === 'ready'}<RelayPluginPage />{/if}
     {#if i.update}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5">
         <p class="text-[13px]">Version {i.update} is available. You have {i.version}.</p>
@@ -232,7 +214,6 @@
     <div class="flex flex-wrap items-center gap-2 pt-1">
       {#if from_file && i.origin !== 'index'}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void pluginPackages.fromFile(p.id)}>Update from a file…</Button>{/if}
       <Button size="sm" variant="destructive" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void openUninstall()}>Uninstall…</Button>
-      {@render forgetSaved()}
     </div>
   {/if}
 </div>
@@ -241,19 +222,12 @@
   <SavedDialog
     bind:open={askUninstall}
     title="Uninstall {p.name}?"
-    description="{isRelay ? 'Sharing and See my team end at once. ' : ''}It stops, and its files, its permissions and its sign-in are deleted from this PC.{i.saved_bytes ? ` It has saved ${fmtSize(i.saved_bytes)}.` : ''}"
+    description="It stops, and its files, its permissions and its sign-in are deleted from this PC.{i.saved_bytes ? ` It has saved ${fmtSize(i.saved_bytes)}.` : ''}"
     confirmLabel="Uninstall"
     ask={i.saved_bytes > 0}
     {error}
     onconfirm={uninstall}
-  >
-    {#if isRelay}
-      <div class="grid gap-1 text-[12.5px]">
-        <p>{SECRETS_GO}</p>
-        <label class="flex min-h-11 items-center gap-2"><Checkbox bind:checked={forget} /> {FORGET_ADDRESS}</label>
-      </div>
-    {/if}
-  </SavedDialog>
+  />
   <ActionDialog bind:open={askData} title="Delete the database of {p.name}?" description="Everything in it is gone for good. The plugin stays installed and starts with an empty one." confirmLabel="Delete" busyLabel="Deleting…" destructive onconfirm={() => orThrow(() => pluginsApi.deleteData(p.id))} />
   <ActionDialog bind:open={askEmpty} title="Start with an empty database?" description="{p.name} begins again from nothing. The file that does not read is kept beside the new one, until you delete its data." confirmLabel="Start empty" destructive onconfirm={() => orThrow(() => pluginsApi.startEmpty(p.id))} />
 {/if}

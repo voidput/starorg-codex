@@ -50,12 +50,10 @@ export const OFF_TEXT: Readonly<Record<FeatureId, string>> = {
 
 /** Words for a plugin under "More"; others use the plugin's own. */
 export const MORE_TEXT: Readonly<Record<string, { name: string; text: string }>> = {
-  'tools.starorg.relay': { name: 'Share with your team', text: 'Send the live data you choose to a relay. Nothing is sent until you start sharing.' },
   'tools.starorg.mcp': { name: 'Assistant server', text: 'Lets an assistant on this PC look up game data. You choose its memory limit before it starts.' },
 };
 /** What ticking one does, where it is not just its switch. */
 const MORE_ON: Readonly<Record<string, string>> = {
-  'tools.starorg.relay': 'Turns on Share with your team. Nothing is sent until you start sharing.',
   'tools.starorg.mcp': 'Leaves the Assistant server off until you choose its memory limit, right after this.',
 };
 export const moreName = (r: Pick<ExtraRow, 'id' | 'name'>): string => MORE_TEXT[r.id]?.name ?? r.name;

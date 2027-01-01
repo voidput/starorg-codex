@@ -264,7 +264,7 @@ test('keycap: the face is built from the key fill, so a lit or a dim lit key kee
 });
 
 test('hazard stripes are one switch, off for every look: a solid tone mark unless --hazard-gap is set', () => {
-  const files = ['components/designer/controls.css', 'components/designer/customPanel.css', 'components/designer/instruments.css', 'components/designer/jumpView.css', 'components/designer/team.css', 'overlay.css'];
+  const files = ['components/designer/controls.css', 'components/designer/customPanel.css', 'components/designer/instruments.css', 'components/designer/jumpView.css', 'overlay.css'];
   for (const f of files) {
     // Its comments say how to turn it on; the rules themselves never do.
     const css = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

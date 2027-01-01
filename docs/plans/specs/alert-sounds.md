@@ -2,7 +2,7 @@
 title: "Alert sounds: per-alert choice, volumes, own files and Game.log event sounds"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Alert sounds: per-alert choice, volumes, own files and Game.log event sounds
@@ -290,8 +290,7 @@ Guards: only with a chosen sound and Notifications not Off (the PC plays it with
 (the stream's start and a Game.log read from its start replay old lines), and neither does a
 line without a time (its age is unknown; stricter than the event rules' guard); one kind at
 most once a second. They travel as `sound_only` alerts (`event:<kind>`) through the existing alert path,
-so no sink changes: they are never toasted, listed in the Alerts panel or served by the bridge
-(the relay does not carry alerts).
+so no sink changes: they are never toasted, listed in the Alerts panel or served by the bridge.
 
 ## Who plays (single owner)
 

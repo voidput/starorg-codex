@@ -274,7 +274,7 @@ pub struct Alert {
     /// as an alert by the bridge. The engine never sets it.
     #[serde(default)]
     pub sound_only: bool,
-    /// About a teammate ([`team_rules`]): for this PC's own windows only, never the bridge, the
+    /// For this PC's own windows only, never the bridge, the
     /// signals, the stream overlay or a paired device. The engine never sets it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local_only: bool,
@@ -367,22 +367,6 @@ pub fn defaults() -> Vec<Rule> {
         .rules
 }
 
-/// The rules about a relay's teammates, a list of their own (see its `$comment`): their alerts
-/// are [`Alert::local_only`].
-pub const TEAM_RULES: &str = include_str!("../data/alerts.team.json");
-
-/// [`TEAM_RULES`], parsed. Their events are [`EventInput::team`].
-pub fn team_rules() -> Vec<Rule> {
-    serde_json::from_str::<RulesFile>(TEAM_RULES)
-        .expect("data/alerts.team.json parses (tested)")
-        .rules
-}
-
-/// Whether `id` is a rule about teammates.
-pub fn is_team_rule(id: &str) -> bool {
-    matches!(id, "team_down" | "team_dead" | "team_help")
-}
-
 fn finite(x: f64, what: &str) -> Result<f64, String> {
     if x.is_finite() && x.abs() <= 1e6 {
         Ok(x)
@@ -390,6 +374,9 @@ fn finite(x: f64, what: &str) -> Result<f64, String> {
         Err(format!("{what} must be a number"))
     }
 }
+
+/// Rules that left the app. What a user once set for one is skipped without a word.
+pub const RETIRED_RULES: [&str; 3] = ["team_down", "team_dead", "team_help"];
 
 /// `r` with `o` applied, or why `o` does not fit the rule.
 pub fn apply_override(r: &Rule, o: &RuleOverride) -> Result<Rule, String> {
@@ -459,7 +446,9 @@ pub fn apply_overrides(
     let mut warnings = Vec::new();
     for (id, o) in overrides {
         let Some(r) = out.iter_mut().find(|r| &r.id == id) else {
-            warnings.push(format!("{id}: no such alert rule"));
+            if !RETIRED_RULES.contains(&id.as_str()) {
+                warnings.push(format!("{id}: no such alert rule"));
+            }
             continue;
         };
         match apply_override(r, o) {
@@ -998,15 +987,6 @@ impl EventInput {
             kind,
             t_s: ev.t_ms.map(|t| t as f64 / 1000.0),
             fields,
-        }
-    }
-
-    /// Something about a teammate, seen now: its kind only, never who, what or where.
-    pub fn team(kind: &'static str) -> Self {
-        Self {
-            kind: kind.into(),
-            t_s: None,
-            fields: Map::new(),
         }
     }
 

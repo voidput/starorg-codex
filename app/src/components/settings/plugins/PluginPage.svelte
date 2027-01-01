@@ -14,7 +14,6 @@
   import BridgePluginPage from './BridgePluginPage.svelte';
   import McpDesignDrafts from '@/components/settings/McpDesignDrafts.svelte';
   import McpPluginPage from './McpPluginPage.svelte';
-  import RelayPluginPage from './RelayPluginPage.svelte';
   import VirpilPluginPage from './VirpilPluginPage.svelte';
   import DevtoolsPluginPage from './DevtoolsPluginPage.svelte';
   import JoysticksPluginPage from './JoysticksPluginPage.svelte';
@@ -22,7 +21,7 @@
   import TradeLogPluginPage from './TradeLogPluginPage.svelte';
   import DumpersPluginPage from './DumpersPluginPage.svelte';
   import SettingsBackupPluginPage from './SettingsBackupPluginPage.svelte';
-  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, TRADE_LOG_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
   import { packageReady } from '@/lib/pluginPackages';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
@@ -54,7 +53,6 @@
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
       {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
       {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
-      {:else if id === RELAY_PLUGIN}<RelayPluginPage />
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
       {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />
       {:else if id === NAV_PLUGIN}<NavPluginPage />

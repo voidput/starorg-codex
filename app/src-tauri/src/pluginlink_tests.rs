@@ -558,7 +558,7 @@ fn routing_reads_every_spelling_of_the_host() {
         "starorg-codex://open/mining?q=plugin",
         "starorg-codex://nav/go?plugin",
         "starorg-codex://fleet/import?ships=plugin",
-        "starorg-codex://relay/join",
+        "starorg-codex://elsewhere/join",
         "https://plugin/a",
     ] {
         assert!(!is_plugin_link(raw), "{raw}");

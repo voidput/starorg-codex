@@ -671,35 +671,14 @@ pub fn louder_line(on: &Granted) -> Option<String> {
         }
         .to_string()
     }));
-    what.extend(shared(on));
-    if on.has("team") {
-        what.push("the team it draws, with the names in it".into());
-    }
     let mut to: Vec<String> = on.net().map(|n| n.host.to_string()).collect();
     to.sort();
     to.dedup();
-    if on.has("user_origin") {
-        to.push("the address you enter".into());
-    }
     Some(format!(
         "This plugin can read {} and can send to {}. What it reads can leave this PC.",
         list(&what),
         list(&to)
     ))
-}
-
-/// What the `shared` grants name, in plain words.
-fn shared(on: &Granted) -> Vec<String> {
-    [
-        ("frame", "your live readings"),
-        ("signals", "single readings of your ship and suit"),
-        ("session", "your play session"),
-        ("help", "the calls for help you send"),
-    ]
-    .into_iter()
-    .filter(|(value, _)| on.has_value("shared", value))
-    .map(|(_, text)| text.to_string())
-    .collect()
 }
 
 /// The install line of a log level.
@@ -778,20 +757,6 @@ fn lines(
         let level = given.log().map_or(level, |had| had.min(level));
         add("log", log_line(level).into(), given.log().is_none());
     }
-    let what = shared(asked);
-    if !what.is_empty() {
-        let more = what.iter().any(|w| !shared(given).contains(w));
-        let text = format!(
-            "Sharing: this plugin gets {}. Only what you switch on is given to it.",
-            list(&what)
-        );
-        add("shared", text, more);
-    }
-    if asked.has("team") {
-        let text = "Team: this plugin can show the members of a team, with their names and \
-                    readings, in StarOrg Codex.";
-        add("team", text.into(), !given.has("team"));
-    }
     for (at, n) in asked.net().enumerate() {
         let entry = |host: &str, prefix: Option<&str>| match prefix {
             Some(p) => format!("{host}{p}"),
@@ -818,14 +783,6 @@ fn lines(
             .any(|g| net_within(&entry(n.host, n.prefix), &entry(g.host, g.prefix)));
         add("net", text, !covered);
     }
-    if asked.has("user_origin") {
-        let text = "Your own address: this plugin can connect to the address you enter for it, \
-                    and can send there what it is given. Whoever runs that address can read it.";
-        let more = ["ws", "auth"]
-            .iter()
-            .any(|v| asked.has_value("user_origin", v) && !given.has_value("user_origin", v));
-        add("user_origin", text.into(), more);
-    }
     if asked.has("sign_in") {
         let at = &package.manifest.sign_in;
         let text = match at {
@@ -845,10 +802,7 @@ fn lines(
     if asked.has("secrets") {
         let text = "Sign-in data: StarOrg Codex keeps this plugin's sign-in in your system's \
                     password store.";
-        let more = ["token", "door"]
-            .iter()
-            .any(|v| asked.has_value("secrets", v) && !given.has_value("secrets", v));
-        add("secrets", text.into(), more);
+        add("secrets", text.into(), !given.has("secrets"));
     }
     if let Some(bytes) = asked.storage() {
         let kept = if asked.has("log") {

@@ -190,7 +190,7 @@
         <summary class="text-muted-foreground hover:text-foreground w-fit cursor-pointer rounded-sm">How this works</summary>
         <div class="mt-2 grid gap-1.5">
           <p class="text-muted-foreground">The overlay takes no click and no key: everything goes on to the game, but for the time you arrange it. Nothing is put into the game or read from its memory or picture.</p>
-          <p class="text-muted-foreground">A screen capture of this monitor shows this window, teammates and CrimeStat included. A game capture does not.{onWindows ? ' Run the game in borderless: exclusive full screen may cover this window.' : ''}</p>
+          <p class="text-muted-foreground">A screen capture of this monitor shows this window, CrimeStat included. A game capture does not.{onWindows ? ' Run the game in borderless: exclusive full screen may cover this window.' : ''}</p>
         </div>
       </details>
     </Card.Content>
@@ -310,7 +310,6 @@
       {:else}
         <p class="text-muted-foreground">Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs.</p>
       {/if}
-      {#if !partNeeds.met.absent?.includes('relay')}<p class="text-muted-foreground">Party, fleet, target and help parts show your teammates here, as this is your own screen. They never go to OBS, a phone or a file from this window.</p>{/if}
     </Card.Content>
   </Card.Root>
 

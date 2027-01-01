@@ -2,7 +2,7 @@
 title: "2.x plugin repo structure: built-ins, third-party repos and the plugin index"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # 2.x plugin repo structure: built-ins, third-party repos and the plugin index
@@ -27,7 +27,6 @@ nothing here is built.
   for the package download only.
 - Section 5, rule 6: the stop-list check runs while a network plugin is installed and has no
   switch of its own. The `[plugin_repos] download` switch waits with "add a repository".
-- Section 2: `tools.starorg.relay` is carried by a signed package through a compiled-in slot.
 - PR8 to PR13: reduced or waiting, per the table in the sandbox spec. The SDK repository waits.
 
 ## Scope and non-goals

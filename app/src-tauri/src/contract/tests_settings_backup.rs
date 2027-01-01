@@ -282,7 +282,6 @@ fn nothing_that_sends_data_knows_the_copies() {
     for p in [
         "crates/starorg-bridge",
         "crates/starorg-lan",
-        "crates/starorg-relay",
         "crates/starorg-mcp",
         "crates/starorg-net",
         "crates/starorg-cli",
@@ -290,7 +289,6 @@ fn nothing_that_sends_data_knows_the_copies() {
         "app/src-tauri/src/bridge.rs",
         "app/src-tauri/src/lan",
         "app/src-tauri/src/lan.rs",
-        "app/src-tauri/src/relay.rs",
         "app/src-tauri/src/mcp.rs",
         "app/src-tauri/src/overlay",
         "app/src-tauri/src/overlay.rs",

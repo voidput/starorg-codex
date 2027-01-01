@@ -99,7 +99,7 @@ test('a device reads the header row signals with its screen', () => {
 
 const of = (...elements: unknown[]) => ({ ...row, elements }) as Panel;
 const place = (at: number[]) => ({ kind: 'readout', at, signal: 'pc.place' });
-const sw = (at: number[]) => ({ kind: 'app_switch', at, switch: 'relay' });
+const sw = (at: number[]) => ({ kind: 'app_switch', at, switch: 'plugin_bridge' });
 
 test('the ready-made one shows no place: the cockpits under it do', () => {
   assert.deepEqual(row.elements.map((e) => e.kind), ['app_switch', 'app_switch', 'app_switch', 'app_switch', 'clock']);
@@ -135,7 +135,7 @@ test('an indicator with a press of its own keeps a finger of room', () => {
   assert.equal(fitHeader(of(lamp(0), lamp(12, { tap: 'v_lights' })), 150).elements.length, 1);
 });
 
-test('the ready-made header has no relay key: the relay is not part of the app, and a dead key would stand on every display', () => {
+test('the ready-made header has the switches every app has, and no other', () => {
   const ids = switchesOf(row);
   assert.deepEqual(ids, ['telemetry', 'alert_sounds', 'game_overlay', 'page_follow']);
 });

@@ -129,14 +129,8 @@ pub fn within_ceiling(package: &Manifest, stub: &Manifest) -> Result<(), Ceiling
         ("capabilities.storage", storage_ok),
         ("capabilities.actions", !p.actions || s.actions),
         ("capabilities.hid", hid_ok),
-        ("capabilities.shared", subset(&p.shared, &s.shared)),
-        (
-            "capabilities.user_origin",
-            subset(&p.user_origin, &s.user_origin),
-        ),
         ("capabilities.sign_in", !p.sign_in || s.sign_in),
         ("capabilities.secrets", subset(&p.secrets, &s.secrets)),
-        ("capabilities.team", !p.team || s.team),
         ("capabilities.log", p.log <= s.log),
         ("capabilities.data", p.data <= s.data),
         ("capabilities.values", p.values <= s.values),
@@ -228,13 +222,10 @@ pub fn within_private_maximum(
         ),
         ("capabilities.actions", !p.actions),
         ("capabilities.hid", p.hid.is_empty()),
-        ("capabilities.shared", p.shared.is_empty()),
-        ("capabilities.user_origin", p.user_origin.is_empty()),
         (
             "capabilities.secrets",
             subset(&p.secrets, &[SecretGrant::Token]),
         ),
-        ("capabilities.team", !p.team),
         ("capabilities.log", p.log <= Some(PRIVATE_LOG)),
         // `sign_in` and `data` may be asked for: the first opens the browser only at the user's
         // press, the second has the user's own limit.

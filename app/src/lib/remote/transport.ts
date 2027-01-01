@@ -19,7 +19,7 @@
  *   [`STATUS_POLL_MS`], so the page reads the status again (`lan_note`, set by the PC just
  *   after the stream opened or later) and the PC sees the page is still there (it drops a
  *   stream whose page sent nothing for 90 s, `STREAM_IDLE` in app/src-tauri/src/lan.rs).
- * - No jobs, no relay, no other window, no alert-settings or LAN events: those subscriptions
+ * - No jobs, no other window, no alert-settings or LAN events: those subscriptions
  *   never fire. Alerts that come with an event also go to `onAlerts` (the page's banner).
  * - Game actions (stage 5) are not `call`able: `call('telemetry_trigger')` is refused here like
  *   every unserved command. Only the Actions page presses, through `actions` (`me`, `list`,
@@ -398,18 +398,6 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onTelemetryAlerts() {
       return () => {};
     },
-    async onRelay() {
-      return () => {};
-    },
-    async onRelayLink() {
-      return () => {};
-    },
-    async onRelayTeam() {
-      return () => {};
-    },
-    async onRelayAsk() {
-      return () => {};
-    },
     async onOpenLink() {
       return () => {};
     },
@@ -483,10 +471,6 @@ export function unpairedTransport(): Transport {
     onTelemetryStatus: none,
     onTelemetryDisplay: none,
     onTelemetryAlerts: none,
-    onRelay: none,
-    onRelayLink: none,
-    onRelayTeam: none,
-    onRelayAsk: none,
     onOpenLink: none,
     onFleetLink: none,
     onPluginLink: none,

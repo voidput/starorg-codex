@@ -33,16 +33,6 @@ pub const MAX_SLOT_STORAGE: u64 = 1 << 20;
 /// The switch's key in the plugin's option table; no stub may have a setting of this name.
 pub const SWITCH: &str = "enabled";
 
-/// App code of its own that one plugin works with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Adapter {
-    /// None: the generic services are all it has.
-    None,
-    /// The Telemetry relay's (`super::relay`).
-    #[cfg(feature = "relay-plugin")]
-    Relay,
-}
-
 /// One sandboxed plugin the app has a slot for.
 #[derive(Debug)]
 pub struct SlotDef {
@@ -55,7 +45,6 @@ pub struct SlotDef {
     /// The minisign public keys its packages may be signed with: the current one and, after it,
     /// a spare. No other row's.
     pub keys: &'static [&'static str],
-    pub adapter: Adapter,
     /// Its memory cap in bytes.
     pub memory: usize,
     /// The largest `plugin.wasm` of this id, in bytes.
@@ -83,31 +72,9 @@ impl SlotDef {
     }
 }
 
-/// The first release brings them (docs/plans/specs/relay-plugin.md): until then no package can be
-/// installed.
-#[cfg(all(feature = "relay-plugin", not(feature = "local-package")))]
-const RELAY_KEYS: &[&str] = &[];
-/// The key line of a minisign public key made for tests on this PC.
-#[cfg(feature = "local-package")]
-const RELAY_KEYS: &[&str] = &[env!("STARORG_LOCAL_PACKAGE_KEY")];
-
-/// Every slot. An earlier row goes first when run time is short.
-pub const SANDBOX_SLOTS: &[SlotDef] = &[
-    #[cfg(feature = "relay-plugin")]
-    SlotDef {
-        id: crate::plugins::RELAY_ID,
-        stub: include_str!("relay/plugin.toml"),
-        source: Some(starorg_core::source::plugin_index::RELAY_SOURCE),
-        keys: RELAY_KEYS,
-        adapter: Adapter::Relay,
-        // A full room and its team take less than half of it. With more, the two private rows
-        // would not fit beside it in [`MAX_CHARGES`].
-        memory: 32 << 20,
-        wasm: 4 << 20,
-        // It sends nothing to a named host.
-        sent_per_day: DEFAULT_SENT_PER_DAY,
-    },
-];
+/// Every slot. An earlier row goes first when run time is short. None yet: a package of the
+/// official list needs a row here, a private one has [`super::private::PRIVATE_ROWS`].
+pub const SANDBOX_SLOTS: &[SlotDef] = &[];
 
 /// The caps of each row, and the charges of all of them together.
 pub fn check_charges<'a>(

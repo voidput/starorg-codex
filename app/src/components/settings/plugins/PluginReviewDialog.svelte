@@ -10,14 +10,10 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
-  import ExternalLink from '@lucide/svelte/icons/external-link';
   import CodeText from './CodeText.svelte';
   import type { PluginLogPick } from '@/lib/contract/plugins';
   import { noKeys, reviewItems, type ReviewKeys } from '@/lib/designer/pluginReview';
   import { ASKS_GITHUB, CONTENT_ONE, LOG_WORDS, changeWord, droppedText, shortHash } from '@/lib/pluginPackages';
-  import { openLink } from '@/lib/links';
-  import { RELAY_PLUGIN } from '@/lib/plugins';
-  import { UPDATE_ENDS } from '@/lib/relayslot';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
 
   const uid = $props.id();
@@ -147,8 +143,6 @@
         {/if}
 
         {#if follows}<p>{ASKS_GITHUB}</p>{/if}
-        {#if r.id === RELAY_PLUGIN && r.previous}<p class="text-warning" role="note">{UPDATE_ENDS}</p>{/if}
-        {#if r.id === RELAY_PLUGIN && r.origin === 'index'}<div><Button size="sm" variant="link" class="h-auto px-0 pointer-coarse:min-h-11" onclick={() => void openLink('relay-releases')}>Release notes <ExternalLink aria-hidden="true" /></Button></div>{/if}
 
         <dl class="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-t pt-2.5 text-[12px]">
           {#if r.private}<dt>Its own id</dt><dd class="mono break-all">{r.private.own_id}</dd>{/if}

@@ -9,7 +9,7 @@
 //!
 //! **The position stays here.** It is never written to a file, a log or the diagnostics report; it
 //! goes with the plugin's switch. The only thing saved is the player's corrections: degrees per
-//! planet or moon. `nav.*` signals are identity class, so no stream overlay, relay, light or other
+//! planet or moon. `nav.*` signals are identity class, so no stream overlay, light or other
 //! plugin gets them; the player's own screens, the game overlay and paired devices do when the
 //! player says so, each by its own switch ([`Show`]).
 

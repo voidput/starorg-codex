@@ -1,7 +1,7 @@
 ---
 title: "Telemetry bridge: the local HTTP routes the app serves"
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Telemetry bridge: the local HTTP routes the app serves
@@ -44,7 +44,7 @@ reason.
   `config.toml` by hand, is checked again whenever the bridge would start: the bridge stays
   off, no stream runs for it, and Settings shows it as failed with the reason.
 - While it listens, the stream it needs keeps running with the Live telemetry page closed,
-  so relay sharing, same-PC alerts and shard history (each only if its own switch is on) keep
+  so same-PC alerts and shard history (each only if its own switch is on) keep
   running with the screen closed too.
 - The command-line tool and the MCP server never start it and do not link its code.
 

@@ -2,7 +2,7 @@
 title: "Telemetry display: a second window for the Corsair Xeneon Edge"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Telemetry display: a second window for the Corsair Xeneon Edge
@@ -24,8 +24,7 @@ in a wide, short layout and is driven by touch. The main window stays as it is.
 
 ## Scope
 
-- Live telemetry only. No other screen changes. The relay stays off and its notes are not
-  touched; the display never mounts a relay control.
+- Live telemetry only. No other screen changes.
 - The wallet balance is never stored or shown: only the deltas the Session, Farm and Missions
   panels show today. No new money field.
 - No real player data or game data in the repo; mocks stay synthetic.
@@ -344,13 +343,12 @@ centred), so this stays simple:
 - Zoom is set from Rust; the webview has no zoom permission.
 - App switches ([cockpit-controls.md](cockpit-controls.md)): a display may call `app_switches_get` and
   `app_switch_set { id, on }` over a closed list, and still none of the commands behind them
-  (`set_relay_settings`, `plugin_set_enabled`, `game_overlay_set`, `overlay_configure`). The answer holds a name,
+  (`plugin_set_enabled`, `game_overlay_set`, `overlay_configure`). The answer holds a name,
   a state, a phase (`waiting`, `not_connected`, `failed`: on, and not working) and a short reason: no address,
   password or account. Off is done at once. On is decided per id in `AppSwitch::turning_on` (an exhaustive match, with a
-  test over every id): the relay, the stream overlay, the bridge and Dumper's Repo change nothing, always; another
+  test over every id): the stream overlay, the bridge and Dumper's Repo change nothing, always; another
   plugin too, unless the host's record says it ran since the app started. Rust then shows the main window and sends it
-  `app-switch-ask`; its question (`SwitchAskDialog.svelte`, the relay's own `RelayStartDialog.svelte`) turns it on.
-- Stopping the relay reads no other part: `RelayHost::stop_sharing` writes `enabled` only, over any address.
+  `app-switch-ask`; its question (`SwitchAskDialog.svelte`) turns it on.
 
 ## Header row
 
@@ -378,7 +376,7 @@ all when nothing or only a clock is left. A version before 2.3 drops `headers` w
   modes (`frameFor`, `modeOf`, `frameOf`, `barFor`), the resize edges and their cursors, never
   by touch, the bar's mode button and its radio group, and source checks:
   the context-menu handler and 44 px rule, the root pick in `main.ts`, the Live screen releasing
-  on close, no relay component in the display, the capability files).
+  on close, the capability files).
 - `scripts/render-display.cjs`: headless Chromium against `vite preview` with the mock backend,
   touch on, dark and light, 2560x720 (1707x480 at DPR 1.5), 720x2560, 1920x540 and 1280x360;
   asserts no horizontal overflow, 44 px targets and 8 px gaps, device text size at the Edge
@@ -501,4 +499,4 @@ quick buttons in the bar stay.
 
 ## Since: the Cockpit group
 
-The sidebar's Cockpit group ([cockpit-group](cockpit-group.md)) adds the pages Missions & stats, Sharing and Display window; its ownership table says which settings are shown where (the same components, no copies). Settings' "Open relay settings" now opens Cockpit > Sharing; the relay join dialog still opens the drawer on Live telemetry.
+The sidebar's Cockpit group ([cockpit-group](cockpit-group.md)) adds the pages Missions & stats, Sharing and Display window; its ownership table says which settings are shown where (the same components, no copies).

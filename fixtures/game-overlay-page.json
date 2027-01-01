@@ -87,7 +87,7 @@
           {
             "format": "starorg-codex-panel",
             "version": 1,
-            "name": "Team",
+            "name": "Mine",
             "size": {
               "default": [
                 8,
@@ -107,51 +107,11 @@
                 "at": [
                   0,
                   0,
-                  4,
-                  6
-                ],
-                "kind": "party",
-                "label": "Team"
-              },
-              {
-                "at": [
-                  4,
-                  0,
-                  4,
-                  6
-                ],
-                "kind": "squad",
-                "label": "Team"
-              },
-              {
-                "at": [
-                  8,
-                  0,
-                  4,
-                  6
-                ],
-                "kind": "fleet",
-                "label": "Team"
-              },
-              {
-                "at": [
                   12,
-                  0,
-                  4,
                   6
                 ],
-                "kind": "target",
-                "label": "Team"
-              },
-              {
-                "at": [
-                  16,
-                  0,
-                  4,
-                  6
-                ],
-                "kind": "help",
-                "label": "Team"
+                "kind": "text",
+                "text": "Mine"
               },
               {
                 "at": [
@@ -180,7 +140,7 @@
                 "panel": 0
               },
               {
-                "id": "team",
+                "id": "own",
                 "x": 0.8,
                 "y": 0.0,
                 "w": 0.2,
@@ -303,7 +263,7 @@
         {
           "format": "starorg-codex-panel",
           "version": 1,
-          "name": "Team",
+          "name": "Mine",
           "size": {
             "default": [
               8,
@@ -323,51 +283,11 @@
               "at": [
                 0,
                 0,
-                4,
-                6
-              ],
-              "kind": "party",
-              "label": "Team"
-            },
-            {
-              "at": [
-                4,
-                0,
-                4,
-                6
-              ],
-              "kind": "squad",
-              "label": "Team"
-            },
-            {
-              "at": [
-                8,
-                0,
-                4,
-                6
-              ],
-              "kind": "fleet",
-              "label": "Team"
-            },
-            {
-              "at": [
                 12,
-                0,
-                4,
                 6
               ],
-              "kind": "target",
-              "label": "Team"
-            },
-            {
-              "at": [
-                16,
-                0,
-                4,
-                6
-              ],
-              "kind": "help",
-              "label": "Team"
+              "kind": "text",
+              "text": "Mine"
             },
             {
               "at": [
@@ -396,7 +316,7 @@
               "panel": 0
             },
             {
-              "id": "team",
+              "id": "own",
               "x": 0.8,
               "y": 0.0,
               "w": 0.2,
@@ -445,7 +365,7 @@
           8.06,
           0.0
         ],
-        "team": [
+        "own": [
           1973.57,
           0.0
         ],
@@ -462,7 +382,7 @@
       "page": "fly",
       "parts": [
         "speed",
-        "team"
+        "own"
       ],
       "link": "streaming",
       "values": {

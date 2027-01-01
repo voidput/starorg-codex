@@ -2,8 +2,6 @@
   /** Settings, wide windows: "Online right now" (each download switch, on or off, with its host) and the Live telemetry state. */
   import { onMount } from 'svelte';
   import { downloadRows, telemetrySummary } from '@/lib/settings';
-  import { relaySendsTo } from '@/lib/relay';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { TELEMETRY_PLUGIN, pluginAnchor } from '@/lib/plugins';
   import { revealSetting } from '@/lib/settingsNav.svelte';
@@ -17,12 +15,9 @@
   const tele = $derived.by(() => {
     const s = telemetry.status?.settings;
     if (!s?.enabled) return 'Off. Nothing is read from the game service.';
-    return telemetrySummary(true, s.triggers, relaySendsTo(relay.status), lan.sharing);
+    return telemetrySummary(true, s.triggers, lan.sharing);
   });
-  onMount(() => {
-    if (!relay.status) void relay.load(true);
-    return lan.watch();
-  });
+  onMount(() => lan.watch());
 </script>
 
 <aside class="grid content-start gap-3" aria-label="Online right now">

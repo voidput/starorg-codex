@@ -90,7 +90,7 @@ export function liveFrameHeight(m: { areaTop: number; areaHeight: number; scroll
   return strip >= LIVE_FRAME_MIN ? Math.min(h, strip) : h;
 }
 
-export type ConnectedId = 'windows' | 'devices' | 'relay' | 'bridge';
+export type ConnectedId = 'windows' | 'devices' | 'bridge';
 export interface ConnectedPart {
   id: ConnectedId;
   label: string;
@@ -98,20 +98,19 @@ export interface ConnectedPart {
   /** It receives the live data now. */
   active: boolean;
   /** Its page (nav.ts ids). */
-  screen: 'tele-screens' | 'share-lan' | 'share-relay' | 'share-bridge';
+  screen: 'tele-screens' | 'share-lan' | 'share-bridge';
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * The "Connected" line, in this order: cockpit windows open, phones and tablets, the team relay,
+ * The "Connected" line, in this order: cockpit windows open, phones and tablets,
  * programs on this PC (the bridge). Null for a part: its store is not read (or the build lacks
  * it), and the part is left out.
  */
 export function connectedParts(o: {
   windows: number | null;
   devices: readonly { connected: boolean }[] | null;
-  relay: { sending: boolean; connected: boolean } | null;
   bridge: { state: 'off' | 'waiting' | 'listening' | 'port_in_use' | 'failed'; streams: number } | null;
 }): ConnectedPart[] {
   const out: ConnectedPart[] = [];
@@ -123,10 +122,6 @@ export function connectedParts(o: {
     const paired = o.devices.length;
     const on = o.devices.filter((d) => d.connected).length;
     out.push({ id: 'devices', label: 'Phones and tablets', value: paired === 0 ? 'none paired' : `${on} of ${paired} connected`, active: on > 0, screen: 'share-lan' });
-  }
-  if (o.relay !== null) {
-    const value = !o.relay.sending ? 'not sharing' : o.relay.connected ? 'sharing' : 'connecting';
-    out.push({ id: 'relay', label: 'Team relay', value, active: o.relay.sending && o.relay.connected, screen: 'share-relay' });
   }
   if (o.bridge !== null) {
     const b = o.bridge;

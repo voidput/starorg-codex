@@ -6,10 +6,10 @@
 import { call } from './client';
 
 /** Every switch, in the order the editor lists them. */
-export type AppSwitchId = 'telemetry' | 'alert_sounds' | 'game_overlay' | 'stream_overlay' | 'relay' | 'plugin_bridge' | 'plugin_joysticks' | 'plugin_nav' | 'plugin_trades' | 'plugin_settings_backup' | 'plugin_dumpers';
+export type AppSwitchId = 'telemetry' | 'alert_sounds' | 'game_overlay' | 'stream_overlay' | 'plugin_bridge' | 'plugin_joysticks' | 'plugin_nav' | 'plugin_trades' | 'plugin_settings_backup' | 'plugin_dumpers';
 
 /** Why something that is on does nothing now. */
-export type AppSwitchPhase = 'waiting' | 'not_connected' | 'failed';
+export type AppSwitchPhase = 'waiting' | 'failed';
 
 export interface AppSwitchState {
   id: AppSwitchId;

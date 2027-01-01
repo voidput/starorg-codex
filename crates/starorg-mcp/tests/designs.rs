@@ -237,7 +237,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 48);
+    assert_eq!(kinds.len(), 43);
     for k in kinds.keys() {
         let v = call(
             &ask,
@@ -291,7 +291,7 @@ fn lists_and_reads_the_players_items_as_the_app_shares_them() {
         assert!(l["yours"]["designs"][0]["shape"].is_string());
         assert_eq!(l["yours"]["panels"].as_array().unwrap().len(), 2);
         assert_eq!(l["yours"]["looks"][0]["name"], "My orange");
-        assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 19);
+        assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 18);
         assert_eq!(
             l["yours"]["overlays"],
             json!([{"id": "overlay-2", "name": "My stream", "canvas": [1920, 1080],
@@ -1653,12 +1653,11 @@ fn what_a_hand_edited_file_hides_in_known_fields_stays_here() {
 
 // ---- Overlays over the game -----------------------------------------------------------------
 
-/// An overlay over the game on a monitor of `w` by `h`: teammates without the player's own row,
-/// vitals, a part a size larger.
+/// An overlay over the game on a monitor of `w` by `h`: a panel of its own, vitals, a part a size larger.
 fn game_overlay(w: u64, h: u64, parts: Value) -> Value {
     json!({"format": "starorg-codex-layout", "version": 1, "kind": "overlay", "name": "Over the game",
-        "panels": [{"format": "starorg-codex-panel", "version": 1, "name": "Teammates", "size": {"default": [8, 9]},
-            "elements": [{"kind": "party", "at": [0, 0, 24, 24], "size": "compact", "hide_me": true}]}],
+        "panels": [{"format": "starorg-codex-panel", "version": 1, "name": "Contract", "size": {"default": [8, 9]},
+            "elements": [{"kind": "text", "at": [0, 0, 24, 24], "text": "Contract"}]}],
         "looks": [],
         "overlays": [{"kind": "overlay", "id": "d0", "name": "Over the game", "w": w, "h": h, "look": "hud",
             "pages": [{"id": "page-1", "name": "Page 1", "parts": parts}]}]})
@@ -1666,10 +1665,10 @@ fn game_overlay(w: u64, h: u64, parts: Value) -> Value {
 
 fn good_parts() -> Value {
     json!([
-        {"id": "team", "panel": "u0", "x": 0.02, "y": 0.3, "w": 0.15, "h": 0.3},
-        {"id": "strip", "panel": "builtin-party-strip", "x": 0.3, "y": 0.04, "w": 0.3, "h": 0.08},
+        {"id": "own", "panel": "u0", "x": 0.02, "y": 0.3, "w": 0.15, "h": 0.3},
+        {"id": "strip", "panel": "builtin-speed", "x": 0.3, "y": 0.04, "w": 0.3, "h": 0.08},
         {"id": "vitals", "panel": "builtin-vitals", "x": 0.02, "y": 0.72, "w": 0.15, "h": 0.22, "scale": 1.5},
-        {"id": "fleet", "panel": "builtin-fleet", "x": 0.8, "y": 0.3, "w": 0.17, "h": 0.25, "scale": 0.8}
+        {"id": "shields", "panel": "builtin-shields", "x": 0.8, "y": 0.3, "w": 0.17, "h": 0.25, "scale": 0.8}
     ])
 }
 
@@ -1703,10 +1702,6 @@ fn the_guide_tells_both_uses_of_an_overlay_and_the_tools_say_so() {
         "scale",
         "3 %",
         "Six parts",
-        "builtin-party",
-        "hide_me",
-        "builtin-my-squad",
-        "my_squad_only",
         "CrimeStat",
         "design_picture",
     ] {
@@ -1795,7 +1790,7 @@ fn the_players_monitor_is_told_when_the_app_wrote_it_and_asked_for_otherwise() {
 }
 
 #[test]
-fn team_parts_scale_hide_me_and_a_large_canvas_are_taken_with_exact_errors_otherwise() {
+fn scale_and_a_large_canvas_are_taken_with_exact_errors_otherwise() {
     let p = Player::new(true);
     let ask = stdio(&p);
     let d = call(
@@ -1805,9 +1800,9 @@ fn team_parts_scale_hide_me_and_a_large_canvas_are_taken_with_exact_errors_other
     )
     .unwrap();
     assert_eq!(d["found"], json!([]), "{d}");
-    // One over each limit, and hide_me put on the part instead of the party element.
+    // One over each limit, and a field no part has.
     let mut parts = good_parts();
-    parts[0]["hide_me"] = true.into();
+    parts[0]["hide_you"] = true.into();
     parts[2]["scale"] = 3.5.into();
     parts[3]["scale"] = 0.3.into();
     let d = call(
@@ -1824,14 +1819,12 @@ fn team_parts_scale_hide_me_and_a_large_canvas_are_taken_with_exact_errors_other
     };
     assert_eq!(by("overlays.0.w")["what"], "bad_value");
     assert_eq!(
-        by("overlays.0.pages.0.parts.0.hide_me")["what"],
+        by("overlays.0.pages.0.parts.0.hide_you")["what"],
         "unknown_field"
     );
-    assert!(
-        by("overlays.0.pages.0.parts.0.hide_me")["detail"]
-            .as_str()
-            .unwrap()
-            .contains("party element")
+    assert_eq!(
+        by("overlays.0.pages.0.parts.0.hide_you")["detail"],
+        "not read"
     );
     assert_eq!(
         by("overlays.0.pages.0.parts.2.scale")["detail"],
@@ -1841,16 +1834,6 @@ fn team_parts_scale_hide_me_and_a_large_canvas_are_taken_with_exact_errors_other
         by("overlays.0.pages.0.parts.3.scale")["detail"],
         "0.3: a number from 0.4 to 3"
     );
-    // Not every unknown field gets the hint.
-    let mut parts = good_parts();
-    parts[0]["hide_you"] = true.into();
-    let d = call(
-        &ask,
-        "design_draft",
-        json!({"document": game_overlay(3840, 2160, parts)}),
-    )
-    .unwrap();
-    assert_eq!(d["found"][0]["detail"], "not read", "{d}");
 }
 
 #[test]
@@ -1977,7 +1960,7 @@ fn a_wide_overlay_is_pictured_whole_and_smaller_and_the_answer_says_by_how_much(
             "{png}: {text}"
         );
         let note = text["note"].as_str().unwrap();
-        assert!(note.contains("made-up teammates"));
+        assert!(note.contains("Sample values"));
         assert_eq!(note.contains("Drawn whole at"), drawn < 1.0, "{note}");
     }
 }

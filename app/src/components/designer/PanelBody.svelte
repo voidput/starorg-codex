@@ -46,7 +46,6 @@
   import { bannerSilent, type ChartHistory } from '@/lib/designer/instruments';
   import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth, titleNotch, titleRoom, titleShare } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
-  import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import { navGone, ownNavTitle } from '@/lib/designer/nav';
   import { READY_TIMERS_TITLE, timersGone } from '@/lib/designer/timersPart';
   import { READY_DAYLIGHT_TITLE, daylightGone } from '@/lib/designer/daylightPart';
@@ -62,10 +61,6 @@
   import LampsElement from './elements/LampsElement.svelte';
   import ShieldElement from './elements/ShieldElement.svelte';
   import TimerElement from './elements/TimerElement.svelte';
-  import PartyElement from './elements/PartyElement.svelte';
-  import SquadElement from './elements/SquadElement.svelte';
-  import TargetElement from './elements/TargetElement.svelte';
-  import HelpElement from './elements/HelpElement.svelte';
   import GunsElement from './elements/GunsElement.svelte';
   import NavStripElement from './elements/NavStripElement.svelte';
   import NavRadarElement from './elements/NavRadarElement.svelte';
@@ -112,9 +107,7 @@
     press = undefined,
     spark = undefined,
     history = undefined,
-    team = NO_TEAM,
-    teamNow = undefined,
-    help = null,
+    quiet = false,
     game = null,
     row = false,
     class: klass = '',
@@ -144,11 +137,8 @@
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
     history?: ChartHistory | null;
-    /** The player's team, for the team parts (lib/designer/team.ts), and the clock its times run by (`now` when not given). */
-    team?: TeamFeed;
-    teamNow?: number;
-    /** What the Need help key calls; null: no key. */
-    help?: HelpHost | null;
+    /** On a stream or over the game: what has nothing to show draws nothing, and nothing moves on its own. */
+    quiet?: boolean;
     /**
      * Over the game (GameOverlayApp.svelte): `live` the overlay, `made_up` its Preview; null
      * elsewhere. A Navigation part's hint names the over-the-game switch there, and over the live
@@ -209,8 +199,8 @@
   /** Indicators take a press here, or (a preview) show that they would. */
   const presses = $derived(!!press && (pressable || preview));
 
-  /** Its text size; a team part's `size` is how much of a member it shows, not a text size. */
-  const sizeOf = (e: DrawElement): TextSize | undefined => ('size' in e && e.kind !== 'party' && e.kind !== 'fleet' ? e.size : undefined);
+  /** Its text size. */
+  const sizeOf = (e: DrawElement): TextSize | undefined => ('size' in e ? e.size : undefined);
   /** An element's own type sizes: the look's, times its `size`. */
   const typeOf = (e: DrawElement) => {
     const f = SIZE_FACTOR[sizeOf(e) ?? 'm'];
@@ -251,12 +241,14 @@
   const offNote = $derived(keysOff.words.filter((t) => t !== silent).join(' · '));
   /** Over the live game every element is a Navigation part that draws nothing now. */
   const navAway = $derived(game === 'live' && !preview && shown.length > 0 && shown.every((e) => (e.kind === 'nav_strip' || e.kind === 'nav_radar') && navGone(e.kind, values, true)));
-  /** Where the Timers part is quiet (timersPart.ts `timersGone`): over the live game, and where team parts are (a stream). */
-  const quiet = $derived((game === 'live' && !preview) || !!team.quiet);
+  /** Where the Timers part is quiet (timersPart.ts `timersGone`): over the live game, and on a stream. */
+  const still = $derived((game === 'live' && !preview) || quiet);
+  /** A panel with no part in it draws nothing there. */
+  const nothing = $derived(still && !panel.elements.length && !Object.values(panel.shapes ?? {}).some((x) => x?.elements.length));
   /** The same for the Timers and Light at a place parts: every element is one that draws nothing now. */
   const partsAway = $derived(
     shown.length > 0 &&
-      shown.every((e) => (e.kind === 'timers' && timersGone(values, now, !!e.started, quiet)) || (e.kind === 'daylight' && daylightGone(values, game === 'live' && !preview)) || ((e.kind === 'nav_strip' || e.kind === 'nav_radar') && game === 'live' && !preview && navGone(e.kind, values, true))) &&
+      shown.every((e) => (e.kind === 'timers' && timersGone(values, now, !!e.started, still)) || (e.kind === 'daylight' && daylightGone(values, game === 'live' && !preview)) || ((e.kind === 'nav_strip' || e.kind === 'nav_radar') && game === 'live' && !preview && navGone(e.kind, values, true))) &&
       shown.some((e) => e.kind === 'timers' || e.kind === 'daylight'),
   );
   const ownTitle = $derived(ownNavTitle(panel.title) && panel.title !== READY_TIMERS_TITLE && panel.title !== READY_DAYLIGHT_TITLE);
@@ -272,7 +264,7 @@
     wasAway = away;
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part, and a quiet message panel. */
-  const bare = $derived(nobox || isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway || (row && !panel.title));
+  const bare = $derived(nobox || isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway || nothing || (row && !panel.title));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
@@ -280,7 +272,7 @@
    * The one element that moves while a state lasts (the jump view) stands still where nothing may move on
    * its own: without motion (look, reduced motion, performance mode), over the game and on a stream.
    */
-  const stillParts = $derived(vars['--look-motion'] === 'none' || game !== null || !!team.quiet);
+  const stillParts = $derived(vars['--look-motion'] === 'none' || game !== null || quiet);
   const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e })));
 </script>
 
@@ -317,7 +309,7 @@
   data-bare={bare || undefined}
   data-nobox={nobox || undefined}
   style:--cp-halo={nobox ? sureColours(look).plate : undefined}
-  data-ground={(bare && !overlay && game === null && !team.quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
+  data-ground={(bare && !overlay && game === null && !quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
   data-black={/^#000000(ff)?$/i.test(look.colour.surface) || undefined}
   data-woke={woke || undefined}
   data-from={from ? '' : undefined}
@@ -373,17 +365,9 @@
           {:else if e.kind === 'nav_radar'}
             <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'timers'}
-            <TimersElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} {quiet} />
+            <TimersElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} quiet={still} />
           {:else if e.kind === 'daylight'}
             <DaylightElement {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
-          {:else if e.kind === 'party' || e.kind === 'fleet'}
-            <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
-          {:else if e.kind === 'target'}
-            <TargetElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
-          {:else if e.kind === 'squad'}
-            <SquadElement el={e} feed={team} labelPx={typeOf(e).label} />
-          {:else if e.kind === 'help'}
-            <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? defOf(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'app_switch'}

@@ -107,10 +107,10 @@ export const HANDOVER_MS = 5000;
 
 /**
  * The line under "When I am in the game on a server": what reading the game in the background
- * means, from the same facts as the Live telemetry settings (relay sharing, LAN view).
+ * means, from the same facts as the Live telemetry settings (LAN view).
  */
-export function backgroundNote(relayHost: string | null, lanSharing: boolean): string {
-  const where = relayHost ? `Relay sharing is on: the data you chose goes to ${relayHost}.` : lanSharing ? 'LAN view is on: paired devices on your network can view it.' : 'Nothing leaves this PC.';
+export function backgroundNote(lanSharing: boolean): string {
+  const where = lanSharing ? 'LAN view is on: paired devices on your network can view it.' : 'Nothing leaves this PC.';
   return `While the game runs, the app reads its local telemetry in the background to know, even with the Live telemetry page closed; Record sessions and alerts use it too. ${where}`;
 }
 

@@ -1,5 +1,5 @@
 //! Actions, plugin to host: the answer to one event is a JSON array of at most 32 of them, at
-//! most 256 KiB. There is no `room` action and no log action.
+//! most 256 KiB. There is no log action.
 
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
@@ -8,12 +8,11 @@ use serde_json::Value;
 use super::lists::{
     ContentType, HttpMethod, HttpRoute, SecretName, SignInError, StatusReason, StatusState,
 };
-use super::team::TeamInput;
 use super::{
-    MAX_ACTIONS, MAX_ANSWER, MAX_NET_AUTHORIZATION, MAX_NET_BODY, MAX_NET_PATH, MAX_TEAM,
-    MAX_WS_SEND, Opaque, RETRY_MAX_S, SQL_BATCH, SQL_MIGRATE, TIMER_MAX_MS, TIMER_MIN_MS,
-    TIMER_SLOTS, WasmError, check, check_shape, strict_json, strict_value, valid_challenge,
-    valid_display_label, valid_token_shape, valid_verifier,
+    MAX_ACTIONS, MAX_ANSWER, MAX_NET_AUTHORIZATION, MAX_NET_BODY, MAX_NET_PATH, Opaque,
+    RETRY_MAX_S, SQL_BATCH, SQL_MIGRATE, TIMER_MAX_MS, TIMER_MIN_MS, TIMER_SLOTS, WasmError, check,
+    check_shape, strict_json, strict_value, valid_challenge, valid_display_label,
+    valid_token_shape, valid_verifier,
 };
 
 /// A `status` action: closed codes, the accepted member name and retry seconds. No free text.
@@ -23,14 +22,14 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StatusAction {
     pub state: StatusState,
-    /// Required with `needs_sign_in`, `refused` and `unreachable`, of that state, never a
-    /// host-only one; absent otherwise.
+    /// Required with `needs_sign_in`, `refused` and `unreachable`, of that state; absent
+    /// otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<StatusReason>,
     /// Required with the reason `sign_in_failed`, a code the plugin may report; absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in_error: Option<SignInError>,
-    /// The name the relay accepted, only with `connected`, by the host's display label rule
+    /// The name the server accepted, only with `connected`, by the host's display label rule
     /// (no control or hidden format characters). Never printed by `Debug`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<Opaque<String>>,
@@ -68,13 +67,6 @@ pub struct ValueEntry {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Action {
-    /// Open the socket: the host uses the saved address and `/ws`.
-    WsOpen {},
-    /// Text only, at most 64 KiB.
-    WsSend {
-        text: Opaque<String>,
-    },
-    WsClose {},
     /// `exchange` with a verifier, `refresh` without one. The host adds code, token and path.
     HttpPost {
         id: u32,
@@ -103,11 +95,6 @@ pub enum Action {
         slot: u8,
     },
     Status(StatusAction),
-    /// At most 32 KiB; rebuilt by the host (task S6).
-    Team(TeamInput),
-    HelpReady {
-        ready: bool,
-    },
     /// A request to a host the manifest names, always `https` on port 443. The host checks the
     /// name and the path against the grants; no other header can be said.
     NetRequest {
@@ -195,11 +182,6 @@ struct RawStatusAction {
     deny_unknown_fields
 )]
 enum RawAction {
-    WsOpen {},
-    WsSend {
-        text: Opaque<String>,
-    },
-    WsClose {},
     HttpPost {
         id: u32,
         route: HttpRoute,
@@ -224,10 +206,6 @@ enum RawAction {
         slot: u8,
     },
     Status(#[serde(with = "RawStatusAction")] StatusAction),
-    Team(TeamInput),
-    HelpReady {
-        ready: bool,
-    },
     NetRequest {
         id: u32,
         host: Opaque<String>,
@@ -286,7 +264,6 @@ impl Action {
             return Err(WasmError::WrongType);
         };
         let (lists, opaque): (&[&str], &[&str]) = match obj.get("t").and_then(Value::as_str) {
-            Some("team") => (&["members", "fleet", "squads"], &[]),
             // Parameters may be null; a wrong one is answered with `sql_failed`.
             Some("sql") => (&[], &["params"]),
             Some("sql_batch" | "sql_migrate") => {
@@ -321,9 +298,6 @@ impl Action {
     /// The `t` of this action.
     pub fn type_name(&self) -> &'static str {
         match self {
-            Action::WsOpen {} => "ws_open",
-            Action::WsSend { .. } => "ws_send",
-            Action::WsClose {} => "ws_close",
             Action::HttpPost { .. } => "http_post",
             Action::SignInOpen { .. } => "sign_in_open",
             Action::SecretSet { .. } => "secret_set",
@@ -331,8 +305,6 @@ impl Action {
             Action::TimerSet { .. } => "timer_set",
             Action::TimerClear { .. } => "timer_clear",
             Action::Status(_) => "status",
-            Action::Team(_) => "team",
-            Action::HelpReady { .. } => "help_ready",
             Action::NetRequest { .. } => "net_request",
             Action::StoreSet { .. } => "store_set",
             Action::StoreDelete { .. } => "store_delete",
@@ -346,15 +318,9 @@ impl Action {
     }
 
     /// The checks of shape and grammar. What needs state (a waiting sign-in, the S256 of the
-    /// verifier, the answer that issued a token, the mode) is the host's.
+    /// verifier, the answer that issued a token) is the host's.
     pub fn validate(&self) -> Result<(), WasmError> {
         match self {
-            Action::WsSend { text } => {
-                if text.0.len() > MAX_WS_SEND {
-                    return Err(WasmError::TooLarge("text"));
-                }
-                Ok(())
-            }
             Action::HttpPost {
                 route, verifier, ..
             } => match (route, verifier) {
@@ -371,13 +337,6 @@ impl Action {
             }
             Action::TimerClear { slot } => check(*slot < TIMER_SLOTS, "slot"),
             Action::Status(s) => s.validate(),
-            Action::Team(t) => {
-                let size = serde_json::to_vec(t).map_or(usize::MAX, |v| v.len());
-                if size > MAX_TEAM {
-                    return Err(WasmError::TooLarge("team"));
-                }
-                Ok(())
-            }
             Action::NetRequest {
                 method,
                 path,
@@ -412,10 +371,7 @@ impl Action {
             Action::SqlMigrate { statements, .. } => {
                 check(SQL_MIGRATE.contains(&statements.len()), "statements")
             }
-            Action::WsOpen {}
-            | Action::WsClose {}
-            | Action::SecretDelete { .. }
-            | Action::HelpReady { .. }
+            Action::SecretDelete { .. }
             // The key, the value and the size are the host's: a wrong one is answered with
             // `store_failed`.
             | Action::StoreSet { .. }
@@ -456,7 +412,6 @@ impl StatusAction {
             (false, None) => {}
             (false, Some(_)) => return Err(WasmError::Invalid("reason")),
             (true, None) => return Err(WasmError::MissingField),
-            (true, Some(r)) if r.is_host_only() => return Err(WasmError::HostOnly("reason")),
             (true, Some(r)) => check(r.state() == self.state, "reason")?,
         }
         match (

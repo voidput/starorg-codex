@@ -2,7 +2,7 @@
 title: "2.x: plugin framework and device integrations"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 
 # 2.x: plugin framework and device integrations
@@ -10,17 +10,15 @@ updated: 2026-12-28
 Draft, design stage. Nothing here is built. Sections marked **Open** wait for a decision;
 sections marked **Verify** rest on facts not yet checked against hardware or current docs.
 
-**2026-12-25 (owner).** P5 is cut down for 2.3 to one plugin: the telemetry relay leaves the
-built-ins and runs in the sandbox ([plugin sandbox](plugin-sandbox.md),
-[relay plugin](relay-plugin.md)). Research R2 is answered there: wasmi, core modules, an
-interface of events and actions with no host function. Third-party plugins, plugin repositories
-added by the user and the review flow stay in P5 and move after 2.3. "The relay joined the
-built-ins" in section 10 holds for 2.0 to 2.2 only.
+**2026-12-25 (owner).** P5 is cut down for 2.3 to the sandbox itself
+([plugin sandbox](plugin-sandbox.md)). Research R2 is answered there: wasmi, core modules, an
+interface of events and actions with no host function. Third-party plugins from a list, plugin
+repositories added by the user and their review flow stay in P5 and move after 2.3.
 
 ## 1. Why a 2.x
 
 1.x grew integrations one at a time, each wired by hand into `app/src-tauri`: the telemetry
-bridge (OpenDeck keys, Edge Dash), the relay, the LAN view, alert sounds, the OBS overlay in
+bridge (OpenDeck keys, Edge Dash), the LAN view, alert sounds, the OBS overlay in
 progress. Each has its own switch, its own state, its own slice of `telemetry_hub.rs`. The next
 requests are of the same kind and there are many of them: Virpil stick and panel LEDs, other
 HOTAS and button boxes, RGB, bass shakers, Discord presence, voice tools.
@@ -166,8 +164,7 @@ holds = true                              # keeps the provider's stream running,
 - Enabling a dependent whose provider is off opens the provider's setup; it is never one
   click, because Live telemetry needs a channel and writes `USER.cfg`.
 - `holds`: who keeps the stream alive with the Live telemetry screen closed. The host UI, the
-  binding engine (any active LED binding) and the bridge hold; the relay (a built-in plugin
-  since 2026-12-23) and the LAN view do not. **Open:** the OBS overlay.
+  binding engine (any active LED binding) and the bridge hold; the LAN view does not. **Open:** the OBS overlay.
 - A dependent sees no more than the provider is allowed to publish to it. Dependencies do not
   widen grants.
 - Each subscriber says which sources it accepts: `game`, `replay`, `mock`. Default game only,
@@ -185,8 +182,8 @@ recording, replay and the mock.
   exist while telemetry is off.
 - **The plugin masks, the bus checks grants.** Only the telemetry code knows which fields
   carry a handle or a balance. It publishes the typed families, plus two frame classes that
-  only built-ins can read and no grant can give: the raw frame (main window, display window,
-  relay) and the frame as the 1.x bridge serves it, byte for byte.
+  only built-ins can read and no grant can give: the raw frame (main window, display window)
+  and the frame as the 1.x bridge serves it, byte for byte.
 - That 1.x bridge frame is **not** identity-free: it carries the ship's name, the seat, the
   tracked contract and the shard, on routes with no token. The catalogue's `identity.*`
   is stricter than the bridge has ever been. **Open** (section 10).
@@ -451,8 +448,7 @@ first-party or individually reviewed until there is a better answer (**Open**).
 | `crates/starorg-plugin-virpil` | the Virpil driver | host (feature-gated) |
 
 - `telemetry_hub.rs` (1042 lines) becomes a publisher onto the signal bus, inside the
-  telemetry plugin. The bridge becomes a subscriber. The relay (a built-in plugin since
-  2026-12-23) and the LAN view (internal) keep reading the built-in raw frame in 2.0.
+  telemetry plugin. The bridge becomes a subscriber. The LAN view (internal) keeps reading the built-in raw frame in 2.0.
 - In 2.0 telemetry, the bridge and the MCP adapter are plugin-trait implementations in the app
   crate. `starorg-plugin-host` and `starorg-devices` are new crates from the start; a crate per
   plugin comes later.
@@ -493,8 +489,7 @@ Decided 2026-12-22:
 
 - Third-party runtime: WebAssembly sandbox (section 4).
 - Scope of 2.0: the signal bus; Live telemetry, the bridge and the MCP adapter as built-ins;
-  then devices. Alert sounds and the OBS overlay stay as they are until later. The relay
-  joined the built-ins on 2026-12-23 and ships in 2.0 (owner). Developer mode becomes the
+  then devices. Alert sounds and the OBS overlay stay as they are until later. Developer mode becomes the
   Developer tools built-in in 2.1, with options (a plugin's own extra switches;
   v2-plugin-host.md, section 9a); "Show internal names" (ids and paths) is a Look setting, not
   part of it.
@@ -530,7 +525,7 @@ Still open:
 
 ## 11. Verification (per phase, to be filled in)
 
-- P1: golden tests that every existing consumer (bridge routes, relay frames, LAN view, alerts)
+- P1: golden tests that every existing consumer (bridge routes, LAN view, alerts)
   produces byte-identical output before and after the move to the bus. Goldens come from the
   mock only, never from a recording of a real session (handle, shard, balance).
 - P2: a unit test over the compiled-in manifests (no cycle, no unknown id, one owner per

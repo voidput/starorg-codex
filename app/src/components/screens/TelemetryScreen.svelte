@@ -7,8 +7,8 @@
    * the badges' "seen" marks are one, never copied.
    *
    * Top (both pages): one status row, the states on the left (channel, link or Replay badge,
-   * relay pill, the game context in one word, frame number, and "How this works": the privacy
-   * note folded in a native disclosure) and the actions on the right (Mute, "Relay settings",
+   * the game context in one word, frame number, and "How this works": the privacy
+   * note folded in a native disclosure) and the actions on the right (Mute,
    * "Telemetry settings", "Pair a device", "Open cockpit" for the second window, Start/Stop); one
    * short live line (replay, recording), and the port notice when the game's log names a port
    * other than the one chosen in Settings (PortNotice.svelte). Then, on Live telemetry, the quick
@@ -18,7 +18,7 @@
    * happened there ([`tabBadges`]); while a tab of the other page has one, a link to that page
    * shows beside the tabs with the same dot ([`otherPageBadge`]).
    * Live telemetry is the control room: under the status row a "Connected" line says what receives
-   * the live data now (cockpit windows, phones and tablets, the team relay, programs on this PC;
+   * the live data now (cockpit windows, phones and tablets, programs on this PC;
    * each links to its page, lib/liveRoom.ts `connectedParts`), then the tabs.
    * - Now: "Shown here" (the cockpit this page draws, its own pick, Full dashboard by default;
    *   "Open in window", "Open cockpit" and "All cockpits" beside it), the replay controls and the
@@ -44,16 +44,14 @@
    * ([`sectionPlan`], [`rowsForTab`]). Above every tab but Now a glance bar keeps the
    * cockpit's key numbers in view. The tab list and the glance bar stick to the top.
    *
-   * Relay settings open in a side drawer (RelayDrawer.svelte, `relay.panelOpen`): docked beside
-   * the page when it is wide (the page makes room), over it when narrow. "Telemetry settings"
-   * opens the quick settings the same way (QuickSettingsDrawer.svelte, `telePanels.quickOpen`):
+   * "Telemetry settings" opens the quick settings in a side drawer (QuickSettingsDrawer.svelte,
+   * `telePanels.quickOpen`), docked beside the page when it is wide (the page makes room), over it when narrow:
    * notifications, sound, the bridge, and a link to all of Settings -> Add-ons -> Live telemetry. With LAN
    * view in the build (`lan.available`: every shipped one) "Pair a device" opens the pairing drawer the same way
    * (PairDrawer.svelte, `telePanels.pairOpen`). One drawer at a time: opening one closes the
-   * others.
+   * other.
    *
-   * The privacy note (`liveNote`) says where the live data goes: this PC only, the relay while
-   * sharing, and the paired devices on the network while LAN view listens (`lan.sharing`).
+   * The privacy note (`liveNote`) says where the live data goes: this PC only, and the paired devices on the network while LAN view listens (`lan.sharing`).
    *
    * Replay: a recording plays into the same panels in place of the game (a "Replay" badge and
    * its controls replace the connection and Start/Stop); "Back to live" reads the game again.
@@ -94,14 +92,9 @@
   import ThisPcLine from '@/components/telemetry/ThisPcLine.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
-  import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
-  import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
-  import RelayAskNotice from '@/components/telemetry/RelayAskNotice.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import DesignerEntry from '@/components/designer/DesignerEntry.svelte';
-  import { relay } from '@/lib/stores/relay.svelte';
-  import { sharingNote } from '@/lib/relay';
   import { PAGE_SCREEN, PAGE_TABS, TELEMETRY_TAB_KEYS, liveNote, lastEventSeq, loadPageTabs, pageOfTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryPage, type TelemetryTab } from '@/lib/telemetry';
   import { swapIn } from '@/lib/motion';
   import { usageHeld as held } from '@/lib/usage';
@@ -133,7 +126,7 @@
   import ShipModelCard from '@/components/telemetry/ShipModelCard.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { screenGroups } from '@/lib/designer/screenGroups';
-  import { readyDesigns } from '@/lib/stores/readyDesigns.svelte';
+  import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { viewHere } from '@/lib/designer/show';
   import { readTheme } from '@/lib/designer/themes';
   import { GALLERY_THEME_KEY } from '@/lib/designer/viewer';
@@ -151,28 +144,22 @@
   let { page = 'live' }: { page?: TelemetryPage } = $props();
 
   const uid = $props.id();
-  const drawerId = `${uid}-relay`;
-  const relayBtnId = `${uid}-relay-btn`;
   const quickId = `${uid}-quick`;
   const quickBtnId = `${uid}-quick-btn`;
   const pairId = `${uid}-pair`;
   const pairBtnId = `${uid}-pair-btn`;
-  /** Room the docked drawers need on the right (px), from RelayDrawer, QuickSettingsDrawer and PairDrawer. */
-  let relayReserve = $state(0);
+  /** Room the docked drawers need on the right (px), from QuickSettingsDrawer and PairDrawer. */
   let quickReserve = $state(0);
   let pairReserve = $state(0);
-  const reserve = $derived(Math.max(relay.on ? relayReserve : 0, quickReserve, pairReserve));
+  const reserve = $derived(Math.max(quickReserve, pairReserve));
   // LAN view: whether this build has it ("Pair a device"), and whether it listens (the privacy note).
   onMount(() => lan.watch());
   // One side drawer at a time: the one opened last stays.
   $effect(() => {
-    if (relay.panelOpen) untrack(() => ((telePanels.quickOpen = false), (telePanels.pairOpen = false)));
+    if (telePanels.quickOpen) untrack(() => (telePanels.pairOpen = false));
   });
   $effect(() => {
-    if (telePanels.quickOpen) untrack(() => ((relay.panelOpen = false), (telePanels.pairOpen = false)));
-  });
-  $effect(() => {
-    if (telePanels.pairOpen) untrack(() => ((relay.panelOpen = false), (telePanels.quickOpen = false)));
+    if (telePanels.pairOpen) untrack(() => (telePanels.quickOpen = false));
   });
 
   // ---- Tabs ----------------------------------------------------------------------------------
@@ -268,10 +255,10 @@
     void telemetry.loadRecordings();
     void telemetry.pollHistory();
   });
-  /** The privacy note: this PC only, the relay (a build with it) and LAN view while they send. */
-  const note = $derived(liveNote(sharingNote(relay.status), relay.status?.host ?? null, lan.sharing));
-  /** Data leaves this PC (relay sending or LAN view on): the note is shown, never folded away. */
-  const sending = $derived(sharingNote(relay.status) === 'sharing' || lan.sharing);
+  /** The privacy note: this PC only, and the paired devices while LAN view listens. */
+  const note = $derived(liveNote(lan.sharing));
+  /** Data leaves this PC (LAN view on): the note is shown, never folded away. */
+  const sending = $derived(lan.sharing);
   const openSettings = () => ((app.settingsSection = 'telemetry'), app.go('settings'));
 
   // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
@@ -415,7 +402,7 @@
   const liveTheme = readTheme('gallery', GALLERY_THEME_KEY);
   const liveShown = $derived(liveDesign(designer.shown, liveChoice));
   const liveGone = $derived(liveDesignGone(designer.shown, liveChoice, designer.loaded));
-  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems, readyDesigns()));
+  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems, BUILTIN_DESIGNS));
   function pickLive(id: string) {
     liveChoice = id;
     try {
@@ -479,7 +466,6 @@
     connectedParts({
       windows: displayWin.openSlots.length,
       devices: lan.available && lan.status && Array.isArray(lan.status.devices) ? lan.status.devices : null,
-      relay: relay.on && relay.status ? { sending: sharingNote(relay.status) === 'sharing', connected: relay.status.publisher?.state === 'connected' } : null,
       bridge: bridge.st ? { state: bridge.st.state, streams: bridge.st.streams } : null,
     }),
   );
@@ -495,7 +481,7 @@
 {:else}
   <div class="@container/tele grid grid-cols-[minmax(0,1fr)] gap-3" data-tele-root style:padding-right={reserve ? `${reserve}px` : undefined}>
     <!-- One status row: the states on the left (with "How this works", the privacy note, folded
-         while nothing leaves this PC and shown in full while the relay or LAN view sends),
+         while nothing leaves this PC and shown in full while LAN view sends),
          the page's actions on the right. -->
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-tele-status>
       <div class="flex min-w-0 flex-[1_1_22rem] flex-wrap items-center gap-2" role="group" aria-label="Status">
@@ -511,7 +497,6 @@
         {:else if target}
           <span class="text-[12px]"><span class="text-muted-foreground">Channel</span>{' '}<span class="font-medium">{target.channel}</span></span>
         {/if}
-        <RelayIndicator part="pill" id={relayBtnId} controls={drawerId} />
         {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
         {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
         {#if sending}
@@ -525,7 +510,6 @@
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Live telemetry actions">
         <SoundMuteButton />
-        <RelayIndicator part="button" id={relayBtnId} controls={drawerId} />
         <QuickSettingsButton id={quickBtnId} controls={quickId} />
         {#if lan.available}<PairButton id={pairBtnId} controls={pairId} />{/if}
         <!-- On Now it sits beside "Shown here", with the other ways to open a cockpit. -->
@@ -539,8 +523,6 @@
     </div>
     <p class={cn('text-muted-foreground -mt-1 max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
     {#if !replay}<PortNotice />{/if}
-    <!-- "Reconnect to the last room?" and the game-closed clock: a quiet notice, never a dialog. -->
-    <RelayAskNotice />
     {#if page === 'live' && connectedNow.length}
       <!-- What receives the live data now: each part from its own store, linking to its page. -->
       <ul class="text-muted-foreground -mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px]" aria-label="Connected" data-tele-connected>
@@ -672,9 +654,6 @@
       {/if}
     </div>
   </div>
-  {#if relay.on}
-    <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve={relayReserve} />
-  {/if}
   <PressConfirm />
   <QuickSettingsDrawer id={quickId} returnTo={quickBtnId} bind:reserve={quickReserve} />
   {#if lan.available}

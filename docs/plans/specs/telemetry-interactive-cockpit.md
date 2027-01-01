@@ -2,7 +2,7 @@
 title: "Interactive cockpit: stateful controls, panels, layouts, windows and sharing"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Interactive cockpit: stateful controls, panels, layouts, windows and sharing
@@ -508,7 +508,7 @@ a slot. For N:
   then saves Appearance through the normal settings call, main window only).
 - **Applying:** always as a new named layout ("Name (imported)", numbered on a clash); never
   over an existing one; not assigned to a window unless "Use it now" is chosen. Fresh ids.
-- **Never:** turns on Allow game actions, LAN view, a device's switch, the bridge, the relay or
+- **Never:** turns on Allow game actions, LAN view, a device's switch, the bridge or
   any other gate; touches settings outside the document (apart from the ticked look).
 - **Later, out of scope here:** browsing community layouts. If ever built it must go through the
   app's existing online-source consent rules.

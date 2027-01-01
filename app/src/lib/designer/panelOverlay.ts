@@ -9,10 +9,7 @@
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import type { Look } from './look.ts';
-import type { RelayTeam, RelayTeamMember } from '../contract/relay.ts';
-import { MAX_TEAM_ROWS, hasTeamPart, parsePanel, type Panel } from './panel.ts';
-import { NO_TEAM, SAMPLE_TEAM, type TeamFeed } from './team.ts';
-import { cleanText } from './text.ts';
+import { parsePanel, type Panel } from './panel.ts';
 import type { PanelStreamHandlers } from './panelStream.ts';
 import { obj, readLook, readValues, LIVE_LINKS, QUIET_MS } from './streamValues.ts';
 export { readLook, readValues, LIVE_LINKS, QUIET_MS } from './streamValues.ts';
@@ -51,59 +48,6 @@ export function readSource(v: unknown): PanelSourcePage | null {
   };
 }
 
-const share = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null);
-const secs = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), 86_400) : null);
-const said = (v: unknown, max = 64): string | null => cleanText(v, max)?.text ?? null;
-const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | null => (list.includes(v as T) ? (v as T) : null);
-
-/**
- * A `team` event, field by field: the names, ships and values the team parts draw. Places are not
- * sent to a stream and are not read here either. Null when it is not one.
- */
-export function readTeam(raw: unknown): RelayTeam | null {
-  const o = obj(raw);
-  if (!o || !Array.isArray(o.members)) return null;
-  const members = o.members.slice(0, MAX_TEAM_ROWS).map((x): RelayTeamMember => {
-    const m = obj(x) ?? {};
-    const s = obj(m.shared) ?? {};
-    const h = obj(m.help);
-    return {
-      name: said(m.name) ?? '',
-      me: m.me === true,
-      host: m.host === true,
-      row: oneOf(m.row, ['ship', 'foot', 'not_shared', 'waiting', 'stale', 'left']) ?? 'waiting',
-      life: oneOf(m.life, ['downed', 'down', 'dead']),
-      life_age_s: secs(m.life_age_s),
-      stale_s: secs(m.stale_s),
-      shared: { ship: s.ship === true, pilot: s.pilot === true, flight: s.flight === true, location: false },
-      ship_class: null,
-      ship: said(m.ship),
-      hull: share(m.hull),
-      shield: share(m.shield),
-      fuel_h: share(m.fuel_h),
-      fuel_q: share(m.fuel_q),
-      health: share(m.health),
-      oxygen: share(m.oxygen),
-      place: null,
-      system: null,
-      armistice: null,
-      help: h ? { age_s: secs(h.age_s) ?? 0, left_s: secs(h.left_s) ?? 0, place: 'Place not shown', system: null } : null,
-    };
-  });
-  const t = obj(o.target);
-  const id = said(t?.id);
-  return {
-    link: oneOf(o.link, ['off', 'connecting', 'live', 'lost', 'unsupported']) ?? 'off',
-    me: said(o.me),
-    count: Math.max(members.length, secs(o.count) ?? 0),
-    members,
-    fleet: Array.isArray(o.fleet) ? o.fleet.slice(0, MAX_TEAM_ROWS).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < members.length) : [],
-    target: t && id ? { id, status: oneOf(t.status, ['hostile', 'friendly', 'priority', 'neutral']), by: said(t.by), age_s: secs(t.age_s) ?? 0 } : null,
-    // The user's own key: never on a stream.
-    help: { ready: false, left_s: null, place: null, system: null },
-  };
-}
-
 /** What the page draws. */
 export interface PanelPageView {
   /** `null`: nothing at all. */
@@ -111,13 +55,11 @@ export interface PanelPageView {
   /** `null` while nothing streams: numbers never outlive the stream they came from. */
   values: TelemetrySignals | null;
   link: string;
-  /** The teammates, gone with the values. */
-  team: TeamFeed;
   /** When the last event came. */
   at: number;
 }
 
-export const EMPTY_PAGE: PanelPageView = { source: null, values: null, link: 'idle', team: NO_TEAM, at: 0 };
+export const EMPTY_PAGE: PanelPageView = { source: null, values: null, link: 'idle', at: 0 };
 
 export function isStale(v: PanelPageView, now: number): boolean {
   return !v.values || now - v.at > QUIET_MS;
@@ -131,27 +73,20 @@ export function isStale(v: PanelPageView, now: number): boolean {
 export function panelPage(set: (v: PanelPageView) => void, clock: () => number): PanelStreamHandlers {
   let v = EMPTY_PAGE;
   let seq = 0;
-  /** The overlay's Sample data: the made-up team, from the page itself. */
-  const sampleTeam = (): TeamFeed => ({ state: 'ok', team: SAMPLE_TEAM, at: clock() });
   const put = (next: Partial<PanelPageView>) => set((v = { ...v, ...next }));
   return {
     source: (raw) => {
       const source = readSource(raw);
-      if (source) put({ source, team: v.link === 'sample' && hasTeamPart(source.panel) ? sampleTeam() : NO_TEAM });
+      if (source) put({ source });
     },
-    state: (link) => put({ link, team: link === 'sample' && hasTeamPart(v.source?.panel ?? null) ? sampleTeam() : NO_TEAM, ...(LIVE_LINKS.includes(link) ? {} : { values: null }) }),
+    state: (link) => put({ link, ...(LIVE_LINKS.includes(link) ? {} : { values: null }) }),
     values: (raw) => {
       if (LIVE_LINKS.includes(v.link)) put({ values: readValues(raw, ++seq, clock()) });
     },
-    team: (raw) => {
-      if (!LIVE_LINKS.includes(v.link) || v.link === 'sample' || !hasTeamPart(v.source?.panel ?? null)) return;
-      const team = readTeam(raw);
-      put({ team: team ? { state: 'ok', team, at: clock() } : NO_TEAM });
-    },
     connected: (on) => {
-      if (!on) put({ values: null, link: 'idle', team: NO_TEAM });
+      if (!on) put({ values: null, link: 'idle' });
     },
-    gone: () => put({ source: null, values: null, link: 'idle', team: NO_TEAM }),
+    gone: () => put({ source: null, values: null, link: 'idle' }),
     alive: () => put({ at: clock() }),
   };
 }

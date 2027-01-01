@@ -2,7 +2,7 @@
 title: "2.x content packs: user-added sounds, looks, panels and layouts"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # 2.x content packs: user-added sounds, looks, panels and layouts
@@ -154,7 +154,7 @@ payment.
 - Text from a pack (names, labels, about) is plain text, capped, with control and
   direction-override characters removed.
 - Installing or enabling a pack never changes a gate: game actions, LAN view, the bridge, the
-  relay, the overlay, any plugin grant.
+  overlay, any plugin grant.
 - The diagnostics report lists pack ids, versions and kinds; no content.
 - Threat model: T17 and rule R35 in [v2-threat-model.md](v2-threat-model.md) (container
   tricks, decoder bugs, misleading labels, licence of shared sounds).

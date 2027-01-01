@@ -2,7 +2,7 @@
 exclude = ["fuzz"]
 resolver = "3"
 # app/src-tauri inherits [workspace.package], so the GUI carries the single workspace version.
-members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-share", "crates/starorg-plugin-net", "crates/starorg-plugin-wasm", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "crates/starorg-nav", "app/src-tauri"]
+members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-plugin-net", "crates/starorg-plugin-wasm", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "crates/starorg-nav", "app/src-tauri"]
 
 [workspace.package]
 version = "2.3.0"
@@ -20,15 +20,9 @@ starorg-gamedata = { path = "crates/starorg-gamedata" }
 starorg-mcp = { path = "crates/starorg-mcp" }
 starorg-net = { path = "crates/starorg-net" }
 starorg-telemetry = { path = "crates/starorg-telemetry" }
-# Telemetry relay publisher: the desktop app only, never the CLI or the MCP server.
-starorg-relay = { path = "crates/starorg-relay" }
-# The relay's pure rules (link, address, groups, filter, room shapes, secrets, labels; no socket,
-# no HTTP, no async runtime): the desktop app and starorg-relay only, never the CLI or the MCP
-# server.
-starorg-share = { path = "crates/starorg-share" }
-# Host network services for sandboxed plugins (checked addresses, WebSocket, the two POSTs, the
-# room check, the sign-in callback; docs/plans/specs/plugin-sandbox.md section 9): the desktop
-# app only, never the CLI or the MCP server.
+# Host network services for sandboxed plugins (checked addresses, requests to named hosts, the
+# sign-in callback; docs/plans/specs/plugin-sandbox.md section 9): the desktop app only, never
+# the CLI or the MCP server.
 starorg-plugin-net = { path = "crates/starorg-plugin-net" }
 # The WebAssembly engine for sandboxed plugins (wasmi, fixed limits, no import;
 # docs/plans/specs/plugin-sandbox.md sections 3, 4 and 7): the desktop app only, never the CLI

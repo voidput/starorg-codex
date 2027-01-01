@@ -72,8 +72,7 @@ pub trait Side: Confirm {
     /// The plugin may start again, if its package may run.
     fn resume(&self, id: &PluginId);
     /// What the user allowed this plugin's code beyond its grants is over: before every install,
-    /// and at a block or a removal. For the relay that ends sharing; a private plugin has nothing
-    /// like it. Called again for as long as a block stands. An error, a text for the window: it is
+    /// and at a block or a removal. A private plugin has nothing like it. Called again for as long as a block stands. An error, a text for the window: it is
     /// not over on disk, and nothing is installed.
     fn consent_ended(&self, id: &PluginId) -> Result<(), String>;
     /// The plugin is gone: its switch goes off and its secrets are deleted. An error is a text

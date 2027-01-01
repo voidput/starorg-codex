@@ -88,8 +88,6 @@ import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { fullActionList } from './mock-actions';
 import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, SEAT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo, type SeatDemo } from './mock-telemetry';
-import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
-import { relayPluginDemo, relayReviews, withRelayPackage } from './mock-relay-slot';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import type { PackagesSamples } from './mock-plugin-packages';
@@ -99,7 +97,6 @@ import { createPluginLinksMock } from './mock-plugin-links';
 import { sampleValuesOf } from '../designer/pluginValues';
 import { samplePcValues } from '../designer/pcValues';
 import { sampleServerValues } from '../designer/serverValues';
-import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
 import { mockArrangePage } from './mock-arrange';
@@ -217,11 +214,6 @@ const SAMPLES = samples as unknown as {
   telemetry_mission_cooldowns?: T.MissionCooldowns | null;
   /** Absent from samples written before the control-states command. */
   telemetry_control_states?: T.TelemetryControlStates;
-  relay_status: T.RelayStatus;
-  relay_status_sharing?: T.RelayStatus;
-  /** Absent from samples written before the relay switch (a build without the relay). */
-  relay_status_unavailable?: T.RelayStatus;
-  relay_team?: T.RelayTeam;
   /** Absent from samples written before LAN view. */
   lan_status_unavailable?: T.LanStatus;
   lan_status?: T.LanStatus;
@@ -1246,27 +1238,6 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     })();
   }
 
-  // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
-  // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
-  // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
-  // Without `relay=` (or with `&relay=off`) the relay plugin is off, as in a new install;
-  // `&relay=on`: on, nothing set up.
-  // `&relay=unavailable`: a build without the relay, as every shipped one since 2.3 (no row in the
-  // Plugins list, no relay control anywhere).
-  // `&relayplugin=<state>`: the relay as a plugin to install (mock-relay-slot.ts RELAY_PLUGIN_STATES),
-  // beside any of the above once it is installed.
-  const relayPlugin = relayPluginDemo(params.get('relayplugin'));
-  const relay = createRelayMock(
-    { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
-    {
-      fail: (c, m) => fail(c, m),
-      log: (m) => addLog('info', null, null, m),
-      telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
-      changed: () => pluginsMock.changed(),
-      ...(relayPlugin ? { slot: { demo: relayPlugin, state: () => pluginsMock.relayPackage() } } : {}),
-    },
-  );
-
   // LAN view (mock-lan.ts): off, no device paired, as a shipped build on first run;
   // `?lan=pairing` and `&lan=on` answer with a pairing window open, its QR code included (the
   // Settings card, for renders); `&lan=unavailable` is a build without LAN view.
@@ -1302,11 +1273,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       ? { list: SAMPLES.plugins_list_packages, review: SAMPLES.plugin_review, update: SAMPLES.plugin_review_update, kept: SAMPLES.plugins_kept_data, values: SAMPLES.plugin_values, keys: SAMPLES.private_keys }
       : undefined;
   const tradeLogMock = createTradeLogMock(SAMPLES, params.get('tradelog'), (c, m) => fail(c, m));
-  const pluginsMock = createPluginsMock(relayPlugin ? withRelayPackage(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), relayPlugin) : pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
-    ...(relayPlugin && SAMPLES.plugins_kept_data ? { relaySlot: { demo: relayPlugin, samples: { list: { api: '1', error: null, plugins: [] }, ...relayReviews(), kept: { items: [] } } } } : {}),
+  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     packages: ownPlugins === 'packages' ? packagesSamples : ownPlugins === 'private' && packagesSamples ? privateScenario(packagesSamples, SAMPLES.plugin_review_private, params.get('private') ?? 'on', SAMPLES.plugin_review_new_maker) : undefined,
-    relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
-    setRelayPlugin: (on) => relay.setPlugin(on),
     // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.
     devtools: {
       get: () => settings.advanced.developer_mode,
@@ -1317,7 +1285,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       get: () => settings.network.dumpers,
       set: (on: boolean) => void (settings = { ...settings, network: { ...settings.network, dumpers: on } }),
     },
-    telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
+    telemetryRuns: params.get('telemetry') === 'on',
     joysticks: joysticksMock,
     nav: navMock,
     settingsbackup: settingsBackupMock,
@@ -1428,7 +1396,6 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
-    ...relay.handlers,
     ...lan.handlers,
     ...overlayMock.handlers,
     ...gameOverlayMock.handlers,
@@ -2428,7 +2395,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No system browser in the mock: the activity log records the click.
     open_link: ({ link }) => {
-      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs', 'plugin-blocks': 'Stopped plugins', 'relay-releases': 'Telemetry relay versions' };
+      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs', 'plugin-blocks': 'Stopped plugins' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },
@@ -2680,18 +2647,6 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onTelemetryDisplay(cb) {
       return telemetry.onDisplay(cb);
     },
-    async onRelay(cb) {
-      return relay.onRelay(cb);
-    },
-    async onRelayLink(cb) {
-      return relay.onRelayLink(cb);
-    },
-    async onRelayTeam(cb) {
-      return relay.onRelayTeam(cb);
-    },
-    async onRelayAsk(cb) {
-      return relay.onRelayAsk(cb);
-    },
     // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
     async onOpenLink() {
       return () => {};
@@ -2707,7 +2662,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onLan() {
       return () => {};
     },
-    // Plugins changes answer their own command; the relay's row follows the relay.
+    // Plugins changes answer their own command.
     async onPlugins(cb) {
       return pluginsMock.onChange(cb);
     },

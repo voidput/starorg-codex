@@ -9,7 +9,6 @@ import '../../src/app.css';
 import '../../src/components/designer/designer.css';
 import { flushSync, mount, unmount } from 'svelte';
 import type { SignalWire } from '../../src/lib/contract/telemetry.ts';
-import { SAMPLE_TEAM, type RelayTeam } from '../../src/lib/designer/team.ts';
 import { addCard } from '../../src/lib/overlay/cards.ts';
 import type { AlertData, BarData } from '../../src/lib/overlay/types.ts';
 import Motion from './Motion.svelte';
@@ -51,14 +50,8 @@ function setValues(patch: Record<string, SignalWire | null>): void {
   live.values = { ...v, at_ms: Date.now(), values };
 }
 
-/** A teammate's row changed: `who` by name, fields of a member (hull, health, shield...). */
-function setMember(who: string, patch: Record<string, unknown>): void {
-  const t = (live.team?.team ?? SAMPLE_TEAM) as RelayTeam;
-  live.team = { state: 'ok', at: Date.now(), team: { ...t, members: t.members.map((m) => (m.name === who ? { ...m, ...patch } : m)) } as RelayTeam };
-}
-
 let seq = 1;
-type Step = { at: number; set?: Record<string, SignalWire | null>; member?: [string, Record<string, unknown>]; meters?: number[]; faces?: number[]; hit?: number; card?: Omit<AlertData, 'seq'>; clearCards?: boolean; hide?: boolean; scroll?: boolean; mark?: string };
+type Step = { at: number; set?: Record<string, SignalWire | null>; meters?: number[]; faces?: number[]; hit?: number; card?: Omit<AlertData, 'seq'>; clearCards?: boolean; hide?: boolean; scroll?: boolean; mark?: string };
 
 function apply(s: Step): void {
   if (s.set) setValues(s.set);
@@ -131,9 +124,9 @@ function probe() {
     const cap = getComputedStyle(e, e.classList.contains('ovg-mcap') ? '::before' : '::after');
     if (!e.classList.contains('ovg-mfill') && cap.content !== 'none' && cap.content !== 'normal') fills[`${name}|cap`] = up ? num(cap.height) : num(cap.width);
   }
-  // A cap that is a layer of its own (team bar, overlay meter): how far it is from its fill's edge.
-  for (const cap of document.querySelectorAll<HTMLElement>('.cp-tm-cap, .ovg-mcap')) {
-    const fill = cap.closest('.cp-tm-track, .ovg-mwrap')!.querySelector<HTMLElement>('.cp-tm-fill, .ovg-mfill');
+  // A cap that is a layer of its own (overlay meter): how far it is from its fill's edge.
+  for (const cap of document.querySelectorAll<HTMLElement>('.ovg-mcap')) {
+    const fill = cap.closest('.ovg-mwrap')!.querySelector<HTMLElement>('.ovg-mfill');
     const key = (e: HTMLElement) => Object.keys(fills).find((n) => n.startsWith(`${e.dataset.mid}:`) && !n.includes('|'));
     const [a, b] = [fill && key(fill), key(cap)];
     if (a && b) fills[`${b}|off`] = r3(fills[b]! - fills[a]!);
@@ -183,12 +176,11 @@ function probe() {
 
 Object.assign(window, {
   /** Draw `spec` with `sample`'s values (and `patch` over them). */
-  mountStage: async (spec: Spec, sample: SampleName | null, patch: Record<string, SignalWire> = {}, extra: { meters?: typeof live.meters; faces?: number[]; team?: boolean } = {}) => {
+  mountStage: async (spec: Spec, sample: SampleName | null, patch: Record<string, SignalWire> = {}, extra: { meters?: typeof live.meters; faces?: number[] } = {}) => {
     if (app) await unmount(app);
     if (spec.kind === 'overlay') await import('../../src/overlay.css');
     const s = sample ? sampleOf(sample, Date.now()) : { values: null };
     live.values = s.values ? { ...s.values, at_ms: Date.now(), values: { ...s.values.values, ...patch } } : null;
-    live.team = extra.team ? { state: 'ok', team: SAMPLE_TEAM, at: Date.now() } : undefined;
     live.meters = extra.meters ?? [];
     live.bar = extra.faces ? ({ shield_faces: extra.faces, shield: extra.faces.reduce((a, b) => a + b, 0) / extra.faces.length } as BarData) : null;
     live.hits = (extra.faces ?? []).map(() => 0);

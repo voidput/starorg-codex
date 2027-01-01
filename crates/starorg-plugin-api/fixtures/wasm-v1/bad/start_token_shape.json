@@ -5,12 +5,6 @@
     "t": "start",
     "now_ms": 1767225600000,
     "mono_ms": 42000,
-    "mode": "publish_receive",
-    "settings": {
-      "room": "Test Wing",
-      "name": "Pilot One",
-      "room_id": "0123456789abcdef0123456789abcdef"
-    },
     "secrets": {
       "token": "not-a-token"
     },

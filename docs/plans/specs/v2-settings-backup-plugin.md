@@ -2,7 +2,7 @@
 title: "2.x Settings backup: the game's user folder, kept and restorable"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 # 2.x Settings backup: the game's user folder, kept and restorable
@@ -207,7 +207,7 @@ its own confirm.
 ## 8b. Privacy
 
 - Stick names and product ids stay in the app's window, as Joystick slots keeps them: they
-  never go to the log file, diagnostics, the bridge, LAN, the relay or MCP. Backup lists,
+  never go to the log file, diagnostics, the bridge, LAN or MCP. Backup lists,
   Activity lines and errors follow the same rule: they name files and times, not devices.
 - The copies themselves hold `actionmaps.xml`, which names the player's devices. So "Also
   copy to a folder" copies that out of the app: the switch's text says so ("Copies your

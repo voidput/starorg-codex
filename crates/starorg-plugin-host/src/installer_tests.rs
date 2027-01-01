@@ -162,8 +162,7 @@ fn v(text: &str) -> Version {
 /// The most a package here may ask for.
 const CEILING: &str = "net = [\"api.example.org\", \"hooks.example.com\", \"new.example.org\"]\n\
      log = \"raw\"\nstorage = \"1MiB\"\ndata = \"200MiB\"\nvalues = 8\nmemory = \"64MiB\"\n\
-     content = [\"looks\", \"panels\", \"mfds\"]\nteam = true\nshared = [\"frame\", \"help\"]\n\
-     user_origin = [\"ws\", \"auth\"]\nsign_in = true\nsecrets = [\"token\", \"door\"]\n";
+     content = [\"looks\", \"panels\", \"mfds\"]\nsign_in = true\nsecrets = [\"token\"]\n";
 
 fn toml(id: &str, version: &str, caps: &str) -> String {
     let telemetry = if caps.contains("log =") {
@@ -840,25 +839,14 @@ fn grant_lines() {
         .review(&pack(
             "1.0.0",
             "net = [\"api.example.org\", \"hooks.example.com/in/abc/\"]\nstorage = \"64KiB\"\n\
-             log = \"redacted\"\nteam = true\nsign_in = true\nsecrets = [\"token\"]\n\
-             shared = [\"frame\", \"help\"]\nuser_origin = [\"ws\"]",
+             log = \"redacted\"\nsign_in = true\nsecrets = [\"token\"]",
         ))
         .unwrap();
     let r = &t.review;
     let names: Vec<&str> = kinds(r).iter().map(|(k, _)| *k).collect();
     assert_eq!(
         names,
-        [
-            "log",
-            "shared",
-            "team",
-            "net",
-            "net",
-            "user_origin",
-            "sign_in",
-            "secrets",
-            "storage"
-        ]
+        ["log", "net", "net", "sign_in", "secrets", "storage"]
     );
     assert!(r.lines.iter().all(|l| l.more));
     let net: Vec<&String> = (r.lines.iter())
@@ -934,7 +922,7 @@ fn louder_line_names_what_leaves() {
         &["log:raw"][..],
         &["net:api.example.org"],
         &["net:api.example.org", "storage:1", "sign_in", "data:1"],
-        &["shared:frame", "team"],
+        &["storage:1", "sign_in"],
     ] {
         assert_eq!(louder(quiet), None);
     }
@@ -943,15 +931,13 @@ fn louder_line_names_what_leaves() {
         "This plugin can read the game's log with your handle, other players' names and in-game \
          ids and can send to a.example.org and b.example.org. What it reads can leave this PC."
     );
-    let raw = louder(&["log:raw", "user_origin:ws"]).unwrap();
+    let raw = louder(&["log:raw", "net:a.example.org"]).unwrap();
     assert!(raw.contains(
         "the complete game log, with your server address and account id, your handle and other \
-         players' names and ids and can send to the address you enter."
+         players' names and ids and can send to a.example.org."
     ));
-    let all = louder(&["log:events", "shared:help", "team", "net:a.example.org"]).unwrap();
-    for part in ["what happens in your game", "calls for help", "the team"] {
-        assert!(all.contains(part), "{part}");
-    }
+    let events = louder(&["log:events", "net:a.example.org"]).unwrap();
+    assert!(events.contains("what happens in your game"));
 
     // In a review: for the most it asks, and for each level.
     let s = setup();
@@ -1101,8 +1087,7 @@ fn a_plugin_that_does_not_stop_is_not_changed() {
 fn update_compares_with_what_was_given() {
     let s = setup();
     let first = "net = [\"api.example.org\", \"hooks.example.com/in/abc/\"]\nstorage = \"64KiB\"\n\
-                 data = \"10MiB\"\nvalues = 2\nshared = [\"frame\"]\nsign_in = true\n\
-                 user_origin = [\"ws\"]";
+                 data = \"10MiB\"\nvalues = 2\nsign_in = true";
     s.install(&pack("1.0.0", first), None);
     let update = |caps: &str| s.review(&pack("1.1.0", caps)).unwrap().review;
     let r = update(first);
@@ -1126,24 +1111,18 @@ fn update_compares_with_what_was_given() {
     assert_eq!(more(&with("64KiB", "65KiB")), ["storage"]);
     assert_eq!(more(&with("64KiB", "1KiB")), [""; 0]);
     assert_eq!(more(&with("values = 2", "values = 3")), ["values"]);
-    assert_eq!(more(&with("\"frame\"", "\"frame\", \"help\"")), ["shared"]);
-    assert_eq!(
-        more(&with("[\"ws\"]", "[\"ws\", \"auth\"]")),
-        ["user_origin"]
-    );
     assert_eq!(more(&with("com/in/abc/", "com/in/")), ["net"]);
     assert_eq!(more(&with("com/in/abc/", "com/in/abc/deeper/")), [""; 0]);
     assert_eq!(more(&with("api.example", "new.example")), ["net"]);
     assert_eq!(more(&format!("{first}\nmemory = \"17MiB\"")), ["memory"]);
     assert_eq!(more(&format!("{first}\nmemory = \"16MiB\"")), [""; 0]);
-    assert_eq!(more(&format!("{first}\nteam = true")), ["team"]);
     assert_eq!(
         more(&format!("{first}\nsecrets = [\"token\"]")),
         ["secrets"]
     );
     // The limit is the user's, so a larger wish is no news.
     assert_eq!(more(&with("10MiB", "200MiB")), [""; 0]);
-    assert_eq!(update("storage = \"1KiB\"").dropped.len(), 6);
+    assert_eq!(update("storage = \"1KiB\"").dropped.len(), 4);
 
     // The user gave less than the manifest asked: that is what counts.
     let mut i = s.installed();

@@ -1,9 +1,0 @@
-{
-  "expect": "unknown type",
-  "answer": [
-    {
-      "t": "room",
-      "room_id": "0123456789abcdef0123456789abcdef"
-    }
-  ]
-}

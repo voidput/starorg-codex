@@ -4,7 +4,7 @@
     {
       "t": "status",
       "state": "refused",
-      "reason": "relay_says",
+      "reason": "server_says",
       "text": "made-up words"
     }
   ]

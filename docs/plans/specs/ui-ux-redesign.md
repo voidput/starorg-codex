@@ -2,7 +2,7 @@
 title: "UI/UX redesign: research and proposal"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-27
+updated: 2026-12-31
 ---
 
 # UI/UX redesign: research and proposal
@@ -30,7 +30,7 @@ palette (Ctrl+K) finds pages, commands and shops.
 | Game text | Enhancements, Strings, Patches, Backups |
 | My stuff | Ships, Blueprints |
 | Game data | Shops, Commodities, Mining, Loot, Wikelo, and Navigation while its plugin is on |
-| Live | Live telemetry, Missions & stats, Sharing (Programs on this PC, Team relay, Phone or tablet) |
+| Live | Live telemetry, Missions & stats, Sharing (Programs on this PC, Phone or tablet) |
 | Overlays & screens | Designer, Game overlay, Stream overlay, Cockpits |
 | Devices | Lights and Joysticks, each while its plugin is on |
 | Dev | Explorer, Datasets, Diff, Files, only in Developer mode |
@@ -205,7 +205,7 @@ refined, add animations"), with one vocabulary for all of them:
 |---|---|---|---|
 | A state changing (press, lamp, key, tone, a cell lighting) | 120 ms | `cubic-bezier(0.2, 0, 0, 1)` | colour, opacity, transform |
 | A streamed level (bar, needle, compass, tape, meter) | 200 ms | `linear` | transform only |
-| A level drawn by a dash or a clip (ring, gauge arc, team bar, quantum ring) | 160 ms | `steps(3, end)` | `stroke-dasharray`, `stroke-dashoffset`, `clip-path` |
+| A level drawn by a dash or a clip (ring, gauge arc, quantum ring) | 160 ms | `steps(3, end)` | `stroke-dasharray`, `stroke-dashoffset`, `clip-path` |
 | A message changing (cross-fade), a part or an alert card coming in | 240 ms | `cubic-bezier(0.2, 0, 0, 1)` | opacity, transform |
 | Anything leaving | 180 ms | `ease-out` | opacity, transform |
 | A flash (a lamp turning worse, a shield face hit) | 700 ms, once, then a 3 s hold (no second flash for the same lamp; a shield face at most once in 2 s) | `ease-out` | opacity |
@@ -234,7 +234,7 @@ refined, add animations"), with one vocabulary for all of them:
   pushes aside.
 - **Nothing moves when a page or an overlay opens**, or when a stack turns over; no idle loops,
   shimmer or parallax. The endless motion kept says a state that lasts: the striped edge of a key
-  on its way and the blinking edge of a new team call, both stopped over the game.
+  on its way, stopped over the game.
 - **Off means off.** The system's reduce motion, a look with `motion: none`, the overlay's
   `anim=off` and performance mode set every timing to none: zero running animations, and every
   state is still shown at once. Over the game the endless ones stand still too
@@ -280,7 +280,7 @@ uncommitted and still changing. It reuses the existing nav groups; `nav.ts` is u
   app.css tokens only.
 - **Live telemetry** (`TelemetryScreen.svelte`, `QuickBar.svelte`): one status row (states left,
   actions right). The privacy note is folded under "How this works" while nothing leaves the PC,
-  and shown in full while the relay or LAN view sends. The quick bar above the tabs is brief (one
+  and shown in full while LAN view sends. The quick bar above the tabs is brief (one
   short reason) with a "Why?" button that shows the whole sentence.
 - **Stream overlay** (`OverlaySection.svelte`): reordered, the port moved down, the notes folded.
 - **Game overlay** (`GameOverlaySection.svelte`): the KWin card moved below "Which overlay"; the
@@ -299,7 +299,7 @@ uncommitted and still changing. It reuses the existing nav groups; `nav.ts` is u
 - **Live telemetry page layout.** Readings grid and which panels show first (the status row and
   the brief quick bar are built).
 - **Privacy note while sharing.** The mock shows it in full while data leaves the PC; owner to
-  confirm that, or keep it folded with only the relay pill.
+  confirm that, or keep it folded with only a pill.
 - **Apply on Blueprints and Settings.** The mock shows the header Apply there, as their copy points
   at it; the other way is an Apply button in those cards with reworded copy.
 - **Default cockpit look.** Clean or StarOrg.

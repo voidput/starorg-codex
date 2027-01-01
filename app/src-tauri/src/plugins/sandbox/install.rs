@@ -30,7 +30,7 @@ use super::links::AlwaysLinks;
 use super::packages::Packages;
 use super::plugin::SlotPlugin;
 use super::services::signin::{ClickError, SignInPhase};
-use super::slots::{Adapter, SlotDef};
+use super::slots::SlotDef;
 use super::{Registered, files_in_this_flavour};
 use crate::contract::packs::{PackDocument, PackKind};
 use crate::contract::plugin_links::PluginLinkHost;
@@ -172,25 +172,9 @@ impl Side for AppSide {
         self.packages.set_changing(id, false);
     }
 
-    /// Called while `installed.toml` is held: never the plugin host from here.
-    fn consent_ended(&self, id: &PluginId) -> Result<(), String> {
-        let Some(p) = self.plugin(id) else {
-            return Ok(());
-        };
-        match p.slot().adapter {
-            // It has nothing beyond its grants.
-            Adapter::None => Ok(()),
-            #[cfg(feature = "relay-plugin")]
-            Adapter::Relay => {
-                let relay = p.relay().ok_or("The app is still starting. Try again.")?;
-                // The reason is in the log: it can name a folder.
-                relay.plugin_consent_ended().map_err(|_| {
-                    "The settings (config.toml) could not be saved, so sharing would have stayed \
-                     on for the new version. Nothing was installed."
-                        .into()
-                })
-            }
-        }
+    /// A plugin here has nothing beyond its grants.
+    fn consent_ended(&self, _: &PluginId) -> Result<(), String> {
+        Ok(())
     }
 
     fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String> {
@@ -217,17 +201,9 @@ impl Side for AppSide {
             }
             _ => Ok(()),
         };
-        // The relay's secrets are the relay host's, with the room id. What the user entered stays
-        // for another install.
-        #[cfg(feature = "relay-plugin")]
-        let relay = plugin
-            .and_then(|p| p.relay())
-            .map_or(Ok(()), |relay| relay.plugin_removed());
-        #[cfg(not(feature = "relay-plugin"))]
-        let relay = Ok(());
         let links = self.always.forget(id.as_str());
         let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
-        let steps = [signed_out, switches, off, relay, links];
+        let steps = [signed_out, switches, off, links];
         let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
         match failed.is_empty() {
             true => Ok(()),

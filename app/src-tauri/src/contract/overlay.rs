@@ -299,6 +299,8 @@ pub trait OverlayBackend {
     fn overlay_ports(&self) -> (bool, u16, u16, u16);
     /// One Activity line (start, stop, failure; never anything about a page).
     fn overlay_activity(&self, _line: &str, _warn: bool) {}
+    /// One Activity line about a link (crate::deeplink); never the link itself.
+    fn link_activity(&self, _level: LogLevel, _line: &str) {}
 
     /// Start, keep or stop the server for the switches as they are now; the saved views go to
     /// the host (open pages get a `config` event when they changed).

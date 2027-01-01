@@ -3,7 +3,7 @@
  * Build on screen (it was Arrange on screen) in the browser mock (docs/plans/specs/game-overlay.md):
  * photographs the game overlay's own page and the app's buttons, and tries it with a real pointer
  * and real keys: move, snap, resize, undo, the parts drawer (click and drag), the inspector (size,
- * Shows, party options, duplicate, order, remove), pages, the bar and plates, save, copy, conflict,
+ * Shows, duplicate, order, remove), pages, the bar and plates, save, copy, conflict,
  * cancel, Open in editor, Esc in its order, idle; small and very wide screens and a light look; and
  * that nothing of the live overlay is seen under it (`live-under`).
  *
@@ -311,8 +311,8 @@ const PAGE = [
     ok(await p.run(`${part(a)}.hasAttribute('data-selected')`), 'it is chosen');
     await shoot('added');
     // Dragged from a row onto the screen: its middle where it is let go.
-    await p.run(`document.querySelector('#arr-drawer [data-part-offer="builtin-party"]').scrollIntoView({ block: 'nearest' })`);
-    const row = mid(await rect(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-party"]')`));
+    await p.run(`document.querySelector('#arr-drawer [data-part-offer="builtin-shields"]').scrollIntoView({ block: 'nearest' })`);
+    const row = mid(await rect(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-shields"]')`));
     const to = [HD[0] * 0.6, HD[1] * 0.55];
     await drag(p, row, to, { hold: true });
     ok(await p.run(`!!document.querySelector('.ar-carry')`), 'the part is carried');
@@ -328,19 +328,15 @@ const PAGE = [
     await drag(p, row, [row[0] + 40, row[1] + 20]);
     ok((await p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`)) === 2, 'a drop on the drawer adds nothing');
   }],
-  // The inspector on a party list: its own options, Shows, duplicate, order, remove; all undone.
+  // The inspector on a part: No box, Shows, duplicate, order, remove; all undone.
   ['inspector', 'arrange=new', HD, async (p, shoot) => {
-    await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-party"]')`);
-    await until(p, `document.querySelector('#arr-inspector [data-party-own]')`, 'the party options');
+    await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-shields"]')`);
+    await until(p, `document.querySelector('#arr-inspector')`, 'the inspector');
     const box = (text) => `[...document.querySelectorAll('#arr-inspector label')].find((l) => l.textContent.trim() === ${lit(text)})?.querySelector('input')`;
-    ok(await p.run(`${box('Leave me out of the list')}.disabled`), 'the panel’s own until asked');
-    await tap(p, `document.querySelector('#arr-inspector [data-party-own]')`);
-    await tap(p, box('Leave me out of the list'));
-    await tap(p, box('My squad only'));
-    ok(await p.run(`${box('My squad first')}.disabled`), 'My squad first is moot with My squad only');
+    await tap(p, box('No box'));
     await p.run(`(() => { const s = document.querySelector('#arr-inspector [data-part-shows]'); s.value = 'ship'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await press(p, 'Larger');
-    await shoot('party');
+    await shoot('part');
     await key(p, 'd', 68, 2);
     ok((await p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`)) === 2, 'Ctrl+D duplicates');
     await press(p, 'Send back');
@@ -350,7 +346,7 @@ const PAGE = [
     await press(p, 'Save');
     const save = (await p.run(`${CALLS}.find((c) => c[0] === 'game_overlay_arrange_save')`))[1];
     const parts = save.design.pages[0].parts;
-    ok(parts.length === 2 && parts.every((x) => x.party?.hide_me && x.party.my_squad_only && x.show?.signal === 'game.in_ship' && x.scale === 1.05), `kept on both: ${JSON.stringify(parts)}`);
+    ok(parts.length === 2 && parts.every((x) => x.bare && x.show?.signal === 'game.in_ship' && x.scale === 1.05), `kept on both: ${JSON.stringify(parts)}`);
     await gone(p);
   }],
   ['remove-keys', 'arrange=combat-corners', HD, async (p) => {
@@ -572,11 +568,11 @@ async function navParts(p, shoot) {
   await shoot('drawer');
 }
 
-/** The drawer and a party part's inspector open together. */
+/** The drawer and a part's inspector open together. */
 async function plates(p, [w, h], shoot) {
   await press(p, 'Parts');
-  await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-party"]')`);
-  await until(p, `document.querySelector('#arr-inspector [data-party-own]')`, 'the inspector');
+  await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-shields"]')`);
+  await until(p, `document.querySelector('#arr-inspector')`, 'the inspector');
   await wait(200);
   const all = { bar: await rect(p, `document.querySelector('[role=toolbar]')`), drawer: await rect(p, `document.querySelector('#arr-drawer')`), inspector: await rect(p, `document.querySelector('#arr-inspector')`) };
   for (const [k, r] of Object.entries(all)) ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= w + 0.5 && r.y + r.h <= h + 0.5, `${k} on the screen: ${JSON.stringify(r)}`);

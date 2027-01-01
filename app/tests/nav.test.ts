@@ -16,7 +16,7 @@ const layout = (dev: boolean, telemetry: boolean | null = null, parts?: NavParts
 const TEXT = ['Game text', ['enhancements:2', 'strings:3', 'patches:4', 'backups:7']];
 const MINE = ['My stuff', ['ships:6', 'blueprints:5']];
 const DATA = ['Game data', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'timers:']];
-const LIVE = ['Live', ['telemetry:', 'tele-missions:', 'tele-sharing:(share-bridge share-relay share-lan)']];
+const LIVE = ['Live', ['telemetry:', 'tele-missions:', 'tele-sharing:(share-bridge share-lan)']];
 const SCREENS = ['Overlays & screens', ['tele-designer:', 'game-overlay:', 'share-overlay:', 'tele-screens:']];
 const APP = ['App', ['activity:8', 'settings:9']];
 
@@ -63,7 +63,7 @@ test('Live and Overlays & screens come with Live telemetry; off, the palette kee
 
 test('Live telemetry keeps its id and Experimental badge; the pages have labels and icons-only names', () => {
   const items = navItems(false, true).filter((i) => isCockpitScreen(i.id));
-  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Programs on this PC', 'Team relay', 'Phone or tablet', 'Designer', 'Game overlay', 'Stream overlay', 'Cockpits']);
+  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Programs on this PC', 'Phone or tablet', 'Designer', 'Game overlay', 'Stream overlay', 'Cockpits']);
   assert.equal(items[0]!.badge, 'Experimental');
   assert.deepEqual(items.slice(1).filter((i) => i.badge).map((i) => i.id), ['game-overlay']);
   assert.ok(items.every((i) => i.description.length > 0));
@@ -105,7 +105,7 @@ test('the pages Cockpits took in: Display window lands on it with the settings o
 test('the palette names the page a page is under', () => {
   const by = (id: string) => fullLabel(navItems(false, true).find((i) => i.id === id)!);
   assert.equal(by('share-overlay'), 'Stream overlay');
-  assert.equal(by('share-relay'), 'Sharing: Team relay');
+  assert.equal(by('share-bridge'), 'Sharing: Programs on this PC');
   assert.equal(by('tele-designer'), 'Designer');
   assert.equal(by('tele-missions'), 'Missions & stats');
   assert.equal(by('tele-sharing'), 'Sharing');
@@ -124,7 +124,7 @@ test('Lights in the sidebar is the page titled Devices, and the palette says bot
 
 test('a way of sharing this build does not have is left out; the others stay', () => {
   const ids = navItems(false, true, { devices: false, without: ['share-lan'] }).map((i) => i.id);
-  assert.deepEqual(SHARE_SCREENS.filter((s) => ids.includes(s)), ['share-bridge', 'share-relay']);
+  assert.deepEqual(SHARE_SCREENS.filter((s) => ids.includes(s)), ['share-bridge']);
   assert.ok(ids.includes('share-overlay'));
   assert.ok(!navItems(false, true, { devices: false, without: ['share-overlay'] }).some((i) => i.id === 'share-overlay'), 'a build without the overlay has no entry for it');
   assert.ok(isShareScreen('share-overlay'), 'its page is still drawn by SharePage');
@@ -139,7 +139,7 @@ test('the sidebar lists nothing that is off, but for the page on show and the tw
   const all: ScreenId[] = [...SHARE_SCREENS, 'share-overlay', 'game-overlay'];
   const screens: ScreenId[] = ['tele-designer', 'game-overlay', 'share-overlay', 'tele-screens'];
   assert.deepEqual(ids(true, all), ['telemetry', 'tele-missions', 'tele-sharing', ...screens], 'Sharing stays: it leads to what is off');
-  assert.deepEqual(ids(true, ['share-relay']), ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-lan', ...screens]);
+  assert.deepEqual(ids(true, ['share-bridge']), ['telemetry', 'tele-missions', 'tele-sharing', 'share-lan', ...screens]);
   assert.ok(ids(true, all, 'share-lan').includes('share-lan'), 'turned off while its page is open: stays until you leave');
   // The exception (owner, 2026-12-26): listed, and saying so; nothing else ever does.
   assert.deepEqual(saysOff(true, all), ['game-overlay', 'share-overlay']);

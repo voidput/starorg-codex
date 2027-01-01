@@ -5,7 +5,8 @@
     "after_ms": 5000
   },
   {
-    "t": "ws_open"
+    "t": "timer_clear",
+    "slot": 1
   },
   {
     "t": "status",
@@ -13,7 +14,8 @@
     "member": "Pilot One"
   },
   {
-    "t": "ws_send",
-    "text": "{\"op\":\"hello\",\"v\":1,\"role\":\"pub\",\"room\":\"Test Wing\",\"token\":\"aGVhZGVy.Y2xhaW1z.c2lnbmF0dXJl\"}"
+    "t": "store_set",
+    "key": "last",
+    "value": "{\"v\":1,\"note\":\"made up\"}"
   }
 ]

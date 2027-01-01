@@ -7,8 +7,7 @@
 import type { GameOverlayPlace } from '../contract/gameOverlay.ts';
 import type { Card } from '../overlay/cards.ts';
 import type { AlertData } from '../overlay/types.ts';
-import { EMPTY_DESIGN, designPage, type DesignPageDoc, type DesignPageView, type PagePart } from './designOverlay.ts';
-import { hasTeamPart } from './panel.ts';
+import { EMPTY_DESIGN, designPage, type DesignPageView, type PagePart } from './designOverlay.ts';
 import { QUIET_MS } from './streamValues.ts';
 
 /** A save the app refused, as the bar shows it; a new object each time. */
@@ -106,12 +105,6 @@ export function placedParts(v: GameOverlayView): { p: PagePart; at: [number, num
   const parts = design.pages.find((p) => p.id === v.page)?.parts ?? [];
   return parts.flatMap((p) => (v.parts.includes(p.id) && Object.hasOwn(place.parts, p.id) ? [{ p, at: place.parts[p.id]! }] : []));
 }
-
-/** The design reads the teammates: a team part is on one of its pages. */
-export const readsTeam = (d: DesignPageDoc | null): boolean => !!d?.pages.some((p) => p.parts.some((x) => x.panel && hasTeamPart(x.panel)));
-
-/** The page holds the real team feed: a team part is on, not made-up values, and not arranging (made-up teammates then). */
-export const holdsTeam = (v: GameOverlayView): boolean => showsLive(v) && v.link !== 'sample' && readsTeam(v.design);
 
 /**
  * When the page has to look again by itself: the next card runs out, or the app goes quiet. Every

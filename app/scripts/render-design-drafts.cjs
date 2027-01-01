@@ -330,7 +330,7 @@ const pictures = [
         await o.close();
       }
       // The guide's overlay over the game (gen-design-guide.ts), on a 4K, a 21:9 and a 32:9 monitor:
-      // drawn whole and made smaller, the team parts with made-up teammates.
+      // drawn whole and made smaller.
       const games = [
         ['picture-game-4k', 3840, 2160],
         ['picture-game-21-9', 5120, 2160],

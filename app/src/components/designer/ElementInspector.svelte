@@ -20,7 +20,7 @@
   import InstrumentFields from './InstrumentFields.svelte';
   import PressFields from './PressFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, PRESS_KINDS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, PRESS_KINDS, SIZED_KINDS, SIZES, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
@@ -30,8 +30,6 @@
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
-  import { TEAM_ABSENT } from '@/lib/designer/team';
-  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { humanName } from '@/lib/telemetry';
   import { JUMP_STYLES } from '@/lib/designer/jumpView';
   import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
@@ -68,9 +66,6 @@
     readonly?: boolean;
   } = $props();
 
-  void partNeeds.ensure();
-  /** This version has no relay: the team parts can be placed and stay empty. */
-  const relayGone = $derived(!!partNeeds.met.absent?.includes('relay'));
 
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60';
@@ -177,7 +172,7 @@
     </div>
     {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{defOf(id) ? ` · ${kindWords(defOf(id)!)}` : isPluginId(id) ? ' · plugin not installed' : ' · needs a newer version'}</span>{/if}
     {#if id && isServerId(id)}<p class="text-muted-foreground text-[11.5px]">{SERVER_NOTE}.</p>
-    {:else if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
+    {:else if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay and a phone read "Not shown here".</p>{/if}
   </div>
 {/snippet}
 
@@ -197,7 +192,7 @@
     </div>
 
     {#if el.kind === 'placeholder'}
-      <p class="text-muted-foreground text-[12.5px]">A <span class="mono">{el.wanted}</span> element needs a newer version of the app. It keeps its place; its other fields are not kept by this version.</p>
+      <p class="text-muted-foreground text-[12.5px]">{#if el.wanted === 'app_switch'}This version of the app does not have this switch.{:else}A <span class="mono">{el.wanted}</span> element needs a newer version of the app.{/if} It keeps its place; its other fields are not kept by this version.</p>
     {:else}
       {#if 'signal' in el}
         {@render signalButton(el.signal || undefined, 'Signal', 'signal')}
@@ -295,7 +290,7 @@
       {:else if el.kind === 'body'}
         <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
       {:else if el.kind === 'qt_floor'}
-        <p class="text-muted-foreground text-[11.5px]">How high to climb before quantum travel can start at the place you are: the lowest altitude in SCM; in NAV the metres still to climb with a bar, or "QT clear". An estimate from this game build's data: press Read game data (Ships or Commodities) once for each build. {PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>
+        <p class="text-muted-foreground text-[11.5px]">How high to climb before quantum travel can start at the place you are: the lowest altitude in SCM; in NAV the metres still to climb with a bar, or "QT clear". An estimate from this game build's data: press Read game data (Ships or Commodities) once for each build. {PC_NOTE}. A stream, the game overlay and a phone read "Not shown here".</p>
       {:else if el.kind === 'jump_view'}
         {@render pickSelect('style', 'Portal shape', el.style === 'auto' ? undefined : el.style, JUMP_STYLES.filter((s) => s !== 'auto'), { ring: 'Plain ring', ...Object.fromEntries(Object.entries(LOOK_MAKERS).map(([id, m]) => [id, m.name])) as Record<LookMakerId, string> }, 'The look\'s ship maker')}
         <p class="text-muted-foreground text-[11.5px]">A quantum jump as a picture, from the drive's own readings: the portal drawn as the drive calibrates, closed when ready, the tunnel with the time left, the arrival. A ship maker look draws its maker's portal, any other look a plain ring. It moves only while the drive calibrates or travels, and stands still over the game, on a stream, in a look without motion and with reduced motion: then it is a still picture with the same words.</p>
@@ -337,27 +332,6 @@
             <Button size="sm" variant="outline" onclick={() => onenter('else')}><Layers aria-hidden="true" /> Edit "otherwise" ({el.else?.length ?? 0})</Button>
           </div>
         </fieldset>
-      {:else if el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad'}
-        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
-        {#if el.kind === 'party' || el.kind === 'fleet'}{@render pickSelect('size', 'Size', el.size, TEAM_SIZES, { full: 'Full: two lines each', compact: 'Compact: one line each', strip: 'Strip: a chip each' })}{/if}
-        {#if el.kind !== 'target' && el.kind !== 'squad'}<div class="grid gap-1">{@render field(`${uid}-max`, 'At most', `1 to ${MAX_TEAM_ROWS}, empty: as many as fit`)}<Input id="{uid}-max" type="number" min="1" max={MAX_TEAM_ROWS} disabled={readonly} value={el.max ?? ''} onchange={(e) => onpatch({ max: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, MAX_TEAM_ROWS, 5) })} /></div>{/if}
-        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_empty === true} onchange={(e) => onpatch({ hide_empty: e.currentTarget.checked || undefined })} /> Draw nothing while there is nothing to show (always so over the game and on a stream)</label>
-        {#if el.kind === 'party'}
-          <div class="grid gap-0.5">
-            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_me === true} aria-describedby="{uid}-hide-me" onchange={(e) => onpatch({ hide_me: e.currentTarget.checked || undefined })} /> Leave me out of the list</label>
-            <p id="{uid}-hide-me" class="text-muted-foreground pl-6 text-[11.5px]">You are not listed; only your teammates.</p>
-          </div>
-          <fieldset class="grid gap-1.5" aria-describedby="{uid}-squads">
-            <legend class="text-[12.5px] font-medium">Squads</legend>
-            <p id="{uid}-squads" class="text-muted-foreground text-[11.5px]">When the room has squads (set on the relay's page). A strip has no headings: its chips go by squad.</p>
-            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.squads !== false} onchange={(e) => onpatch({ squads: e.currentTarget.checked ? undefined : false })} /> Group by squad</label>
-            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly || el.squads === false || el.my_squad_only === true} checked={el.my_squad_first !== false} aria-describedby="{uid}-mine-first" onchange={(e) => onpatch({ my_squad_first: e.currentTarget.checked ? undefined : false })} /> My squad first</label>
-            <p id="{uid}-mine-first" class="text-muted-foreground pl-6 text-[11.5px]">Your squad at the top; when rows run short, the other squads fold to one line each.</p>
-            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly || el.squads === false} checked={el.my_squad_only === true} aria-describedby="{uid}-mine-only" onchange={(e) => onpatch({ my_squad_only: e.currentTarget.checked || undefined })} /> My squad only</label>
-            <p id="{uid}-mine-only" class="text-muted-foreground pl-6 text-[11.5px]">Only your squad's members. In no squad, the part says so.</p>
-          </fieldset>
-        {/if}
-        {#if relayGone}<p class="text-muted-foreground text-[11.5px]">{TEAM_ABSENT}. The part stays in your design and says so. Drawn here with a made-up team.</p>{:else}<p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>{/if}
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}
         <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}

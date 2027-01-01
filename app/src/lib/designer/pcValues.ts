@@ -3,7 +3,7 @@
  * on this PC only"): where the player is and goes, and the lowest altitude for quantum travel there.
  * They are no signals: in no catalogue, on no bus. Only the answer for this PC's own windows has them
  * (`TelemetrySignals.pc_values`, app/src-tauri/src/contract/pc_values.rs, the same ids); a stream, an
- * overlay, a phone, the relay, the bridge and a recording never do, and a part on one reads "Not
+ * overlay, a phone, the bridge and a recording never do, and a part on one reads "Not
  * shown here" there. No rule may name one (rules.ts). A window can hide them (`hidePc`, viewer.ts
  * `VIEW_PLACES_KEY`). The server the player is on (`pc.shard`, `pc.region`) has a block of its own
  * (serverValues.ts): the overlay over the game shows it too, and that switch leaves it alone. Pure; node tests (tests/designerpcvalues.test.ts).

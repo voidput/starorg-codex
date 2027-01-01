@@ -35,7 +35,7 @@ const TURRET: LampItem[] = [
 const lamps = (items: LampItem[], columns: number): { elements: LampsEl[] } => ({ elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'xl', columns, items }] });
 
 /** The pages always one press away; the longest name has the widest key. */
-const ALWAYS: Element[] = ([['Missions', 0, 6], ['Stats', 6, 4], ['Team', 10, 4], ['Timers', 14, 5], ['Session', 19, 5]] as const).map(([name, x, w]) => ({ kind: 'page', at: [x, 0, w, 24], go: 'named', page: name, label: name }));
+const ALWAYS: Element[] = ([['Missions', 0, 7], ['Stats', 7, 5], ['Timers', 12, 6], ['Session', 18, 6]] as const).map(([name, x, w]) => ({ kind: 'page', at: [x, 0, w, 24], go: 'named', page: name, label: name }));
 
 export default panels({
   id: 'everywhere',

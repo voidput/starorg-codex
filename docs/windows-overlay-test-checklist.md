@@ -1,7 +1,7 @@
 ---
 title: Windows overlay test checklist (2.1)
 tags: [docs]
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 # Windows overlay test checklist (2.1)
@@ -10,9 +10,9 @@ updated: 2026-12-26
 finished app first: the build and the names of the new buttons.
 
 Thank you for testing. This version of StarOrg Codex can draw a panel over Star Citizen, for example your
-team's health. It has never run on Windows before, so expect problems. Finding them is the point.
+own health. It has never run on Windows before, so expect problems. Finding them is the point.
 
-Allow about 55 minutes. Test 7 needs a second person. If you run out of time, do tests 1 to 4: they matter most.
+Allow about 45 minutes. If you run out of time, do tests 1 to 4: they matter most.
 
 ## Before you start
 
@@ -21,7 +21,6 @@ Allow about 55 minutes. Test 7 needs a second person. If you run out of time, do
 - Windows 10 or 11, with Star Citizen installed.
 - The test installer: **[TO FILL IN: file name and link]**. It is not signed. If **Smart App Control** is on,
   Windows blocks it with no way around it. Please do not turn that off: tell us and skip the test.
-- For test 7: a second person, and a join link for the same relay room.
 
 **Write down**
 
@@ -116,29 +115,7 @@ Alt+Tab list or on the taskbar. The tray icon is there while the overlay is on, 
 
 **Fail if:** it is clearly lower both times with the overlay on, or the game stutters. Send all four numbers.
 
-## 7. Team panels (two people)
-
-**Setup:** both of you use this test build.
-
-While sharing is on, everyone in the room can see what you share. Only use a room with people you trust.
-
-1. Both: open **Live > Sharing > Team relay** and click **Set up step by step**. Use the same join link, turn on
-   the **Ship** and **Pilot** groups, and finish with **Turn on sharing**.
-2. Both: in **Relay settings**, turn on **See my team**.
-3. Both: choose the design with the team panels: **[TO FILL IN: name]**. Load into the game.
-4. One of you: get into a ship.
-5. The same person: click **Stop sharing**.
-6. Both, when done: click **Stop sharing** and turn **See my team** off.
-
-**Expect:** you see each other's name, ship, hull and shields. After step 5 that row says **STALE**,
-**DISCONNECTED** or **Not shared**, or goes away.
-
-**Fail if:** someone in the room is missing, the numbers are clearly wrong, or old numbers stay as if they were live.
-
-If one of you happens to go down, the row will probably say **DOWN** and not **INCAPACITATED**. That is expected
-with the current game version.
-
-## 8. Off means off
+## 7. Off means off
 
 1. Turn the overlay off.
 2. Close and reopen StarOrg Codex.
@@ -148,16 +125,15 @@ with the current game version.
 
 **Fail if:** it comes back by itself.
 
-## 9. Build an overlay over the game
+## 8. Build an overlay over the game
 
 **Setup:** the game is running in Borderless, the overlay is on. Your mouse and keys go to the overlay during
 this test, not to the game: stay somewhere safe in the game.
 
 1. On the Game overlay page, click **New overlay on screen**.
 2. A bar shows at the top, and a **Parts** list on the left. Click **Speed** in the list.
-3. Drag **Party** from the list onto the middle of the screen and let go.
-4. Click the party part. A small settings panel opens. Tick **Own settings for this part**, then **Leave me out
-   of the list**. Click **+** under **Size** twice.
+3. Drag **Vitals** from the list onto the middle of the screen and let go.
+4. Click the vitals part. A small settings panel opens. Click **+** under **Size** twice.
 5. Press **Ctrl+D**, then **Delete**. Press **Ctrl+Z**.
 6. Drag the bar, the parts list and the settings panel by their dotted handles to other places.
 7. Press **Esc** three times.
@@ -166,8 +142,8 @@ this test, not to the game: stay somewhere safe in the game.
 **Expect:**
 
 - Step 2: Speed lands in a free spot, not in the middle of the screen and not under the bar or the list.
-- Step 3: Party lands where you let go.
-- Step 4: your own name goes from the party list, and the part grows.
+- Step 3: Vitals lands where you let go.
+- Step 4: the part grows.
 - Step 5: a copy appears, goes, and comes back.
 - Step 6: each one moves and stays fully on the screen.
 - Step 7: the first Esc closes the settings panel, the second the parts list, the third ends it. Then clicks
@@ -201,9 +177,8 @@ Build version:
 4 Switching, closing:  pass / fail / skipped   notes:
 5 Size and place:      pass / fail / skipped   notes:
 6 Frame rate:          off:     on:     off:     on:
-7 Team panels:         pass / fail / skipped   notes:
-8 Off means off:       pass / fail / skipped   notes:
-9 Build over the game: pass / fail / skipped   notes:
+7 Off means off:       pass / fail / skipped   notes:
+8 Build over the game: pass / fail / skipped   notes:
 
 For each fail: step number, what you saw, the time it happened, how often:
 Did the game or StarOrg Codex crash? When?

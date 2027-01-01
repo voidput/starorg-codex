@@ -17,7 +17,7 @@ test('the state is the one the app reports, in words as well as in light', () =>
   assert.deepEqual([on.face.look, on.face.word, on.to, on.reason], ['on', 'On', false, null]);
   const off = switchView('telemetry', [s({})], true);
   assert.deepEqual([off.face.look, off.face.word, off.to], ['off', 'Off', true]);
-  assert.equal(switchView('relay', [s({ id: 'relay', asks: true })], true).face.word, 'Off, asks first');
+  assert.equal(switchView('plugin_bridge', [s({ id: 'plugin_bridge', asks: true })], true).face.word, 'Off, asks first');
   // The app's name wins over this page's.
   assert.equal(switchView('telemetry', [s({ name: 'Another name' })], true).face.label, 'Another name');
 });
@@ -30,19 +30,19 @@ test('a press on its way is neither on nor pressable', () => {
 test('away from the PC, not known, not here, not possible: a still key that says why', () => {
   assert.deepEqual([switchView('telemetry', null, false).reason, switchView('telemetry', null, false).to], [NO_SWITCH_HOST, null]);
   assert.equal(switchView('telemetry', null, true).face.look, 'unknown');
-  assert.equal(switchView('relay', [s({})], true).reason, NOT_IN_VERSION);
+  assert.equal(switchView('plugin_bridge', [s({})], true).reason, NOT_IN_VERSION);
   assert.deepEqual([switchView('telemetry', [s({ available: false, reason: 'A recording is playing' })], true).reason, switchView('telemetry', [s({ on: null })], true).to], ['A recording is playing', null]);
 });
 
 test('on and not working says so, looks unlike plain on, and can be switched off', () => {
-  for (const [phase, word] of [['waiting', 'On, waiting'], ['not_connected', 'On, not connected'], ['failed', 'On, failed']] as const) {
-    const v = switchView('relay', [s({ id: 'relay', on: true, phase })], true);
+  for (const [phase, word] of [['waiting', 'On, waiting'], ['failed', 'On, failed']] as const) {
+    const v = switchView('plugin_bridge', [s({ id: 'plugin_bridge', on: true, phase })], true);
     assert.deepEqual([v.on, v.to, v.reason, v.face.word], [true, false, null, word]);
     assert.notEqual(v.face.look, 'on');
     // A cause from the app is never on the key: these words are fixed.
     assert.equal(v.face.tone, phase === 'failed' ? 'warn' : null);
   }
-  assert.equal(switchView('relay', [s({ id: 'relay', on: false, phase: 'failed' })], true).face.word, 'Off');
+  assert.equal(switchView('plugin_bridge', [s({ id: 'plugin_bridge', on: false, phase: 'failed' })], true).face.word, 'Off');
 });
 
 test('nothing could be read: not known, never "not in this version"', () => {
@@ -57,7 +57,7 @@ test('nothing could be read: not known, never "not in this version"', () => {
 test("Dumper's Repo: the words say what it does", () => {
   assert.match(SWITCH_ABOUT.plugin_dumpers, /uploads the blueprints you own/);
   assert.doesNotMatch(SWITCH_ABOUT.plugin_dumpers, /reads/);
-  assert.equal(switchLine(['relay', 'plugin_dumpers']), `Turns on and off in the app: Relay sharing, ${SWITCH_LABEL.plugin_dumpers}.`);
+  assert.equal(switchLine(['plugin_bridge', 'plugin_dumpers']), `Turns on and off in the app: ${SWITCH_LABEL.plugin_bridge}, ${SWITCH_LABEL.plugin_dumpers}.`);
 });
 
 test('page follow is on only while the pages follow', () => {
@@ -89,8 +89,8 @@ test('the names here are the ones the app gives', () => {
   for (const id of SWITCH_IDS) if (id !== 'page_follow' && !id.startsWith('plugin_')) assert.ok(rust.includes(`"${SWITCH_LABEL[id]}"`), SWITCH_LABEL[id]);
 });
 
-test('the mock: the relay only asks, stopping is direct, an unknown id is refused', async () => {
-  const st = { streaming: false, relay: { enabled: false, url: 'wss://example.invalid', room: 'r' }, sent: [] as unknown[] };
+test('the mock: the stream overlay only asks, stopping is direct, an unknown id is refused', async () => {
+  const st = { streaming: false, overlay: false, sent: [] as unknown[] };
   const h = {
     telemetry_status: () => ({ settings: { enabled: true }, streaming: st.streaming ? {} : null, replay: null, channels: [{ install: 'i', channel: 'LIVE', offered: true }] }),
     telemetry_start: () => void (st.streaming = true),
@@ -99,10 +99,8 @@ test('the mock: the relay only asks, stopping is direct, an unknown id is refuse
     telemetry_alerts_mute: () => ({}),
     game_overlay_status: () => ({ prefs: { enabled: false, design: null } }),
     game_overlay_set: () => ({}),
-    overlay_status: () => ({ available: false }),
-    overlay_configure: () => ({}),
-    relay_status: () => ({ available: true, plugin: true, settings: st.relay, blocked_by: [], publisher: { state: 'connecting' } }),
-    set_relay_settings: ({ req }: { req: { settings: typeof st.relay } }) => { st.sent.push(req); st.relay = req.settings; },
+    overlay_status: () => ({ available: true, enabled: st.overlay, port: 1, state: 'off', no_channel: false }),
+    overlay_configure: ({ req }: { req: { enabled: boolean } }) => { st.sent.push(req); st.overlay = req.enabled; },
     plugins_list: () => ({ plugins: [] }),
     plugin_set_enabled: () => ({ outcome: 'done' }),
   };
@@ -110,14 +108,13 @@ test('the mock: the relay only asks, stopping is direct, an unknown id is refuse
   const asked: unknown[] = [];
   m.onAsk((a) => asked.push(a));
   const first = await m.handlers.app_switches_get({});
-  assert.deepEqual(first.switches.map((x) => x.id), ['telemetry', 'alert_sounds', 'game_overlay', 'relay']);
-  assert.equal(JSON.stringify(first).includes('example.invalid'), false);
+  assert.deepEqual(first.switches.map((x) => x.id), ['telemetry', 'alert_sounds', 'game_overlay', 'stream_overlay']);
   assert.equal((await m.handlers.app_switch_set({ req: { id: 'telemetry', on: true } })).switches[0]!.on, true);
-  assert.equal((await m.handlers.app_switch_set({ req: { id: 'relay', on: true } })).outcome, 'asked');
-  assert.deepEqual([asked, st.sent], [[{ id: 'relay', on: true }], []]);
-  st.relay.enabled = true;
-  assert.equal((await m.handlers.app_switch_set({ req: { id: 'relay', on: false } })).outcome, 'done');
-  assert.equal(st.relay.enabled, false);
+  assert.equal((await m.handlers.app_switch_set({ req: { id: 'stream_overlay', on: true } })).outcome, 'asked');
+  assert.deepEqual([asked, st.sent], [[{ id: 'stream_overlay', on: true }], []]);
+  st.overlay = true;
+  assert.equal((await m.handlers.app_switch_set({ req: { id: 'stream_overlay', on: false } })).outcome, 'done');
+  assert.equal(st.overlay, false);
   await assert.rejects(m.handlers.app_switch_set({ req: { id: 'tools.starorg.mcp' as never, on: true } }), /not a switch/);
   await assert.rejects(m.handlers.app_switch_set({ req: { id: 'game_overlay', on: true } }), /Choose an overlay/);
 });
@@ -134,7 +131,6 @@ const parts = (over: Record<string, () => unknown> = {}) => {
     game_overlay_set: () => ({}),
     overlay_status: () => ({ available: true, enabled: on.overlay, port: 1, state: 'off', no_channel: false }),
     overlay_configure: ({ req }: { req: { enabled: boolean } }) => void (on.overlay = req.enabled),
-    relay_status: () => ({ available: true, plugin: true, settings: { enabled: false }, blocked_by: [], publisher: { state: 'off' } }),
     plugins_list: () => ({ plugins: rows, error: null }),
     plugin_set_enabled: ({ req }: { req: { id: string; enabled: boolean } }) => {
       const p = rows.find((x) => x.id === req.id)! as { enabled: boolean; state: object };
@@ -150,7 +146,7 @@ const parts = (over: Record<string, () => unknown> = {}) => {
 test('the mock follows the app: what serves or sends asks, always; a plugin asks until it ran', async () => {
   const { m, h, on, rows } = parts();
   const press = async (id: string, want: boolean) => (await m.handlers.app_switch_set({ req: { id: id as never, on: want } })).outcome;
-  for (const id of ['stream_overlay', 'relay', ...Object.keys(SWITCH_PLUGIN)]) assert.equal(await press(id, true), 'asked', id);
+  for (const id of ['stream_overlay', ...Object.keys(SWITCH_PLUGIN)]) assert.equal(await press(id, true), 'asked', id);
   assert.deepEqual([on.overlay, rows.some((r) => r.enabled)], [false, false]);
   for (const [id, plugin] of Object.entries(SWITCH_PLUGIN)) {
     h.plugin_set_enabled({ req: { id: plugin!, enabled: true } });
@@ -160,28 +156,28 @@ test('the mock follows the app: what serves or sends asks, always; a plugin asks
   }
   // The same ids as in Rust.
   const rust = readFileSync(new URL('../src-tauri/src/contract/app_switches.rs', import.meta.url), 'utf8');
-  const asks = /AppSwitch::StreamOverlay\s*\| AppSwitch::Relay\s*\| AppSwitch::PluginBridge\s*\| AppSwitch::PluginDumpers => TurningOn::Asks/;
+  const asks = /AppSwitch::StreamOverlay\s*\| AppSwitch::PluginBridge\s*\| AppSwitch::PluginDumpers => \{?\s*TurningOn::Asks/;
   assert.match(rust, asks);
 });
 
 test('the mock: a part that cannot be read is not known, the others stay', async () => {
   const no = () => { throw new Error('no'); };
-  const { m } = parts({ relay_status: no, plugins_list: no, overlay_status: no });
+  const { m } = parts({ plugins_list: no, overlay_status: no });
   const l = (await m.handlers.app_switches_get({})).switches;
   const by = (id: string) => l.find((x) => x.id === id)!;
-  for (const id of ['relay', 'stream_overlay', 'plugin_dumpers', 'plugin_nav']) assert.deepEqual([by(id).on, by(id).available, by(id).reason], [null, false, NOT_KNOWN], id);
+  for (const id of ['stream_overlay', 'plugin_dumpers', 'plugin_nav']) assert.deepEqual([by(id).on, by(id).available, by(id).reason], [null, false, NOT_KNOWN], id);
   assert.equal(by('telemetry').available, true);
 });
 
 test('the review names the switches of every arrangement and stack', () => {
   const sw = (id: string) => ({ kind: 'app_switch', at: [0, 0, 24, 24], switch: id });
-  const stack = { kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw('relay')] }], else: [sw('alert_sounds')] };
+  const stack = { kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'ship.boost', is: true }, elements: [sw('plugin_nav')] }], else: [sw('alert_sounds')] };
   const read = (x: object) => {
     const r = parsePanel({ ...panel({}), ...x });
     assert.ok(r.ok);
     return r.panel;
   };
-  assert.deepEqual(switchesOf(read({ elements: [stack] })).sort(), ['alert_sounds', 'relay']);
+  assert.deepEqual(switchesOf(read({ elements: [stack] })).sort(), ['alert_sounds', 'plugin_nav']);
   const text = { kind: 'text', at: [0, 0, 24, 24], text: 'Hello' };
   const only = read({ elements: [text], shapes: { strip: { elements: [sw('plugin_bridge')] } } });
   assert.deepEqual(switchesOf(only), ['plugin_bridge']);

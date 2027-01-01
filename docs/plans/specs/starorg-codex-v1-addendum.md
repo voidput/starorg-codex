@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -763,7 +763,7 @@ Applies to: [All channels ▾]      Style: [None | 01 | A1 | Symbol]  Separator 
   suggestions listed) → Import. Replace is the default; "Add to my current fleet" and
   "Remove all ships first" (prune, §6.3; the report lists what goes) are checkboxes, at most
   one ticked. A `starorg-codex://fleet/import` link opens it in paste mode with a list filled in and does
-  nothing else ([ship list links](telemetry-relay.md#ship-list-links-share-the-handler-2026-12-30)).
+  nothing else ([ship list links](#ship-list-links-2026-12-30)).
 - **Unmatched review:** one row per pending name with a Combobox over the catalogue and
   "Not in the game".
 - **Empty states.** No game data read: "Read game data first" with the action. No fleet and
@@ -779,6 +779,40 @@ Contract (Rust contract + TS types/client + mock + samples + drift tests): `flee
 (catalogue, fleet, effective settings, scope, per-ship state), `fleet_import` (file dialog or
 pasted text; `dry_run`, `merge`, `prune`), `fleet_match` (pending name → hull or none),
 `save_ship_names` (scope + settings), `fleet_clear`.
+
+#### Ship list links (2026-12-30)
+
+A kind of app link, agreed with RSI+ as its sender
+([user guide](../../user-guide.md#a-ship-list-from-a-link)):
+
+```text
+starorg-codex://fleet/import?ships=Arrow,2x%20Cutlass%20Black
+```
+
+- `deeplink.rs` routes host `fleet` to `app/src-tauri/src/fleetlink.rs`; the same arrival paths,
+  `[exe, link]` rule and `MAX_LINK` as the other links, every build.
+- The link is read as it was sent, from the command line, on a cold start (`first_links`) and a second
+  instance (`on_second_instance`). The deep-link plugin's open-url event has only the URL parser's form,
+  in which `/x/../import`, `fleet:/import` and `@fleet/import` look valid, so it passes a ship list link
+  over (`command_line_only`): one arrival, handled once.
+- `parse_fleet_link` checks that text: path exactly `/import`, exactly one key
+  `ships`, no port, userinfo or fragment. Split on raw commas, then each entry percent-decoded once,
+  strictly (`+` stays a plus). Caps: 200 entries, 100 characters each (`TEXT_LINE_MAX` of the
+  importer). Refused after decoding: control, line break, bidirectional and invisible characters, and an
+  entry that does not start with a letter or digit, so none can become a `#` comment or turn the list into
+  a JSON file for the importer. Blank entries are dropped; none left is refused. A count outside 1 to
+  999 is no count: that entry shows up under "Not matched".
+- **Prefill only.** Any website can open the link. `PendingOpen<FleetLink>` holds the list (latest wins,
+  10 minutes, cleared when fetched); the event `fleet-link` has no payload, since every window hears
+  events, and only the main window may call `open_pending_fleet_link`. The UI (`app/src/lib/fleetlink.ts`)
+  fills the import dialog's paste box; the check and the import stay the user's clicks.
+- The user's work wins: typed text, a report or a running check or import stays, and the dialog offers
+  the list. It waits behind another dialog, the setup wizard and a page without game data (which
+  says so), in memory only. A waiting list goes after 10 minutes, when the user goes to another page and
+  when they stay on one with unsaved changes; a message says so. The list in the box goes when the dialog
+  closes, unless the user edited it.
+- Activity: the number of entries, or length and reason. No log has a name or the link.
+- Checks: `fleetlink_tests.rs`, `app/tests/fleetlink.test.ts`, `app/scripts/keyboard-fleet-link.cjs`.
 
 ### 6.7 CLI
 

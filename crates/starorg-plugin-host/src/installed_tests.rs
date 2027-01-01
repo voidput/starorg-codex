@@ -546,16 +546,15 @@ fn longest_grant_string_reads_back() {
     let m = Manifest::parse(&format!(
         "[plugin]\nid = \"com.example.lights\"\nname = \"L\"\ndescription = \"L.\"\n\
          version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
-         net = [{}]\nlog = \"redacted\"\nstorage = \"16MiB\"\nteam = true\nsign_in = true\n\
+         net = [{}]\nlog = \"redacted\"\nstorage = \"16MiB\"\nsign_in = true\n\
          data = \"10240MiB\"\nvalues = 32\nmemory = \"64MiB\"\n\
-         content = [\"looks\", \"panels\", \"mfds\"]\nshared = [\"frame\", \"signals\", \"session\", \"help\"]\n\
-         user_origin = [\"ws\", \"auth\"]\nsecrets = [\"token\", \"door\"]\n",
+         content = [\"looks\", \"panels\", \"mfds\"]\nsecrets = [\"token\"]\n",
         nets.join(", ")
     ))
     .unwrap();
     let asked = Granted::asked(&m);
-    // 48 hosts, 16 others: every place there is.
-    assert_eq!(asked.len(), MAX_NET + 16);
+    // 48 hosts, 8 others.
+    assert_eq!(asked.len(), MAX_NET + 8);
     assert!(asked.len() <= MAX_CAPABILITIES);
     let longest = asked.iter().map(String::len).max().unwrap();
     assert_eq!(longest, "net:".len() + 253 + MAX_NET_PREFIX);

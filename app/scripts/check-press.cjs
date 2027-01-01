@@ -31,15 +31,14 @@ const PANEL = {
   ],
 };
 
-/** The panel's own keys: held to switch off, plain taps, dangerous, and the call for help. */
+/** The panel's own keys: held to switch off, plain taps and dangerous. */
 const KEYS = {
   ...PANEL,
   elements: [
-    { kind: 'button', at: [0, 0, 24, 5], action: 'v_power_set_shields_off', label: 'Shields' },
-    { kind: 'button', at: [0, 5, 24, 5], action: 'v_power_toggle_shields', label: 'Toggle' },
-    { kind: 'button', at: [0, 10, 24, 4], action: 'v_lights', label: 'Lights' },
-    { kind: 'button', at: [0, 14, 24, 4], action: 'v_self_destruct', label: 'Destruct' },
-    { kind: 'help', at: [0, 18, 24, 6] },
+    { kind: 'button', at: [0, 0, 24, 6], action: 'v_power_set_shields_off', label: 'Shields' },
+    { kind: 'button', at: [0, 6, 24, 6], action: 'v_power_toggle_shields', label: 'Toggle' },
+    { kind: 'button', at: [0, 12, 24, 6], action: 'v_lights', label: 'Lights' },
+    { kind: 'button', at: [0, 18, 24, 6], action: 'v_self_destruct', label: 'Destruct' },
   ],
 };
 
@@ -268,34 +267,6 @@ const KEYS = {
       return [await go(-200), await go(0)].join();
     });
     ok(`a click that follows a drag presses nothing, one after a tap does${how}`, late === '0,1', late);
-    if (!touchOnly) {
-      // The call for help is held too: it goes to the team, not to the game.
-      const helped = (help) =>
-        k.p.evaluate(async (help) => {
-          const { team } = await import('/src/lib/stores/team.svelte.ts');
-          const { relayApi } = await import('/src/lib/contract/relay.ts');
-          window.__calls ??= [];
-          // The part reads its team anew whenever its page comes back: it then reads this one.
-          window.__team ??= await relayApi.team();
-          const mine = { ...window.__team, help };
-          relayApi.team = async () => mine;
-          team.call = async (on) => (window.__calls.push(on ? 'call' : 'end'), null);
-          team.feed = { ...team.feed, state: 'ok', at: Date.now(), team: mine };
-        }, help);
-      const h = await swiper(k, () => k.p.locator('.cp-tm-key'));
-      const log = () => k.p.evaluate(() => [...(window.__calls ?? [])]);
-      const help = async (what, left_s, page, got, dx, ms, called = false) => {
-        await helped({ ready: true, left_s });
-        const free = await k.p.locator('button.cp-tm-key:not([aria-disabled])').waitFor({ timeout: 5000 }).then(() => true, () => false);
-        await k.p.waitForTimeout(100);
-        plain(what, await h.swipe('', dx, ms, { called, log }), page, free ? got : 'the key to be free');
-      };
-      await help('quick swipe on the call for help: nothing', null, 'Systems', '', -110, 60);
-      await help('slow drag inside it: nothing', null, 'Systems', '', -330, 1000);
-      await help('held until it called, then drifted: one call, the page stays', null, 'Flight', 'call', -330, 300, true);
-      await help('quick swipe on a running call: it goes on', 300, 'Systems', '', -110, 60);
-      await help('a tap on a running call: taken back', 300, 'Flight', 'end', 0, 60);
-    }
     await k.ctx.close();
   }
 

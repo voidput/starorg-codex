@@ -4863,8 +4863,6 @@ dependencies = [
  "starorg-plugin-net",
  "starorg-plugin-virpil",
  "starorg-plugin-wasm",
- "starorg-relay",
- "starorg-share",
  "starorg-signals",
  "starorg-telemetry",
  "tauri",
@@ -5011,7 +5009,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "starorg-share",
  "starorg-signals",
  "thiserror 2.0.21",
  "toml",
@@ -5029,7 +5026,6 @@ dependencies = [
  "starorg-core",
  "starorg-devices",
  "starorg-plugin-api",
- "starorg-share",
  "starorg-signals",
  "tempfile",
  "thiserror 2.0.21",
@@ -5042,16 +5038,11 @@ name = "starorg-plugin-net"
 version = "2.3.0"
 dependencies = [
  "base64 0.22.1",
- "futures-util",
  "getrandom 0.4.4",
- "serde",
  "serde_json",
  "sha2",
  "starorg-plugin-api",
- "starorg-share",
  "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite",
  "ureq",
  "url",
 ]
@@ -5077,35 +5068,6 @@ dependencies = [
  "thiserror 2.0.21",
  "wasmi",
  "wat",
-]
-
-[[package]]
-name = "starorg-relay"
-version = "2.3.0"
-dependencies = [
- "base64 0.22.1",
- "futures-util",
- "getrandom 0.4.4",
- "serde",
- "serde_json",
- "sha2",
- "starorg-share",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite",
- "ureq",
- "url",
-]
-
-[[package]]
-name = "starorg-share"
-version = "2.3.0"
-dependencies = [
- "base64 0.22.1",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "url",
 ]
 
 [[package]]
@@ -5964,20 +5926,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-tungstenite"
-version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
-dependencies = [
- "futures-util",
- "log",
- "native-tls",
- "tokio",
- "tokio-native-tls",
- "tungstenite",
-]
-
-[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6195,7 +6143,6 @@ dependencies = [
  "http",
  "httparse",
  "log",
- "native-tls",
  "rand 0.10.5",
  "sha1 0.11.0",
  "thiserror 2.0.21",

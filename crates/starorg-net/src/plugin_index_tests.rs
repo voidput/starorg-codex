@@ -4,7 +4,7 @@
 use super::*;
 use crate::test_server::{Answer, Server};
 use starorg_core::source::plugin_index::{
-    INDEX_PATH, IndexId, IndexState, MAX_INDEX_BYTES, PluginState, RELAY_SOURCE, ReasonCode,
+    INDEX_PATH, IndexId, IndexState, MAX_INDEX_BYTES, PluginSource, PluginState, ReasonCode,
     read_index,
 };
 use std::collections::BTreeMap;
@@ -18,8 +18,14 @@ fn ok(body: impl Into<Vec<u8>>) -> Answer {
     (200, Vec::new(), body.into())
 }
 
-fn relay() -> IndexId {
-    IndexId::parse("tools.starorg.relay").unwrap()
+const SOURCE: PluginSource = PluginSource {
+    id: "tools.starorg.demo",
+    owner: "voidput",
+    repo: "starorg-codex-demo",
+};
+
+fn demo() -> IndexId {
+    IndexId::parse("tools.starorg.demo").unwrap()
 }
 
 fn addr() -> RepoAddr {
@@ -29,11 +35,11 @@ fn addr() -> RepoAddr {
 fn index_body(block: u64) -> Vec<u8> {
     serde_json::json!({
         "format": 1,
-        "plugins": [{ "id": "tools.starorg.relay", "versions": [
+        "plugins": [{ "id": "tools.starorg.demo", "versions": [
             { "version": "1.0.0", "sha256": SHA, "size": 1000, "key_id": "0123456789ABCDEF",
               "min_app": "2.3.0", "yanked": false }
         ]}],
-        "blocked": [{ "block": block, "plugin": "tools.starorg.relay", "versions": "all",
+        "blocked": [{ "block": block, "plugin": "tools.starorg.demo", "versions": "all",
                       "reason": "security", "date": "2026-12-28" }],
     })
     .to_string()
@@ -70,13 +76,9 @@ fn transport(srv: &Server) -> GitHubPluginIndex {
 /// A state that has seen block 1 an hour ago, saved below `dir`.
 fn seen_state(dir: &std::path::Path) -> IndexState {
     let srv = Server::start(index_routes(REPO_ID, index_body(1)));
-    let read = read_index(
-        &transport(&srv),
-        &addr(),
-        Some(REPO_ID),
-        &[relay()],
-        &|| Ok(()),
-    )
+    let read = read_index(&transport(&srv), &addr(), Some(REPO_ID), &[demo()], &|| {
+        Ok(())
+    })
     .unwrap();
     let mut st = IndexState::default();
     st.take_index(&read.index, NOW - 3600).unwrap();
@@ -90,13 +92,9 @@ fn failing_read_keeps_state(routes: BTreeMap<String, Answer>, want: impl Fn(&Rep
     let tmp = tempfile::tempdir().unwrap();
     let before = seen_state(tmp.path());
     let srv = Server::start(routes);
-    let e = read_index(
-        &transport(&srv),
-        &addr(),
-        Some(REPO_ID),
-        &[relay()],
-        &|| Ok(()),
-    )
+    let e = read_index(&transport(&srv), &addr(), Some(REPO_ID), &[demo()], &|| {
+        Ok(())
+    })
     .unwrap_err();
     assert!(want(&e), "{e:?}");
     let mut st = IndexState::load(tmp.path()).unwrap();
@@ -108,7 +106,7 @@ fn failing_read_keeps_state(routes: BTreeMap<String, Answer>, want: impl Fn(&Rep
     assert_eq!(st.last_failed_read, Some(NOW));
     assert_eq!(
         st.state(
-            &relay(),
+            &demo(),
             starorg_core::source::plugin_index::IndexVersion::new(1, 0, 0),
             NOW,
             st.last_good_read
@@ -122,13 +120,9 @@ fn failing_read_keeps_state(routes: BTreeMap<String, Answer>, want: impl Fn(&Rep
 #[test]
 fn the_index_is_read_from_the_pinned_repository_only() {
     let srv = Server::start(index_routes(REPO_ID, index_body(3)));
-    let read = read_index(
-        &transport(&srv),
-        &addr(),
-        Some(REPO_ID),
-        &[relay()],
-        &|| Ok(()),
-    )
+    let read = read_index(&transport(&srv), &addr(), Some(REPO_ID), &[demo()], &|| {
+        Ok(())
+    })
     .unwrap();
     assert_eq!(read.repo_id, REPO_ID);
     assert_eq!(read.index.blocked.len(), 1);
@@ -141,7 +135,7 @@ fn the_index_is_read_from_the_pinned_repository_only() {
             (r.to_string(), false),
             (format!("{r}/commits/HEAD"), false),
             (format!("{raw}/index.json"), false),
-            (format!("{raw}/statement/tools.starorg.relay.json"), false),
+            (format!("{raw}/statement/tools.starorg.demo.json"), false),
         ]
     );
     // Any other path is refused before a request.
@@ -197,13 +191,9 @@ fn index_bad_json() {
 fn index_from_another_repo_id() {
     let routes = index_routes(999, index_body(2));
     let srv = Server::start(routes.clone());
-    let e = read_index(
-        &transport(&srv),
-        &addr(),
-        Some(REPO_ID),
-        &[relay()],
-        &|| Ok(()),
-    )
+    let e = read_index(&transport(&srv), &addr(), Some(REPO_ID), &[demo()], &|| {
+        Ok(())
+    })
     .unwrap_err();
     assert!(matches!(&e, RepoError::Refused(t) if t == "this is not the plugin index"));
     assert_eq!(srv.seen().len(), 1, "nothing after the repository record");
@@ -229,7 +219,7 @@ fn index_from_another_repo_id() {
 // ---------------------------------------------------------------------------------------
 
 const RELEASE: &str =
-    "/voidput/starorg-codex-relay/releases/download/v1.0.0/tools.starorg.relay-1.0.0.scplugin";
+    "/voidput/starorg-codex-demo/releases/download/v1.0.0/tools.starorg.demo-1.0.0.scplugin";
 
 fn loopback(asset: &Server, scheme: &'static str) -> AssetHost {
     let port = asset
@@ -284,7 +274,7 @@ fn download_follows_the_one_allowed_redirect() {
     }
     assert_eq!(gh.seen().len(), before);
     // The real address the core builds is on github.com.
-    let real = RELAY_SOURCE.package_url(starorg_core::source::plugin_index::IndexVersion::new(
+    let real = SOURCE.package_url(starorg_core::source::plugin_index::IndexVersion::new(
         1, 0, 0,
     ));
     assert_eq!(format!("{GITHUB}{RELEASE}"), real);

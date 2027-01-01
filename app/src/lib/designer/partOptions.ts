@@ -1,15 +1,10 @@
 /**
  * What Build on screen's inspector sets on a part (docs/plans/specs/game-overlay.md, Build on
- * screen), apart from its place and size: when it shows, by the page logic's contexts, and its own
- * party list options, put on its panel when it is drawn. Pure; node tests
+ * screen), apart from its place and size: when it shows, by the page logic's contexts. Pure; node tests
  * (tests/buildonscreen.test.ts).
  */
-import type { Panel, PartyEl } from './panel.ts';
 import { FOLLOW_RULES } from './pageLogic.ts';
-import type { PartyOpts } from './overlayDesigns.ts';
 import type { Rule } from './rules.ts';
-import { allOf } from './partParty.ts';
-export { hasParty, withParty } from './partParty.ts';
 
 // ---- When it shows ------------------------------------------------------------------------------
 
@@ -46,12 +41,3 @@ export function showRule(id: string): Rule | undefined {
   const r = SHOW_CHOICES.find((x) => x.id === id)?.rule;
   return r ? (structuredClone(r) as Rule) : undefined;
 }
-
-// ---- Party list options -------------------------------------------------------------------------
-
-/** What the panel's own first party list says, as the part's options would. */
-export function panelParty(p: Panel | null | undefined): PartyOpts {
-  const el = p ? ([...allOf(p)].find((e) => e.kind === 'party') as PartyEl | undefined) : undefined;
-  return { hide_me: el?.hide_me === true, squads: el?.squads !== false, my_squad_first: el?.my_squad_first !== false, my_squad_only: el?.my_squad_only === true };
-}
-

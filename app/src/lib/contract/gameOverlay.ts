@@ -81,7 +81,7 @@ export interface GameOverlayArrange { session: number; slot: string; phase: 'sta
  * `cockpit`: the ship whose cockpit guides are drawn (lib/designer/cockpitZones.ts) and the field of
  * view for them (vertical degrees; null: not known); absent: none.
  */
-export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number]; needs?: string[] }[]; in_obs: 'on' | 'off' | null; facts?: { relay_plugin: boolean; relay_room: boolean; navigation: boolean }; cockpit?: { ship: string; fov: number | null } }
+export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number]; needs?: string[] }[]; in_obs: 'on' | 'off' | null; facts?: { navigation: boolean }; cockpit?: { ship: string; fov: number | null } }
 export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'conflict' | 'full' | 'error'; message: string };
 /** `arrange` to the window. Logical px of the monitor, counted from its corner. */
 export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }

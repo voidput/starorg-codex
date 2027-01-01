@@ -29,7 +29,7 @@ const three = ([a, b, c]: readonly [Key, Key, Key], y: number): Element[] => [
 ];
 /** A key without its icon: in a phone's narrow cell the icon and a second line would push the name out. */
 const plain = ({ icon: _, ...k }: Key): Key => k;
-/** What the app does, one key each, then the time. No relay: it is in no build by itself, and its key would say so to everyone. */
+/** What the app does, one key each, then the time. */
 const HEADER: Element[] = [
   ...(['telemetry', 'alert_sounds', 'game_overlay', 'page_follow'] as const).map((s, i): Element => ({ kind: 'app_switch', at: [i * 5, 0, 5, 24], switch: s })),
   { kind: 'clock', at: [20, 0, 4, 24] },

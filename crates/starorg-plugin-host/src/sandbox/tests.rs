@@ -11,8 +11,8 @@ use starorg_core::source::plugin_index::{
     StateError, VersionRange,
 };
 use starorg_plugin_api::wasm::{
-    Action, Event, EventKind, HttpFailClass, LinkValue, LogItem, LogLevel, Mode, Opaque,
-    StatusState, StopReason, StoreFailClass, WasmError, parse_answer,
+    Action, Event, EventKind, HttpFailClass, LinkValue, LogItem, LogLevel, Opaque, StatusState,
+    StopReason, StoreFailClass, WasmError, parse_answer,
 };
 use starorg_plugin_api::{Manifest, PluginId, Readiness};
 
@@ -160,16 +160,7 @@ impl Service for Probe {
 }
 
 const ALL_KINDS: &[&str] = &[
-    "links",
-    "shared",
-    "user_origin",
-    "sign_in",
-    "secrets",
-    "team",
-    "net",
-    "log",
-    "storage",
-    "values",
+    "links", "sign_in", "secrets", "net", "log", "storage", "values",
 ];
 
 struct Setup {
@@ -274,17 +265,22 @@ fn quiet(_: &Event) -> Result<Answered, Fault> {
     Ok(Ok(vec![]))
 }
 
+/// An answer with a body of `len` bytes. Above the interface's own cap the guest never sees it:
+/// it is for the queue only.
 fn text(len: usize) -> EventKind {
-    EventKind::WsText {
+    EventKind::Http {
+        id: 1,
+        status: 200,
         body: Opaque("x".repeat(len)),
     }
 }
 
-fn frame(body: &str) -> EventKind {
-    EventKind::Frame {
-        body: Opaque(body.into()),
-    }
+fn game(running: bool) -> EventKind {
+    EventKind::Game { running }
 }
+
+const REQUEST: &str =
+    r#"[{"t":"net_request","id":1,"host":"api.example.org","method":"GET","path":"/"}]"#;
 
 // --- Grants ----------------------------------------------------------------------------------
 
@@ -295,11 +291,8 @@ fn grant_strings() {
         "log:redacted",
         "net:hooks.example.com/in/abc/",
         "net:api.example.org",
-        "shared:frame",
-        "user_origin:ws",
         "sign_in",
         "secrets:token",
-        "team",
         "data:10737418240",
         "values:32",
         "content:looks+panels+mfds",
@@ -359,10 +352,9 @@ fn unknown_and_later_grants_are_refused() {
         ("log:", E::BadValue("log")),
         ("log:all", E::BadValue("log")),
         ("log:events:raw", E::BadValue("log")),
-        ("team:yes", E::BadValue("team")),
+        ("links:yes", E::BadValue("links")),
         ("sign_in:", E::BadValue("sign_in")),
-        ("shared:raw", E::BadValue("shared")),
-        ("user_origin:http", E::BadValue("user_origin")),
+        ("shared:frame", E::Unknown),
         ("secrets:other", E::BadValue("secrets")),
         ("data", E::BadValue("data")),
         ("data:0", E::BadValue("data")),
@@ -403,13 +395,13 @@ fn unknown_and_later_grants_are_refused() {
         ("net:example.org/a\"b/", E::BadValue("net")),
         ("net:example.org/a b/", E::BadValue("net")),
     ] {
-        assert_eq!(Granted::parse(&["team", text]), Err(want), "{text:?}");
+        assert_eq!(Granted::parse(&["opens", text]), Err(want), "{text:?}");
     }
     let long = format!("net:example.org/{}/", "p".repeat(127));
     assert_eq!(Granted::parse(&[long]), Err(E::BadValue("net")));
     assert_eq!(Granted::parse(&["x".repeat(401)]), Err(E::TooLong));
-    assert_eq!(Granted::parse(&["team"; 65]), Err(E::TooMany));
-    assert_eq!(Granted::parse(&["team", "team"]), Err(E::Twice("team")));
+    assert_eq!(Granted::parse(&["opens"; 65]), Err(E::TooMany));
+    assert_eq!(Granted::parse(&["opens", "opens"]), Err(E::Twice("opens")));
     assert_eq!(
         Granted::parse(&["log:events", "log:raw"]),
         Err(E::Twice("log"))
@@ -426,8 +418,7 @@ fn a_grant_the_package_does_not_ask_for() {
         "[plugin]\nid = \"com.example.a\"\nname = \"A\"\ndescription = \"A.\"\n\
          version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
          net = [\"api.example.org\", \"hooks.example.com/in/abc/\"]\nlog = \"redacted\"\n\
-         storage = \"64KiB\"\nshared = [\"frame\"]\n\
-         user_origin = [\"ws\"]\nsecrets = [\"token\"]\nteam = true\n",
+         storage = \"64KiB\"\nsecrets = [\"token\"]\nopens = true\n",
     )
     .unwrap();
     for ok in [
@@ -437,10 +428,8 @@ fn a_grant_the_package_does_not_ask_for() {
         "log:redacted",
         "storage:65536",
         "storage:1",
-        "shared:frame",
-        "user_origin:ws",
         "secrets:token",
-        "team",
+        "opens",
     ] {
         assert_eq!(granted(&[ok]).asked_by(&m), Ok(()), "{ok}");
     }
@@ -450,9 +439,7 @@ fn a_grant_the_package_does_not_ask_for() {
         ("net:hooks.example.com", "net"),
         ("net:hooks.example.com/in/", "net"),
         ("storage:65537", "storage"),
-        ("shared:help", "shared"),
-        ("user_origin:auth", "user_origin"),
-        ("secrets:door", "secrets"),
+        ("links", "links"),
         ("sign_in", "sign_in"),
         ("log:raw", "log"),
         ("data:1", "data"),
@@ -461,7 +448,7 @@ fn a_grant_the_package_does_not_ask_for() {
         ("memory:1", "memory"),
     ] {
         assert_eq!(
-            granted(&["team", more]).asked_by(&m),
+            granted(&["opens", more]).asked_by(&m),
             Err(GrantError::NotAsked(name)),
             "{more}"
         );
@@ -513,13 +500,9 @@ fn a_grant_nobody_serves_starts_nothing() {
 /// One of each action, and the grants that let it through, each by itself.
 fn every_action() -> Vec<(&'static str, &'static [&'static str])> {
     vec![
-        (r#"{"t":"ws_open"}"#, &["user_origin:ws"]),
-        (r#"{"t":"ws_send","text":"x"}"#, &["user_origin:ws"]),
-        (r#"{"t":"ws_close"}"#, &["user_origin:ws"]),
         (
             r#"{"t":"http_post","id":1,"route":"refresh"}"#,
-            // At a host the package names it is the sign-in's own.
-            &["user_origin:auth", "sign_in"],
+            &["sign_in"],
         ),
         (
             r#"{"t":"sign_in_open","challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}"#,
@@ -536,11 +519,6 @@ fn every_action() -> Vec<(&'static str, &'static [&'static str])> {
         (r#"{"t":"timer_set","slot":0,"after_ms":50}"#, &[]),
         (r#"{"t":"timer_clear","slot":0}"#, &[]),
         (r#"{"t":"status","state":"waiting"}"#, &[]),
-        (
-            r#"{"t":"team","link":"off","count":0,"members":[],"fleet":[],"squads":[],"pulses":{"downs":0,"deads":0,"helps":0}}"#,
-            &["team"],
-        ),
-        (r#"{"t":"help_ready","ready":true}"#, &["shared:help"]),
         (
             r#"{"t":"net_request","id":1,"host":"api.example.org","method":"GET","path":"/"}"#,
             &["net:api.example.org"],
@@ -561,16 +539,9 @@ fn every_action() -> Vec<(&'static str, &'static [&'static str])> {
 
 #[test]
 fn action_without_its_grant_is_dropped_and_counted() {
-    const EVERY: [&str; 12] = [
-        "shared:frame",
-        "shared:signals",
-        "shared:session",
-        "shared:help",
-        "user_origin:ws",
-        "user_origin:auth",
+    const EVERY: [&str; 5] = [
         "sign_in",
         "secrets:token",
-        "team",
         "net:api.example.org",
         "storage:1024",
         "values:1",
@@ -614,17 +585,17 @@ fn a_service_refusal_and_an_action_nobody_takes_are_counted() {
     let clock = TestClock::new();
     for (outcome, want) in [
         (Outcome::Denied("rate_limited"), "probe:rate_limited"),
-        (Outcome::NotMine, "action:ws_close"),
+        (Outcome::NotMine, "action:net_request"),
     ] {
         let mut s = setup(
             &clock,
             &Totals::new(),
             Options {
-                grants: vec!["user_origin:ws"],
+                grants: vec!["net:api.example.org"],
                 outcome,
                 ..Options::default()
             },
-            |_| Ok(actions(r#"[{"t":"ws_close"}]"#)),
+            |_| Ok(actions(REQUEST)),
         );
         s.settle();
         assert_eq!(*lock(&s.denied), [want]);
@@ -697,34 +668,13 @@ fn event_without_its_grant_is_never_sent() {
             },
             &["links"],
         ),
-        (frame("{}"), &["shared:frame"]),
-        (EventKind::Signals { data: None }, &["shared:signals"]),
-        (EventKind::Session { data: None }, &["shared:session"]),
-        (
-            EventKind::Help {
-                on: false,
-                place: None,
-                system: None,
-                left_s: 0,
-            },
-            &["shared:help"],
-        ),
-        (EventKind::WsOpen {}, &["user_origin:ws"]),
-        (text(1), &["user_origin:ws"]),
-        (
-            EventKind::WsClosed {
-                code: None,
-                reason: Opaque(String::new()),
-            },
-            &["user_origin:ws"],
-        ),
-        (http(), &["user_origin:auth", "net:api.example.org"]),
+        (http(), &["net:api.example.org"]),
         (
             EventKind::HttpFailed {
                 id: 1,
                 class: HttpFailClass::Timeout,
             },
-            &["user_origin:auth", "net:api.example.org"],
+            &["net:api.example.org"],
         ),
         (
             EventKind::SignIn {
@@ -733,14 +683,8 @@ fn event_without_its_grant_is_never_sent() {
             &["sign_in"],
         ),
     ];
-    const EVERY: [&str; 11] = [
+    const EVERY: [&str; 5] = [
         "links",
-        "shared:frame",
-        "shared:signals",
-        "shared:session",
-        "shared:help",
-        "user_origin:ws",
-        "user_origin:auth",
         "sign_in",
         "net:api.example.org",
         "log:redacted",
@@ -807,9 +751,9 @@ fn event_without_its_grant_is_never_sent() {
 
 // --- The queue -------------------------------------------------------------------------------
 
-fn with_socket() -> Options {
+fn talks() -> Options {
     Options {
-        grants: vec!["user_origin:ws", "shared:frame"],
+        grants: vec!["net:api.example.org", "log:events"],
         ..Options::default()
     }
 }
@@ -817,7 +761,7 @@ fn with_socket() -> Options {
 #[test]
 fn a_full_queue_drops_and_counts() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), quiet);
+    let mut s = setup(&clock, &Totals::new(), talks(), quiet);
     s.settle();
     let sink = s.sink();
     for _ in 0..QUEUE {
@@ -843,7 +787,7 @@ fn a_full_queue_drops_and_counts() {
 #[test]
 fn a_place_is_kept_for_an_answer() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), quiet);
+    let mut s = setup(&clock, &Totals::new(), talks(), quiet);
     s.settle();
     let sink = s.sink();
     let room = sink.reserve(4 << 20).unwrap();
@@ -855,11 +799,11 @@ fn a_place_is_kept_for_an_answer() {
     s.settle();
 
     // By number, and a smaller answer than was thought gives the rest back.
-    assert_eq!(sink.push(frame("{}")), Pushed::Queued);
+    assert_eq!(sink.push(game(true)), Pushed::Queued);
     let rooms: Vec<_> = (1..QUEUE).map(|_| sink.reserve(9).unwrap()).collect();
     assert!(sink.reserve(0).is_none());
     assert_eq!(sink.push(text(1)), Pushed::Full);
-    assert_eq!(sink.push(frame("{}")), Pushed::Replaced);
+    assert_eq!(sink.push(game(false)), Pushed::Replaced);
     let mut rooms = rooms.into_iter();
     assert_eq!(rooms.next().unwrap().push(text(1)), Pushed::Queued);
     // Not granted: nothing is sent and the place is free.
@@ -870,11 +814,11 @@ fn a_place_is_kept_for_an_answer() {
     assert_eq!(rooms.next().unwrap().push(denied), Pushed::Denied);
     assert_eq!(sink.push(text(1)), Pushed::Queued);
     drop(rooms);
-    let all = sink.reserve(MAX_QUEUED_BYTES - 4).unwrap();
+    let all = sink.reserve(MAX_QUEUED_BYTES - 2).unwrap();
     assert!(sink.reserve(1).is_none());
 
     // The next instance starts with all of it, whatever an old place does.
-    s.control.regrant(granted(&with_socket().grants)).unwrap();
+    s.control.regrant(granted(&talks().grants)).unwrap();
     s.settle();
     let new = s.sink();
     assert!(sink.reserve(0).is_none());
@@ -906,17 +850,14 @@ fn a_queue_of_big_heads_is_full_by_size() {
             data: Some(Opaque(serde_json::json!({ "list": [mib] }))),
         }],
     };
-    let signals = EventKind::Signals {
-        data: Some(Opaque(serde_json::json!({ "a": mib }))),
-    };
     let link = EventKind::Link {
         name: "add".into(),
         values: [("note".into(), Opaque(LinkValue::Text("x".repeat(1 << 20))))].into(),
     };
-    for big in [value, keys, items, signals, link] {
+    for big in [value, keys, items, link] {
         let clock = TestClock::new();
         let options = Options {
-            grants: vec!["storage:1048576", "log:events", "shared:signals", "links"],
+            grants: vec!["storage:1048576", "log:events", "links"],
             ..Options::default()
         };
         let mut s = setup(&clock, &Totals::new(), options, quiet);
@@ -935,24 +876,27 @@ fn a_queue_of_big_heads_is_full_by_size() {
 }
 
 #[test]
-fn the_newest_frame_replaces_a_waiting_one() {
+fn the_newest_state_replaces_a_waiting_one() {
     let clock = TestClock::new();
-    let bodies = Arc::new(Mutex::new(Vec::new()));
-    let got = bodies.clone();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), move |e| {
-        lock(&got).push(e.body().len());
+    let states = Arc::new(Mutex::new(Vec::new()));
+    let got = states.clone();
+    let mut s = setup(&clock, &Totals::new(), talks(), move |e| {
+        lock(&got).push(match e.kind {
+            EventKind::Game { running } => Some(running),
+            _ => None,
+        });
         Ok(Ok(vec![]))
     });
     s.settle();
     let sink = s.sink();
-    assert_eq!(sink.push(frame("{}")), Pushed::Queued);
+    assert_eq!(sink.push(game(true)), Pushed::Queued);
     assert_eq!(sink.push(text(1)), Pushed::Queued);
     for _ in 0..1000 {
-        assert_eq!(sink.push(frame("{\"a\":1}")), Pushed::Replaced);
+        assert_eq!(sink.push(game(false)), Pushed::Replaced);
     }
     s.settle();
     // In the place of the first, before the text.
-    assert_eq!(*lock(&bodies), [0, 7, 1]);
+    assert_eq!(*lock(&states), [None, Some(false), None]);
     assert_eq!(s.control.counts().dropped_events, 0);
 }
 
@@ -960,7 +904,7 @@ fn the_newest_frame_replaces_a_waiting_one() {
 fn a_bad_event_and_no_room_drop_one_event() {
     let clock = TestClock::new();
     let mut n = 0;
-    let mut s = setup(&clock, &Totals::new(), with_socket(), move |_| {
+    let mut s = setup(&clock, &Totals::new(), talks(), move |_| {
         n += 1;
         if n == 2 {
             Err(Fault::NoRoom)
@@ -970,9 +914,10 @@ fn a_bad_event_and_no_room_drop_one_event() {
     });
     s.settle();
     s.sink().push(text(1));
-    s.sink().push(EventKind::WsClosed {
-        code: Some(1),
-        reason: Opaque(String::new()),
+    s.sink().push(EventKind::Http {
+        id: 1,
+        status: 0,
+        body: Opaque(String::new()),
     });
     s.sink().push(text(1));
     assert!(matches!(s.settle(), Step::Idle(None)));
@@ -984,7 +929,7 @@ fn a_bad_event_and_no_room_drop_one_event() {
 // --- Life ------------------------------------------------------------------------------------
 
 #[test]
-fn a_start_carries_the_grants_and_no_relay_profile() {
+fn a_start_carries_the_grants_and_no_secrets() {
     let clock = TestClock::new();
     let started = Arc::new(Mutex::new(None));
     let got = started.clone();
@@ -1006,35 +951,33 @@ fn a_start_carries_the_grants_and_no_relay_profile() {
         head["grants"],
         serde_json::json!(["log:events", "net:api.example.org"])
     );
-    for absent in ["mode", "settings", "secrets"] {
-        assert!(head.get(absent).is_none(), "{absent}");
-    }
+    assert!(head.get("secrets").is_none());
 }
 
 #[test]
 fn a_grant_change_restarts_the_instance_and_drops_its_queues() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), |e| match e.kind {
+    let mut s = setup(&clock, &Totals::new(), talks(), |e| match e.kind {
         EventKind::Start { .. } => Ok(actions(r#"[{"t":"timer_set","slot":1,"after_ms":50}]"#)),
         _ => Ok(Ok(vec![])),
     });
     s.settle();
     let old = s.sink();
     old.push(text(1));
-    old.push(frame("{}"));
+    old.push(game(true));
     clock.pass(ms(40));
-    s.control.regrant(granted(&["shared:frame"])).unwrap();
+    s.control.regrant(granted(&["log:events"])).unwrap();
     // From the call on, before the runner has noticed.
     assert!(!old.is_open());
     assert_eq!(old.push(text(1)), Pushed::Over);
     s.settle();
     assert_eq!(
         s.seen(),
-        ["start shared:frame user_origin:ws", "start shared:frame"]
+        ["start log:events net:api.example.org", "start log:events"]
     );
     assert_eq!(*lock(&s.log), ["start", "Regranted", "start"]);
     // A late worker of the old instance reaches nothing, not even what is still granted.
-    assert_eq!(old.push(frame("{}")), Pushed::Over);
+    assert_eq!(old.push(game(true)), Pushed::Over);
     assert_eq!(s.sink().push(text(1)), Pushed::Denied);
     // The old instance's timer (due at 50) is gone; the new one's is due at 90.
     clock.pass(ms(15));
@@ -1052,11 +995,11 @@ fn an_option_change_restarts_with_the_new_value() {
     let clock = TestClock::new();
     let given: Arc<Mutex<Vec<BTreeMap<String, bool>>>> = Arc::default();
     let sink = given.clone();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), move |e| {
+    let mut s = setup(&clock, &Totals::new(), talks(), move |e| {
         if let EventKind::Start { options, .. } = &e.kind {
             lock(&sink).push(options.clone());
         }
-        Ok(actions(r#"[{"t":"ws_close"}]"#))
+        Ok(actions(REQUEST))
     });
     s.settle();
     let sharing = |on| BTreeMap::from([("sharing".to_string(), on)]);
@@ -1066,26 +1009,26 @@ fn an_option_change_restarts_with_the_new_value() {
     // From the call on.
     assert_eq!(old.push(text(1)), Pushed::Over);
     s.settle();
-    let start = "start shared:frame user_origin:ws";
+    let start = "start log:events net:api.example.org";
     assert_eq!(s.seen(), [start, "stop SettingsChange", start]);
     assert_eq!(*lock(&given), [BTreeMap::new(), sharing(false)]);
     assert_eq!(
         *lock(&s.log),
         [
             "start",
-            "ws_close",
+            "net_request",
             "Restarted(SettingsChange)",
             "start",
-            "ws_close"
+            "net_request"
         ]
     );
 
     // Neither is lost to a change of the grants, in either order.
     s.control.set_options(sharing(true));
-    s.control.regrant(granted(&["shared:frame"])).unwrap();
+    s.control.regrant(granted(&["log:events"])).unwrap();
     s.control.set_options(sharing(false));
     s.settle();
-    assert_eq!(s.seen()[3..], ["start shared:frame"]);
+    assert_eq!(s.seen()[3..], ["start log:events"]);
     assert_eq!(lock(&given)[2..], [sharing(false)]);
     // A stop is a stop.
     s.control.set_options(sharing(true));
@@ -1176,7 +1119,7 @@ fn a_sign_in_change_restarts_with_what_is_kept_then() {
 
     *lock(&kept) = Some("YQ.Yg.Yw");
     lock(&given).clear();
-    for grants in [&["sign_in"][..], &["secrets:door"]] {
+    for grants in [&["sign_in"][..], &["content:looks"]] {
         settle(&mut run(grants).0);
     }
     assert_eq!(*lock(&given), [None, None]);
@@ -1188,8 +1131,8 @@ fn a_sign_in_change_restarts_with_what_is_kept_then() {
 fn a_grant_change_beyond_the_package_starts_nothing() {
     let clock = TestClock::new();
     let options = Options {
-        asks: Some(granted(&with_socket().grants)),
-        ..with_socket()
+        asks: Some(granted(&talks().grants)),
+        ..talks()
     };
     let mut s = setup(&clock, &Totals::new(), options, quiet);
     s.settle();
@@ -1206,17 +1149,17 @@ fn a_grant_change_beyond_the_package_starts_nothing() {
 #[test]
 fn an_interrupt_needs_a_stop() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), quiet);
+    let mut s = setup(&clock, &Totals::new(), talks(), quiet);
     s.settle();
     s.control.interrupt();
     s.sink().push(text(1));
     s.settle();
-    assert_eq!(s.seen()[1..], ["ws_text"]);
+    assert_eq!(s.seen()[1..], ["http"]);
     assert_eq!(s.control.counts().starts, 1);
 
     // An engine that says so all the same does not go round for ever.
-    let mut s = setup(&clock, &Totals::new(), with_socket(), |e| match e.kind {
-        EventKind::WsText { .. } => Err(Fault::Interrupted),
+    let mut s = setup(&clock, &Totals::new(), talks(), |e| match e.kind {
+        EventKind::Http { .. } => Err(Fault::Interrupted),
         _ => Ok(Ok(vec![])),
     });
     s.settle();
@@ -1230,29 +1173,29 @@ fn a_change_during_a_call_drops_its_answer() {
     let clock = TestClock::new();
     let control: Arc<Mutex<Option<Control>>> = Arc::default();
     let inner = control.clone();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), move |e| {
-        if matches!(e.kind, EventKind::WsText { .. }) {
+    let mut s = setup(&clock, &Totals::new(), talks(), move |e| {
+        if matches!(e.kind, EventKind::Http { .. }) {
             let c = lock(&inner).clone().unwrap();
             c.regrant(granted(&[])).unwrap();
         }
-        Ok(actions(r#"[{"t":"ws_close"}]"#))
+        Ok(actions(REQUEST))
     });
     *lock(&control) = Some(s.control.clone());
     s.settle();
-    assert_eq!(*lock(&s.log), ["start", "ws_close"]);
+    assert_eq!(*lock(&s.log), ["start", "net_request"]);
     s.sink().push(text(1));
     s.settle();
     // The new instance has no grant: the service is not even started.
-    assert_eq!(*lock(&s.log), ["start", "ws_close", "Regranted"]);
+    assert_eq!(*lock(&s.log), ["start", "net_request", "Regranted"]);
     assert_eq!(s.seen()[2..], ["start "]);
-    assert_eq!(*lock(&s.denied), ["action:ws_close"]);
+    assert_eq!(*lock(&s.denied), ["action:net_request"]);
 }
 
 #[test]
 fn a_stop_closes_the_services_then_tells_the_plugin() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), |e| match e.kind {
-        EventKind::Stop { .. } => Ok(actions(r#"[{"t":"ws_send","text":"bye"}]"#)),
+    let mut s = setup(&clock, &Totals::new(), talks(), |e| match e.kind {
+        EventKind::Stop { .. } => Ok(actions(REQUEST)),
         _ => Ok(Ok(vec![])),
     });
     s.settle();
@@ -1270,30 +1213,26 @@ fn a_stop_closes_the_services_then_tells_the_plugin() {
     assert_eq!(s.control.counts().late_actions, 1);
 
     // Stopped before it started: nothing runs.
-    let mut s = setup(&clock, &Totals::new(), with_socket(), quiet);
+    let mut s = setup(&clock, &Totals::new(), talks(), quiet);
     s.control.stop(StopReason::Blocked);
     assert_eq!(s.settle(), Step::Ended(Ended::Stopped(StopReason::Blocked)));
     assert!(s.seen().is_empty() && lock(&s.log).is_empty());
 }
 
 /// A restart: the queue goes, the services close, the plugin is told why, and a fresh instance
-/// of the same grants gets the profile of now.
+/// of the same grants is told the game's state of now.
 #[test]
 fn a_restart_tells_the_old_instance_and_starts_a_fresh_one() {
-    struct Relay(Arc<Mutex<Mode>>, Arc<Mutex<Vec<StopCause>>>);
-    impl Service for Relay {
+    struct Keeper(Arc<AtomicBool>, Arc<Mutex<Vec<StopCause>>>);
+    impl Service for Keeper {
         fn name(&self) -> &'static str {
-            "relay"
+            "keeper"
         }
         fn grants(&self) -> &'static [&'static str] {
-            &["user_origin", "shared"]
+            &["log"]
         }
-        fn start_profile(&self) -> Option<StartProfile> {
-            Some(StartProfile {
-                mode: *lock(&self.0),
-                settings: None,
-                secrets: None,
-            })
+        fn start_game(&self) -> Option<bool> {
+            Some(self.0.load(Ordering::SeqCst))
         }
         fn on_action(&mut self, _: &Action, _: &mut Cx<'_>) -> Outcome {
             Outcome::NotMine
@@ -1303,39 +1242,42 @@ fn a_restart_tells_the_old_instance_and_starts_a_fresh_one() {
         }
     }
     let clock = TestClock::new();
-    let modes: Arc<Mutex<Vec<Option<Mode>>>> = Arc::default();
-    let got = modes.clone();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), move |e| {
-        if let EventKind::Start { mode, .. } = &e.kind {
-            lock(&got).push(*mode);
+    let states: Arc<Mutex<Vec<Option<bool>>>> = Arc::default();
+    let got = states.clone();
+    let mut s = setup(&clock, &Totals::new(), talks(), move |e| {
+        if let EventKind::Start { game_running, .. } = &e.kind {
+            lock(&got).push(*game_running);
         }
-        Ok(actions(r#"[{"t":"ws_close"}]"#))
+        Ok(actions(REQUEST))
     });
-    let mode = Arc::new(Mutex::new(Mode::Publish));
+    let running = Arc::new(AtomicBool::new(true));
     let causes = Arc::new(Mutex::new(Vec::new()));
     s.runner
         .services
-        .push(Box::new(Relay(mode.clone(), causes.clone())));
+        .push(Box::new(Keeper(running.clone(), causes.clone())));
     s.settle();
     let old = s.sink();
     old.push(text(1));
-    *lock(&mode) = Mode::Idle;
-    s.control.restart(StopReason::GroupOff);
+    running.store(false, Ordering::SeqCst);
+    s.control.restart(StopReason::ModeChange);
     assert_eq!(old.push(text(1)), Pushed::Over);
     // The first reason stands; a stop takes its place, and it never takes a stop's.
-    s.control.restart(StopReason::TryAgain);
+    s.control.restart(StopReason::Update);
     s.settle();
-    assert_eq!(*lock(&modes), [Some(Mode::Publish), Some(Mode::Idle)]);
-    assert_eq!(s.seen()[1], "stop GroupOff");
+    assert_eq!(*lock(&states), [Some(true), Some(false)]);
+    assert_eq!(s.seen()[1], "stop ModeChange");
     assert_eq!(s.seen().len(), 3);
-    assert_eq!(*lock(&causes), [StopCause::Restarted(StopReason::GroupOff)]);
+    assert_eq!(
+        *lock(&causes),
+        [StopCause::Restarted(StopReason::ModeChange)]
+    );
     // What the old one answered to its `stop` was not carried out.
-    let closes = lock(&s.log).iter().filter(|l| *l == "ws_close").count();
+    let closes = lock(&s.log).iter().filter(|l| *l == "net_request").count();
     assert_eq!((closes, s.control.counts().late_actions), (2, 1));
 
-    s.control.restart(StopReason::TryAgain);
+    s.control.restart(StopReason::Update);
     s.control.stop(StopReason::SwitchedOff);
-    s.control.restart(StopReason::TryAgain);
+    s.control.restart(StopReason::Update);
     assert_eq!(
         s.settle(),
         Step::Ended(Ended::Stopped(StopReason::SwitchedOff))
@@ -1347,10 +1289,10 @@ fn a_restart_tells_the_old_instance_and_starts_a_fresh_one() {
 #[test]
 fn a_restart_without_an_instance_is_one_start() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), quiet);
+    let mut s = setup(&clock, &Totals::new(), talks(), quiet);
     s.control.restart(StopReason::ModeChange);
     s.settle();
-    assert_eq!(s.seen(), ["start shared:frame user_origin:ws"]);
+    assert_eq!(s.seen(), ["start log:events net:api.example.org"]);
     assert_eq!(*lock(&s.log), ["start"]);
 }
 
@@ -1363,10 +1305,10 @@ fn the_stop_is_looked_at_before_each_action() {
             "stops"
         }
         fn grants(&self) -> &'static [&'static str] {
-            &["user_origin"]
+            &["net"]
         }
         fn on_action(&mut self, action: &Action, _: &mut Cx<'_>) -> Outcome {
-            if !matches!(action, Action::WsClose {}) {
+            if !matches!(action, Action::NetRequest { .. }) {
                 return Outcome::NotMine;
             }
             self.1.fetch_add(1, Ordering::SeqCst);
@@ -1383,12 +1325,15 @@ fn the_stop_is_looked_at_before_each_action() {
     let (mut runner, control) = Runner::new(RunnerParts {
         rank: 0,
         totals: Totals::new(),
-        granted: granted(&["user_origin:ws"]),
+        granted: granted(&["net:api.example.org"]),
         guest: Box::new(Script {
             seen: Arc::default(),
             flag: Arc::default(),
             asks: None,
-            on: Box::new(|_| Ok(actions(r#"[{"t":"ws_close"},{"t":"ws_close"}]"#))),
+            on: Box::new(|_| {
+                let one = &REQUEST[1..REQUEST.len() - 1];
+                Ok(actions(&format!("[{one},{one}]")))
+            }),
             alive: false,
         }),
         services: vec![Box::new(Stops(slot.clone(), done.clone()))],
@@ -1409,8 +1354,8 @@ fn the_stop_is_looked_at_before_each_action() {
 #[test]
 fn an_overrun_starts_a_fresh_instance() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), |e| match e.kind {
-        EventKind::WsText { .. } => Err(Fault::Overrun),
+    let mut s = setup(&clock, &Totals::new(), talks(), |e| match e.kind {
+        EventKind::Http { .. } => Err(Fault::Overrun),
         _ => Ok(Ok(vec![])),
     });
     s.settle();
@@ -1428,7 +1373,7 @@ fn an_overrun_starts_a_fresh_instance() {
 fn a_start_that_cannot_go_through_fails() {
     let clock = TestClock::new();
     for fault in [Fault::NoRoom, Fault::BadEvent] {
-        let mut s = setup(&clock, &Totals::new(), with_socket(), move |_| Err(fault));
+        let mut s = setup(&clock, &Totals::new(), talks(), move |_| Err(fault));
         assert_eq!(s.settle(), Step::Ended(Ended::Failed(Failure::Start)));
         assert_eq!(*lock(&s.log), ["start", "Failed"]);
     }
@@ -1515,8 +1460,8 @@ fn a_service_that_wants_to_be_woken_now_is_woken() {
 #[test]
 fn the_newest_status_is_shown_four_times_a_second() {
     let clock = TestClock::new();
-    let mut s = setup(&clock, &Totals::new(), with_socket(), |e| match e.kind {
-        EventKind::WsText { .. } => Ok(actions(
+    let mut s = setup(&clock, &Totals::new(), talks(), |e| match e.kind {
+        EventKind::Http { .. } => Ok(actions(
             r#"[{"t":"status","state":"connecting"},{"t":"status","state":"waiting"},
                 {"t":"status","state":"connecting"},{"t":"status","state":"waiting"},
                 {"t":"status","state":"connecting"},{"t":"status","state":"connected"}]"#,
@@ -1543,21 +1488,13 @@ fn the_newest_status_is_shown_four_times_a_second() {
 fn two_plugins_share_nothing() {
     let clock = TestClock::new();
     let totals = Totals::new();
-    let mut a = setup(&clock, &totals, with_socket(), |_| {
+    let mut a = setup(&clock, &totals, talks(), |_| {
         Ok(actions(
             r#"[{"t":"status","state":"waiting"},{"t":"timer_set","slot":0,"after_ms":50},
-                {"t":"team","link":"off","count":0,"members":[],"fleet":[],"squads":[],"pulses":{"downs":0,"deads":0,"helps":0}}]"#,
+                {"t":"store_list","id":1}]"#,
         ))
     });
-    let mut b = setup(
-        &clock,
-        &totals,
-        Options {
-            rank: 1,
-            ..with_socket()
-        },
-        quiet,
-    );
+    let mut b = setup(&clock, &totals, Options { rank: 1, ..talks() }, quiet);
     a.settle();
     b.settle();
     let (to_a, to_b) = (a.sink(), b.sink());
@@ -1568,7 +1505,7 @@ fn two_plugins_share_nothing() {
     assert_eq!(to_b.push(text(1)), Pushed::Queued);
     clock.pass(ms(50));
     b.settle();
-    assert_eq!(b.seen()[1..], ["ws_text"]);
+    assert_eq!(b.seen()[1..], ["http"]);
     let c = b.control.counts();
     assert_eq!((c.events, c.dropped_events), (2, 0));
     assert!(c.denied.is_empty() && b.status.get().is_none());
@@ -1585,19 +1522,11 @@ fn a_trap_fails_one_plugin() {
     let clock = TestClock::new();
     let totals = Totals::new();
     let failure = Failure::Trap("panicked");
-    let mut a = setup(&clock, &totals, with_socket(), move |e| match e.kind {
-        EventKind::WsText { .. } => Err(Fault::Failed(failure)),
+    let mut a = setup(&clock, &totals, talks(), move |e| match e.kind {
+        EventKind::Http { .. } => Err(Fault::Failed(failure)),
         _ => Ok(Ok(vec![])),
     });
-    let mut b = setup(
-        &clock,
-        &totals,
-        Options {
-            rank: 1,
-            ..with_socket()
-        },
-        quiet,
-    );
+    let mut b = setup(&clock, &totals, Options { rank: 1, ..talks() }, quiet);
     a.settle();
     b.settle();
     let to_a = a.sink();
@@ -1605,11 +1534,11 @@ fn a_trap_fails_one_plugin() {
     b.sink().push(text(1));
     assert_eq!(a.settle(), Step::Ended(Ended::Failed(failure)));
     // No `stop` is sent to it, its services are closed and its queue is dead.
-    assert_eq!(a.seen()[1..], ["ws_text"]);
+    assert_eq!(a.seen()[1..], ["http"]);
     assert_eq!(*lock(&a.log), ["start", "Failed"]);
     assert_eq!(to_a.push(text(1)), Pushed::Over);
     assert_eq!(b.settle(), Step::Idle(None));
-    assert_eq!(b.seen()[1..], ["ws_text"]);
+    assert_eq!(b.seen()[1..], ["http"]);
 }
 
 /// On real threads: the panic ends its own runner, the other goes on.
@@ -1622,19 +1551,11 @@ fn a_host_panic_fails_one_plugin() {
         &totals,
         Options {
             panics: true,
-            ..with_socket()
+            ..talks()
         },
-        |_| Ok(actions(r#"[{"t":"ws_close"}]"#)),
+        |_| Ok(actions(REQUEST)),
     );
-    let b = setup(
-        &clock,
-        &totals,
-        Options {
-            rank: 1,
-            ..with_socket()
-        },
-        quiet,
-    );
+    let b = setup(&clock, &totals, Options { rank: 1, ..talks() }, quiet);
     let (runner, control) = (a.runner, a.control);
     let ended = std::thread::spawn(move || run(runner)).join().unwrap();
     assert_eq!(ended, Ended::Failed(Failure::Host));
@@ -1668,21 +1589,13 @@ fn busy(
     order: &Arc<Mutex<Vec<usize>>>,
 ) -> Setup {
     let (tick, order) = (clock.clone(), order.clone());
-    let mut s = setup(
-        clock,
-        totals,
-        Options {
-            rank,
-            ..with_socket()
-        },
-        move |e| {
-            if matches!(e.kind, EventKind::WsText { .. } | EventKind::Stop { .. }) {
-                tick.pass(each);
-                lock(&order).push(rank);
-            }
-            Ok(Ok(vec![]))
-        },
-    );
+    let mut s = setup(clock, totals, Options { rank, ..talks() }, move |e| {
+        if matches!(e.kind, EventKind::Http { .. } | EventKind::Stop { .. }) {
+            tick.pass(each);
+            lock(&order).push(rank);
+        }
+        Ok(Ok(vec![]))
+    });
     s.settle();
     s
 }
@@ -1942,17 +1855,21 @@ fn debug_prints_no_value() {
         &clock,
         &Totals::new(),
         Options {
-            grants: vec!["net:planted-value.example.org", "user_origin:ws"],
+            grants: vec!["net:planted-value.example.org"],
             ..Options::default()
         },
         |_| {
             Ok(actions(
-                r#"[{"t":"ws_send","text":"planted-value"},{"t":"help_ready","ready":true}]"#,
+                r#"[{"t":"net_request","id":1,"host":"planted-value.example.org","method":"POST",
+                     "path":"/","body":"planted-value"},
+                    {"t":"store_set","key":"a","value":"planted-value"}]"#,
             ))
         },
     );
     s.settle();
-    s.sink().push(EventKind::WsText {
+    s.sink().push(EventKind::Http {
+        id: 1,
+        status: 200,
         body: Opaque(PLANTED.into()),
     });
     let shown = format!(

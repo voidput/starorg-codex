@@ -214,7 +214,7 @@ test('the renderer only draws, and moves only with motion, on screen, in a visib
   assert.match(src, /cancelAnimationFrame/);
   assert.match(src, /aria-label=\{said\}/);
   const body = readFileSync(new URL('../src/components/designer/PanelBody.svelte', import.meta.url), 'utf8');
-  assert.match(body, /const stillParts = \$derived\(vars\['--look-motion'\] === 'none' \|\| game !== null \|\| !!team\.quiet\);/);
+  assert.match(body, /const stillParts = \$derived\(vars\['--look-motion'\] === 'none' \|\| game !== null \|\| quiet\);/);
   assert.match(body, /<JumpViewElement [^>]*still=\{stillParts\}/);
 });
 

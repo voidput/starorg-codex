@@ -91,7 +91,6 @@
   import { SURFACE_LABEL, surfaceReport } from '@/lib/designer/surfaces';
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
-  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { signals } from '@/lib/stores/signals.svelte';
   import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { withPcHidden } from '@/lib/designer/pcValues';
@@ -198,7 +197,7 @@
   const issues = $derived(editorIssues(panel, { touchTile: input === 'touch' ? tile : null }));
   const blocking = $derived(new Set(issues.filter((r) => r.blocking && r.target && r.target.arr === (automatic ? 'default' : arr) && !stack).map((r) => r.target!.index)));
   const saveOk = $derived(canSave(issues));
-  const surfaces = $derived(surfaceReport(panel, undefined, !partNeeds.met.absent?.includes('relay')));
+  const surfaces = $derived(surfaceReport(panel));
 
   // ---- History --------------------------------------------------------------------------------
   function commit(next: Panel | null, key: string | null = null, words = ''): boolean {

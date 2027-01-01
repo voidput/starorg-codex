@@ -88,11 +88,7 @@ pub enum Rule {
     Provides,
     /// `party` is neither `"first"` nor `"third"`.
     Party,
-    /// `shared` names a value outside `frame`, `signals`, `session`, `help`, twice, or none.
-    Shared,
-    /// `user_origin` names a value outside `ws`, `auth`, twice, or none.
-    UserOrigin,
-    /// `secrets` names a value outside `token`, `door`, twice, or none.
+    /// `secrets` names a value other than `token`, twice, or none.
     Secrets,
     /// `log` is none of `events`, `redacted`, `raw`.
     Log,
@@ -105,8 +101,7 @@ pub enum Rule {
     Content,
     /// `memory` is no size of at most [`MAX_PLUGIN_MEMORY`].
     Memory,
-    /// A `[sign_in]` table without the capability, beside `user_origin`, to a host or path that
-    /// `net` does not hold, or with a value outside its grammar.
+    /// A `[sign_in]` table without the capability, to a host or path that `net` does not hold, or with a value outside its grammar.
     SignIn,
     /// A `[links.<name>]` table without the capability, too many, or one that breaks a rule.
     Links,
@@ -115,7 +110,7 @@ pub enum Rule {
 }
 
 impl Rule {
-    pub const ALL: [Rule; 37] = [
+    pub const ALL: [Rule; 35] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -142,8 +137,6 @@ impl Rule {
         Rule::Settings,
         Rule::Provides,
         Rule::Party,
-        Rule::Shared,
-        Rule::UserOrigin,
         Rule::Secrets,
         Rule::Log,
         Rule::Data,
@@ -353,82 +346,19 @@ impl Trusted {
     }
 }
 
-/// What a sandboxed plugin is handed of the player's data (`shared`, plugin-sandbox spec
-/// section 5), each filtered by the user's groups. A different capability from
-/// `frames = ["raw"]` on purpose: no grant reaches the raw frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum SharedGrant {
-    Frame,
-    Signals,
-    Session,
-    Help,
-}
-
-impl SharedGrant {
-    pub const ALL: [SharedGrant; 4] = [
-        SharedGrant::Frame,
-        SharedGrant::Signals,
-        SharedGrant::Session,
-        SharedGrant::Help,
-    ];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            SharedGrant::Frame => "frame",
-            SharedGrant::Signals => "signals",
-            SharedGrant::Session => "session",
-            SharedGrant::Help => "help",
-        }
-    }
-
-    fn parse(text: &str) -> Option<SharedGrant> {
-        SharedGrant::ALL.into_iter().find(|g| g.as_str() == text)
-    }
-}
-
-/// What a sandboxed plugin may ask of the one address the user typed into the host's own field
-/// (`user_origin`, plugin-sandbox spec sections 5, 6 and 9). The plugin never names a host,
-/// a port or a path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum UserOriginGrant {
-    /// The WebSocket on `/ws`.
-    Ws,
-    /// The sign-in POSTs on the fixed `/auth/` paths.
-    Auth,
-}
-
-impl UserOriginGrant {
-    pub const ALL: [UserOriginGrant; 2] = [UserOriginGrant::Ws, UserOriginGrant::Auth];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            UserOriginGrant::Ws => "ws",
-            UserOriginGrant::Auth => "auth",
-        }
-    }
-
-    fn parse(text: &str) -> Option<UserOriginGrant> {
-        UserOriginGrant::ALL
-            .into_iter()
-            .find(|g| g.as_str() == text)
-    }
-}
-
-/// A secret the host keeps for a sandboxed plugin, per plugin and address (`secrets`,
-/// plugin-sandbox spec section 5). The plugin may write only the token; the door is the host's.
+/// A secret the host keeps for a sandboxed plugin, per plugin and host (`secrets`,
+/// plugin-sandbox spec section 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SecretGrant {
     Token,
-    Door,
 }
 
 impl SecretGrant {
-    pub const ALL: [SecretGrant; 2] = [SecretGrant::Token, SecretGrant::Door];
+    pub const ALL: [SecretGrant; 1] = [SecretGrant::Token];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             SecretGrant::Token => "token",
-            SecretGrant::Door => "door",
         }
     }
 
@@ -549,7 +479,7 @@ impl TokenBody {
     }
 }
 
-/// `[sign_in]`: where a plugin without `user_origin` signs in (plugin-sandbox spec 22.15.8).
+/// `[sign_in]`: where a plugin signs in (plugin-sandbox spec 22.15.8).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
     /// One of the hosts in `capabilities.net`.
@@ -586,18 +516,11 @@ pub struct Capabilities {
     /// screens (threat model T19). Parsed so a manifest that asks is refused by name: the host
     /// never grants it to a third-party plugin, and grants it to no plugin in this version.
     pub screen: bool,
-    /// Filtered player data handed to a sandboxed plugin. First-party only (plugin-sandbox spec
-    /// section 5, rule 1); empty: none.
-    pub shared: Vec<SharedGrant>,
-    /// Uses of the address the user typed in the host's field. First-party only; empty: none.
-    pub user_origin: Vec<UserOriginGrant>,
-    /// May open the browser sign-in with its loopback callback, on a click: at the address the
-    /// user typed, or at the named host of the manifest's `[sign_in]` table.
+    /// May open the browser sign-in with its loopback callback, on a click, at the
+    /// named host of the manifest's `[sign_in]` table.
     pub sign_in: bool,
     /// Secrets the host keeps for it. First-party only; empty: none.
     pub secrets: Vec<SecretGrant>,
-    /// May hand the host a team to draw. First-party only.
-    pub team: bool,
     /// How much of `Game.log` it gets. First-party only; `None`: nothing.
     pub log: Option<LogGrant>,
     /// The size its own database would like, in bytes; the limit in force is the user's.
@@ -631,11 +554,8 @@ impl Default for Capabilities {
             frames: Vec::new(),
             trusted: Vec::new(),
             screen: false,
-            shared: Vec::new(),
-            user_origin: Vec::new(),
             sign_in: false,
             secrets: Vec::new(),
-            team: false,
             log: None,
             data: None,
             data_schema: 1,
@@ -1133,11 +1053,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "frames",
             "trusted",
             "screen",
-            "shared",
-            "user_origin",
             "sign_in",
             "secrets",
-            "team",
             "log",
             "data",
             "data_schema",
@@ -1248,29 +1165,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
     }
 
     let screen = opt_bool(t, AT, "screen")?.unwrap_or(false);
-    let shared = closed_list(
-        t,
-        "shared",
-        Rule::Shared,
-        SharedGrant::parse,
-        "frame, signals, session or help",
-    )?;
-    let user_origin = closed_list(
-        t,
-        "user_origin",
-        Rule::UserOrigin,
-        UserOriginGrant::parse,
-        "ws or auth",
-    )?;
     let sign_in = opt_bool(t, AT, "sign_in")?.unwrap_or(false);
-    let secrets = closed_list(
-        t,
-        "secrets",
-        Rule::Secrets,
-        SecretGrant::parse,
-        "token or door",
-    )?;
-    let team = opt_bool(t, AT, "team")?.unwrap_or(false);
+    let secrets = closed_list(t, "secrets", Rule::Secrets, SecretGrant::parse, "token")?;
     let log = match t.get("log") {
         None => None,
         Some(Value::String(s)) => Some(LogGrant::parse(s).ok_or_else(|| {
@@ -1320,11 +1216,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         frames,
         trusted,
         screen,
-        shared,
-        user_origin,
         sign_in,
         secrets,
-        team,
         log,
         data,
         data_schema: data_schema.unwrap_or(1),
@@ -1499,13 +1392,6 @@ fn parse_sign_in(t: Option<&Table>, caps: &Capabilities) -> Result<Option<SignIn
     let bad = |key: &str, why: &str| Err(err(path(AT, key), Rule::SignIn, why));
     if !caps.sign_in {
         return Err(err(AT, Rule::SignIn, "needs capabilities.sign_in = true"));
-    }
-    if !caps.user_origin.is_empty() {
-        return Err(err(
-            AT,
-            Rule::SignIn,
-            "a plugin with user_origin signs in at the address the user enters",
-        ));
     }
     let host = required_str(t, AT, "host")?;
     if !caps.net.iter().any(|entry| split_net(entry).0 == host) {

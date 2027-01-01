@@ -88,8 +88,8 @@ export function timersMissingText(r: MissingReading): string {
 }
 
 /**
- * Over the live game (and wherever a part is quiet, as a team part on a stream) it draws nothing
- * while it has nothing to show (team.ts `teamHidden`, nav.ts `navGone`): no timer started in a part
+ * Over the live game (and wherever a part is quiet, as on a stream) it draws nothing
+ * while it has nothing to show (as nav.ts `navGone`): no timer started in a part
  * that leaves out the hangars, or no timers read at all.
  */
 export function timersGone(values: TelemetrySignals | null, now: number, started: boolean, quiet: boolean): boolean {

@@ -260,7 +260,7 @@ impl SignInService {
                     // There is no page to come back from.
                     Err(SignInError::Listen("no browser".into()))
                 } else {
-                    listener.wait_for(&start, CALLBACK_TIMEOUT, &over)
+                    listener.wait(&start, CALLBACK_TIMEOUT, &over)
                 };
                 let result = match code {
                     Ok(code) => {

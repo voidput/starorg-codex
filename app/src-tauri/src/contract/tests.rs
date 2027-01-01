@@ -374,7 +374,6 @@ fn samples() -> Value {
         .chain(super::tests_loot::loot_samples())
         .chain(super::tests_loot::wikelo_samples())
         .chain(super::tests_loot::plan_materials_samples())
-        .chain(super::tests_relay::relay_samples())
         .chain(super::tests_lan::lan_samples())
         .chain(super::tests_overlay::overlay_samples())
         .chain(super::tests_game_overlay::game_overlay_samples())
@@ -2018,7 +2017,6 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::dev::{name},"))
                 || src.contains(&format!("$crate::contract::assets::{name},"))
                 || src.contains(&format!("$crate::contract::telemetry::{name},"))
-                || src.contains(&format!("$crate::contract::relay::{name},"))
                 || src.contains(&format!("$crate::contract::open::{name},"))
                 || src.contains(&format!("$crate::contract::lan::{name},"))
                 || src.contains(&format!("$crate::contract::overlay::{name},"))
@@ -4054,7 +4052,6 @@ fn open_link_takes_only_allowlisted_links() {
         ExternalLink::Uex,
         ExternalLink::StoreUpdates,
         ExternalLink::PluginBlocks,
-        ExternalLink::RelayReleases,
     ] {
         assert!(
             l.url().starts_with("https://") || l == ExternalLink::StoreUpdates,

@@ -10,7 +10,6 @@ import type * as T from './types';
 import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
 import type { DisplayStatus, TelemetryAlert, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
-import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
@@ -39,13 +38,6 @@ const TELEMETRY_STATUS_EVENT = 'telemetry-status';
 const TELEMETRY_ALERTS_EVENT = 'telemetry-alerts';
 /** Event name of the telemetry display window opening or closing (display.ts has it too). */
 const DISPLAY_EVENT = 'telemetry-display';
-/** Event name of the telemetry relay's connection (relay.ts has it too). */
-const RELAY_EVENT = 'relay';
-/** Event name of "a join link is waiting" (relay.ts has it too). */
-const RELAY_LINK_EVENT = 'relay-link';
-const RELAY_TEAM_EVENT = 'relay-team';
-/** Event name of "the reconnect question or the leave clock changed" (relay.ts has it too). */
-const RELAY_ASK_EVENT = 'relay-ask';
 /** Event name of "an open link arrived" (open.ts has it too). */
 const OPEN_LINK_EVENT = 'open-link';
 /** Event name of "a ship list arrived by link" (open.ts has it too). */
@@ -58,7 +50,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PluginLinkCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, AppSwitchCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, HotkeyCommandMap, PluginCommandMap, PluginLinkCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, AppSwitchCommandMap, OpenCommandMap, SettingsBackupCommandMap, TradeLogCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -420,25 +412,6 @@ export const COMMANDS = [
   'telemetry_display_windows',
   'telemetry_display_mode',
   'telemetry_display_monitors',
-  'relay_status',
-  'set_relay_settings',
-  'relay_sign_in',
-  'relay_cancel_sign_in',
-  'relay_paste_token',
-  'relay_sign_out',
-  'relay_retry',
-  'relay_parse_link',
-  'relay_accept_join',
-  'relay_pending_link',
-  'relay_dismiss_link',
-  'relay_team',
-  'relay_need_help',
-  'relay_answer',
-  'relay_slot',
-  'relay_slot_answer',
-  'relay_forget_saved',
-  'relay_check_address',
-  'relay_confirm_address',
   'open_pending_link',
   'open_pending_fleet_link',
   'lan_status',
@@ -604,14 +577,6 @@ export interface Transport {
   onTelemetryAlerts(cb: (e: TelemetryStatusEvent) => void): Promise<() => void>;
   /** Subscribe to the telemetry display window opening and closing. */
   onTelemetryDisplay(cb: (e: DisplayStatus) => void): Promise<() => void>;
-  /** Subscribe to the telemetry relay's connection events; returns the unsubscribe function. */
-  onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
-  /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
-  onRelayLink(cb: () => void): Promise<() => void>;
-  /** The team changed: ask with `relayApi.team()`. */
-  onRelayTeam(cb: () => void): Promise<() => void>;
-  /** The reconnect question or the leave clock changed: read `relayApi.status()` again. */
-  onRelayAsk(cb: () => void): Promise<() => void>;
   /** Subscribe to "an open link arrived" (`starorg-codex://open/...`; also fetch `open_pending_link` on mount). */
   onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
   /** Subscribe to "a ship list arrived by link" (no payload; fetch it with `open_pending_fleet_link`). */
@@ -697,18 +662,6 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onTelemetryDisplay(cb) {
       return listen<DisplayStatus>(DISPLAY_EVENT, (ev) => cb(ev.payload));
-    },
-    async onRelay(cb) {
-      return listen<RelayEvent>(RELAY_EVENT, (ev) => cb(ev.payload));
-    },
-    async onRelayLink(cb) {
-      return listen<null>(RELAY_LINK_EVENT, () => cb());
-    },
-    async onRelayTeam(cb) {
-      return listen<null>(RELAY_TEAM_EVENT, () => cb());
-    },
-    async onRelayAsk(cb) {
-      return listen<null>(RELAY_ASK_EVENT, () => cb());
     },
     async onOpenLink(cb) {
       return listen<OpenLink>(OPEN_LINK_EVENT, (ev) => cb(ev.payload));
@@ -993,13 +946,6 @@ export const api = {
   onTelemetryAlerts: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryAlerts(cb),
   /** The telemetry display window opened or closed (the Live page's button). */
   onTelemetryDisplay: async (cb: (e: DisplayStatus) => void) => (await getTransport()).onTelemetryDisplay(cb),
-  /** The telemetry relay's connection (Settings > Add-ons > Live telemetry > Share with a relay). */
-  onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
-  /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
-  onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
-  onRelayTeam: async (cb: () => void) => (await getTransport()).onRelayTeam(cb),
-  /** The reconnect question or the leave clock changed (relay-ask): read the status again. */
-  onRelayAsk: async (cb: () => void) => (await getTransport()).onRelayAsk(cb),
   /** A `starorg-codex://open/<screen>?q=` link reached the app (also fetch `openApi.pendingLink()` on mount). */
   onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
   /** A `starorg-codex://fleet/import` link reached the app: fetch it with `openApi.pendingFleetLink()`. */

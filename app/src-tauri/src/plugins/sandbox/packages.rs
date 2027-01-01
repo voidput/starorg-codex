@@ -177,7 +177,7 @@ impl Packages {
             return PackageState::InstalledListUnreadable;
         };
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        let state = package_state(
+        package_state(
             id,
             &PackageFacts {
                 installed: s.installed.as_ref(),
@@ -189,14 +189,7 @@ impl Packages {
                 developer,
                 private: private.as_ref().map(|p| p.as_ref().map_err(|e| *e)),
             },
-        );
-        // There is no official list yet for a package made on this PC. Every other rule, a block
-        // among them, was asked before the age of the list.
-        #[cfg(feature = "local-package")]
-        if developer && state == PackageState::ListTooOld {
-            return PackageState::Ready;
-        }
-        state
+        )
     }
 
     /// The stop list is damaged, so that a repair would take it. Not one that a newer app wrote,

@@ -40,9 +40,6 @@ fn written(d: &Design) -> Json {
                     if x.bare {
                         j["bare"] = json!(true);
                     }
-                    if let Some(o) = x.party {
-                        j["party"] = o.to_json();
-                    }
                     j
                 })
                 .collect();
@@ -247,59 +244,52 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
     assert_eq!(s.config["panels"][1]["name"], "Speed");
 }
 
-/// A part's own party options reach the page as written (Build on screen); without them, none.
+/// A built-in panel that left the app takes its part with it, and a page of nothing else is an empty
+/// page; an element that left goes from the player's own panel. The rest stays.
 #[test]
-fn a_parts_own_party_options_reach_the_page() {
-    let at = |id: &str, more: Json| {
-        let mut v =
-            json!({"id": id, "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2});
-        for (k, x) in more.as_object().unwrap() {
-            v[k] = x.clone();
-        }
-        v
-    };
-    let d = design(
-        json!([
-            at(
-                "own",
-                json!({"party": {"hide_me": true, "my_squad_only": true}})
-            ),
-            at("plain", json!({}))
-        ]),
-        json!({}),
-    );
-    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
-    let parts = &s.config["pages"][0]["parts"];
-    assert_eq!(
-        parts[0]["party"],
-        json!({"hide_me": true, "squads": true, "my_squad_first": true, "my_squad_only": true})
-    );
-    assert!(parts[1].get("party").is_none());
-}
-
-/// A design serves no part about a relay's teammates, whatever its document asks for.
-#[test]
-fn teammates_are_in_no_design() {
-    let d = design(
-        json!([{"id": "a", "panel": "p-1", "x": 0, "y": 0, "w": 0.5, "h": 0.5}]),
-        json!({"teammates": true}),
-    );
-    assert!(!d.privacy.teammates);
-    let team = crate::designer::panel_overlay::TEAM_KINDS;
-    let mut els: Vec<Json> = team
+fn parts_that_left_the_app_are_in_no_design() {
+    use starorg_mcp::designs::retired::{RETIRED_KINDS, RETIRED_PANELS};
+    let at = |id: &str, panel: &str| json!({"id": id, "panel": panel, "x": 0, "y": 0, "w": 0.5, "h": 0.5});
+    let gone: Vec<Json> = RETIRED_PANELS.iter().map(|p| at(p, p)).collect();
+    let empty = design(json!(gone), json!({}));
+    assert!(empty.pages.len() == 1 && empty.pages[0].parts.is_empty());
+    let mut parts = gone;
+    parts.push(at("a", "p-1"));
+    parts.push(at("b", "p-2"));
+    let d = design(json!(parts), json!({}));
+    let ids: Vec<&str> = d.pages[0].parts.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["a", "b"]);
+    let els: Vec<Json> = RETIRED_KINDS
         .iter()
         .enumerate()
         .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "CANARY"}))
         .collect();
-    els.push(json!({"kind": "text", "at": [0, 6, 6, 6], "text": "Kept"}));
-    let s = serve(
-        d,
-        &values(json!({"p-1": panel(Json::Array(els))})),
-        &BTreeMap::new(),
-    );
+    let mut mixed = els.clone();
+    mixed.push(json!({"kind": "text", "at": [0, 6, 6, 6], "text": "Kept"}));
+    let panels = values(json!({"p-1": panel(json!(mixed)), "p-2": panel(json!(els))}));
+    let s = serve(d, &panels, &BTreeMap::new());
     let text = s.config.to_string();
-    assert!(text.contains("Kept"), "{text}");
-    assert!(!text.contains("CANARY"), "{text}");
+    assert!(text.contains("Kept") && !text.contains("CANARY"), "{text}");
+    // Over the game the emptied panel draws nothing.
+    let none = BTreeMap::new();
+    assert!(s.draws("a", "a", &none) && !s.draws("a", "b", &none));
+}
+
+/// A rule on a signal that left the catalogue reads as one on any unknown signal: the part and the
+/// page logic stay, and it never holds.
+#[test]
+fn a_rule_on_a_signal_that_is_gone_fails_no_design() {
+    let d = design(
+        json!([
+            {"id": "a", "panel": "builtin-speed", "x": 0, "y": 0, "w": 0.5, "h": 0.5},
+            {"id": "b", "panel": "builtin-speed", "x": 0, "y": 0, "w": 0.5, "h": 0.5,
+             "show": {"signal": "gone.signal", "above": 1}}
+        ]),
+        json!({"logic": {"rules": [{"page": "a", "when": {"signal": "gone.signal", "is": true}}]}}),
+    );
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    let (_, now) = view(&s, Follow::default(), &BTreeMap::new(), true, 0);
+    assert_eq!((now.page.as_str(), now.parts), ("a", vec!["a".to_owned()]));
 }
 
 #[test]
@@ -402,67 +392,21 @@ fn a_design_that_says_position_still_streams_no_position() {
     assert!(got.contains_key("ship.speed"), "{got:?}");
 }
 
-/// Over the live game a part draws as its page draws it (team.ts `teamHidden`, nav.ts `navGone`):
-/// an untitled team part with nothing of its own kind goes, one with something of it stays, and a
-/// title of the player's own or another element keeps the panel.
+/// Over the live game a part draws as its page draws it (nav.ts `navGone`): an untitled Navigation
+/// part goes with nothing to guide by, and every other part stays.
 #[test]
 fn a_part_draws_over_the_game_as_its_page_draws_it() {
-    let kinds = ["party", "fleet", "target", "help", "squad"];
     let at = |id: &str, p: &str| json!({"id": id, "panel": p, "x": 0, "y": 0, "w": 0.2, "h": 0.2});
-    let mut parts: Vec<Json> = kinds.iter().map(|k| at(k, &format!("p-{k}"))).collect();
-    parts.extend([
-        at("titled", "p-titled"),
-        at("mixed", "p-mixed"),
-        at("way", "builtin-nav-strip"),
-    ]);
-    let mut panels: BTreeMap<String, Json> = kinds
-        .iter()
-        .map(|k| {
-            let p = panel(json!([{"kind": k, "at": [0, 0, 12, 12]}]));
-            (format!("p-{k}"), p)
-        })
-        .collect();
-    let mut titled = panel(json!([{"kind": "party", "at": [0, 0, 12, 12]}]));
-    titled["title"] = json!("Wing");
-    panels.insert("p-titled".into(), titled);
-    panels.insert(
-        "p-mixed".into(),
-        panel(json!([{"kind": "party", "at": [0, 0, 12, 12]}, {"kind": "text", "at": [12, 0, 12, 12], "text": "Hi"}])),
+    let mut d = design(
+        json!([at("way", "builtin-nav-strip"), at("speed", "builtin-speed")]),
+        json!({}),
     );
-    let mut d = design(Json::Array(parts), json!({}));
-    (d.privacy.teammates, d.privacy.position) = (true, true);
-    let s = serve(d, &panels, &BTreeMap::new());
+    d.privacy.position = true;
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
     let none = BTreeMap::new();
-    let draws = |part: &str, t: &Team| s.draws("a", part, &none, &|| Some(t.clone()));
-
-    let full = crate::contract::mock_relay::sample_team().team;
-    assert_eq!(full.link, TeamLink::Live);
-    let mut alone = full.clone();
-    alone.members.retain(|m| m.me);
-    (alone.fleet, alone.target, alone.my_squad) = (Vec::new(), None, None);
-    for k in kinds {
-        assert!(draws(k, &full), "{k} with others");
-        assert!(!draws(k, &alone), "{k} alone");
-    }
-    // Alone, but with something of its own kind: drawn.
-    let mut a = alone.clone();
-    a.my_squad = full.my_squad.clone();
-    assert!(draws("squad", &a) && !draws("party", &a));
-    let mut a = alone.clone();
-    a.members[0].help = full.members.iter().find_map(|m| m.help.clone());
-    assert!(draws("help", &a), "the player's own call");
-    let mut a = alone.clone();
-    a.target = full.target.clone();
-    assert!(draws("target", &a));
-    // Not live, or no relay: nothing.
-    let mut lost = full.clone();
-    lost.link = TeamLink::Lost;
-    assert!(!draws("party", &lost));
-    assert!(!s.draws("a", "party", &none, &|| None));
-    // A title of the player's own, or another element: the panel stays.
-    assert!(draws("titled", &alone) && draws("mixed", &alone));
+    assert!(s.draws("a", "speed", &none));
     // Navigation: only with a destination.
-    assert!(!draws("way", &alone));
+    assert!(!s.draws("a", "way", &none));
     let to = values(json!({"nav.dest": "Synthetic Outpost"}));
-    assert!(s.draws("a", "way", &to, &|| None));
+    assert!(s.draws("a", "way", &to));
 }

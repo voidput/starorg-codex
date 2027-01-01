@@ -1,5 +1,5 @@
 //! Events, host to plugin: `{"v":1,"t":"<type>","now_ms":..,"mono_ms":.., ...}` and, for
-//! `ws_text`, `http`, `frame`, `log_lines` and `sql_rows`, a raw UTF-8 body beside the head.
+//! `http`, `log_lines` and `sql_rows`, a raw UTF-8 body beside the head.
 
 use std::collections::BTreeMap;
 
@@ -7,15 +7,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::lists::{
-    DatabaseState, HttpFailClass, LogLevel, Mode, SignInError, SignInOutcome, SqlFailClass,
-    StopReason, StoreFailClass,
+    DatabaseState, HttpFailClass, LogLevel, SignInError, SignInOutcome, SqlFailClass, StopReason,
+    StoreFailClass,
 };
 use super::{
-    HELP_LEFT_MAX_S, MAX_CLOSE_REASON, MAX_INBOUND_ROOM, MAX_LOG_BODY, MAX_LOG_ITEMS,
-    MAX_LOG_LINES, MAX_NET_ANSWER, MAX_OPTIONS, MAX_PASSWORD, MAX_PLACE, MAX_SQL_BODY,
+    MAX_LOG_BODY, MAX_LOG_ITEMS, MAX_LOG_LINES, MAX_NET_ANSWER, MAX_OPTIONS, MAX_SQL_BODY,
     MAX_SQL_COLUMNS, MAX_SQL_INTEGER, MAX_SQL_ROWS, Opaque, WIRE_VERSION, WasmError, check,
-    check_shape, is_hidden_format, plain_text, strict_json, valid_grant_list, valid_invite,
-    valid_label, valid_random, valid_room_id, valid_token_shape,
+    check_shape, is_hidden_format, plain_text, strict_json, valid_grant_list, valid_random,
+    valid_token_shape,
 };
 use crate::API_MAJOR;
 use crate::manifest::{MAX_LINK_NUMBER, MAX_LINK_PARAMS, MAX_LINK_TEXT, valid_link_name};
@@ -30,32 +29,12 @@ pub struct Event {
     pub kind: EventKind,
 }
 
-/// The settings a plugin gets in `start`, all host-owned. `Debug` prints none of the values.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StartSettings {
-    /// The room name (the relay's label rule).
-    pub room: Opaque<String>,
-    /// The name in the room; absent: the name in the token.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<Opaque<String>>,
-    /// The id the host last read off a `welcome` for this address and room: exactly 32
-    /// lowercase hex characters, or absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub room_id: Option<Opaque<String>>,
-}
-
-/// The plugin's secrets for the current address (and, for the door, the room). The plugin may
-/// write only the token; the door (a password or an invite, never both) is the host's.
+/// What the host keeps for the plugin: the token of its sign-in, if there is one.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Secrets {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<Opaque<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pass: Option<Opaque<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub invite: Option<Opaque<String>>,
 }
 
 /// A plugin's database as it is at the start (spec 22.9).
@@ -109,17 +88,13 @@ impl LinkValue {
 }
 
 /// What an event carries. A plugin receives only the events of the capabilities it holds.
-/// `Debug` prints no player data, secret or relay text: those fields are [`Opaque`].
+/// `Debug` prints no player data, secret or server text: those fields are [`Opaque`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EventKind {
-    /// Always first. A fresh instance for every start. `mode`, `settings` and `secrets` are the
-    /// relay profile: absent for a plugin without those capabilities.
+    /// Always first. A fresh instance for every start. `secrets` is absent without a kept
+    /// sign-in.
     Start {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mode: Option<Mode>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        settings: Option<Box<StartSettings>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secrets: Option<Secrets>,
         /// The grants that are given and on, as `installed.toml` writes them (`log:events`).
@@ -149,47 +124,8 @@ pub enum EventKind {
     Stop { reason: StopReason },
     /// A timer of this slot ran out.
     Timer { slot: u8 },
-    /// The filtered frame in the body; an empty body: the group is off. Capability `shared`.
-    Frame {
-        #[serde(skip)]
-        body: Opaque<String>,
-    },
-    /// The filtered signals; absent: the group is off. Capability `shared`.
-    Signals {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        data: Option<Opaque<Value>>,
-    },
-    /// The filtered session; absent: the group is off. Capability `shared`.
-    Session {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        data: Option<Opaque<Value>>,
-    },
-    /// Need help, on or off. Capability `shared` with `help`.
-    Help {
-        on: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        place: Option<Opaque<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        system: Option<Opaque<String>>,
-        left_s: u32,
-    },
-    /// The socket asked for is open. Capability `user_origin` with `ws`.
-    WsOpen {},
-    /// One text message from the relay, in the body.
-    WsText {
-        #[serde(skip)]
-        body: Opaque<String>,
-    },
-    /// The socket is gone. `code` absent: no close frame (or it was never open); `reason` is the
-    /// host's cleaned close reason.
-    WsClosed {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        code: Option<u16>,
-        /// Shown on the plugin's page only, never in Activity or diagnostics.
-        reason: Opaque<String>,
-    },
     /// The answer to the plugin's `http_post` or `net_request` with this `id`; the body beside
-    /// the head. Capability `user_origin` with `auth`, or `net`.
+    /// the head. Capability `net`.
     Http {
         id: u32,
         status: u16,
@@ -327,11 +263,10 @@ impl Event {
         else {
             return Err(WasmError::Malformed);
         };
-        // `data` of `signals` and `session` is the filtered JSON, arrays and all.
         let (lists, opaque): (&[&str], &[&str]) = match map.get("t").and_then(Value::as_str) {
             Some("start") => (&["grants"], &[]),
             Some("sql_rows") => (&["columns"], &[]),
-            Some("store_keys") => (&["keys"], &["data"]),
+            Some("store_keys") => (&["keys"], &[]),
             Some("log_events") => {
                 // `data` of an item is the typed fields, a list among them.
                 for item in map
@@ -347,7 +282,7 @@ impl Event {
                 }
                 (&[], &["items"])
             }
-            _ => (&[], &["data"]),
+            _ => (&[], &[]),
         };
         check_shape(&map, lists, opaque)?;
         match map.remove("v") {
@@ -394,13 +329,10 @@ impl Event {
         .map_err(|_| WasmError::Malformed)
     }
 
-    /// The body: the text of `ws_text`, `http`, `frame`, `log_lines` and `sql_rows`, empty for
-    /// every other event.
+    /// The body: the text of `http`, `log_lines` and `sql_rows`, empty for every other event.
     pub fn body(&self) -> &[u8] {
         match &self.kind {
-            EventKind::Frame { body }
-            | EventKind::WsText { body }
-            | EventKind::LogLines { body, .. }
+            EventKind::LogLines { body, .. }
             | EventKind::SqlRows { body, .. }
             | EventKind::Http { body, .. } => body.0.as_bytes(),
             _ => &[],
@@ -419,13 +351,6 @@ impl EventKind {
             EventKind::Start { .. } => "start",
             EventKind::Stop { .. } => "stop",
             EventKind::Timer { .. } => "timer",
-            EventKind::Frame { .. } => "frame",
-            EventKind::Signals { .. } => "signals",
-            EventKind::Session { .. } => "session",
-            EventKind::Help { .. } => "help",
-            EventKind::WsOpen {} => "ws_open",
-            EventKind::WsText { .. } => "ws_text",
-            EventKind::WsClosed { .. } => "ws_closed",
             EventKind::Http { .. } => "http",
             EventKind::HttpFailed { .. } => "http_failed",
             EventKind::SignIn { .. } => "sign_in",
@@ -443,11 +368,9 @@ impl EventKind {
         }
     }
 
-    /// The largest body of this event; `None` for `frame` (the host's filter makes it) and for
-    /// the events that carry none.
+    /// The largest body of this event; `None` for the events that carry none.
     fn body_cap(&self) -> Option<usize> {
         match self {
-            EventKind::WsText { .. } => Some(MAX_INBOUND_ROOM),
             EventKind::Http { .. } => Some(MAX_NET_ANSWER),
             EventKind::LogLines { .. } => Some(MAX_LOG_BODY),
             EventKind::SqlRows { .. } => Some(MAX_SQL_BODY),
@@ -458,9 +381,7 @@ impl EventKind {
     fn take_body(&mut self, body: &[u8]) -> Result<(), WasmError> {
         let cap = self.body_cap();
         let slot = match self {
-            EventKind::Frame { body }
-            | EventKind::WsText { body }
-            | EventKind::LogLines { body, .. }
+            EventKind::LogLines { body, .. }
             | EventKind::SqlRows { body, .. }
             | EventKind::Http { body, .. } => body,
             _ if body.is_empty() => return Ok(()),
@@ -478,7 +399,6 @@ impl EventKind {
     fn validate(&self) -> Result<(), WasmError> {
         match self {
             EventKind::Start {
-                settings,
                 secrets,
                 grants,
                 options,
@@ -487,29 +407,8 @@ impl EventKind {
                 api,
                 ..
             } => {
-                if let Some(settings) = settings {
-                    check(valid_label(&settings.room.0), "settings.room")?;
-                    if let Some(n) = &settings.name {
-                        check(valid_label(&n.0), "settings.name")?;
-                    }
-                    if let Some(id) = &settings.room_id {
-                        check(valid_room_id(&id.0), "settings.room_id")?;
-                    }
-                }
-                if let Some(secrets) = secrets {
-                    if let Some(t) = &secrets.token {
-                        check(valid_token_shape(&t.0), "secrets.token")?;
-                    }
-                    if let Some(p) = &secrets.pass {
-                        check(!p.0.is_empty() && p.0.len() <= MAX_PASSWORD, "secrets.pass")?;
-                    }
-                    if let Some(i) = &secrets.invite {
-                        check(valid_invite(&i.0), "secrets.invite")?;
-                    }
-                    check(
-                        secrets.pass.is_none() || secrets.invite.is_none(),
-                        "secrets.door",
-                    )?;
+                if let Some(t) = secrets.as_ref().and_then(|s| s.token.as_ref()) {
+                    check(valid_token_shape(&t.0), "secrets.token")?;
                 }
                 check(valid_grant_list(grants), "grants")?;
                 check(
@@ -528,25 +427,6 @@ impl EventKind {
                 check(api == API_MAJOR, "api")
             }
             EventKind::Timer { slot } => check(*slot < super::TIMER_SLOTS, "slot"),
-            EventKind::Help {
-                place,
-                system,
-                left_s,
-                ..
-            } => {
-                for (v, f) in [(place, "place"), (system, "system")] {
-                    if let Some(v) = v {
-                        check(plain_text(&v.0, MAX_PLACE), f)?;
-                    }
-                }
-                check(*left_s <= HELP_LEFT_MAX_S, "left_s")
-            }
-            EventKind::WsClosed { code, reason } => {
-                if let Some(c) = code {
-                    check((1000..=4999).contains(c), "code")?;
-                }
-                check(plain_text(&reason.0, MAX_CLOSE_REASON), "reason")
-            }
             EventKind::Http { status, .. } => check((100..=599).contains(status), "status"),
             EventKind::SignIn { random } => check(valid_random(&random.0), "random"),
             EventKind::SignInResult { result, error } => match (result, error) {
@@ -588,11 +468,6 @@ impl EventKind {
             | EventKind::StoreKeys { .. }
             | EventKind::StoreFailed { .. }
             | EventKind::Stop { .. }
-            | EventKind::Frame { .. }
-            | EventKind::Signals { .. }
-            | EventKind::Session { .. }
-            | EventKind::WsOpen {}
-            | EventKind::WsText { .. }
             | EventKind::HttpFailed { .. } => Ok(()),
         }
     }

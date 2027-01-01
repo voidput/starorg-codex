@@ -47,8 +47,6 @@
   import { followSetting } from '@/lib/stores/follow.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
   import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, autoWhat, backgroundNote, type AutoWhatSaved } from '@/lib/displayAutoOpen';
-  import { relaySendsTo } from '@/lib/relay';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
 
   const uid = $props.id();
@@ -181,11 +179,8 @@
     ...(which.kind === 'gone' ? [{ id: autoOpenSetting.what, label: 'A set that is gone' }] : []),
   ]);
   const notSaved = (ok: boolean) => (autoError = ok ? null : 'Not saved: this window cannot store settings.');
-  // What the background read shares (relay, LAN view), as the Live telemetry settings say it.
-  onMount(() => {
-    if (!relay.status) void relay.load(true);
-    lan.ensure();
-  });
+  // What the background read shares (LAN view), as the Live telemetry settings say it.
+  onMount(() => lan.ensure());
 
   const openSounds = () => ((app.settingsSection = 'telemetry-alerts'), app.go('settings'));
 </script>
@@ -276,7 +271,7 @@
         <Segmented ariaLabel="Input of display {slot}" size="sm" value={input} onchange={pickInput} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-places" data-setting-row>
-        <SwitchRow id="{uid}-places" size="sm" label="Place and destination" hint="Only on this PC's own windows. Never on a stream, a phone or the relay." checked={places.on} onchange={pickPlaces} />
+        <SwitchRow id="{uid}-places" size="sm" label="Place and destination" hint="Only on this PC's own windows. Never on a stream or a phone." checked={places.on} onchange={pickPlaces} />
         {#if placesError}<span class="text-destructive text-[12px]" role="alert">{placesError}</span>{/if}
       </div>
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-cockpit-buttons" data-setting-row>
@@ -331,7 +326,7 @@
               <span class="text-[12.5px] font-medium">Open it</span>
               <span class="text-muted-foreground text-[12px]">
                 {autoOpenSetting.trigger === 'server'
-                  ? `Once you are in the world on a server, not at the menu. ${backgroundNote(relaySendsTo(relay.status), lan.sharing)}`
+                  ? `Once you are in the world on a server, not at the menu. ${backgroundNote(lan.sharing)}`
                   : 'When the game program starts, before the menu.'}
               </span>
             </div>

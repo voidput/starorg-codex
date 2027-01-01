@@ -21,6 +21,7 @@ pub mod drafts;
 pub mod guide;
 pub mod layouts;
 pub mod pictures;
+pub mod retired;
 pub mod rounds;
 pub mod wait;
 
@@ -696,7 +697,7 @@ fn picture(dirs: &AppDirs, a: &Args<'_>, wait: std::time::Duration) -> ToolResul
     let id = store.ask_picture(document, shape, page, tab, width)?;
     match store.await_picture(&id, wait)? {
         Some(pictures::PictureAnswer { png: Some(png), .. }) => {
-            let mut out = json!({"png": png, "page": page, "note": "Sample values and made-up teammates, not the player's. A part the app left out is not drawn: design_draft_status names it."});
+            let mut out = json!({"png": png, "page": page, "note": "Sample values, not the player's. A part the app left out is not drawn: design_draft_status names it."});
             if let Some(t) = tab {
                 out["tab"] = t.into();
             }

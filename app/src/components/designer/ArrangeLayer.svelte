@@ -3,7 +3,7 @@
    * Build on screen (docs/plans/specs/game-overlay.md; it was Arrange on screen): the overlay built
    * in place, over the game, in the game overlay's own window. Its parts are moved and sized on the
    * overlay editor's canvas, added from a drawer of the editor's parts list, and set in a small
-   * inspector; one history undoes all of it. Made-up values and teammates only. It saves nothing:
+   * inspector; one history undoes all of it. Made-up values only. It saves nothing:
    * the design goes to the app, which saves it and then ends this. Pages, looks and rules beyond the
    * page logic's contexts stay in the editor: Open in editor gets there.
    *
@@ -12,8 +12,7 @@
    * (the search's words, the inspector, the drawer), then ends it.
    *
    * The drawer offers only the parts that can work now (lib/designer/partConditions.ts): the kit says
-   * what was met at the start, and two of the app's events keep it up to date here: the Plugins list,
-   * and whether the player is in a room (that event's connection, nothing of the teammates).
+   * what was met at the start, and the app's event of the Plugins list keeps it up to date here.
    */
   import { onMount, tick, untrack } from 'svelte';
   import ArrangeBar from './ArrangeBar.svelte';
@@ -27,11 +26,11 @@
   import { inspectorStart } from '@/lib/designer/arrangeFloat';
   import type { ArrangeRefused } from '@/lib/designer/gameOverlayPage';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
-  import { ARRANGE_TEAM, readStart } from '@/lib/designer/overlayArrange';
-  import { partName, patchPart, type Effect, type OverlayDesign, type OverlayPart, type PartRect, type PartyOpts } from '@/lib/designer/overlayDesigns';
+  import { readStart } from '@/lib/designer/overlayArrange';
+  import { partName, patchPart, type Effect, type OverlayDesign, type OverlayPart, type PartRect } from '@/lib/designer/overlayDesigns';
   import { addOffer, copyPart, placePart, sizePart, stepPart, takeOffPart, type PartEdit, type PartOffer } from '@/lib/designer/overlayEdit';
   import { overlaySample } from '@/lib/designer/overlayUse';
-  import { ALL_MET, factsFromPlugins, factsFromRelay, gate, metFrom, type NeedFacts } from '@/lib/designer/partConditions';
+  import { ALL_MET, factsFromPlugins, gate, metFrom, type NeedFacts } from '@/lib/designer/partConditions';
   import type { Rule } from '@/lib/designer/rules';
   import { PREVIEW_T, THEME_MAKER, panelFor } from '@/lib/designer/viewer';
   import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS } from '@/lib/designer/look';
@@ -279,18 +278,18 @@
     back(k === 'y' || e.shiftKey ? redo : undo);
   }
 
-  // Joining or leaving a room, a plugin's switch: the drawer follows at once.
+  // A plugin's switch: the drawer follows at once.
   onMount(() => {
     if (!facts) return;
     let ended = false;
-    const offs: (() => void)[] = [];
+    let off: (() => void) | undefined;
     void getTransport()
-      .then((t) => Promise.all([t.onPlugins((l) => facts && (facts = factsFromPlugins(facts, l))), t.onRelay((e) => facts && (facts = factsFromRelay(facts, e)))]))
-      .then((fs) => (ended ? fs.forEach((f) => f()) : offs.push(...fs)))
+      .then((t) => t.onPlugins((l) => facts && (facts = factsFromPlugins(facts, l))))
+      .then((f) => (ended ? f() : void (off = f)))
       .catch((e: unknown) => console.error('the parts drawer cannot follow what the parts need:', e));
     return () => {
       ended = true;
-      offs.forEach((f) => f());
+      off?.();
     };
   });
 
@@ -339,7 +338,6 @@
         maxHeight={winH}
         panels={a.panels}
         looks={a.looks}
-        team={ARRANGE_TEAM}
         bare
         onselect={(id) => (selected = id)}
         onplace={place}
@@ -391,7 +389,6 @@
             onsize={size}
             oneffect={(e: Effect) => patch({ effect: e }, `${names(part)}: ${e === 'none' ? 'no effect' : e}.`)}
             onshow={(r: Rule | undefined) => patch({ show: r }, r ? `${names(part)} shows only then now.` : `${names(part)} always shows now.`)}
-            onparty={(o: PartyOpts | undefined) => patch({ party: o }, o ? `${names(part)}: its own party list settings.` : `${names(part)}: the panel's party list settings.`)}
             onduplicate={duplicate}
             onorder={order}
             onremove={() => takeOff(part.id)}

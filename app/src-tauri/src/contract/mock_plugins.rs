@@ -3,8 +3,7 @@
 //! real state logic. Every state is shown once:
 //!
 //! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
-//!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first), Joystick slots, Navigation, Settings backup and Trade log off; Dumper's Repo, the real
+//!   channel", the bridge waiting on it, the MCP server off, Joystick slots, Navigation, Settings backup and Trade log off; Dumper's Repo, the real
 //!   plugin over the mock's `network.dumpers` once the backend is attached (off before: the samples);
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
@@ -190,13 +189,6 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         setup: Some(p::MCP_SETUP),
         ..MockPlugin::new(p::MCP_MANIFEST, false)
     };
-    // Here in every build, so the samples are one file; the app's own list has it only with the
-    // `relay` feature (`plugins::builtin_registry`).
-    let relay = MockPlugin {
-        needs_setup: Some(p::RELAY_SETUP),
-        setup: Some(p::RELAY_SETUP),
-        ..MockPlugin::new(p::RELAY_MANIFEST, false)
-    };
     let joysticks = MockPlugin::new(p::JOYSTICKS_MANIFEST, false);
     let nav = MockPlugin::new(p::NAV_MANIFEST, false);
     let settings = MockPlugin::new(p::SETTINGS_BACKUP_MANIFEST, false);
@@ -219,8 +211,8 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(PANEL, true)
     };
     [
-        telemetry, bridge, mcp, relay, joysticks, nav, settings, trades, devtools, overlay, lights,
-        clock, panel,
+        telemetry, bridge, mcp, joysticks, nav, settings, trades, devtools, overlay, lights, clock,
+        panel,
     ]
     .into_iter()
     .map(Arc::new)

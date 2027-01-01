@@ -272,7 +272,7 @@ pub fn remote_event(e: &TelemetryEvent, maker_auto: bool) -> Value {
     })
 }
 
-/// The alerts of an event, without those about a teammate (they never leave this PC).
+/// The alerts of an event, without those for this PC only (`local_only`).
 fn remote_alerts(full: &Value) -> Value {
     let mut a = full.get("alerts").cloned().unwrap_or_else(|| json!([]));
     if let Some(l) = a.as_array_mut() {

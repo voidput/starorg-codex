@@ -3,7 +3,7 @@
    * The telemetry display window's root (`?window=display`, and
    * `&slot=2` and so on for the others; docs/plans/specs/telemetry-display-window.md):
    * a second window for a touch panel such as the Corsair Xeneon Edge. No sidebar, header,
-   * palette or relay: its bar (drag handle, Start / Stop telemetry, Mute, Windowed /
+   * palette: its bar (drag handle, Start / Stop telemetry, Mute, Windowed /
    * Borderless / Fullscreen, Close) and a cockpit (a screen design, DesignViewer.svelte) under it.
    * - What it shows: the cockpit picked in the main window (`VIEW_DESIGN_KEY`, followed at once
    *   through the `storage` event); with none stored, or storage blocked, Full dashboard

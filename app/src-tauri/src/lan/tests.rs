@@ -3749,7 +3749,7 @@ fn a_device_gets_the_header_row_set_for_it_and_no_switch_state() {
             "panels": {"head": {
                 "format": "starorg-codex-panel", "version": 1, "name": "Header",
                 "size": {"default": [24, 1]}, "path": FAKE_PATH,
-                "elements": [{"kind": "app_switch", "at": [0, 0, 6, 24], "switch": "relay", "address": FAKE_PATH}]
+                "elements": [{"kind": "app_switch", "at": [0, 0, 6, 24], "switch": "telemetry", "address": FAKE_PATH}]
             }},
             "layouts": [{"kind": "design", "id": "mine", "name": "M", "pages": []}],
             "headers": headers
@@ -3759,7 +3759,7 @@ fn a_device_gets_the_header_row_set_for_it_and_no_switch_state() {
     let d = doc(json!({"default": "head"}));
     let v = screens::one(&d, "mine").unwrap();
     assert_eq!(v["header"], "head");
-    assert_eq!(v["panels"]["head"]["elements"][0]["switch"], "relay");
+    assert_eq!(v["panels"]["head"]["elements"][0]["switch"], "telemetry");
     assert!(!v.to_string().contains(FAKE_PATH), "{v}");
     assert_eq!(screens::header(&d)["panel"], v["panels"]["head"]);
     for (headers, id) in [
@@ -3872,29 +3872,23 @@ fn a_device_file_from_before_screens_reads_as_off_and_the_pairing_question_can_t
     assert!(!r.screens);
 }
 
-/// A part that shows a relay's teammates travels as its place alone.
+/// A part that left the app is sent to no device; the others keep their places.
 #[test]
-fn a_teammates_part_reaches_no_device() {
+fn a_part_that_left_the_app_reaches_no_device() {
+    let text = json!({"kind": "text", "at": [0, 0, 6, 6], "text": "Kept"});
     let v = screens::rebuild(
         &json!({"elements": [
-            {"kind": "party", "at": [0, 0, 6, 6], "label": "CANARY", "max": 12, "size": "full", "hide_me": true, "hide_empty": true},
+            {"kind": "party", "at": [0, 0, 6, 6], "label": "CANARY", "max": 12},
             {"kind": "stack", "at": [6, 0, 6, 6], "else": [
-                {"kind": "help", "at": [0, 0, 6, 6], "label": "CANARY"}]},
-            {"kind": "fleet", "at": [0, 6, 6, 6], "text": "CANARY"},
-            {"kind": "target", "at": [6, 6, 6, 6], "label": "CANARY"}]}),
+                {"kind": "help", "at": [0, 0, 6, 6], "label": "CANARY"}, text]}]}),
         0,
         &mut 1000,
         false,
     )
     .unwrap();
-    assert!(!v.to_string().contains("CANARY"), "{v}");
     assert_eq!(
-        v["elements"][0],
-        json!({"kind": "party", "at": [0, 0, 6, 6]})
-    );
-    assert_eq!(
-        v["elements"][1]["else"][0],
-        json!({"kind": "help", "at": [0, 0, 6, 6]})
+        v,
+        json!({"elements": [{"kind": "stack", "at": [6, 0, 6, 6], "else": [text]}]})
     );
 }
 

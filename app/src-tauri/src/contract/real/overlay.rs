@@ -51,6 +51,10 @@ impl OverlayBackend for RealBackend {
         self.log(level, None, None, line);
     }
 
+    fn link_activity(&self, level: LogLevel, line: &str) {
+        self.log(level, None, None, line);
+    }
+
     fn overlay_after_switch(&self) {
         // Same line as Settings' configure and the screen's stop write for a failed sync.
         if let Err(e) = self.telemetry_bridge_sync() {

@@ -19,8 +19,6 @@ export interface PanelStreamHandlers extends StreamLife {
   source(raw: unknown): void;
   state(link: string): void;
   values(raw: unknown): void;
-  /** The teammates, only for a source with its Teammates switch on. */
-  team(raw: unknown): void;
 }
 
 export function openPanelStream(url: string, h: PanelStreamHandlers, deps: StreamDeps): { stop(): void } {
@@ -29,7 +27,6 @@ export function openPanelStream(url: string, h: PanelStreamHandlers, deps: Strea
     config: (v) => h.source(v),
     state: (v) => h.state(String((v as { link?: unknown } | null)?.link ?? 'idle')),
     values: (v) => h.values(v),
-    team: (v) => h.team(v),
   });
 }
 

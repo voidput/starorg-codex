@@ -2,15 +2,13 @@
 //! port 443, `GET` or `POST`, to a granted host and under a granted path prefix.
 //!
 //! [`NamedService::begin`] decides everything before anything is connected and hands back a
-//! [`Ticket`]; [`Ticket::send`] blocks. The address check is [`crate::check_target`] with
-//! [`Policy::NAMED`]: public answers only, and nothing a user could confirm. A redirect is an
-//! error, there is no proxy and no cookie store, and the answer is capped.
-//!
-//! The relay's services ([`crate::PostService`], [`crate::WsService`]) are not these.
+//! [`Ticket`]; [`Ticket::send`] blocks. The address check is [`crate::check_target`]: public
+//! answers only, and nothing a user could confirm. A redirect is an error, there is no proxy and
+//! no cookie store, and the answer is capped.
 
 use crate::http::{HttpAnswer, MAX_HTTP_ANSWER, PostFailure, agent, exchange_json, failure};
 use crate::signin::{PendingExchange, named_origin};
-use crate::target::{Checked, Policy, Resolve, Target, check_target};
+use crate::target::{Checked, Resolve, Target, check_target};
 use crate::{Window, lock};
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -411,8 +409,8 @@ impl Ticket {
             port: 443,
             secure: true,
         };
-        let checked = check_target(&self.resolver, target, &Policy::NAMED, NAMED_TIMEOUT)
-            .map_err(PostFailure::Address)?;
+        let checked =
+            check_target(&self.resolver, target, NAMED_TIMEOUT).map_err(PostFailure::Address)?;
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(PostFailure::Timeout);

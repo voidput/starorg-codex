@@ -2,7 +2,7 @@
 title: "2.x plugin host: manifests, dependencies, lifecycle and grants (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 2.x plugin host: manifests, dependencies, lifecycle and grants (P2)
@@ -46,8 +46,7 @@ Non-goals for P2
   fields are rendered as **options** (section 9a); the other field types wait for a plugin that
   needs them.
 - Moving any `config.toml` key, or writing any new file. The host keeps no state on disk in P2.
-- Re-homing the LAN view, alert sounds or the OBS overlay. (The relay was here too; it became a
-  built-in on 2026-12-23, owner decision.)
+- Re-homing the LAN view, alert sounds or the OBS overlay.
 
 ## Design
 
@@ -150,7 +149,7 @@ screen = false                                 # pictures of the game window; ne
 | `game-data` | asks the app's game data queries |
 | `listen-loopback` | opens a server on `127.0.0.1` |
 | `press` | calls the host `ActionService` (v2-telemetry-plugin.md) |
-| `net-user-address` | connects to the one address the user entered (the relay). `net` names hosts, and the app has none to name here; the parser stays as strict as it was for loaded plugins, which may not declare any `trusted` name |
+| `net-user-address` | connects to the one address the user entered. `net` names hosts, and the app has none to name here; the parser stays as strict as it was for loaded plugins, which may not declare any `trusted` name |
 | `services` | calls typed first-party service traits (umbrella 3.6, last point) |
 
 For a built-in these are a declaration, not a sandbox: the code is ours, compiled in and
@@ -188,7 +187,7 @@ them add checks to this crate and not a second model:
   crate in P5. They are not designed in this spec.
 
 Built-in manifests (ids are fixed from here on; grants and bindings refer to them). The first
-three came in P2, Virpil LEDs and the relay in 2.0, Developer tools in 2.1; the host starts them
+three came in P2, Virpil LEDs in 2.0, Developer tools in 2.1; the host starts them
 in this order:
 
 | Id | Kind | Requires | Holds | Session only | Options |
@@ -197,7 +196,6 @@ in this order:
 | `tools.starorg.bridge` | `sink`, `server` | `tools.starorg.telemetry` | yes | no | none |
 | `tools.starorg.mcp` | `server` | none | no | yes | none |
 | `tools.starorg.virpil` | `device` | `tools.starorg.telemetry` | no | no | none |
-| `tools.starorg.relay` | `sink` | `tools.starorg.telemetry` | no | no | none |
 | `tools.starorg.devtools` | `server` | none | no | no | `model_exports`, `sound_exports` |
 
 Their capability lists are written in the sibling specs, in the keys and names of this
@@ -425,8 +423,7 @@ the set is not empty.
 - The Live telemetry screen and the display window keep `ScreenHolds`
   (`app/src-tauri/src/contract/telemetry.rs:1686`): a screen picks its channel, a background
   holder does not. The telemetry plugin streams while either kind holds.
-- The relay is a built-in plugin since 2026-12-23 and holds nothing: it shares while something
-  else streams. The LAN view is not a plugin in 2.0 and holds nothing.
+- The LAN view is not a plugin in 2.0 and holds nothing.
 
 ### 7. Capability broker
 
@@ -508,8 +505,7 @@ go to the place the switch lives today, through the code that owns it today.
 ### 9. Contract
 
 A new half, `PluginBackend`, in `app/src-tauri/src/contract/plugins.rs`, added to the
-`Backend` bundle (`app/src-tauri/src/contract/mod.rs:61-70`), following the relay half
-(`relay_commands!` and `RELAY_COMMAND_NAMES`, `contract/relay.rs:428`, `:457`).
+`Backend` bundle (`app/src-tauri/src/contract/mod.rs:61-70`).
 
 | Command | Request | Answer |
 |---|---|---|
@@ -570,7 +566,7 @@ pub struct PluginSetResult {
   `COMMAND_NAMES` (`contract/mod.rs:711`) and `COMMANDS` in
   `app/src/lib/contract/client.ts:148`. TS types in a new `app/src/lib/contract/plugins.ts`.
 - **Real backend** (`contract/real/plugins.rs`): owns one `Host`, built in `RealBackend` with
-  the other hosts, sealed before `setup`; the event sink is set in `setup` like the relay's.
+  the other hosts, sealed before `setup`; the event sink is set in `setup`.
 - **Mock backend** (`contract/mock_plugins.rs`): runs the real `starorg-plugin-host` over
   scripted plugins, so the samples come from the real state logic. The script covers every
   state: the three built-in ids (telemetry `waiting` with reason "pick a channel", bridge
@@ -579,10 +575,8 @@ pub struct PluginSetResult {
 - Samples: `tests.rs::samples()` (`contract/tests.rs:74`) gains the four commands;
   `UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app` regenerates
   `samples.gen.json`; `samples.check.ts` type-checks it.
-- App exit (`app/src-tauri/src/lib.rs:267-276`): `relay_host().shutdown()` stays by hand and
-  runs before `host.shutdown()`, which stops plugins in reverse order (MCP, bridge,
-  telemetry) and replaces the three hand-written lines. Today the MCP switch-off comes
-  before the relay's shutdown; the two do not depend on each other.
+- App exit (`app/src-tauri/src/lib.rs:267-276`): `host.shutdown()` stops plugins in reverse order (MCP, bridge,
+  telemetry) and replaces the three hand-written lines.
 
 ### 9a. Options (2.1)
 
@@ -617,8 +611,7 @@ A new card, `PluginsSection.svelte`, in Settings -> Advanced, above the Experime
 (`app/src/components/settings/McpCard.svelte:76`). The existing sections (`TelemetrySection`,
 `BridgeSection`) stay where they are in 2.0: they are each plugin's setup form. A row links to
 its section; it does not copy it. Since 2.0 the card sits in Add-ons, and the MCP server has
-no section of its own: its row holds the connection details (`McpPluginRow.svelte`), as the
-relay's holds its controls.
+no section of its own: its row holds the connection details (`McpPluginRow.svelte`).
 
 Since 2.0's Settings tree every plugin has its own page under Plugins and the list is short and
 nested; see [settings-tree](settings-tree.md), "Built so far". What follows is the first version.
@@ -674,8 +667,7 @@ then shows:
 > channel's USER.cfg.
 > [Open Live telemetry setup] [Not now]
 
-Other rules: the switch has `aria-describedby` on its state line (the pattern the relay
-section uses for its field hints, `app/src/components/telemetry/RelayPanel.svelte:207`); a
+Other rules: the switch has `aria-describedby` on its state line; a
 state change moves no focus;
 the audit list is a plain table (time, plugin, what happened, count) behind "Show activity".
 If `PluginList.error` is set, the card shows that text and no rows.
@@ -710,8 +702,8 @@ No new third-party dependency, so `deny.toml` and `THIRD_PARTY_NOTICES.md` do no
 - The host and the API crate have no cargo features. They build the same in every flavour.
 - A plugin behind a cargo feature keeps its manifest and a small stand-in compiled in every
   build; the stand-in answers `Unavailable(NotInThisBuild)` (or `StoreBuild`, `Platform`) and
-  never starts. This is the generic form of `RELAY_AVAILABLE`
-  (`app/src-tauri/src/relay.rs:62`) and `LAN_AVAILABLE` (`app/src-tauri/src/lan.rs:66`).
+  never starts. This is the generic form of `LAN_AVAILABLE`
+  (`app/src-tauri/src/lan.rs:66`).
 - A dependent of an unavailable plugin is unavailable too, with the provider named.
 - In P2 no shipped plugin is unavailable: the Store flavour (`store = ["dep:windows"]`,
   `app/src-tauri/Cargo.toml`) differs only in updates, and telemetry, the bridge and MCP are
@@ -909,11 +901,8 @@ Contract, real backend and registration (H9, H10, H11), app crate
   host's signal bus; the app sets the link once the backend is shared (`plugins_attach` in
   `lib.rs`). Until then every built-in reads as off and does nothing, so the many test backends
   run no plugin. The sink (`plugins` event) is set in `setup`.
-- The telemetry relay (`tools.starorg.relay`, 2026-12-23): a sink over `RelayHost`, last in the
-  registry. Its switch is its own key, `[relay] plugin`, and is not Start sharing (owner,
-  2026-12-24): a plugin that is off is gone from the window but for one line and a link; details in [telemetry-relay.md](telemetry-relay.md#as-a-plugin-built-2026-12-23). It
-  added `Host::nudger()`: a queued pass other code may ask for while it holds its own locks.
-- Exit: the relay's shutdown, then `host.shutdown()`. The three hand-written lines (MCP off,
+- `Host::nudger()`: a queued pass other code may ask for while it holds its own locks.
+- Exit: `host.shutdown()`. The three hand-written lines (MCP off,
   `telemetry_shutdown`, `telemetry_stop`) stay after it as no-ops for what the host stopped:
   the built-ins do not own the stream or the bridge server yet (LT7, LT9, B9), and a plugin the
   host never started (a waiting telemetry) gets no `stop`.
@@ -925,7 +914,7 @@ Contract, real backend and registration (H9, H10, H11), app crate
   - `tools.starorg.telemetry`: `enabled()` is `[experimental] telemetry`; `set_enabled(true)`
     answers `NeedsSetup("telemetry")`; `set_enabled(false)` calls `telemetry_configure` with the
     switch off for the channel carrying the line (Settings' own off path: `USER.cfg` lines
-    removed, the relay told). `readiness()` is `readiness_of` over `TelemetryStatus`, the link
+    removed). `readiness()` is `readiness_of` over `TelemetryStatus`, the link
     status and the port notice (codes `pick_channel`, `game_too_old`, `no_schema`, `passphrase`,
     `port_question`; texts from v2-telemetry-plugin.md section 3). `start`, `stop` and
     `demand` change nothing: the stream still follows `telemetry_bridge_sync` and the screens'
@@ -1078,10 +1067,10 @@ Umbrella items this spec designs under. None is decided here.
 1. **UI name** (umbrella open 8). Assumed "Plugins" in every string above. Recommendation:
    keep "Plugins"; the strings sit in one map, so a rename is one file.
 2. **Second 1.x feature in P2** (umbrella open 2). Assumed none beyond telemetry, the bridge
-   and the MCP adapter, as the P2 row of the phase table lists; the LAN view and the relay
-   stay internal. Recommendation: keep it so. If the LAN view is added, it is the first real
+   and the MCP adapter, as the P2 row of the phase table lists; the LAN view
+   stays internal. Recommendation: keep it so. If the LAN view is added, it is the first real
    `unavailable` row (feature `lan`), and section 12 already covers it. **Decided 2026-12-23
-   (owner):** the relay is a built-in plugin in 2.0; the LAN view stays internal.
+   (owner):** the LAN view stays internal.
 3. **Config keys stay in place for all of 2.0** (umbrella open 12). Assumed yes; section 8
    depends on it.
 4. **Telemetry can be switched off completely, `USER.cfg` line removed** (umbrella open 13).

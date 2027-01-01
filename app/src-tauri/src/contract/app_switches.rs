@@ -2,10 +2,9 @@
 //! `app_switch` element turns on and off, for the main window and the display windows.
 //!
 //! - A closed list ([`AppSwitch`]): one read and one write over it, so that a display needs none
-//!   of the commands behind it (`set_relay_settings` carries an address and a room password,
-//!   `plugin_set_enabled` takes any id). An id that is not in the list is refused.
+//!   of the commands behind it (`plugin_set_enabled` takes any id). An id that is not in the list is refused.
 //! - The name of a switch, its state and why it cannot be used come from here, never from a
-//!   design. The answer holds nothing else: no address, no room, no account, no error text of the
+//!   design. The answer holds nothing else: no address, no account, no error text of the
 //!   part behind it ([`AppSwitchState`]).
 //! - Off is done at once. On is decided per switch ([`AppSwitch::turning_on`]): what sends data
 //!   from this PC, serves it or takes key presses only asks, always; another plugin asks unless
@@ -22,7 +21,6 @@ use super::overlay::OverlayState;
 use super::plugins::{
     PLUGINS_EVENT, PluginInfo, PluginParty, PluginSetOutcome, PluginSetRequest, PluginStateInfo,
 };
-use super::relay::RelayPublisher;
 use super::telemetry::{
     ScreenHolds, Sink, TELEMETRY_ALERTS_EVENT, TELEMETRY_EVENT, TelemetryAlertsMute,
     TelemetryEvent, TelemetryStatusEvent,
@@ -50,7 +48,6 @@ pub enum AppSwitch {
     AlertSounds,
     GameOverlay,
     StreamOverlay,
-    Relay,
     PluginBridge,
     PluginJoysticks,
     PluginNav,
@@ -81,19 +78,17 @@ impl AppSwitch {
             | AppSwitch::PluginNav
             | AppSwitch::PluginTrades
             | AppSwitch::PluginSettingsBackup => TurningOn::IfItRan,
-            AppSwitch::StreamOverlay
-            | AppSwitch::Relay
-            | AppSwitch::PluginBridge
-            | AppSwitch::PluginDumpers => TurningOn::Asks,
+            AppSwitch::StreamOverlay | AppSwitch::PluginBridge | AppSwitch::PluginDumpers => {
+                TurningOn::Asks
+            }
         }
     }
 
-    pub const ALL: [AppSwitch; 11] = [
+    pub const ALL: [AppSwitch; 10] = [
         AppSwitch::Telemetry,
         AppSwitch::AlertSounds,
         AppSwitch::GameOverlay,
         AppSwitch::StreamOverlay,
-        AppSwitch::Relay,
         AppSwitch::PluginBridge,
         AppSwitch::PluginJoysticks,
         AppSwitch::PluginNav,
@@ -108,7 +103,6 @@ impl AppSwitch {
             AppSwitch::AlertSounds => "alert_sounds",
             AppSwitch::GameOverlay => "game_overlay",
             AppSwitch::StreamOverlay => "stream_overlay",
-            AppSwitch::Relay => "relay",
             AppSwitch::PluginBridge => "plugin_bridge",
             AppSwitch::PluginJoysticks => "plugin_joysticks",
             AppSwitch::PluginNav => "plugin_nav",
@@ -135,8 +129,7 @@ impl AppSwitch {
             AppSwitch::Telemetry
             | AppSwitch::AlertSounds
             | AppSwitch::GameOverlay
-            | AppSwitch::StreamOverlay
-            | AppSwitch::Relay => return None,
+            | AppSwitch::StreamOverlay => return None,
         })
     }
 
@@ -147,7 +140,6 @@ impl AppSwitch {
             AppSwitch::AlertSounds => "Alert sounds",
             AppSwitch::GameOverlay => "Game overlay",
             AppSwitch::StreamOverlay => "Stream overlay",
-            AppSwitch::Relay => "Relay sharing",
             _ => "Plugin",
         }
     }
@@ -159,7 +151,6 @@ impl AppSwitch {
 pub enum AppSwitchPhase {
     /// For the game, Live telemetry, or somebody else.
     Waiting,
-    NotConnected,
     Failed,
 }
 
@@ -181,7 +172,7 @@ pub struct AppSwitchState {
 }
 
 /// `app_switches_get`: the switches this version has. One that is not in it (a build without the
-/// relay or the stream overlay) is left out.
+/// stream overlay) is left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppSwitches {
     pub switches: Vec<AppSwitchState>,
@@ -320,54 +311,6 @@ fn stream_overlay(b: &dyn Backend) -> Option<AppSwitchState> {
     })
 }
 
-/// Why sharing cannot be started while the relay's plugin is not at work. `p`: its row.
-fn relay_plugin_off(p: Option<&PluginInfo>) -> &'static str {
-    match p {
-        Some(p) if p.package.as_ref().is_some_and(|k| k.installed.is_none()) => {
-            "Install its plugin in the app first"
-        }
-        // On, and held, blocked, failed or not started yet.
-        Some(p) if p.enabled => "Its plugin cannot run now",
-        _ => "Turn on its plugin in the app first",
-    }
-}
-
-fn relay<'a>(
-    b: &dyn Backend,
-    plugins: impl FnOnce() -> Option<&'a [PluginInfo]>,
-) -> Option<AppSwitchState> {
-    let Ok(st) = b.relay_status() else {
-        return Some(state(AppSwitch::Relay, None, None));
-    };
-    if !st.available {
-        return None;
-    }
-    let reason = (!st.plugin).then(|| {
-        let row = plugins().and_then(|l| l.iter().find(|p| p.id == ids::RELAY_ID));
-        relay_plugin_off(row)
-    });
-    let phase = match st.publisher {
-        RelayPublisher::Connected { .. } if st.blocked_by.is_empty() => None,
-        RelayPublisher::Connected { .. } | RelayPublisher::Off | RelayPublisher::Waiting => {
-            Some(AppSwitchPhase::Waiting)
-        }
-        RelayPublisher::Connecting | RelayPublisher::Unreachable { .. } => {
-            Some(AppSwitchPhase::NotConnected)
-        }
-        RelayPublisher::NeedsSignIn | RelayPublisher::Replaced | RelayPublisher::Refused { .. } => {
-            Some(AppSwitchPhase::Failed)
-        }
-    };
-    Some(
-        state(
-            AppSwitch::Relay,
-            Some(st.plugin && st.settings.enabled),
-            reason,
-        )
-        .phase(phase),
-    )
-}
-
 /// The party this app gives the plugin: a row with another one is not it. Dumper's Repo is run by
 /// its own community.
 fn party(id: AppSwitch) -> PluginParty {
@@ -428,7 +371,6 @@ fn read_one<'a>(
         AppSwitch::AlertSounds => alert_sounds(b),
         AppSwitch::GameOverlay => game_overlay(b),
         AppSwitch::StreamOverlay => stream_overlay(b)?,
-        AppSwitch::Relay => relay(b, plugins)?,
         AppSwitch::PluginBridge
         | AppSwitch::PluginJoysticks
         | AppSwitch::PluginNav
@@ -480,15 +422,7 @@ pub fn set(
     id: AppSwitch,
     on: bool,
 ) -> CmdResult<AppSwitchOutcome> {
-    // Stopping to share waits for nothing: no other part, and not the relay's own status.
-    if id == AppSwitch::Relay && !on && b.relay_host().available() {
-        return b
-            .relay_stop_sharing()
-            .map(|()| AppSwitchOutcome::Done)
-            .map_err(|_| refused(id.name()));
-    }
-    let by_plugin = id.plugin().is_some() || id == AppSwitch::Relay;
-    let plugins = by_plugin.then(|| rows(b)).flatten();
+    let plugins = id.plugin().and_then(|_| rows(b));
     let now = read_one(b, id, || plugins.as_deref())
         .ok_or_else(|| invalid("This version of the app does not have that switch."))?;
     if now.on == Some(on) {
@@ -535,8 +469,6 @@ pub fn set(
             b.overlay_configure(super::overlay::OverlayConfigureRequest { enabled: on, port })
                 .map_err(failed)?;
         }
-        // Stopped above; starting only asks.
-        AppSwitch::Relay => return Err(refused(&now.name)),
         AppSwitch::PluginBridge
         | AppSwitch::PluginJoysticks
         | AppSwitch::PluginNav

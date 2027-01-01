@@ -8,7 +8,7 @@ import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { emptyLayouts, putOverlayDesign, restoreOverlayDesign } from '../src/lib/designer/layouts.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
 import { OVERLAY_SLOTS, blankOverlay, type OverlayDesign } from '../src/lib/designer/overlayDesigns.ts';
-import { hasTeamParts, otherSounds, overlaysUsing, pageNow, withOwnItems } from '../src/lib/designer/overlayUse.ts';
+import { otherSounds, overlaysUsing, pageNow, withOwnItems } from '../src/lib/designer/overlayUse.ts';
 import { packGroups, readPackDocs, shareOverlay, type PackItem } from '../src/lib/designer/packItems.ts';
 import type { Panel } from '../src/lib/designer/panel.ts';
 import { applyImport, buildPreview, encodeShareCode, minify, readShareText, readShared } from '../src/lib/designer/share.ts';
@@ -49,15 +49,6 @@ test('a save copies what is a pack’s into yours and names the copies; the rest
   const changed = structuredClone(r.parts);
   changed.panels[pid!]!.panel.size.default = [7, 4];
   assert.deepEqual(withOwnItems({ ...l, ...changed } as typeof l, changed, design(), from).copied, ['Speedy']);
-});
-
-test('a design says when its team parts stay off the stream', () => {
-  const panelOf = (ref: string) => BUILTIN_PANELS[ref] ?? null;
-  const team = Object.keys(BUILTIN_PANELS).find((id) => BUILTIN_PANELS[id]!.elements.some((e) => e.kind === 'party'))!;
-  const with1 = (id: string) => design({ pages: [{ id: 'a', name: 'A', parts: [{ id: 'a', panel: id, ...rect }] }] });
-  assert.equal(hasTeamParts(with1(team), panelOf), true);
-  assert.equal(hasTeamParts(with1('builtin-speed'), panelOf), false);
-  assert.equal(hasTeamParts(with1('nowhere'), panelOf), false);
 });
 
 test('shared: its panels and looks as indexes, without the CrimeStat and sound switches; imported with both off', async () => {

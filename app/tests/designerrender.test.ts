@@ -9,7 +9,7 @@ import { ELEMENT_KINDS } from '../src/lib/designer/panel.ts';
 const dir = new URL('../src/components/designer/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), 'utf8');
 const elements = readdirSync(new URL('elements/', dir)).filter((f) => f.endsWith('.svelte'));
-const CSS = ['customPanel.css', 'controls.css', 'press.css', 'instruments.css', 'team.css', 'jumpView.css'];
+const CSS = ['customPanel.css', 'controls.css', 'press.css', 'instruments.css', 'jumpView.css'];
 const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), ...CSS.map(read), ...elements.map((f) => read(`elements/${f}`))].join('\n');
 
 test('styles come only from the look: no app theme colour in the renderer', () => {
@@ -129,9 +129,6 @@ test('an element never takes a class of the panel around it: the panel body grid
 });
 
 test('a level that empties or fills from empty moves: its cap and its arc stay drawn at 0 (scripts/render-motion.cjs)', () => {
-  // A cap drawn only above 0 came back at the new level at once while its fill slid up from the start.
-  assert.match(read('elements/TeamBar.svelte'), /<\/span>\s*<span class="cp-tm-cap" data-glide=\{glide\}/);
-  assert.doesNotMatch(read('elements/TeamBar.svelte'), /\{#if v\.level > 0\}<span class="cp-tm-cap"/);
   const meter = readFileSync(new URL('../overlay/OverlayMeter.svelte', dir), 'utf8');
   assert.match(meter, /\{#if known\}<div class="ovg-mclip"/);
   // A ring or arc dropped at 0 vanished instead of sliding there; the gauge's pip fades on the start.

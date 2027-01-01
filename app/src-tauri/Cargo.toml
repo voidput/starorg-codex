@@ -60,17 +60,10 @@ starorg-plugin-virpil = { workspace = true, optional = true }
 starorg-plugin-wasm = { workspace = true, optional = true }
 # Their requests to named hosts; same feature.
 starorg-plugin-net = { workspace = true, optional = true }
-# The team's ages and alert baseline, for the sandboxed relay only.
-starorg-share = { workspace = true, optional = true }
 # Their databases (src/plugins/sandbox/services/data.rs alone uses it); same feature.
 rusqlite = { workspace = true, optional = true }
 # The random bytes a sandboxed plugin gets at its start; same feature.
 getrandom = { workspace = true, optional = true }
-# The telemetry relay (docs/plans/specs/telemetry-relay.md): publishes only the data groups the
-# user switched on to the address the user typed, and only in a build with the feature `relay`
-# below (no shipped build since 2.3). Linked either way: the contract uses its types. Only this
-# crate may depend on it: the CLI and the MCP server never link a WebSocket client.
-starorg-relay.workspace = true
 # The telemetry bridge (docs/plans/specs/sc-telemetry-port.md, src/bridge.rs): off by default,
 # a std::net HTTP server on 127.0.0.1 only for local key-deck clients. Only this crate may
 # depend on it: the CLI and the MCP server never link it (ci.yml cli-deps).
@@ -82,8 +75,7 @@ starorg-bridge.workspace = true
 starorg-lan.workspace = true
 # "Add to OBS" on the stream overlay card (src/overlay/obs.rs): one short obs-websocket 5
 # connection to OBS on 127.0.0.1 only (plain ws://, no TLS), and the challenge/salt SHA-256
-# password scheme. The same tungstenite, sha2 and base64 starorg-relay already links (no new
-# crate in the lock file); the CLI and the MCP server never link them (ci.yml cli-deps).
+# password scheme. The CLI and the MCP server never link them (ci.yml cli-deps).
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 sha2.workspace = true
 base64 = "0.22"
@@ -98,7 +90,7 @@ roxmltree = "0.21"
 # The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
 # Only with the `lan` feature below (in `default`, so in every shipped build) and in tests.
 qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }
-# The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
+# The `starorg-codex://` links (src/deeplink.rs):
 # single-instance first, so a link opened while the app runs reaches the open window, and its
 # `deep-link` feature hands such a link to the deep-link plugin. Both are used from Rust only
 # (no webview permission). On Linux single-instance talks over the session bus with zbus 5,
@@ -183,8 +175,8 @@ required-features = ["sandbox"]
 # UI work without a game install. Tests always compile the mock (contract drift checks).
 # LAN view and the stream overlay are in every shipped build (the installers and the Store's
 # .msix); each stays off until the user turns it on. Plugins from a file (`sandbox`) are in every
-# shipped build too; the Store's compiles them and takes none. The telemetry relay is in none since
-# 2.3. CI keeps `--no-default-features` (none of them) and `--features relay` compiling and tested.
+# shipped build too; the Store's compiles them and takes none.
+# CI keeps `--no-default-features` (none of them) compiling and tested.
 default = ["lan", "overlay", "sandbox"]
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
@@ -193,17 +185,6 @@ mock-backend = []
 # waiting (src/update/store_probe.rs) and offers "Open Microsoft Store". release.yml builds it
 # for the .msix.
 store = []
-# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). In the shipped
-# builds from 2.0 to 2.2; in none since 2.3 (owner, 2026-12-30): it comes back as a separate,
-# sandboxed plugin (docs/plans/specs/relay-plugin.md), and the code stays here until then.
-# Without the feature (crate::relay::RELAY_AVAILABLE) the host spawns no publisher, makes no
-# relay or sign-in request, never opens the relay keyring entries, leaves `[relay]` in
-# config.toml as it is and ignores the starorg-codex://relay/join link; the relay is not in the
-# Plugins list and the window shows no relay control. The code and its tests build and run
-# either way (tests build hosts with availability set explicitly).
-# With it nothing is sent until the user turned the plugin on, entered a relay address, a room
-# and its password, signed in, chose data and started sharing (`[relay] consent`).
-relay = []
 # LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). In `default` above, so in
 # every shipped build (crate::lan::LAN_AVAILABLE): the server listens on a private address
 # (port 8766 unless changed) only while the user's `[lan]` switch and Live telemetry are on.
@@ -227,17 +208,9 @@ overlay = []
 virpil = ["dep:starorg-plugin-virpil", "starorg-devices/hid"]
 # Sandboxed plugins (src/plugins/sandbox/, docs/plans/specs/plugin-sandbox.md section 22): the
 # engine, the runner's threads and the slot table. In `default` since 2.3 for plugins from a file
-# (22.15); the Store build takes none. The one row for a plugin of the official list is
-# `relay-plugin`'s, and no shipped build has it.
+# (22.15); the Store build takes none. No row is for a plugin of the
+# official list yet.
 sandbox = ["dep:starorg-plugin-wasm", "dep:starorg-plugin-net", "dep:rusqlite", "dep:getrandom"]
-# The telemetry relay as a sandboxed plugin instead of the built-in one. Never together with
-# `relay` (src/plugins/mod.rs refuses the build). No shipped build has it.
-relay-plugin = ["sandbox", "dep:starorg-share"]
-# For trying a relay package made on this PC before the official key and list exist: the slot takes
-# the public key in STARORG_LOCAL_PACKAGE_KEY (at build time), and with Developer tools on such a
-# package runs without an official list. A release cannot have it: src/plugins/sandbox/mod.rs
-# refuses the build without debug assertions, and the Store build.
-local-package = ["relay-plugin"]
 
 [dev-dependencies]
 # Packages made in a test, which nobody signed (`Package::unsigned`); never in a build.
@@ -258,8 +231,6 @@ starorg-data = { workspace = true, features = ["synthetic-dcb"] }
 # file for starorg-plugin-wasm's tests).
 wat = "1"
 tempfile.workspace = true
-# The synthetic frame full of what must never leave the PC, for the relay plugin's tests.
-starorg-share = { workspace = true, features = ["test-support"] }
 
 # examples/game-overlay-host-proof.rs asks a page for its picture. The same crate wry links.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

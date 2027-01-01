@@ -4,7 +4,7 @@
  * values of this PC (`pc.*`): in no catalogue, on no bus and in no rule. Only the player's own
  * screens on this PC get them: the app's windows and the overlay over the game
  * (`TelemetrySignals.server_values`, app/src-tauri/src/contract/server_values.rs, the same ids). A
- * stream, a phone, the relay, the bridge and a recording never do, and a part on one reads "Not
+ * stream, a phone, the bridge and a recording never do, and a part on one reads "Not
  * shown here" there. `identity.shard` and `identity.shard_id` are other values, which no panel gets.
  * Pure; node tests (tests/designerserver.test.ts).
  */
@@ -36,7 +36,7 @@ export const SERVER_VALUES: Readonly<Record<string, ServerValue>> = {
 export const SERVER_IDS: readonly string[] = Object.keys(SERVER_VALUES);
 export const isServerId = (id: string): boolean => Object.hasOwn(SERVER_VALUES, id);
 /** What the inspector says of a part bound to one. */
-export const SERVER_NOTE = 'Shown on this PC only: in the app\'s windows and in the overlay over the game. A stream, a phone and the relay read "Not shown here"';
+export const SERVER_NOTE = 'Shown on this PC only: in the app\'s windows and in the overlay over the game. A stream and a phone read "Not shown here"';
 
 /** Made-up values, for the designer's sample data and the browser mock. */
 export const sampleServerValues = (): Record<string, SignalWire> => ({

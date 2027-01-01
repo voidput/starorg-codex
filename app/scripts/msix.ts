@@ -44,7 +44,7 @@ export const DISPLAY_NAME = 'StarOrg Codex';
 export const DESCRIPTION = 'Star Citizen text enhancements: component tags, ship and weapon stats, mission info.';
 /** Windows 10 1809: the oldest build the Tauri runtime and MSIX desktop apps support well. */
 export const MIN_VERSION = '10.0.17763.0';
-/** The relay's join link, `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md).
+/** The app's own links, `starorg-codex://...` (open, fleet/import, plugin; docs/user-guide.md).
  *  tauri.conf.json's deep-link scheme does not reach this package: the manifest registers it.
  *  The schema's strictest rule for a protocol name is `[a-z][-a-z0-9.+]{1,38}`; a hyphen is
  *  allowed. A Rust test (src-tauri/src/deeplink_tests.rs) keeps this in step with the app. */

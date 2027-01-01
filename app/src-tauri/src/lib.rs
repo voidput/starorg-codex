@@ -25,7 +25,6 @@ pub mod overlay;
 pub mod packs;
 pub mod pluginlink;
 pub mod plugins;
-pub mod relay;
 pub mod served_assets;
 pub mod settings_backup;
 pub mod signal_feed;
@@ -282,51 +281,6 @@ pub fn run() {
         uiscale::apply(app.handle(), scale);
         let st = tray::init(app.handle(), prefs, minimized);
         tray_slot.set(tray::TauriTray::new(app.handle().clone(), st));
-        // The telemetry relay (crate::relay): its status goes to the window. Nothing joins a
-        // room here: what was left on is asked about first (`settle_launch`), and a share
-        // needs a live game stream anyway.
-        {
-            use tauri::Emitter;
-            let b = app.state::<BackendState>().0.clone();
-            let handle = app.handle().clone();
-            b.relay_host().set_emitter(std::sync::Arc::new(
-                move |e: contract::relay::RelayEvent| {
-                    let _ = handle.emit(contract::relay::RELAY_EVENT, e);
-                },
-            ));
-            // See my team: the window is told that something changed and asks for it; what
-            // happened to a teammate is an alert of this PC's windows only.
-            let handle = app.handle().clone();
-            b.relay_host()
-                .set_team_emitter(std::sync::Arc::new(move || {
-                    let _ = handle.emit(contract::relay::RELAY_TEAM_EVENT, ());
-                }));
-            let weak = std::sync::Arc::downgrade(&b);
-            b.relay_host()
-                .set_on_teammate(std::sync::Arc::new(move |kind| {
-                    if let Some(b) = weak.upgrade() {
-                        b.telemetry_host().team_alert(kind);
-                    }
-                }));
-            // The reconnect question and the leave clock: the window reads the status.
-            let handle = app.handle().clone();
-            b.relay_host().set_ask_emitter(std::sync::Arc::new(move || {
-                let _ = handle.emit(contract::relay::RELAY_ASK_EVENT, ());
-            }));
-            // Before anything may start: a room left on when the app closed is switched off
-            // and asked about (or, with "Reconnect by myself", switched on again).
-            // With the sandboxed plugin that is done when its gate opens (`relay::slot`).
-            #[cfg(not(feature = "relay-plugin"))]
-            b.relay_host().settle_launch();
-            b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
-            // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
-            b.relay_host().settle_update();
-            // A switch left on with nothing set up behind it goes off (may ask the keyring).
-            let host = b.relay_host().clone();
-            let _ = std::thread::Builder::new()
-                .name("starorg-relay-left-on".into())
-                .spawn(move || host.settle_left_on());
-        }
         // The Plugins list (crate::plugins): the whole list goes to the window after every
         // host pass that changed it.
         {
@@ -419,13 +373,6 @@ pub fn run() {
                 use tauri::Emitter;
                 let o = b.telemetry_host().overlay();
                 o.attach_backend(std::sync::Arc::downgrade(&b) as _);
-                // The relay's teammates, for a panel source with its Teammates switch on.
-                let team = std::sync::Arc::downgrade(&b);
-                o.set_team(move || {
-                    team.upgrade()
-                        .map(|b| contract::relay::RelayBackend::relay(b.as_ref()).team())
-                        .unwrap_or_default()
-                });
                 // An OBS page's event stream holds the live stream as a LAN view device does
                 // (crate::stream_hold: the first page starts it, the last one leaving lets go
                 // after the grace).
@@ -468,7 +415,7 @@ pub fn run() {
                     }
                 });
         }
-        // The `starorg-codex://relay/join` link (crate::deeplink): the one this process was
+        // The `starorg-codex://` links (crate::deeplink): the one this process was
         // started with, later ones, and the scheme's registration for dev and portable runs.
         // After the tray, so a link brings a window that started hidden to the front.
         deeplink::at_setup(app.handle());
@@ -477,8 +424,7 @@ pub fn run() {
     .build(context)
     .expect("error while building StarOrg Codex")
     .run(|app, event| {
-        // The local MCP server (docs/mcp.md), a live telemetry stream and the telemetry
-        // relay's connection stop with the app.
+        // The local MCP server (docs/mcp.md), and a live telemetry stream stop with the app.
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             let b = app.state::<BackendState>().0.clone();
@@ -486,7 +432,6 @@ pub fn run() {
             b.telemetry_host()
                 .game_overlay()
                 .shutdown(std::time::Duration::from_secs(1));
-            contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
             // Device lights release every device before the plugin host stops Live telemetry
             // and the device plugin (devices spec D18).
             contract::devices::DeviceBackend::devices_runtime(b.as_ref()).shutdown();

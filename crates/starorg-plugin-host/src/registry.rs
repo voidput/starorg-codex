@@ -98,8 +98,8 @@ pub enum SealError {
         id: PluginId,
         key: &'static str,
     },
-    /// A key of a sandboxed plugin (`shared`, `user_origin`, `sign_in`, `secrets`, `team`,
-    /// `log`, or `signal_sources` beyond the game) on a plugin that is not a first-party built-in
+    /// A key of a sandboxed plugin (`sign_in`, `secrets`, `log`, `data`,
+    /// `values`, `content`, `memory`, or `signal_sources` beyond the game) on a plugin that is not a first-party built-in
     /// (plugin-sandbox spec section 5, rule 1): loaded, or a built-in whose manifest says
     /// `party = "third"`.
     FirstPartyOnly {
@@ -360,11 +360,8 @@ impl Registry {
                         caps.signal_sources.has(Source::Replay)
                             || caps.signal_sources.has(Source::Mock),
                     ),
-                    ("shared", !caps.shared.is_empty()),
-                    ("user_origin", !caps.user_origin.is_empty()),
                     ("sign_in", caps.sign_in),
                     ("secrets", !caps.secrets.is_empty()),
-                    ("team", caps.team),
                     ("log", caps.log.is_some()),
                     ("data", caps.data.is_some()),
                     ("values", caps.values.is_some()),

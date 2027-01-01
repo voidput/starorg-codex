@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::http::tests::{CHALLENGE, VERIFIER, mock_once, tripwire, untouched};
+use crate::secret::Secret;
 use crate::signin::{SignInStart, SignInTarget};
 use crate::target::{CheckError, Refusal};
-use starorg_share::Secret;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::mpsc;
 
@@ -112,7 +112,7 @@ fn named_host_table() {
         port: 443,
         secure: true,
     };
-    let check = |ip: &str| check_target(&answers(&[ip]), target, &Policy::NAMED, NAMED_TIMEOUT);
+    let check = |ip: &str| check_target(&answers(&[ip]), target, NAMED_TIMEOUT);
     for ip in ok {
         assert_eq!(check(ip).unwrap().addrs()[0].ip().to_string(), ip);
     }
@@ -121,22 +121,13 @@ fn named_host_table() {
         assert!(matches!(got, Err(CheckError::Refused(_))), "{ip}: {got:?}");
         assert_eq!(got.unwrap_err().code(), "address_refused");
     }
-    // The relay's own mode still takes what it took.
-    let relay = Policy::default();
-    for ip in [
-        "::ffff:203.0.113.7",
-        "64:ff9b::203.0.113.7",
-        "2002:cb00:7107::1",
-    ] {
-        assert!(check_target(&answers(&[ip]), target, &relay, NAMED_TIMEOUT).is_ok());
-    }
     // Never without TLS.
     let plain = Target {
         secure: false,
         ..target
     };
     assert_eq!(
-        check_target(&answers(&[PUBLIC]), plain, &Policy::NAMED, NAMED_TIMEOUT),
+        check_target(&answers(&[PUBLIC]), plain, NAMED_TIMEOUT),
         Err(CheckError::Refused(Refusal::NotPublic))
     );
 }

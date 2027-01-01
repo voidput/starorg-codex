@@ -980,12 +980,11 @@ fn old_and_new_paths_agree() {
     let b = builtins();
     let l = b.plugins_list().unwrap();
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
-    let mut want = vec![
+    let want = vec![
         "tools.starorg.telemetry",
         "tools.starorg.bridge",
         "tools.starorg.mcp",
         "tools.starorg.virpil",
-        "tools.starorg.relay",
         "tools.starorg.joysticks",
         "tools.starorg.nav",
         "tools.starorg.settingsbackup",
@@ -993,20 +992,8 @@ fn old_and_new_paths_agree() {
         "tools.starorg.devtools",
         "tools.starorg.dumpers",
     ];
-    // No row for the relay in a build without it; with `relay-plugin` it is a slot, after the
-    // built-ins.
-    want.retain(|id| *id != "tools.starorg.relay" || cfg!(feature = "relay"));
-    if cfg!(feature = "relay-plugin") {
-        want.push("tools.starorg.relay");
-    }
     assert_eq!(ids, want);
-    // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
-    // default is off (tests/real_plugins.rs).
-    let relay_on = |id: &str| crate::relay::RELAY_AVAILABLE && id == "tools.starorg.relay";
-    assert!(
-        l.plugins.iter().all(|p| p.enabled == relay_on(&p.id)),
-        "all off by default"
-    );
+    assert!(l.plugins.iter().all(|p| !p.enabled), "all off by default");
     // MCP: Settings' card switch, then the list.
     b.set_mcp_enabled(McpToggle { enabled: true }).unwrap();
     let mcp = |b: &MockBackend| row(&b.plugins_list().unwrap(), "tools.starorg.mcp").clone();
@@ -1323,8 +1310,6 @@ fn nothing_that_sends_names_the_plugin_values() {
         "overlay",
         "overlay.rs",
         "game_overlay",
-        "relay",
-        "relay.rs",
         "bridge",
         "bridge.rs",
         "telemetry",
@@ -1332,7 +1317,6 @@ fn nothing_that_sends_names_the_plugin_values() {
         "devices",
         "mcp.rs",
         "../../../crates/starorg-mcp/src",
-        "../../../crates/starorg-share/src",
         "../../../crates/starorg-telemetry/src",
     ]
     .iter()

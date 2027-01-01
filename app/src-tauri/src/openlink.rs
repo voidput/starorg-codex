@@ -1,6 +1,6 @@
 //! The `starorg-codex://open/<screen>?q=<text>` link (docs/user-guide.md#links-that-open-a-screen):
 //! a link from the local MCP server or a voice assistant that opens the app on a screen with its
-//! search filled in. [`crate::deeplink`] routes it here; relay join links stay there.
+//! search filled in. [`crate::deeplink`] routes it here.
 //!
 //! The grammar, checked strictly by [`parse_open_link`]:
 //!
@@ -18,7 +18,7 @@
 //!
 //! An open link only navigates and fills a search box. It never applies, launches, writes a
 //! setting or turns anything on, so it needs no confirm dialog. It works in every build,
-//! with or without the relay. Activity gets one line per link: the screen for an accepted
+//! Activity gets one line per link: the screen for an accepted
 //! one (never the search text), the length and the reason for a refused one.
 
 use crate::contract::open::{OpenLink, OpenScreen};
@@ -84,7 +84,7 @@ pub(crate) fn has_host(raw: &str, host: &str) -> bool {
 }
 
 /// Characters that are not control characters but reorder, hide or break the text around
-/// them (the relay crate's `display_label` rule, for the search box).
+/// them (for the search box).
 pub(crate) fn is_hidden_format(c: char) -> bool {
     matches!(
         c,
@@ -176,7 +176,7 @@ pub fn refused_line(len: usize, why: OpenRefusal) -> String {
 // ---------------------------------------------------------------------------------------
 
 /// The open link waiting for the UI (a cold start: the page may not be loaded when the link
-/// arrives). Separate from the relay's join link. The latest wins; it is forgotten after
+/// arrives). The latest wins; it is forgotten after
 /// [`crate::deeplink::PENDING_TTL`] or when the UI takes it. Holds a parsed link only and acts
 /// on nothing. A ship list ([`crate::fleetlink`]) waits in one of its own.
 pub struct PendingOpen<T = OpenLink>(Mutex<Option<(T, Instant)>>);

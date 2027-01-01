@@ -87,8 +87,7 @@ pub use id::{MAX_ID_LEN, PluginId, Version};
 pub use manifest::{
     Capabilities, ContentGrant, Depends, FrameName, HidEntry, LinkDecl, LinkParam, LinkParamKind,
     LogGrant, MAX_STORAGE, Manifest, ManifestError, OpenDecl, OpenTarget, Party, PluginKind, Rule,
-    SecretGrant, SettingField, SettingType, SettingValue, SharedGrant, SignIn, TokenBody, Trusted,
-    UserOriginGrant,
+    SecretGrant, SettingField, SettingType, SettingValue, SignIn, TokenBody, Trusted,
 };
 pub use plugin::{CtxBackend, Plugin, PluginCtx};
 pub use state::{

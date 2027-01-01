@@ -33,7 +33,7 @@ import {
   railChildren,
 } from '../src/lib/settings.ts';
 import { stepTree } from '../src/lib/navTree.ts';
-import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, missingProvider, pluginMark, pluginParents, pluginTree, pluginsSummary } from '../src/lib/plugins.ts';
+import { BRIDGE_PLUGIN, MCP_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, missingProvider, pluginMark, pluginParents, pluginTree, pluginsSummary } from '../src/lib/plugins.ts';
 import type { PluginInfo } from '../src/lib/contract/plugins.ts';
 
 const base = {
@@ -72,18 +72,16 @@ test('sections other screens jump to land in the right category', () => {
   assert.equal(categoryOfSection('starorg'), 'online');
   assert.equal(categoryOfSection('telemetry-bridge'), 'addons');
   // Older Live telemetry ids still land, on the plugins' own pages now.
-  for (const id of ['live-telemetry', 'telemetry-on', 'telemetry-notifications', 'tele-sounds-h', 'tele-relay', 'telemetry', 'telemetry-alerts', 'tele-more', 'tele-fix-port', 'bridge-keys'])
+  for (const id of ['live-telemetry', 'telemetry-on', 'telemetry-notifications', 'tele-sounds-h', 'telemetry', 'telemetry-alerts', 'tele-more', 'tele-fix-port', 'bridge-keys'])
     assert.equal(categoryOfSection(id), 'addons', id);
   assert.deepEqual(['telemetry', 'tele-people', 'telemetry-alerts', 'tele-volume'].map(pluginOfSection), Array(4).fill(TELEMETRY_PLUGIN));
-  assert.deepEqual(['telemetry-bridge', 'bridge-keys', 'tele-relay', 'experimental', 'mcp-server', `plugin-${VIRPIL_PLUGIN}`].map(pluginOfSection), [BRIDGE_PLUGIN, BRIDGE_PLUGIN, RELAY_PLUGIN, MCP_PLUGIN, MCP_PLUGIN, VIRPIL_PLUGIN]);
+  assert.deepEqual(['telemetry-bridge', 'bridge-keys', 'experimental', 'mcp-server', `plugin-${VIRPIL_PLUGIN}`].map(pluginOfSection), [BRIDGE_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, MCP_PLUGIN, VIRPIL_PLUGIN]);
   for (const id of ['lan-view', 'stream-overlay', 'packs', 'cli', 'nope']) assert.equal(pluginOfSection(id), null, id);
   // Developer mode's old anchor: Developer tools' page, under Add-ons.
   assert.equal(categoryOfSection('dev-mode'), 'addons');
   assert.equal(pluginOfSection('dev-mode'), 'tools.starorg.devtools');
   assert.equal(pluginOfSection('memory-limit'), 'tools.starorg.devtools');
   assert.equal(categoryOfSection('cli'), 'advanced');
-  // The relay drawer's own id is a Live telemetry page id, not a Settings one.
-  assert.equal(categoryOfSection('telemetry-relay'), null);
   assert.equal(categoryOfSection('net-uex'), 'online');
   assert.equal(categoryOfSection('nope'), null);
   assert.equal(categoryOfSection(null), null);
@@ -147,11 +145,6 @@ test('tree: every index entry sits in a section of its category, and every secti
     for (const ch of c.children) assert.ok(SETTINGS_INDEX.some((e) => e.cat === c.id && !e.plugin && e.sec === ch.label), `${c.id}/${ch.id} has no entry`);
 });
 
-test('search: the relay only in a build with the relay', () => {
-  assert.ok(!searchSettings('relay', false, false).hits.some((e) => e.id === 'relay'));
-  assert.ok(searchSettings('relay', false, true).hits.some((e) => e.id === 'relay'));
-});
-
 test('tree: the LAN view section and its entries only in a build with LAN view', () => {
   assert.ok(!visibleChildren('telemetry', false).some((ch) => ch.id === 'lan'));
   assert.equal(visibleChildren('telemetry', true).find((ch) => ch.id === 'lan')?.anchor, 'lan-view');
@@ -159,8 +152,8 @@ test('tree: the LAN view section and its entries only in a build with LAN view',
   assert.deepEqual(visibleNodes(['telemetry'], true).filter((n) => n.key.startsWith('telemetry')), [{ key: 'telemetry', parent: null, kids: false }]);
   assert.equal(categoryOfSection('lan-view'), 'telemetry');
   for (const q of ['lan view', 'pair a device', 'phone']) {
-    assert.ok(!searchSettings(q, true, true, false).hits.some((e) => e.sec === 'LAN view'), q);
-    assert.ok(searchSettings(q, false, false, true).hits.some((e) => e.sec === 'LAN view'), q);
+    assert.ok(!searchSettings(q, true, false).hits.some((e) => e.sec === 'LAN view'), q);
+    assert.ok(searchSettings(q, false, true).hits.some((e) => e.sec === 'LAN view'), q);
   }
   // Not a Developer mode setting: a build without LAN view never counts it as hidden.
   assert.equal(hiddenDevCount('telemetry', false), 0);
@@ -181,11 +174,11 @@ test('the stream overlay is not in Settings: search leads to its own page', () =
   assert.equal(categoryOfSection('stream-overlay'), null);
   assert.ok(SETTINGS_INDEX.filter((e) => e.sec === 'Stream overlay').every((e) => e.page === 'share-overlay'));
   for (const q of ['obs', 'stream overlay', 'browser source', 'crimestat']) {
-    const hits = searchSettings(q, false, false, false).hits;
+    const hits = searchSettings(q, false, false).hits;
     assert.ok(hits.some((e) => e.sec === 'Stream overlay'), q);
   }
   assert.equal(searchSettings('obs', false).hits[0]?.id, 'overlay', 'the switch ranks first');
-  assert.ok(!SETTINGS_INDEX.some((e) => e.sec === 'Stream overlay' && (e.dev || e.lan || e.relay)), 'no build flag: every shipped build has it');
+  assert.ok(!SETTINGS_INDEX.some((e) => e.sec === 'Stream overlay' && (e.dev || e.lan)), 'no build flag: every shipped build has it');
 });
 
 test('reveal: a search result lands on its own control first, then its fallbacks', () => {
@@ -244,10 +237,10 @@ const row = (id: string, name: string, enabled: boolean, requires: string[] = []
 const needsTele = (on: boolean): PluginInfo['state'] => (on ? { state: 'waiting', cause: { kind: 'provider', id: TELEMETRY_PLUGIN, name: 'Live telemetry', state: 'off', reason: null } } : { state: 'off' });
 
 test('plugins: the tree comes from what each needs, in the host’s order', () => {
-  const rows = [row(TELEMETRY_PLUGIN, 'Live telemetry', true), row(BRIDGE_PLUGIN, 'Telemetry bridge', false, [TELEMETRY_PLUGIN]), row(MCP_PLUGIN, 'Local MCP server', false), row(RELAY_PLUGIN, 'Telemetry relay', true, [TELEMETRY_PLUGIN]), row('com.example.deep', 'Deep', true, [RELAY_PLUGIN])];
+  const rows = [row(TELEMETRY_PLUGIN, 'Live telemetry', true), row(BRIDGE_PLUGIN, 'Telemetry bridge', false, [TELEMETRY_PLUGIN]), row(MCP_PLUGIN, 'Local MCP server', false), row(VIRPIL_PLUGIN, 'Lights', true, [TELEMETRY_PLUGIN]), row('com.example.deep', 'Deep', true, [VIRPIL_PLUGIN])];
   const tree = pluginTree(rows);
-  assert.deepEqual(tree.map((n) => [n.plugin.name, n.kids.map((k) => k.plugin.name)]), [['Live telemetry', ['Telemetry bridge', 'Telemetry relay']], ['Local MCP server', []]]);
-  assert.deepEqual(pluginParents(tree, 'com.example.deep'), [TELEMETRY_PLUGIN, RELAY_PLUGIN]);
+  assert.deepEqual(tree.map((n) => [n.plugin.name, n.kids.map((k) => k.plugin.name)]), [['Live telemetry', ['Telemetry bridge', 'Lights']], ['Local MCP server', []]]);
+  assert.deepEqual(pluginParents(tree, 'com.example.deep'), [TELEMETRY_PLUGIN, VIRPIL_PLUGIN]);
   assert.deepEqual(pluginParents(tree, MCP_PLUGIN), []);
   // One it needs is not in the list, or a circle the host would have refused: still shown, at the top.
   assert.equal(pluginTree([row('a.a', 'A', true, ['b.gone'])]).length, 1);
@@ -255,10 +248,10 @@ test('plugins: the tree comes from what each needs, in the host’s order', () =
 
   const open = visibleNodes(['addons', PLUGINS_KEY, pluginKey(TELEMETRY_PLUGIN)], false, tree);
   const at = keys(open).indexOf('addons');
-  assert.deepEqual(keys(open).slice(at, at + 8), ['addons', PLUGINS_KEY, ...[TELEMETRY_PLUGIN, BRIDGE_PLUGIN, RELAY_PLUGIN, MCP_PLUGIN].map(pluginKey), 'addons/packs', 'addons/pack-export']);
+  assert.deepEqual(keys(open).slice(at, at + 8), ['addons', PLUGINS_KEY, ...[TELEMETRY_PLUGIN, BRIDGE_PLUGIN, VIRPIL_PLUGIN, MCP_PLUGIN].map(pluginKey), 'addons/packs', 'addons/pack-export']);
   assert.deepEqual(stepTree(open, pluginKey(BRIDGE_PLUGIN), 'ArrowLeft'), { focus: pluginKey(TELEMETRY_PLUGIN) });
   assert.deepEqual(stepTree(open, pluginKey(TELEMETRY_PLUGIN), 'ArrowLeft'), { collapse: pluginKey(TELEMETRY_PLUGIN) });
-  assert.deepEqual(stepTree(open, pluginKey(RELAY_PLUGIN), 'ArrowRight'), { expand: pluginKey(RELAY_PLUGIN) });
+  assert.deepEqual(stepTree(open, pluginKey(VIRPIL_PLUGIN), 'ArrowRight'), { expand: pluginKey(VIRPIL_PLUGIN) });
   assert.deepEqual(stepTree(open, PLUGINS_KEY, 'ArrowRight'), { focus: pluginKey(TELEMETRY_PLUGIN) });
   assert.deepEqual(stepTree(open, pluginKey(MCP_PLUGIN), 'ArrowLeft'), { focus: PLUGINS_KEY });
 });
@@ -386,12 +379,11 @@ test('summary lines', () => {
   assert.equal(storageSummary(null, String), 'Sizes not measured yet');
   assert.equal(storageSummary(5, (n) => `${n} B`), '5 B on this PC');
   assert.equal(advancedSummary(), 'Command line');
-  assert.equal(telemetrySummary(false, true, 'relay.example'), 'Off');
-  assert.equal(telemetrySummary(true, false, null), 'Metrics · on this PC only');
-  assert.equal(telemetrySummary(true, true, 'relay.example'), 'Metrics + actions · relay sharing to relay.example');
-  assert.equal(telemetrySummary(true, false, null, true), 'Metrics · paired devices on your network (LAN view)', 'never "on this PC only" while LAN view listens');
-  assert.equal(telemetrySummary(true, false, 'relay.example', true), 'Metrics · relay sharing to relay.example · paired devices on your network (LAN view)');
-  assert.equal(telemetrySummary(false, false, null, true), 'Off');
+  assert.equal(telemetrySummary(false, true), 'Off');
+  assert.equal(telemetrySummary(true, false), 'Metrics · on this PC only');
+  assert.equal(telemetrySummary(true, true), 'Metrics + actions · on this PC only');
+  assert.equal(telemetrySummary(true, false, true), 'Metrics · paired devices on your network (LAN view)', 'never "on this PC only" while LAN view listens');
+  assert.equal(telemetrySummary(false, false, true), 'Off');
 });
 
 test('keys: "/" finds unless typing; arrows step and wrap', () => {
@@ -439,20 +431,20 @@ test('search finds "Follow what I\'m doing", a row on Live telemetry’s own pag
 });
 
 test('search: "qr" finds LAN view pairing only in a build with LAN view', () => {
-  assert.ok(searchSettings('qr', false, false, true).hits.some((e) => e.id === 'lan-pair'));
-  assert.deepEqual(searchSettings('qr', false, false, false).hits, []);
+  assert.ok(searchSettings('qr', false, true).hits.some((e) => e.id === 'lan-pair'));
+  assert.deepEqual(searchSettings('qr', false, false).hits, []);
 });
 
 test('search: Show internal names is a Look setting for everyone, not a developer one', () => {
   for (const q of ['internal names', 'class name', 'guid']) {
-    const hits = searchSettings(q, false, false, false).hits;
+    const hits = searchSettings(q, false, false).hits;
     const e = hits.find((x) => x.id === 'internal-names');
     assert.ok(e, q);
     assert.equal(e.cat, 'look');
     assert.ok(!e.dev && !e.plugin);
   }
   // Developer mode's old words find Developer tools, under Add-ons.
-  assert.ok(searchSettings('developer mode', false, false, false).hits.some((x) => x.id === 'devtools' && x.plugin === 'tools.starorg.devtools'));
+  assert.ok(searchSettings('developer mode', false, false).hits.some((x) => x.id === 'devtools' && x.plugin === 'tools.starorg.devtools'));
 });
 
 test("Find a setting finds Dumper's Repo, its key and Sync now, on its plugin page", () => {

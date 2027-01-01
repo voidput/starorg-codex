@@ -57,13 +57,13 @@ port = 48768
 [overlay.views.ship-bar.privacy]
 ship_name = true
 
-[relay]
-address = "wss://relay.example.org"
+[other_part]
+address = "wss://other.example.org"
 enabled = true
 member_name = "Test Pilot"
 room = "alpha"
 
-[relay.groups]
+[other_part.groups]
 location = true
 ship = true
 

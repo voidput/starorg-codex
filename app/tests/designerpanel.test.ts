@@ -94,15 +94,10 @@ const EVERY_KIND = [
   { kind: 'qt_floor', at: [22, 8, 2, 4], size: 'l' },
   { kind: 'wheel', at: [16, 20, 6, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
   { kind: 'wheel_menu', at: [8, 16, 1, 4], label: 'Menu', items: [{ label: 'Main', page: 'Main' }, { label: 'Ship', icon: 'rocket', items: [{ label: 'Lights', action: 'v_lights' }, { label: 'More', items: [{ label: 'Wave', action: 'emote_wave' }] }] }, { label: 'Pages', go: 'pages' }], drag: true },
-  { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
-  { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
-  { kind: 'target', at: [8, 20, 4, 4], label: 'Called' },
-  { kind: 'help', at: [12, 20, 2, 4], max: 3, hide_empty: true },
-  { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 48 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 48);
+test('all 43 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 43);
   // In two halves: all of them, with the parts inside the stack, are more than MAX_ELEMENTS.
   const seen = new Set<string>();
   for (const half of [EVERY_KIND.slice(0, 24), EVERY_KIND.slice(24)]) {

@@ -74,8 +74,8 @@ test('the input is view only during a replay or with Cockpit buttons off', () =>
 });
 
 test('the Connected line leaves out a part whose store is not read', () => {
-  assert.deepEqual(connectedParts({ windows: null, devices: null, relay: null, bridge: null }), []);
-  const only = connectedParts({ windows: 0, devices: null, relay: null, bridge: null });
+  assert.deepEqual(connectedParts({ windows: null, devices: null, bridge: null }), []);
+  const only = connectedParts({ windows: 0, devices: null, bridge: null });
   assert.deepEqual(only.map((p) => p.id), ['windows']);
 });
 
@@ -83,25 +83,21 @@ test('the Connected line in order, with its words and pages', () => {
   const parts = connectedParts({
     windows: 2,
     devices: [{ connected: true }, { connected: false }],
-    relay: { sending: true, connected: true },
     bridge: { state: 'listening', streams: 1 },
   });
   assert.deepEqual(parts.map((p) => [p.id, p.label, p.value, p.active, p.screen]), [
     ['windows', 'Cockpit windows', '2 open', true, 'tele-screens'],
     ['devices', 'Phones and tablets', '1 of 2 connected', true, 'share-lan'],
-    ['relay', 'Team relay', 'sharing', true, 'share-relay'],
     ['bridge', 'Programs on this PC', '1 reading', true, 'share-bridge'],
   ]);
-  const idle = connectedParts({ windows: 0, devices: [], relay: { sending: false, connected: false }, bridge: { state: 'off', streams: 0 } });
+  const idle = connectedParts({ windows: 0, devices: [], bridge: { state: 'off', streams: 0 } });
   assert.deepEqual(idle.map((p) => [p.value, p.active]), [
     ['none open', false],
     ['none paired', false],
-    ['not sharing', false],
     ['off', false],
   ]);
-  assert.equal(connectedParts({ windows: null, devices: null, relay: { sending: true, connected: false }, bridge: null })[0]!.value, 'connecting');
-  assert.equal(connectedParts({ windows: null, devices: null, relay: null, bridge: { state: 'port_in_use', streams: 0 } })[0]!.value, 'not listening');
-  assert.equal(connectedParts({ windows: null, devices: null, relay: null, bridge: { state: 'listening', streams: 0 } })[0]!.value, 'none reading');
+  assert.equal(connectedParts({ windows: null, devices: null, bridge: { state: 'port_in_use', streams: 0 } })[0]!.value, 'not listening');
+  assert.equal(connectedParts({ windows: null, devices: null, bridge: { state: 'listening', streams: 0 } })[0]!.value, 'none reading');
 });
 
 test('the cockpit takes the room left under it with the page at its top, within its bounds', () => {

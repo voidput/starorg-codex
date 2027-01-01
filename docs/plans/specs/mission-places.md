@@ -2,7 +2,7 @@
 title: "2.1 missions show their place and open the Lab map"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # 2.1 missions show their place and open the Lab map
@@ -19,7 +19,7 @@ there. Truth note: [telemetry-missions](../../telemetry-missions.md#the-place-of
 3. No place, but exactly one star system in game data: a link to the system. Otherwise nothing.
 4. The webview names the place; Rust builds the address (`LabTarget::Place`, `System`). It carries
    channel, system and place, nothing about the player.
-5. Found on each read, kept nowhere: not in `runs.json`, the bridge, the relay or an overlay.
+5. Found on each read, kept nowhere: not in `runs.json`, the bridge or an overlay.
 6. **A cockpit panel shows no title, step or place name.** That rule stays
    ([panel designer](v2-panel-designer.md)): the `map` element opens the place without naming it, and
    the *Current contract* panel has steps, time left and that key. Names on panels need the switch

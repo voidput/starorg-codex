@@ -26,11 +26,12 @@
 use super::{Core, body_json, lock, unauthorized};
 use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS, header_ref};
 use crate::designer::panel_overlay::{
-    CRIME_STAT_SIGNALS, PanelPrivacy, TEAM_KINDS, clean_text, project_look, served_values,
+    CRIME_STAT_SIGNALS, PanelPrivacy, clean_text, project_look, served_values,
 };
 use crate::designer::rules::removed_char;
 use serde_json::{Map, Value, json};
 use starorg_lan::{Reply, Request};
+use starorg_mcp::designs::retired::is_retired_kind;
 use starorg_signals::{Class, Family, SignalId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -399,18 +400,19 @@ pub(super) fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> 
                 .collect(),
         ),
         Value::Object(o) => {
-            // A part that shows a relay's teammates: its place alone, for the device to say it is
-            // not shown there.
-            let team = o
-                .get("kind")
-                .and_then(Value::as_str)
-                .is_some_and(|k| TEAM_KINDS.contains(&k));
+            // A part that left the app.
+            if o.contains_key("at")
+                && o.get("kind")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_retired_kind)
+            {
+                return None;
+            }
             let hush = hush || names_watch(o);
             let mut m = Map::new();
             for (k, x) in o {
                 let k = k.as_str();
                 if !FIELDS.contains(&k)
-                    || (team && !["kind", "at"].contains(&k))
                     || (hush && TEXTS.contains(&k))
                     || (WORDS.contains(&k) && x.as_str().is_some_and(|s| !is_word(s)))
                 {
@@ -628,17 +630,8 @@ pub(super) fn screens(core: &Core, req: &Request) -> Reply {
     }
 }
 
-/// Whether the rebuild knows the field: one of [`FIELDS`], or an option only a team part has. A
-/// team part reaches a device as its place alone (`kind`, `at`), so those options are never sent
-/// and are not in [`FIELDS`] on purpose.
+/// Whether the rebuild knows the field.
 #[cfg(test)]
 pub(super) fn known_field(k: &str) -> bool {
-    const TEAM_ONLY: &[&str] = &[
-        "hide_empty",
-        "hide_me",
-        "squads",
-        "my_squad_first",
-        "my_squad_only",
-    ];
-    FIELDS.contains(&k) || TEAM_ONLY.contains(&k)
+    FIELDS.contains(&k)
 }

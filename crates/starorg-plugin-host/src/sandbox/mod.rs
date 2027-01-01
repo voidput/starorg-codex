@@ -46,12 +46,12 @@ pub use runner::{
     Answered, Clock, Ended, Failure, Fault, Guest, Interrupt, Runner, RunnerParts, Step,
     SystemClock, run,
 };
-pub use service::{Counts, Cx, Outcome, Service, StartProfile, StopCause};
+pub use service::{Counts, Cx, Outcome, Service, StopCause};
 pub use status::{STATUS_PER_SECOND, StatusBoard};
 pub use totals::{MAX_TOTAL_WORK, TOTAL_WINDOW, Totals};
 
 /// Writes a refusal to the host's audit list, under the plugin and start of `ctx`. `what` is
-/// made of fixed names (`ws_open`, `net`), never a value.
+/// made of fixed names (`net_request`, `net`), never a value.
 pub fn audit_denied(ctx: &starorg_plugin_api::PluginCtx, scope: &'static str, what: &'static str) {
     crate::link::audit_denied(ctx, &format!("{scope}:{what}"));
 }

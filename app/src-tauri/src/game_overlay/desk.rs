@@ -330,10 +330,6 @@ impl Source for AppSource {
         self.with(|b| b.telemetry_position(crate::navlive::Show::Overlay))
     }
 
-    fn team(&self) -> Option<starorg_relay::team::Team> {
-        self.with(|b| b.relay_team().ok().map(|t| t.team))
-    }
-
     fn link(&self) -> &'static str {
         self.backend
             .upgrade()

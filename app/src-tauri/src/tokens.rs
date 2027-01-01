@@ -1,6 +1,5 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
-//! environment), the user's UEX API token, the telemetry relay's client token and room
-//! password or invite (crate::relay), the game's telemetry passphrase when the user turned
+//! environment), the user's UEX API token, the game's telemetry passphrase when the user turned
 //! on "Remember passphrase on this PC" (crate::telemetry_dial::remember), and OBS's WebSocket
 //! password when the user ticked "Remember the password on this PC" (crate::overlay::obs), and
 //! the access token of each private patch repository, and what a sandboxed plugin signed in with
@@ -28,11 +27,6 @@ pub enum Slot {
     /// The Dumper's Repo sync key (Settings -> Online and privacy -> "Upload blueprints to
     /// Dumper's Repo").
     Dumpers,
-    /// The telemetry relay's client token, with the relay it belongs to (crate::relay).
-    RelayToken,
-    /// The way into the relay room: its password or an invite code, with the relay and room
-    /// it belongs to (crate::relay).
-    RelayDoor,
     /// The game's telemetry passphrases the user chose to remember, per channel (opt-in;
     /// crate::telemetry_dial::remember).
     TelemetryPassphrase,
@@ -47,10 +41,8 @@ pub enum Slot {
     PrivatePluginKeys,
     /// The access token of one private patch repository ([`Slot::patch_repo`]).
     PatchRepo(u128),
-    /// What the app keeps of a sandboxed plugin's sign-in ([`plugin_secret`]). A plugin that signs
-    /// in at a host it names has it in the keyring only, never in a file; the relay's plugin, whose
-    /// sign-in is the app's own as before, also in a file where there is no keyring, except on
-    /// Windows.
+    /// What the app keeps of a sandboxed plugin's sign-in ([`plugin_secret`]). In the keyring only,
+    /// never in a file.
     PluginSecret(u128),
 }
 
@@ -92,8 +84,6 @@ impl Slot {
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
             Self::Dumpers => "dumpers-repo",
-            Self::RelayToken => "relay",
-            Self::RelayDoor => "relay-room",
             Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
             Self::ObsWebSocket => "obs-websocket",
@@ -113,8 +103,6 @@ impl Slot {
             Self::StarOrg(_) => format!("starorg-tools-{}", self.name()),
             Self::Uex => "uex".into(),
             Self::Dumpers => "dumpers-repo".into(),
-            Self::RelayToken => "relay-token".into(),
-            Self::RelayDoor => "relay-room".into(),
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
             Self::ObsWebSocket => "obs-websocket".into(),
@@ -821,7 +809,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let none = StandIn::new(false, false);
         let s = KeyringOrFile::with_keyring(t.path().join("starorg-tokens"), none);
-        for slot in [PROD, Slot::Uex, Slot::RelayToken] {
+        for slot in [PROD, Slot::Uex, Slot::Dumpers] {
             assert_eq!(
                 s.set(slot, "synthetic-value").unwrap(),
                 TokenStoreKind::File
@@ -906,23 +894,23 @@ mod tests {
     fn a_keyring_that_keeps_the_entry_never_keeps_the_file_copy_too() {
         let t = tempfile::tempdir().unwrap();
         let file = FileStore::new(t.path().join("starorg-tokens"));
-        file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
+        file.set(Slot::Dumpers, "synthetic-fallback").unwrap();
         let r = delete_everywhere(
             || Err("keyring: the item is locked".into()),
             &file,
-            Slot::RelayToken,
+            Slot::Dumpers,
         );
         assert!(r.is_err(), "the keyring's refusal is reported");
         assert!(
-            file.get(Slot::RelayToken).unwrap().is_none(),
+            file.get(Slot::Dumpers).unwrap().is_none(),
             "the file copy was left behind"
         );
         // The file refuses too: both are named.
-        std::fs::create_dir_all(file.path(Slot::RelayToken).join("busy")).unwrap();
+        std::fs::create_dir_all(file.path(Slot::Dumpers).join("busy")).unwrap();
         let e = delete_everywhere(
             || Err("keyring: the item is locked".into()),
             &file,
-            Slot::RelayToken,
+            Slot::Dumpers,
         )
         .unwrap_err();
         assert!(
@@ -931,16 +919,16 @@ mod tests {
         );
         assert_eq!(e.kept_in, KeptIn::KeyringAndAppFolder);
         assert_eq!(e.kept_in.place(), "the keyring and the app folder");
-        let e = delete_everywhere(|| Ok(()), &file, Slot::RelayToken).unwrap_err();
+        let e = delete_everywhere(|| Ok(()), &file, Slot::Dumpers).unwrap_err();
         assert_eq!(e.kept_in, KeptIn::AppFolder);
         assert_eq!(e.kept_in.place(), "the app folder");
-        std::fs::remove_dir_all(file.path(Slot::RelayToken)).unwrap();
+        std::fs::remove_dir_all(file.path(Slot::Dumpers)).unwrap();
         // The place comes from which delete failed, never from the words of its error: a
         // keyring failure whose text happens to name a token file is the keyring alone.
         let e = delete_everywhere(
             || Err("keyring: the daemon said token file: busy".into()),
             &file,
-            Slot::RelayToken,
+            Slot::Dumpers,
         )
         .unwrap_err();
         assert_eq!(e.kept_in, KeptIn::Keyring, "{e}");
@@ -950,21 +938,20 @@ mod tests {
             "the keyring or the app folder"
         );
         // Both gone: done.
-        file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
-        assert!(delete_everywhere(|| Ok(()), &file, Slot::RelayToken).is_ok());
-        assert!(file.get(Slot::RelayToken).unwrap().is_none());
+        file.set(Slot::Dumpers, "synthetic-fallback").unwrap();
+        assert!(delete_everywhere(|| Ok(()), &file, Slot::Dumpers).is_ok());
+        assert!(file.get(Slot::Dumpers).unwrap().is_none());
     }
 
     #[test]
-    fn the_relay_secrets_have_their_own_files_and_keyring_entries() {
+    fn two_secrets_have_their_own_files_and_keyring_entries() {
         let t = tempfile::tempdir().unwrap();
         let s = FileStore::new(t.path().join("starorg-tokens"));
         assert_eq!(
-            s.path(Slot::RelayToken),
-            t.path().join("starorg-tokens").join("relay.token")
+            s.path(Slot::Dumpers),
+            t.path().join("starorg-tokens").join("dumpers-repo.token")
         );
-        assert_eq!(Slot::RelayToken.keyring_user(), "relay-token");
-        assert_eq!(Slot::RelayDoor.keyring_user(), "relay-room");
+        assert_eq!(Slot::Dumpers.keyring_user(), "dumpers-repo");
         assert_eq!(
             Slot::TelemetryPassphrase.keyring_user(),
             "telemetry-passphrase"
@@ -975,18 +962,18 @@ mod tests {
                 .join("starorg-tokens")
                 .join("telemetry-passphrase.token")
         );
-        s.set(Slot::RelayToken, "t").unwrap();
-        s.set(Slot::RelayDoor, "d").unwrap();
+        s.set(Slot::Dumpers, "t").unwrap();
+        s.set(Slot::TelemetryPassphrase, "d").unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode(&s.path(Slot::RelayToken)), 0o600);
-            assert_eq!(mode(&s.path(Slot::RelayDoor)), 0o600);
+            assert_eq!(mode(&s.path(Slot::Dumpers)), 0o600);
+            assert_eq!(mode(&s.path(Slot::TelemetryPassphrase)), 0o600);
         }
-        s.delete(Slot::RelayToken).unwrap();
-        assert_eq!(s.get(Slot::RelayToken).unwrap(), None);
-        assert_eq!(s.get(Slot::RelayDoor).unwrap().unwrap().0, "d");
+        s.delete(Slot::Dumpers).unwrap();
+        assert_eq!(s.get(Slot::Dumpers).unwrap(), None);
+        assert_eq!(s.get(Slot::TelemetryPassphrase).unwrap().unwrap().0, "d");
     }
 
     #[test]

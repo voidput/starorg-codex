@@ -2,103 +2,136 @@
   "expect": "more than 32 actions",
   "answer": [
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     },
     {
-      "t": "ws_close"
+      "t": "timer_clear",
+      "slot": 1
     }
   ]
 }

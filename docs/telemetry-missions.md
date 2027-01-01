@@ -1,7 +1,7 @@
 ---
 title: "Live telemetry missions: contracts, cooldowns, earnings, server health and stats"
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-31
 ---
 
 # Live telemetry missions: contracts, cooldowns, earnings, server health and stats
@@ -13,7 +13,7 @@ missions part of `sc-telemetry` (`sctelemetry/missions.py`, commit `9d74f91`). P
 notes: [sc-telemetry port, track M](plans/specs/sc-telemetry-port.md). What is kept and what
 is never kept: [privacy](privacy.md#live-telemetry-experimental-off-by-default).
 
-Everything stays on this computer. The relay gets nothing of it. The telemetry bridge serves
+Everything stays on this computer. The telemetry bridge serves
 the server health only.
 
 ## Where each part comes from
@@ -72,7 +72,7 @@ when neither names one and game data gives the contract exactly one. The rules, 
 
 The index is built from cached data when a stream or replay starts and after **Read game data**, which
 also reads `game-starmap`. `telemetry_missions` adds the places on each call. Not in `runs.json`, the
-bridge, the relay or a stream overlay, and `lan/project.rs` takes `map` out for a paired device.
+bridge or a stream overlay, and `lan/project.rs` takes `map` out for a paired device.
 
 A press names the place (`LabTarget::Place` or `System`) and Rust builds the address from plain ids
 (`starorg_core::lab::place`): channel, system and place, nothing else.

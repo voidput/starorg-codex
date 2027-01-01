@@ -17,8 +17,14 @@ fn v(s: &str) -> IndexVersion {
     IndexVersion::parse(s).unwrap()
 }
 
-fn relay() -> IndexId {
-    id("tools.starorg.relay")
+const SOURCE: PluginSource = PluginSource {
+    id: "tools.starorg.demo",
+    owner: "voidput",
+    repo: "starorg-codex-demo",
+};
+
+fn demo() -> IndexId {
+    id("tools.starorg.demo")
 }
 
 /// An index with one plugin and the given `blocked` entries (JSON values).
@@ -26,7 +32,7 @@ fn index_json(blocked: &[serde_json::Value]) -> Vec<u8> {
     serde_json::json!({
         "format": 1,
         "plugins": [{
-            "id": "tools.starorg.relay",
+            "id": "tools.starorg.demo",
             "versions": [
                 { "version": "1.0.0", "sha256": SHA, "size": 1000, "key_id": "0123456789ABCDEF",
                   "min_app": "2.3.0", "yanked": false },
@@ -41,7 +47,7 @@ fn index_json(blocked: &[serde_json::Value]) -> Vec<u8> {
 }
 
 fn block(n: u64, range: serde_json::Value, reason: &str) -> serde_json::Value {
-    serde_json::json!({ "block": n, "plugin": "tools.starorg.relay", "versions": range,
+    serde_json::json!({ "block": n, "plugin": "tools.starorg.demo", "versions": range,
                         "reason": reason, "date": "2026-12-28" })
 }
 
@@ -51,7 +57,7 @@ fn span(from: &str, to: &str) -> serde_json::Value {
 
 fn statement(counter: u64, min: &str, lifted: &[u64]) -> Statement {
     Statement {
-        id: relay(),
+        id: demo(),
         counter,
         min_version: v(min),
         lifted: lifted.to_vec(),
@@ -72,28 +78,28 @@ type Change = Box<dyn Fn(&mut serde_json::Value)>;
 #[test]
 fn a_good_index_parses() {
     let idx = parse_index(&index_json(&[block(3, "all".into(), "security")])).unwrap();
-    let e = idx.entry(&relay(), v("1.0.0")).unwrap();
+    let e = idx.entry(&demo(), v("1.0.0")).unwrap();
     assert_eq!(e.sha256, SHA);
     assert_eq!(e.sha256_bytes()[..2], [0x01, 0x23]);
     assert_eq!(e.key_id, "0123456789ABCDEF");
     assert_eq!(e.min_app, v("2.3.0"));
     assert_eq!(
-        idx.entry(&relay(), v("1.1.0")).unwrap().key_id,
+        idx.entry(&demo(), v("1.1.0")).unwrap().key_id,
         "0123456789ABCDEF"
     );
     // The yanked one is never the newest installable; neither is one above the app.
     assert_eq!(
-        idx.newest_installable(&relay(), IndexVersion::ZERO, v("2.3.0"))
+        idx.newest_installable(&demo(), IndexVersion::ZERO, v("2.3.0"))
             .unwrap()
             .version,
         v("1.0.0")
     );
     assert!(
-        idx.newest_installable(&relay(), IndexVersion::ZERO, v("2.2.9"))
+        idx.newest_installable(&demo(), IndexVersion::ZERO, v("2.2.9"))
             .is_none()
     );
     assert!(
-        idx.newest_installable(&relay(), v("1.0.1"), v("2.3.0"))
+        idx.newest_installable(&demo(), v("1.0.1"), v("2.3.0"))
             .is_none()
     );
     assert_eq!(idx.blocked.len(), 1);
@@ -111,7 +117,7 @@ fn every_bad_field_refuses_the_whole_index() {
         ),
         (Box::new(|j| j["format"] = "1".into()), IndexError::BadJson),
         (
-            Box::new(|j| j["plugins"][0]["id"] = "relay".into()),
+            Box::new(|j| j["plugins"][0]["id"] = "demo".into()),
             IndexError::BadId,
         ),
         (
@@ -260,7 +266,7 @@ fn block_text_is_fixed() {
     let idx = parse_index(&index_json(&[b, odd])).unwrap();
     let mut st = IndexState::default();
     st.take_index(&idx, NOW).unwrap();
-    let PluginState::Blocked { reason } = st.state(&relay(), v("1.0.0"), NOW, Some(NOW)) else {
+    let PluginState::Blocked { reason } = st.state(&demo(), v("1.0.0"), NOW, Some(NOW)) else {
         panic!("not blocked")
     };
     assert_eq!(reason, ReasonCode::Security);
@@ -269,7 +275,7 @@ fn block_text_is_fixed() {
         "Stopped by StarOrg: a security problem was found in this version."
     );
     // An unknown code gets the one general text.
-    let PluginState::Blocked { reason } = st.state(&relay(), v("9.0.0"), NOW, Some(NOW)) else {
+    let PluginState::Blocked { reason } = st.state(&demo(), v("9.0.0"), NOW, Some(NOW)) else {
         panic!("not blocked")
     };
     assert_eq!(reason, ReasonCode::Other);
@@ -311,27 +317,27 @@ fn index_text_and_links_are_ignored() {
         serde_json::json!({ "en": PLANTED, "deep": [[[PLANTED]]] });
     j["blocked"][0]["message"] = PLANTED.into();
     let idx = parse_index(j.to_string().as_bytes()).unwrap();
-    let e = idx.entry(&relay(), v("1.0.0")).unwrap();
+    let e = idx.entry(&demo(), v("1.0.0")).unwrap();
     let mut st = IndexState::default();
     st.take_index(&idx, NOW).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     st.save(tmp.path()).unwrap();
     let file = std::fs::read_to_string(state_path(tmp.path())).unwrap();
-    let url = RELAY_SOURCE.package_url(e.version);
+    let url = SOURCE.package_url(e.version);
     for text in [
         format!("{idx:?}"),
         format!("{st:?}"),
         file,
         url.clone(),
-        RELAY_SOURCE.signature_url(e.version),
-        RELAY_SOURCE.notes_url(e.version),
+        SOURCE.signature_url(e.version),
+        SOURCE.notes_url(e.version),
     ] {
         assert!(!text.contains(PLANTED), "{text}");
         assert!(!text.contains("evil.invalid"), "{text}");
     }
     assert_eq!(
         url,
-        "https://github.com/voidput/starorg-codex-relay/releases/download/v1.0.0/tools.starorg.relay-1.0.0.scplugin"
+        "https://github.com/voidput/starorg-codex-demo/releases/download/v1.0.0/tools.starorg.demo-1.0.0.scplugin"
     );
 }
 
@@ -342,24 +348,24 @@ fn notes_link_is_built_by_the_host() {
     let mut j: serde_json::Value = serde_json::from_slice(&index_json(&[])).unwrap();
     j["plugins"][0]["versions"][0]["notes"] = "https://evil.invalid/notes".into();
     let idx = parse_index(j.to_string().as_bytes()).unwrap();
-    let ver = idx.entry(&relay(), v("1.0.0")).unwrap().version;
+    let ver = idx.entry(&demo(), v("1.0.0")).unwrap().version;
     assert_eq!(
-        RELAY_SOURCE.notes_url(ver),
-        "https://github.com/voidput/starorg-codex-relay/releases/tag/v1.0.0"
+        SOURCE.notes_url(ver),
+        "https://github.com/voidput/starorg-codex-demo/releases/tag/v1.0.0"
     );
     assert_eq!(
-        RELAY_SOURCE.signature_url(v("12.0.3")),
-        "https://github.com/voidput/starorg-codex-relay/releases/download/v12.0.3/tools.starorg.relay-12.0.3.scplugin.sig"
+        SOURCE.signature_url(v("12.0.3")),
+        "https://github.com/voidput/starorg-codex-demo/releases/download/v12.0.3/tools.starorg.demo-12.0.3.scplugin.sig"
     );
     // The source's own parts follow the id rule and the repository address rule.
-    assert!(IndexId::parse(RELAY_SOURCE.id).is_ok());
+    assert!(IndexId::parse(SOURCE.id).is_ok());
     let addr = RepoAddr::parse(&format!(
         "https://github.com/{}/{}",
-        RELAY_SOURCE.owner, RELAY_SOURCE.repo
+        SOURCE.owner, SOURCE.repo
     ))
     .unwrap();
-    assert_eq!(addr.owner, RELAY_SOURCE.owner);
-    assert_eq!(addr.name, RELAY_SOURCE.repo);
+    assert_eq!(addr.owner, SOURCE.owner);
+    assert_eq!(addr.name, SOURCE.repo);
 }
 
 /// Section 16: a block stays in force offline and never expires; a later index without it
@@ -376,7 +382,7 @@ fn blocked_survives_offline() {
     let later = NOW + 365 * 24 * 3600;
     for t in [NOW, NOW + 3600, later] {
         assert_eq!(
-            st.state(&relay(), v("1.0.3"), t, st.last_good_read),
+            st.state(&demo(), v("1.0.3"), t, st.last_good_read),
             PluginState::Blocked {
                 reason: ReasonCode::Terms
             },
@@ -384,7 +390,7 @@ fn blocked_survives_offline() {
         );
     }
     assert_eq!(
-        st.state(&relay(), v("1.0.6"), NOW + 60, st.last_good_read),
+        st.state(&demo(), v("1.0.6"), NOW + 60, st.last_good_read),
         PluginState::Allowed
     );
     // Failed reads keep it.
@@ -399,7 +405,7 @@ fn blocked_survives_offline() {
 #[test]
 fn seven_days_without_a_list() {
     let st = IndexState::default();
-    let r = relay();
+    let r = demo();
     let ok = Some(NOW);
     assert_eq!(st.state(&r, v("1.0.0"), NOW, ok), PluginState::Allowed);
     assert_eq!(
@@ -454,7 +460,7 @@ fn removed_block_stays_without_a_signed_lift() {
         reason: ReasonCode::Broken,
     };
     assert_eq!(
-        st.state_with(&NONE, &relay(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
+        st.state_with(&NONE, &demo(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
         blocked
     );
     // A statement for another plugin, or one lifting another id, lifts nothing.
@@ -463,7 +469,7 @@ fn removed_block_stays_without_a_signed_lift() {
     st.take_statement(&other).unwrap();
     st.take_statement(&statement(1, "0.0.0", &[6])).unwrap();
     assert_eq!(
-        st.state_with(&NONE, &relay(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
+        st.state_with(&NONE, &demo(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
         blocked
     );
     // An app release that lists it lifts it.
@@ -472,13 +478,13 @@ fn removed_block_stays_without_a_signed_lift() {
         ..NONE
     };
     assert_eq!(
-        st.state_with(&release, &relay(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
+        st.state_with(&release, &demo(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
         PluginState::Allowed
     );
     // So does the next signed statement for this plugin.
     st.take_statement(&statement(2, "0.0.0", &[5, 6])).unwrap();
     assert_eq!(
-        st.state_with(&NONE, &relay(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
+        st.state_with(&NONE, &demo(), v("1.0.0"), NOW + 20, Some(NOW + 10)),
         PluginState::Allowed
     );
     // The entry itself is still stored as it was seen.
@@ -506,7 +512,7 @@ fn changed_block_is_added() {
     )
     .unwrap();
     assert_eq!(st.blocks().len(), 2);
-    let at = |ver: &str| st.state_with(&NONE, &relay(), v(ver), NOW + 2, Some(NOW + 1));
+    let at = |ver: &str| st.state_with(&NONE, &demo(), v(ver), NOW + 2, Some(NOW + 1));
     assert_eq!(
         at("1.0.0"),
         PluginState::Blocked {
@@ -539,7 +545,7 @@ fn blocks_compiled_in_count_and_the_compiled_lists_are_valid() {
     let release = AtBuild {
         blocked: &[BuildBlock {
             block: 70,
-            plugin: "tools.starorg.relay",
+            plugin: "tools.starorg.demo",
             versions: VersionRange::All,
             reason: ReasonCode::Security,
         }],
@@ -547,7 +553,7 @@ fn blocks_compiled_in_count_and_the_compiled_lists_are_valid() {
     };
     let st = IndexState::default();
     assert_eq!(
-        st.state_with(&release, &relay(), v("3.0.0"), NOW, Some(NOW)),
+        st.state_with(&release, &demo(), v("3.0.0"), NOW, Some(NOW)),
         PluginState::Blocked {
             reason: ReasonCode::Security
         }
@@ -560,7 +566,7 @@ fn blocks_compiled_in_count_and_the_compiled_lists_are_valid() {
     )
     .unwrap();
     assert_eq!(
-        st.state_with(&release, &relay(), v("3.0.0"), NOW, Some(NOW)),
+        st.state_with(&release, &demo(), v("3.0.0"), NOW, Some(NOW)),
         PluginState::Blocked {
             reason: ReasonCode::Security
         }
@@ -597,7 +603,7 @@ fn statement_counter_rule() {
     st.take_statement(&statement(3, "1.0.0", &[1])).unwrap();
     assert_eq!(st, before);
     st.take_statement(&statement(4, "1.2.0", &[])).unwrap();
-    assert_eq!(st.statement(&relay()).unwrap().counter, 4);
+    assert_eq!(st.statement(&demo()).unwrap().counter, 4);
 }
 
 /// The install minimum is the highest of the signed one and the app release's
@@ -607,17 +613,17 @@ fn statement_counter_rule() {
 fn minimum_is_the_highest_of_statement_and_build() {
     let mut st = IndexState::default();
     let build = AtBuild {
-        min: &[("tools.starorg.relay", IndexVersion::new(1, 1, 0))],
+        min: &[("tools.starorg.demo", IndexVersion::new(1, 1, 0))],
         ..NONE
     };
-    assert_eq!(st.minimum(&relay(), &NONE), IndexVersion::ZERO);
-    assert_eq!(st.minimum(&relay(), &build), v("1.1.0"));
-    assert_eq!(st.minimum(&relay(), &AtBuild::COMPILED), IndexVersion::ZERO);
+    assert_eq!(st.minimum(&demo(), &NONE), IndexVersion::ZERO);
+    assert_eq!(st.minimum(&demo(), &build), v("1.1.0"));
+    assert_eq!(st.minimum(&demo(), &AtBuild::COMPILED), IndexVersion::ZERO);
     st.take_statement(&statement(1, "1.0.5", &[])).unwrap();
-    assert_eq!(st.minimum(&relay(), &NONE), v("1.0.5"));
-    assert_eq!(st.minimum(&relay(), &build), v("1.1.0"));
+    assert_eq!(st.minimum(&demo(), &NONE), v("1.0.5"));
+    assert_eq!(st.minimum(&demo(), &build), v("1.1.0"));
     st.take_statement(&statement(2, "1.3.0", &[])).unwrap();
-    assert_eq!(st.minimum(&relay(), &build), v("1.3.0"));
+    assert_eq!(st.minimum(&demo(), &build), v("1.3.0"));
     assert_eq!(
         st.minimum(&id("com.example.other"), &build),
         IndexVersion::ZERO
@@ -626,10 +632,10 @@ fn minimum_is_the_highest_of_statement_and_build() {
 
 #[test]
 fn statements_parse_strictly() {
-    let r = relay();
+    let r = demo();
     let ok = |j: serde_json::Value| parse_statement(j.to_string().as_bytes(), &r);
     let base = || {
-        serde_json::json!({ "kind": STATEMENT_KIND, "id": "tools.starorg.relay", "counter": 2,
+        serde_json::json!({ "kind": STATEMENT_KIND, "id": "tools.starorg.demo", "counter": 2,
                             "min_version": "1.0.0", "lifted": [9, 3] })
     };
     let s = ok(base()).unwrap();
@@ -752,9 +758,9 @@ fn the_state_file_is_strict() {
             let b = j["blocks"][0].clone();
             j["blocks"].as_array_mut().unwrap().push(b);
         }),
-        Box::new(|j| j["statements"]["tools.starorg.relay"]["counter"] = 0.into()),
-        Box::new(|j| j["statements"]["tools.starorg.relay"]["lifted"] = serde_json::json!([2, 2])),
-        Box::new(|j| j["statements"]["bad"] = j["statements"]["tools.starorg.relay"].clone()),
+        Box::new(|j| j["statements"]["tools.starorg.demo"]["counter"] = 0.into()),
+        Box::new(|j| j["statements"]["tools.starorg.demo"]["lifted"] = serde_json::json!([2, 2])),
+        Box::new(|j| j["statements"]["bad"] = j["statements"]["tools.starorg.demo"].clone()),
     ];
     for (i, change) in bad.into_iter().enumerate() {
         let mut j = good.clone();
@@ -799,7 +805,7 @@ fn a_rescue_keeps_the_blocks_that_read_and_nothing_else() {
     let kept = |text: &[u8]| {
         std::fs::write(&path, text).unwrap();
         let st = IndexState::rescue(tmp.path()).unwrap();
-        assert!(st.statement(&relay()).is_none());
+        assert!(st.statement(&demo()).is_none());
         assert_eq!((st.last_good_read, st.last_failed_read), (None, None));
         assert!(st.well_formed());
         assert_eq!(std::fs::read(&path).unwrap(), text, "nothing is written");
@@ -901,7 +907,7 @@ fn a_read_that_would_store_too_many_blocks_changes_nothing() {
         blocks: (1..=MAX_STORED_BLOCKS as u64)
             .map(|n| BlockEntry {
                 block: n,
-                plugin: relay(),
+                plugin: demo(),
                 versions: VersionRange::All,
                 reason: ReasonCode::Other,
                 date: "2026-12-28".into(),
@@ -1027,7 +1033,7 @@ fn a_full_stop_list_still_loads_and_keeps_its_blocks() {
     let loaded = IndexState::load(tmp.path()).unwrap();
     assert_eq!(loaded, st);
     assert_eq!(
-        loaded.state_with(&NONE, &relay(), v("1.0.0"), NOW, Some(NOW)),
+        loaded.state_with(&NONE, &demo(), v("1.0.0"), NOW, Some(NOW)),
         PluginState::Blocked {
             reason: ReasonCode::Security
         }
@@ -1078,7 +1084,7 @@ fn a_full_stop_list_still_loads_and_keeps_its_blocks() {
 
 #[test]
 fn only_the_index_and_statement_paths_are_valid() {
-    let r = relay();
+    let r = demo();
     for ok in [
         INDEX_PATH.to_string(),
         statement_path(&r),
@@ -1092,10 +1098,10 @@ fn only_the_index_and_statement_paths_are_valid() {
         "index.json.sig",
         "statement/x.json",
         "statement/../index.json",
-        "statement/tools.starorg.relay.json/x",
-        "statement/tools.starorg.relay.sig",
-        "statement/tools.starorg.relay",
-        "Statement/tools.starorg.relay.json",
+        "statement/tools.starorg.demo.json/x",
+        "statement/tools.starorg.demo.sig",
+        "statement/tools.starorg.demo",
+        "Statement/tools.starorg.demo.json",
         "patches/x.patch.toml",
     ] {
         assert!(!valid_index_path(bad), "{bad}");
@@ -1161,16 +1167,16 @@ fn read_index_asks_only_with_a_pinned_id() {
     let m = Mem::new(&[(INDEX_PATH, &idx)]);
     let go = || Ok(());
     // No id compiled in: refused before any request.
-    let e = read_index(&m, &index_addr(), INDEX_REPO_ID, &[relay()], &go).unwrap_err();
+    let e = read_index(&m, &index_addr(), INDEX_REPO_ID, &[demo()], &go).unwrap_err();
     assert!(matches!(e, RepoError::Refused(_)));
     assert!(m.asked.borrow().is_empty());
     // Another id: refused after the repository record only.
-    let e = read_index(&m, &index_addr(), Some(78), &[relay()], &go).unwrap_err();
+    let e = read_index(&m, &index_addr(), Some(78), &[demo()], &go).unwrap_err();
     assert!(matches!(e, RepoError::Refused(m) if m == "this is not the plugin index"));
     assert_eq!(*m.asked.borrow(), ["repo"]);
     // No statement: left out.
     m.asked.borrow_mut().clear();
-    let read = read_index(&m, &index_addr(), Some(77), &[relay()], &go).unwrap();
+    let read = read_index(&m, &index_addr(), Some(77), &[demo()], &go).unwrap();
     assert_eq!(read.repo_id, 77);
     assert_eq!(read.commit, C);
     assert!(read.statements.is_empty());
@@ -1180,22 +1186,22 @@ fn read_index_asks_only_with_a_pinned_id() {
             "repo",
             "head",
             INDEX_PATH,
-            "statement/tools.starorg.relay.json"
+            "statement/tools.starorg.demo.json"
         ]
     );
     // A statement without its signature: kept with an empty one (refused as unsigned later).
     let m = Mem::new(&[
         (INDEX_PATH, &idx),
-        ("statement/tools.starorg.relay.json", b"{}"),
+        ("statement/tools.starorg.demo.json", b"{}"),
     ]);
-    let read = read_index(&m, &index_addr(), Some(77), &[relay()], &go).unwrap();
+    let read = read_index(&m, &index_addr(), Some(77), &[demo()], &go).unwrap();
     assert_eq!(read.statements.len(), 1);
     assert!(read.statements[0].signature.is_empty());
     assert!(format!("{:?}", read.statements[0]).contains("json_bytes: 2"));
     // A stop from the caller: nothing more is asked.
     let m = Mem::new(&[(INDEX_PATH, &idx)]);
     let stop = || Err("switched off".to_string());
-    let e = read_index(&m, &index_addr(), Some(77), &[relay()], &stop).unwrap_err();
+    let e = read_index(&m, &index_addr(), Some(77), &[demo()], &stop).unwrap_err();
     assert!(matches!(e, RepoError::Stopped(_)));
     assert!(m.asked.borrow().is_empty());
     // A bad index: refused with a fixed text.
@@ -1208,7 +1214,7 @@ fn read_index_asks_only_with_a_pinned_id() {
 fn ids_and_versions_follow_the_plugin_api_rules() {
     for good in [
         "com.example.lights",
-        "tools.starorg.relay",
+        "tools.starorg.demo",
         "org.example-1.a-b.c0",
     ] {
         assert_eq!(id(good).as_str(), good);
@@ -1242,13 +1248,13 @@ fn the_listing_is_stored_for_the_ids_with_a_statement() {
     let mut state = IndexState::default();
     let index = parse_index(&index_json(&[])).unwrap();
     state.take_index(&index, NOW).unwrap();
-    assert!(state.listing(&relay()).is_none(), "no valid statement");
-    state.take_listing(&index, &[relay()], NOW).unwrap();
+    assert!(state.listing(&demo()).is_none(), "no valid statement");
+    state.take_listing(&index, &[demo()], NOW).unwrap();
     // A later read without a valid statement changes nothing of it.
     state.take_index(&index, NOW + 9).unwrap();
     state.save(dir.path()).unwrap();
     let state = IndexState::load(dir.path()).unwrap();
-    let l = state.listing(&relay()).unwrap();
+    let l = state.listing(&demo()).unwrap();
     assert_eq!((l.read_at, l.versions.len()), (NOW, 2));
     assert!(l.entry(v("1.1.0")).unwrap().yanked);
     let newest = |app| l.newest_installable(IndexVersion::ZERO, v(app));
@@ -1257,9 +1263,9 @@ fn the_listing_is_stored_for_the_ids_with_a_statement() {
 
     let mut state = state;
     state
-        .take_listing(&Index::default(), &[relay()], NOW + 10)
+        .take_listing(&Index::default(), &[demo()], NOW + 10)
         .unwrap();
-    assert!(state.listing(&relay()).is_none(), "the id is gone");
+    assert!(state.listing(&demo()).is_none(), "the id is gone");
 
     // A changed file does not read.
     let path = state_path(dir.path());

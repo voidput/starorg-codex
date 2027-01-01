@@ -123,7 +123,7 @@ fn what_the_url_parser_would_tidy_is_refused_and_logged_as_a_list() {
             "{raw:?}"
         );
     }
-    // Both forms take the same route; a port or a user is a refused list, not a relay link.
+    // Both forms take the same route; a port or a user is a refused list, not an unknown link.
     for raw in TIDIED.iter().copied().chain([
         "starorg-codex://fleet:80/import?ships=Arrow",
         "starorg-codex://user:pw@FLEET/import?ships=Arrow",
@@ -331,13 +331,12 @@ fn routing_picks_the_fleet_host_only() {
         assert!(!crate::openlink::is_open_link(raw), "{raw}");
         assert!(!crate::navlink::is_nav_link(raw), "{raw}");
         assert!(!crate::deeplink::is_overlay_link(raw), "{raw}");
-        assert!(starorg_relay::parse_join_link(raw).is_err(), "{raw}");
     }
     for raw in [
         "starorg-codex://fleets/import",
         "starorg-codex://open/loot",
         "starorg-codex://nav/go",
-        "starorg-codex://relay/join",
+        "starorg-codex://elsewhere/join",
         "starorg-codex://overlay/sample",
         "starorg-codex:fleet/import",
         "https://fleet/import",
@@ -409,33 +408,21 @@ fn activity_lines_count_and_never_name() {
 }
 
 #[test]
-fn a_fleet_link_works_without_the_relay_and_imports_nothing() {
+fn a_fleet_link_imports_nothing_by_itself() {
     use crate::contract::Backend;
     use crate::contract::mock::MockBackend;
-    use crate::contract::relay::{RelayBackend, RelaySettings};
+    use crate::contract::overlay::OverlayBackend;
     use crate::contract::telemetry::TelemetryBackend;
-    for available in [false, true] {
-        let b = MockBackend::default().with_relay_available(available);
-        let before = serde_json::to_value(b.get_settings().unwrap()).unwrap();
-        let host = b.relay_host().clone();
-        let p = PendingOpen::default();
-        assert!(receive_at(
-            &p,
-            &format!("{BASE}Arrow"),
-            Instant::now(),
-            |l, m| host.log_line(l, m)
-        ));
-        assert!(!host.links().is_pending_at(Instant::now()));
-        assert_eq!(b.relay_status().unwrap().settings, RelaySettings::default());
-        assert!(!b.telemetry_status().unwrap().settings.enabled);
-        assert_eq!(
-            serde_json::to_value(b.get_settings().unwrap()).unwrap(),
-            before
-        );
-        let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].starts_with("Link: a ship list with 1 entry"));
-    }
+    let b = MockBackend::default();
+    let settings = || serde_json::to_value(b.get_settings().unwrap()).unwrap();
+    let before = settings();
+    let p = PendingOpen::default();
+    let raw = format!("{BASE}Arrow");
+    assert!(receive_at(&p, &raw, Instant::now(), |l, m| b.link_activity(l, &m)));
+    assert!(!b.telemetry_status().unwrap().settings.enabled);
+    assert_eq!(settings(), before);
+    let last = b.activity(1).unwrap().remove(0).message;
+    assert!(last.starts_with("Link: a ship list with 1 entry"), "{last}");
 }
 
 #[test]

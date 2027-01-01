@@ -51,7 +51,6 @@ Backups, first. Play in **Borderless** window mode.
 
 ## D. Setup and updating
 
-1. From 2.2: settings, cockpits, overlays and paired phones are as before, and nothing new is on. The
-   relay is not offered anywhere.
+1. From 2.2: settings, cockpits, overlays and paired phones are as before, and nothing new is on.
 2. Open setup again (Settings) and go through it: it changes only what you change.
 3. Start with the PC, minimized: the app is in the tray after signing in.

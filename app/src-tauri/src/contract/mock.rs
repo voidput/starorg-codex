@@ -175,8 +175,6 @@ pub struct MockBackend {
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
     /// The global keys' settings (mock_hotkeys.rs).
     pub(crate) hotkeys: super::mock_hotkeys::HotkeyMock,
-    /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
-    pub(crate) relay: crate::relay::RelayHost,
     /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
     pub(crate) plugins: crate::plugins::PluginRuntime,
     /// Device lights over the mock device (mock_devices.rs), made on first use.
@@ -559,12 +557,7 @@ impl MockBackend {
             shop_read: BTreeSet::new(),
             repos: RepoMock::default(),
         };
-        let relay = crate::relay::RelayHost::new(crate::relay::fake::deps(
-            &crate::relay::fake::FakeRelay::default(),
-            std::sync::Arc::new(crate::relay::fake::FakeAuth::default()),
-        ));
         let telemetry = super::mock_telemetry::mock_host();
-        telemetry.set_relay_tap(relay.tap());
         let me = Self {
             state: Mutex::new(state),
             strings: OnceLock::new(),
@@ -582,7 +575,6 @@ impl MockBackend {
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
             hotkeys: Default::default(),
-            relay,
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
             joysticks: Default::default(),
@@ -611,27 +603,6 @@ impl MockBackend {
     pub fn with_drafts_in(mut self, dirs: starorg_core::appdirs::AppDirs) -> Self {
         self.drafts_in = Some(dirs);
         self.mcp_design_drafts = true.into();
-        self
-    }
-
-    /// A new relay host (stand-ins) with sharing available or not, whatever the build
-    /// (`crate::relay::RELAY_AVAILABLE` is the default). Tests: both kinds in any build.
-    pub fn with_relay_available(mut self, available: bool) -> Self {
-        self.relay = crate::relay::RelayHost::with_availability(
-            crate::relay::fake::deps(
-                &crate::relay::fake::FakeRelay::default(),
-                std::sync::Arc::new(crate::relay::fake::FakeAuth::default()),
-            ),
-            available,
-        );
-        self.telemetry.set_relay_tap(self.relay.tap());
-        self
-    }
-
-    /// This relay host in place of the mock's (tests: their own stand-ins).
-    #[cfg(test)]
-    pub(crate) fn with_relay_host(mut self, host: crate::relay::RelayHost) -> Self {
-        self.relay = host;
         self
     }
 
@@ -3049,7 +3020,6 @@ impl Backend for MockBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
-        self.relay_to_log();
         let s = self.lock();
         Ok(s.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -4412,12 +4382,6 @@ impl MockBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
-        }
-    }
-
-    fn relay_to_log(&self) {
-        for (level, msg) in self.relay.take_log() {
-            self.log(level, None, None, &msg);
         }
     }
 

@@ -33,7 +33,6 @@ pub mod palette;
 pub mod patch;
 pub mod patch_news;
 pub mod paths;
-pub mod relay_plugin;
 pub mod running;
 pub mod schema_corrections;
 pub mod selfexe;

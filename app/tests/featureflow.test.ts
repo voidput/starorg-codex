@@ -10,7 +10,7 @@ import type { DisplaySet } from '../src/lib/displaySets.ts';
 import { refOf } from '../src/lib/displaySets.ts';
 import { DESK, STRIP } from './_desk.ts';
 
-const RELAY = 'tools.starorg.relay';
+const BRIDGE = 'tools.starorg.bridge';
 const MCP = 'tools.starorg.mcp';
 const names: Record<string, string> = { dashboard: 'Full dashboard', 'dashboard-phone': 'Pocket', systems: 'Ship systems', combat: 'Combat', flight: 'Flight' };
 const off = { strings: false, telemetry: false, screens: false, gameOverlay: false, streamOverlay: false, phone: false };
@@ -21,7 +21,7 @@ const fresh = (over: Partial<Facts> = {}): Facts => ({
   firstRun: true,
   on: off,
   has: all,
-  more: [row(RELAY, ['tools.starorg.telemetry']), row(MCP, [])],
+  more: [row(BRIDGE, ['tools.starorg.telemetry']), row(MCP, [])],
   installSaved: false,
   installs: [{ id: 'main' }],
   tele: { channels: [channel('missing')], target: null, mode: 'metrics' },
@@ -43,7 +43,7 @@ const later = (over: Partial<Facts> = {}): Facts =>
     firstRun: false,
     on: all,
     installSaved: true,
-    more: [row(RELAY, ['tools.starorg.telemetry'], true), row(MCP, [])],
+    more: [row(BRIDGE, ['tools.starorg.telemetry'], true), row(MCP, [])],
     tele: { channels: [channel('set')], target: 'main/LIVE', mode: 'metrics' },
     mainCockpit: 'builtin-design-flight',
     sets: [set()],
@@ -105,10 +105,10 @@ test('a child ticks Live telemetry, and unticking that takes them along; both ar
     assert.ok(wants(d, f, 'telemetry'));
   }
   const d = want(f, 'screens', 'phone');
-  assert.match(setMore(d, f, RELAY, true) ?? '', /^$/);
-  assert.equal(setWant(d, f, 'telemetry', false), 'Unticked with it: Extra screens and MFDs, Phone or tablet, Share with your team.');
-  assert.ok(!wants(d, f, 'screens') && !wants(d, f, 'phone') && !wantsMore(d, f, RELAY));
-  assert.match(setMore(d, f, RELAY, true)!, /Live telemetry is ticked too: Share with your team/);
+  assert.match(setMore(d, f, BRIDGE, true) ?? '', /^$/);
+  assert.equal(setWant(d, f, 'telemetry', false), 'Unticked with it: Extra screens and MFDs, Phone or tablet, tools.starorg.bridge.');
+  assert.ok(!wants(d, f, 'screens') && !wants(d, f, 'phone') && !wantsMore(d, f, BRIDGE));
+  assert.match(setMore(d, f, BRIDGE, true)!, /Live telemetry is ticked too: tools\.starorg\.bridge/);
   assert.equal(setMore(emptyDraft(), f, MCP, true), null);
 });
 
@@ -132,7 +132,7 @@ test('unticking switches off and never deletes', () => {
   assert.deepEqual(changes(d, f), [], 'applied game text stays, and nothing is written');
   setWant(d, f, 'telemetry', false);
   const list = changes(d, f);
-  assert.deepEqual(list.map((c) => [c.id, c.on]), [['more:tools.starorg.relay', false], ['streamOverlay', false], ['phone', false], ['auto', false], ['gameOverlay', false], ['telemetry', false]], 'Live telemetry last: the others need it');
+  assert.deepEqual(list.map((c) => [c.id, c.on]), [['more:tools.starorg.bridge', false], ['streamOverlay', false], ['phone', false], ['auto', false], ['gameOverlay', false], ['telemetry', false]], 'Live telemetry last: the others need it');
   const text = list.map((c) => c.text).join(' ');
   assert.match(text, /Saved display sets stay/);
   assert.match(text, /Your overlays stay/);
@@ -224,7 +224,7 @@ test('the recommended setup is the game text and nothing else', () => {
   const f = fresh();
   const d = want(f, 'telemetry', 'phone');
   d.preset = 'everything';
-  d.extras = { [RELAY]: true };
+  d.extras = { [BRIDGE]: true };
   d.channels = { PTU: { consent: true, switch_language: null } };
   recommend(d, f);
   assert.deepEqual([d.want, d.preset, d.extras, d.channels], [{ strings: true }, 'recommended', {}, {}]);
@@ -308,8 +308,8 @@ test('starting up: a copy that starts elsewhere is not touched unless asked', ()
 
 test('More: the listed plugins in order, experimental ones too, missing ones not', () => {
   const p = (id: string, state = 'stopped') => ({ id, name: id, description: '', requires: [], enabled: false, experimental: true, state: { state } });
-  const rows = moreRows([p('tools.starorg.bridge'), p(MCP), p('tools.starorg.nav'), p('tools.starorg.virpil', 'unavailable'), p(RELAY)] as never);
-  assert.deepEqual(rows.map((r) => r.id), [RELAY, MCP, 'tools.starorg.bridge']);
+  const rows = moreRows([p(MCP), p('tools.starorg.nav'), p('tools.starorg.virpil', 'unavailable'), p(BRIDGE)] as never);
+  assert.deepEqual(rows.map((r) => r.id), [MCP, BRIDGE]);
   assert.ok(rows.every((r) => r.experimental));
 });
 
