@@ -156,7 +156,7 @@ test('the mock follows the app: what serves or sends asks, always; a plugin asks
   }
   // The same ids as in Rust.
   const rust = readFileSync(new URL('../src-tauri/src/contract/app_switches.rs', import.meta.url), 'utf8');
-  const asks = /AppSwitch::StreamOverlay\s*\| AppSwitch::PluginBridge\s*\| AppSwitch::PluginDumpers => TurningOn::Asks/;
+  const asks = /AppSwitch::StreamOverlay\s*\| AppSwitch::PluginBridge\s*\| AppSwitch::PluginDumpers => \{?\s*TurningOn::Asks/;
   assert.match(rust, asks);
 });
 
