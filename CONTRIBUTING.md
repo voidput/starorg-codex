@@ -16,6 +16,8 @@ Also read [AGENTS.md](AGENTS.md) (repo map, every CI gate, rules for AI agents a
 - **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`, `build:`, `chore:`, `refactor:`,
   `test:`, `perf:`; scope optional, e.g. `fix(app): ...`; `!` for breaking changes). release-please
   builds the changelog and the version from them.
+- Name the issue it finishes with `Fixes #12` in the description, so it closes on merge. If it should close with the
+  release instead, write `Refs #12` and label the issue `next release` ([how](docs/ci.md#issues-that-close-themselves)).
 - Do not commit game files, extracted game data, secrets, or `.tmp/` scratch output.
 
 ## Voice packs

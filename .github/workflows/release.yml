@@ -545,6 +545,16 @@ jobs:
           cp "$BUNDLE" "starorg-codex-$TAG.intoto.jsonl"
           gh release upload "$TAG" -R "$REPO" "starorg-codex-$TAG.intoto.jsonl" --clobber
 
+  # Issues labelled "next release" close with a link to this one, once its files are up. docs/ci.md.
+  issues:
+    needs: [release-please, checksums]
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/issues.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+
   # Discord announcement on the main webhook (DISCORD_RELEASE_WEBHOOK_MAIN, else DISCORD_CI_WEBHOOK) as soon as
   # release-please publishes; it does not wait for the asset builds. No-op without a secret. docs/ci.md.
   notify-release:
