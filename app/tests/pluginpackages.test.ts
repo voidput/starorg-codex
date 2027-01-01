@@ -237,7 +237,8 @@ test('the address of the server: nothing signs in before there is one, and anoth
   set(m, 'codex.example.org');
   assert.ok(pkg(m).signed_in, 'the same address changes nothing');
   // The list goes to every window: it says whether there is one, never which.
-  assert.ok(!JSON.stringify(m.plugins_list()).includes('codex.example.org'));
+  const kept = address(m);
+  assert.ok(kept && !JSON.stringify(m.plugins_list()).includes(kept));
   set(m, 'other.example.org');
   assert.deepEqual([pkg(m).signed_in, pkg(m).needs_address], [false, false]);
   set(m, null);
