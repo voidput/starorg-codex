@@ -30,6 +30,7 @@ updated: 2026-12-31
 ## Maintainers
 
 - [Release process](release.md)
+- [Release notes 2.4.0](release-notes-2.4.0.md)
 - [Release notes 2.3.0](release-notes-2.3.0.md)
 - [What to test in 2.3](what-to-test-2.3.md)
 - [Release notes 2.1.0](release-notes-2.1.0.md)

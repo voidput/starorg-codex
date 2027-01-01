@@ -23,9 +23,11 @@ export interface PluginLinkAsk {
   ticket: number;
   /** The plugin's row in `plugins_list`. */
   id: string;
-  /** The app's own name of it. */
+  /** What the lists call it: a private plugin's own name when there is one to show. */
   plugin: string;
-  /** The id inside a private plugin's package, which its name does not say. */
+  /** The user's label of a private plugin's maker: it stands beside the name, which is the maker's text. */
+  maker: string | null;
+  /** The id inside a private plugin's package. */
   own_id: string | null;
   link: string;
   label: string;
@@ -41,6 +43,7 @@ export interface PluginLinkOff {
   ticket: number;
   id: string;
   plugin: string;
+  maker: string | null;
   own_id: string | null;
 }
 

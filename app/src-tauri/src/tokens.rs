@@ -17,6 +17,15 @@ use std::sync::Mutex;
 /// Keyring service name; the entry's user is `starorg-tools-<environment>` or `uex`.
 pub const SERVICE: &str = "starorg-codex";
 
+/// The Store package has a data folder of its own but the same keyring as a direct-download copy.
+/// The entry belongs to the `private.toml` in that folder, so each copy has its own: with one for
+/// both, each would read the other's list as changed.
+const PRIVATE_PLUGIN_KEYS: &str = if cfg!(feature = "store") {
+    "private-plugin-keys-store"
+} else {
+    "private-plugin-keys"
+};
+
 /// Which secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
@@ -87,7 +96,7 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
             Self::ObsWebSocket => "obs-websocket",
-            Self::PrivatePluginKeys => "private-plugin-keys",
+            Self::PrivatePluginKeys => PRIVATE_PLUGIN_KEYS,
         };
         fixed.into()
     }
@@ -106,7 +115,7 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
             Self::ObsWebSocket => "obs-websocket".into(),
-            Self::PrivatePluginKeys => "private-plugin-keys".into(),
+            Self::PrivatePluginKeys => PRIVATE_PLUGIN_KEYS.into(),
             Self::PatchRepo(_) | Self::PluginSecret(_) => self.name().into_owned(),
         }
     }
@@ -678,6 +687,12 @@ mod tests {
         assert_eq!(s.path(Slot::Uex), t.path().join("uex.token"));
         assert_eq!(Slot::Uex.keyring_user(), "uex");
         assert_eq!(DEV.keyring_user(), "starorg-tools-dev");
+        // The Store package does not share the entry of a direct-download copy.
+        let keys = match cfg!(feature = "store") {
+            true => "private-plugin-keys-store",
+            false => "private-plugin-keys",
+        };
+        assert_eq!(Slot::PrivatePluginKeys.keyring_user(), keys);
         s.set(Slot::Uex, "u").unwrap();
         s.set(PROD, "p").unwrap();
         s.delete(Slot::Uex).unwrap();

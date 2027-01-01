@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { KEEP_NOBODYS, KNOWN_STATES, MAX_KEY_LABEL, addressToSave, asksAddress, codeParts, connectHint, droppedText, givenText, isSecretKey, limitChoices, logLevels, needsUser, originText, packagesHere, privateHere, privateOf, rowName, shortHash, signInText, signedBy, stateHelp, warnings } from '../src/lib/pluginPackages.ts';
+import { KEEP_NOBODYS, KNOWN_STATES, MAX_KEY_LABEL, addressToSave, asksAddress, codeParts, connectHint, droppedText, givenText, isSecretKey, limitChoices, logLevels, needsUser, originText, packagesHere, privateHere, privateOf, rowName, shortHash, signInText, signedBy, stateHelp, warnings, withMaker } from '../src/lib/pluginPackages.ts';
 import { groupedTree, isEmptySlot, pluginGroups, pluginMark, pluginsSummary } from '../src/lib/plugins.ts';
-import { searchSettings } from '../src/lib/settings.ts';
+import { SETTINGS_CATEGORIES, searchSettings } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import { STATE_TEXT, USER_SERVER_TEXT, privateScenario } from '../src/lib/contract/mock-private-plugins.ts';
 
@@ -121,6 +121,11 @@ test('the mock: install, uninstall, remove a key, repair', () => {
   m.plugin_install({ req: { ticket: again.ticket, log: 'events' } });
   assert.equal(signedBy(m.private_keys(), '00112233445566FF'), 1);
   assert.deepEqual(privateOf(m.private_keys(), ONE), { label: 'my key', own_id: 'org.example.bridge', address: null });
+  // Called by its own name while it is there, as the review said.
+  const called = () => m.plugins_list().plugins.find((p) => p.id === ONE)!.name;
+  assert.deepEqual([r.name, called()], ['Example bridge', 'Example bridge']);
+  m.plugin_uninstall({ req: { id: ONE, saved: 'keep' } });
+  assert.equal(called(), 'Private plugin 1');
   const on = mock('on');
   const l = on.private_key_remove({ req: { key_id: '00112233445566FF', saved: 'keep' } });
   assert.ok(l.plugins.filter((p) => p.package).every((p) => !p.package!.installed));
@@ -132,6 +137,26 @@ test('the mock: install, uninstall, remove a key, repair', () => {
   assert.equal(k.private_keys_start_anew({ req: { saved: 'delete' } }).plugins.find((p) => p.id === ONE)!.package!.installed, null);
   assert.equal(k.private_keys().state, 'ok');
   assert.equal(mock('list').plugins_remove_all().packages!.list_unreadable, false);
+});
+
+test('a name of a plugin from a file has its maker beside it', () => {
+  assert.equal(withMaker('Log counter', 'my key'), 'Log counter (my key)');
+  assert.equal(withMaker('Live telemetry', null), 'Live telemetry');
+  const twins = mock('twins').plugins_list().plugins.filter((p) => p.id.startsWith('tools.starorg.private'));
+  assert.deepEqual(twins.map((p) => p.name), ['Log counter (1)', 'Log counter (2)']);
+  const r = mock('update').plugin_review_file()!;
+  assert.deepEqual([r.name, r.private!.previous_name], ['Log counter', 'Event counter']);
+});
+
+test('no plugin from a file is called like a part of the app', () => {
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const host = read('../src-tauri/src/plugins/sandbox/private.rs');
+  const list = /APP_PARTS: \[&str; \d+\] = \[([^]*?)\];/.exec(host)![1]!;
+  const known = new Set([...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+  const nav = [...read('../src/lib/nav.ts').matchAll(/\b(?:label|title): '([^']+)'/g)].map((m) => m[1]!);
+  const settings = SETTINGS_CATEGORIES.flatMap((c) => [c.name, ...c.children.map((x) => x.label)]);
+  assert.ok(nav.length > 30 && settings.length > 15);
+  for (const name of [...nav, ...settings]) assert.ok(known.has(name), `APP_PARTS in private.rs misses "${name}"`);
 });
 
 test('the form takes a name for a key as long as the host does', () => {

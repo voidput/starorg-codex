@@ -239,6 +239,8 @@ impl From<&host::OptionStatus> for PluginOption {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginInfo {
     pub id: String,
+    /// The app's own, or the maker's for a private plugin (spec 22.15.14): plain text, and the
+    /// label of its maker belongs beside it.
     pub name: String,
     pub description: String,
     pub version: String,
@@ -474,6 +476,9 @@ pub trait PluginBackend {
             out.plugins.retain(|row| !p.hides(&row.id));
             for row in &mut out.plugins {
                 row.package = p.package(&row.id);
+                if let Some(name) = p.shown_name(&row.id) {
+                    row.name = name;
+                }
                 row.options.extend(p.options(&row.id));
             }
             // A slot with nothing in it uses nothing, whether or not its own row is shown.
@@ -483,6 +488,7 @@ pub trait PluginBackend {
             };
             for row in &mut out.plugins {
                 row.used_by.retain(|r| there(&r.id));
+                p.name_refs(&mut row.used_by);
             }
         } else {
             out.plugins.retain(|row| !is_private_slot(&row.id));
@@ -505,6 +511,9 @@ pub trait PluginBackend {
             .plugins_host()
             .set_enabled(&req.id, req.enabled, req.confirm);
         let mut out = PluginSetResult::from(&r);
+        if let Some(p) = self.plugins_packages() {
+            p.name_refs(&mut out.pauses);
+        }
         out.list = self.plugin_list(&r.list);
         Ok(out)
     }

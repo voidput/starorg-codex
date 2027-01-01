@@ -468,6 +468,8 @@ pub struct Package {
     /// A private package's own id. Its `manifest` has the slot's instead, and no word of the
     /// package, so that nothing that reads it can tell the plugin by its id or name.
     own: Option<PluginId>,
+    /// The name a private package declares, as it is written there.
+    own_name: Option<String>,
     files: Files,
 }
 
@@ -498,6 +500,11 @@ impl Package {
     /// The id inside a private package: for the key list, the review and the plugin's own page.
     pub fn own_id(&self) -> Option<&PluginId> {
         self.own.as_ref()
+    }
+
+    /// The name a private package declares: its maker's text, for [`crate::names`] alone.
+    pub(crate) fn own_name(&self) -> Option<&str> {
+        self.own_name.as_deref()
     }
 
     /// A private package in the slot it goes to, or was installed in.
@@ -546,8 +553,12 @@ impl Package {
     fn open(bytes: &[u8], sha256: [u8; 32], signer: Signer) -> Result<Package, PackageError> {
         let files = read_archive(bytes)?;
         let mut manifest = manifest_of(&files.members)?;
+        let mut own_name = None;
         let own = signer.is_private().then(|| {
-            manifest.name = "Private plugin".into();
+            own_name = Some(std::mem::replace(
+                &mut manifest.name,
+                "Private plugin".into(),
+            ));
             manifest.description.clear();
             let slot = PluginId::parse(PRIVATE_SLOTS[0]).unwrap_or_else(|_| manifest.id.clone());
             std::mem::replace(&mut manifest.id, slot)
@@ -577,6 +588,7 @@ impl Package {
             bytes: bytes.to_vec(),
             signer,
             own,
+            own_name,
             files,
             manifest,
         };

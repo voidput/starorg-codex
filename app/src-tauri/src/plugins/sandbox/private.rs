@@ -1,8 +1,9 @@
 //! Private plugins in the app (spec 22.15): the two rows for a plugin signed with a key the user
 //! added on this PC, and the keyring entry behind the list of those keys.
 //!
-//! The rows are the app's own words. What a package says of itself stays in its signed file and
-//! in `private.toml`; only the review and the plugin's own page show its id and the key's label.
+//! The rows are the app's own words. Of what a package says of itself the lists show its name
+//! alone, when it passes `starorg_plugin_host::names` (spec 22.15.14); only the review, the
+//! plugin's own page and the questions show its id and the key's label.
 
 use std::sync::Arc;
 
@@ -32,6 +33,86 @@ const fn row(id: &'static str, stub: &'static str) -> SlotDef {
 pub const PRIVATE_ROWS: &[SlotDef] = &[
     row(PRIVATE_SLOTS[0], include_str!("private1.toml")),
     row(PRIVATE_SLOTS[1], include_str!("private2.toml")),
+];
+
+/// The names in the app's own sidebar and settings: a plugin of the same name is shown as "Private
+/// plugin <n>". A test reads the window's lists and looks for each here
+/// (`app/tests/pluginpackages.test.ts`).
+pub const APP_PARTS: [&str; 74] = [
+    "Activity",
+    "Add-ons",
+    "Advanced",
+    "App",
+    "Appearance",
+    "Backups",
+    "Blueprints",
+    "Cockpit view",
+    "Cockpits",
+    "Command line",
+    "Commodities",
+    "Datasets",
+    "Designer",
+    "Dev",
+    "Developer tools",
+    "Devices",
+    "Diagnostics",
+    "Diff",
+    "Downloads",
+    "Dumper's Repo",
+    "Enhancements",
+    "Explorer",
+    "Export a pack",
+    "Files",
+    "Game",
+    "Game data",
+    "Game overlay",
+    "Game text",
+    "Home",
+    "Install",
+    "Joystick slots",
+    "Joysticks",
+    "LAN view",
+    "Launch hooks",
+    "Lights",
+    "Live",
+    "Live telemetry",
+    "Local MCP server",
+    "Look and window",
+    "Loot",
+    "Makers you trust",
+    "Mining",
+    "Missions & stats",
+    "My stuff",
+    "Navigation",
+    "Online and privacy",
+    "Overlays & screens",
+    "Packs",
+    "Palette",
+    "Patches",
+    "Phone or tablet",
+    "Plugins",
+    "Plugins from a file",
+    "Private plugin",
+    "Programs on this PC",
+    "Settings",
+    "Settings backup",
+    "Setup",
+    "Sharing",
+    "Ships",
+    "Shops",
+    "StarOrg Tools",
+    "Storage",
+    "Storage and help",
+    "Stream overlay",
+    "Strings",
+    "Telemetry bridge",
+    "Timers",
+    "Trade log",
+    "Update",
+    "Updates",
+    "Virpil LEDs",
+    "Wikelo",
+    "Window",
 ];
 
 /// The same for every private package, at install and at every start.

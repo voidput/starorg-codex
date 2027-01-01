@@ -256,8 +256,26 @@ impl Own {
         wasm: &[u8],
         key: Option<&str>,
     ) -> Vec<u8> {
+        self.named("Marker name", own, version, caps, wasm, key)
+    }
+
+    /// With another name in the manifest; it asks for nothing.
+    fn called(&self, name: &str, own: &str, version: &str) -> Vec<u8> {
+        let wasm = guest("", WAITING, "", "(i64.const 0)");
+        self.named(name, own, version, "", &wasm, None)
+    }
+
+    fn named(
+        &self,
+        name: &str,
+        own: &str,
+        version: &str,
+        caps: &str,
+        wasm: &[u8],
+        key: Option<&str>,
+    ) -> Vec<u8> {
         let manifest = format!(
-            "[plugin]\nid = \"{own}\"\nname = \"Marker name\"\ndescription = \"Marker text\"\n\
+            "[plugin]\nid = \"{own}\"\nname = \"{name}\"\ndescription = \"Marker text\"\n\
              version = \"{version}\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n{caps}\n"
         );
         let members: [(&str, &[u8]); 4] = [
@@ -349,7 +367,7 @@ fn private_install_needs_key_and_dialog() {
     );
     assert_eq!(
         (review.id.as_str(), review.name.as_str()),
-        (PRIVATE_SLOTS[0], "Private plugin 1")
+        (PRIVATE_SLOTS[0], "Marker name")
     );
     assert!(review.standing_text.contains(LABEL));
     let private = review.private.as_ref().unwrap();
@@ -357,8 +375,8 @@ fn private_install_needs_key_and_dialog() {
         (private.own_id.as_str(), private.same_version),
         (OWN_ID, false)
     );
-    // Not the package's own name and text.
-    assert!(!json!(review).to_string().contains("Marker name"));
+    // Not the package's own text.
+    assert!(!json!(review).to_string().contains("Marker text"));
     let picks: Vec<_> = review.levels.iter().map(|l| l.pick).collect();
     let (off, events) = (PluginLogPick::Off, PluginLogPick::Events);
     assert_eq!(picks, [off, events, PluginLogPick::Redacted]);
@@ -788,7 +806,8 @@ fn a_freed_slot_hands_nothing_to_the_next_plugin() {
 }
 
 /// The id inside a private package, the user's name for the key and the host it sends to are for
-/// the review and the plugin's page alone. What serves other programs has no way to them:
+/// the review and the plugin's page alone. Its name is for the windows' lists too, and in nothing
+/// that is logged, counted, reported or kept. What serves other programs has no way to them:
 /// `nothing_that_sends_names_the_plugin_values` in `contract/tests_plugins.rs`.
 #[test]
 fn private_id_is_in_no_output() {
@@ -861,9 +880,14 @@ fn private_id_is_in_no_output() {
         ));
     }
     for (who, text) in outputs {
-        for marker in [OWN_ID, "markerplugin", LABEL, "Marker name", "Marker text"] {
+        for marker in [OWN_ID, "markerplugin", LABEL, "Marker text"] {
             assert!(!text.contains(marker), "{who}: {marker}");
         }
+        let for_the_windows = ["the list", "the list's Debug", "the cockpit", "the values"];
+        assert!(
+            for_the_windows.contains(&who) || !text.contains("Marker name"),
+            "{who}: its name"
+        );
         assert!(
             who == "installed.toml" || !text.contains(HOST),
             "{who}: the host"
@@ -1383,7 +1407,7 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8], newer: &[u8]) {
 
     // Its widget's value under an id that is its own, in the document as in the answer.
     let [source] = o.sources().try_into().unwrap();
-    assert_eq!(source.name, "Private plugin 1");
+    assert_eq!(source.name, "Log counter");
     let id = format!("plugin.{}.events", source.slug);
     let read = || o.a.plugins_packages().unwrap().values().1;
     until("its number shows", || read().get(&id) == Some(&json!(3)));
@@ -1396,7 +1420,7 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8], newer: &[u8]) {
         let same = line.document.as_ref() == Some(&doc.text);
         assert!(same || line.kind == "looks", "{}", line.name);
     }
-    assert!(docs.iter().all(|d| d.pack_name == "Private plugin 1"));
+    assert!(docs.iter().all(|d| d.pack_name == "Log counter"));
 
     // Its link (docs/private-plugins.md), after the yes.
     let desk = LinkDesk::default();
@@ -1746,10 +1770,18 @@ fn a_link_reaches_the_running_plugin_after_the_yes() {
     let raw = format!("starorg-codex://plugin/{OWN_ID}/add?note=Zulu");
     desk.receive(&parse(&raw).unwrap(), Some(o.a.store.links()), now);
     let off = desk.pending(now).unwrap();
-    let PluginLinkPending::Off { id, own_id, .. } = &off else {
+    let PluginLinkPending::Off {
+        id,
+        plugin,
+        maker,
+        own_id,
+        ..
+    } = &off
+    else {
         panic!()
     };
     assert_eq!((&**id, own_id.as_deref()), (PRIVATE_SLOTS[0], Some(OWN_ID)));
+    assert_eq!((&**plugin, maker.as_deref()), ("Marker name", Some(LABEL)));
     let ticket = off.ticket().unwrap();
     desk.answer(ticket, PluginLinkAnswer::Cancel, None, now)
         .unwrap();
@@ -1788,7 +1820,7 @@ fn no_link_finds_a_plugin_by_another_id() {
     let Found::On(on) = found(&o, OWN_ID) else {
         panic!()
     };
-    assert_eq!(on.own_id.as_deref(), Some(OWN_ID));
+    assert_eq!(on.who.own_id.as_deref(), Some(OWN_ID));
     let unknown = |o: &Own, id: &str| assert!(matches!(found(o, id), Found::Unknown), "{id}");
     let built_ins = o.a.plugins_list().unwrap().plugins;
     for id in built_ins.iter().map(|p| p.id.as_str()) {
@@ -1863,6 +1895,87 @@ fn always_allow_ends_with_the_copy_it_was_said_for() {
     std::fs::write(o.dir.path().join("plugins/links.json"), "{").unwrap();
     o.install(&o.with_code(OWN_ID, "1.1.0", LINKS, &hears_zulu()));
     assert!(always().is_empty());
+    o.a.rt.shutdown();
+}
+
+/// Spec 22.15.14: the package's own name on the list, on and off, and the slot's where it could
+/// mislead or there is none.
+#[test]
+fn the_list_has_the_plugins_own_name() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let name = |n: usize| o.row(n).unwrap().name;
+    assert_eq!([name(0), name(1)], ["Private plugin 1", "Private plugin 2"]);
+
+    let review = o.install(&o.called("Flight notes", OWN_ID, "1.0.0"));
+    assert_eq!(review.name, "Flight notes");
+    assert!(review.private.unwrap().previous_name.is_none());
+    assert!(!o.row(0).unwrap().enabled);
+    assert_eq!([name(0), name(1)], ["Flight notes", "Private plugin 2"]);
+    // The maker's label is in every dialog that names it.
+    let asked = o.a.desk.0.lock().unwrap().asked.clone();
+    let (_, text) = asked.last().unwrap();
+    assert!(
+        text.contains("Flight notes") && text.contains(LABEL),
+        "{text}"
+    );
+
+    // Two of one name, as the review says already.
+    let other = o.install(&o.called("flight-notes", "org.example.other", "1.0.0"));
+    assert_eq!(other.name, "flight-notes (2)");
+    assert_eq!([name(0), name(1)], ["Flight notes (1)", "flight-notes (2)"]);
+
+    // An update with another name says so, and ends the numbers.
+    let review = o.install(&o.called("Trip notes", OWN_ID, "1.1.0"));
+    let previous = review.private.unwrap().previous_name;
+    assert_eq!(previous.as_deref(), Some("Flight notes (1)"));
+    assert_eq!([name(0), name(1)], ["Trip notes", "flight-notes"]);
+
+    // Taken, and shown with the slot's name: the app's parts, StarOrg and hidden characters.
+    for (n, bad) in [
+        "Live Telemetry",
+        "Missions and stats",
+        "Missions & stats",
+        "StarOrg helper",
+        "Private plugin 2",
+        "Trip\u{202E}notes",
+        "\u{3164}",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        o.install(&o.called(bad, OWN_ID, &format!("1.2.{n}")));
+        assert_eq!(name(0), "Private plugin 1", "{bad:?}");
+    }
+
+    // The host's own list, which logs and the report are made from, never has any of it.
+    let host = o.a.rt.host().list();
+    let fixed = host.plugins.iter().find(|p| p.id == PRIVATE_SLOTS[1]);
+    assert_eq!(fixed.unwrap().name, "Private plugin 2");
+
+    // Nothing there any more, whatever was saved.
+    let saved = PluginSavedAnswer::Keep;
+    let id = PRIVATE_SLOTS[1].to_string();
+    o.a.plugin_uninstall(PluginUninstallRequest { id, saved })
+        .unwrap();
+    assert_eq!(name(1), "Private plugin 2");
+    o.a.rt.shutdown();
+}
+
+/// A package that does not read, or is not the one the user said yes to, is called by its slot.
+#[test]
+fn a_changed_package_keeps_the_slots_name() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.called("Flight notes", OWN_ID, "1.0.0"));
+    let packages = o.dir.path().join("plugins/packages");
+    let file = packages.join(format!("{}/1.0.0/package.scplugin", PRIVATE_SLOTS[0]));
+    assert!(file.is_file());
+    std::fs::write(file, b"something else").unwrap();
+    let o = o.restart();
+    assert_eq!(o.row(0).unwrap().name, "Private plugin 1");
     o.a.rt.shutdown();
 }
 

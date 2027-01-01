@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Windows
@@ -212,6 +212,10 @@ the Store app, use the in-app steps above.
   Plugins: Live telemetry, the telemetry bridge, the local MCP server), except device lights:
   Virpil LEDs reads "Not in the Microsoft Store version" until HID access from the package is
   checked ([Virpil LEDs on Windows](#virpil-leds-on-windows)).
+- [Plugins from a file](private-plugins.md) work there too: pick the `.zip` inside the app. They are
+  kept per copy, like the settings, so a plugin in the Store version is not in a direct-download copy.
+  After you uninstall the Store version and install it again, the app says that the list of makers was
+  changed: press **Start the list anew**.
 - Desktop apps from the Store run with a package identity, and Windows redirects the app's writes
   to `%APPDATA%` and `%LOCALAPPDATA%` into the package's private folder. So the Store version and a
   direct-download copy (or the CLI) keep **separate** settings and backups, and uninstalling the

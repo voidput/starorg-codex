@@ -23,7 +23,8 @@ signals, and install from a file; the older rules it replaces are listed in 22.1
 `"1"`; 22.15.12: overlay templates, and content, live values and options for private plugins;
 22.16: links into a plugin and buttons on its page. **Amended on 2026-12-31** (22.15): anybody
 installs a plugin from a file, without Developer tools, in every build but the Store's. **Amended on
-2027-01-01** (22.15.13): the user enters the address of a private plugin's server.
+2027-01-01** (22.15.13): the user enters the address of a private plugin's server; 22.15.14: a private plugin is
+called by its own name, and private plugins are on in the Store build too (section 15).
 
 ## 1. Objective and scope
 
@@ -704,9 +705,21 @@ stop after 7 days), and it does not bind an app somebody changed.
 ## 15. Store build
 
 - The engine is an interpreter, so there is no run-time machine code in the package.
-- Policy 10.1.5 allows add-ons acquired with consent after the first download; 10.2.2 forbids
-  dynamic code that changes the described functionality (research; text of version 7.20). The
-  text supports an optional, described plugin. **Not verified**: no certification answer exists.
+- The basis is the Microsoft Store Policies, version 7.20, effective 2026-10-22, read on 2027-01-01:
+
+  | Policy | Says | What follows |
+  |---|---|---|
+  | 10.1.5 | With the user's consent and after the first download, a product may enable getting add-ons or extensions that enhance it | A plugin is picked by the user, reviewed, and needs two yeses |
+  | 10.2.2 | No dynamic code that fundamentally changes or extends the **described** functionality | The [listing](../../store-listing.md) has to describe plugins |
+  | 10.2.3 | No offer to install secondary software of others that does not enhance the product | A plugin runs only inside the app; the app offers and names none |
+  | 10.5.2 | Personal data goes to a third party only after opt-in consent that says how it is used and to whom, and that can be taken back in the product | The review names the hosts and the log; the second question asks for the pair; the switch, **Remove** at the address and **Uninstall** take it back |
+  | 10.5.3 | Personal data of people who are not customers needs their express written consent to be published | **Open:** the log can name other players, and a plugin with `log = "redacted"` and a host may send those names. The review says so, but asks only the user |
+  | 11.12 | Say clearly when content is not created, published or sourced by the publisher. Content that others see online also needs terms and a way to report it | The review says "not from StarOrg", and the list has a group of its own. StarOrg Codex hosts and shares no plugin |
+
+  **No certification answer exists**: what follows is our reading, and a tester may read it otherwise.
+- **Private plugins are on in the Store build since 2027-01-01** (`PRIVATE_IN_STORE`, decided by the
+  owner), with the same flow as everywhere. The constant stays: one line turns them off if
+  certification refuses. The supported way in is a `.zip` picked inside the app.
 - Design: one constant, `SANDBOX_IN_STORE`. On: the Store flavour has the sandbox and, like every
   2.3 build, accepts only packages signed by a compiled-in key from the official index. Off: the
   slot is `Unavailable(StoreBuild)` and the page says where to get the other installer.
@@ -2493,17 +2506,17 @@ added by hand first. Now:
 
 | Question | Decision |
 |---|---|
-| Who sees it | Everybody, outside the Store build; before 12-31 only with Developer tools on |
+| Who sees it | Everybody, since 2027-01-01 also in the Store build; before 12-31 only with Developer tools on |
 | Whose key | The user's own or that of somebody they trust; it may come in the file. Before 12-31 added by hand only |
 | How many | Two slots |
 | `log = "raw"` | Never for a private plugin; `redacted` at most |
 | A PC without a system keyring | No private plugins there |
 | Removing a key | Uninstalls what it signed; whether the saved data stays is asked |
-| Words from the package | None are shown as the app's. The user's name for the key and the package's own id are; since 22.15.12 also the names of its content and the words of its options, marked as its own; **(22.16)** and the labels of its links and buttons, in quotes |
+| Words from the package | None are shown as the app's. The user's name for the key and the package's own id are; since 2027-01-01 the package's own name, with the user's name for its maker beside it (22.15.14); since 22.15.12 also the names of its content and the words of its options, marked as its own; **(22.16)** and the labels of its links and buttons, in quotes |
 | Cockpit content and live values | Yes: themes, widgets, screen and overlay templates, and widgets with the plugin's own data (22.15.12) |
 | The same version with other bytes | Allowed, as an update with a full review |
 | The way back from a sign-in, and the form of the exchange | Declared in the manifest (22.15.8) |
-| Microsoft Store build | Off, by a constant |
+| Microsoft Store build | On since 2027-01-01, by a constant; off before (section 15) |
 | Blocking a key id from StarOrg's list | Not in this work (22.15.9) |
 
 #### 22.15.1 Two slots, and the slot's id as an alias
@@ -2617,14 +2630,14 @@ start.
 
 As for every package (22.5), with these differences:
 
-- First, in a box: "Private plugin. StarOrg has not seen or checked this file. It is signed with
+- First, in a box: "Private plugin, not from StarOrg. StarOrg has not seen or checked this file. It is signed with
   the key "my key" (0123456789ABCDEF), which you trust." For a new maker: "It is the first one from
   this maker on this PC (key …). Only install it if you trust whoever gave it to you.", and a second
   box **New maker** with the key's fingerprint. The system dialog has the fingerprint too, and what a
   yes to the key lets in. Then its own id, version and the start of its hash.
 - **Every** install and update ends in a system dialog, also without the pair of player data and a
   way out. With the pair the louder dialog comes as well.
-- The row's name is "Private plugin 1".
+- The name is the package's own, or "Private plugin 1" when that cannot be shown (22.15.14).
 
 #### 22.15.5 States, and the official list
 
@@ -2642,13 +2655,13 @@ answer for).
 | `private_key_gone` | its key is not on the list |
 | `not_the_installed` | the entry and the list of keys do not agree |
 
-`plugins_list` has the empty private rows too, so that the window can offer Install from a file; the
-Store build leaves them out. The keyring is asked only where there is a list of keys or a private
+`plugins_list` has the empty private rows too, so that the window can offer Install from a file. The keyring is asked only where there is a list of keys or a private
 plugin is installed, or when the user picks a file or adds a key.
 What a row "is used by" names a private plugin only while one is installed there and shown.
 
-In the Microsoft Store build (`PRIVATE_IN_STORE`, a constant) the rows are `Unavailable`, the
-commands refuse, and neither `private.toml` nor the keyring is read.
+The Microsoft Store build takes private plugins like every other since 2027-01-01. With its constant
+`PRIVATE_IN_STORE` off, the rows are `Unavailable` there, the commands refuse, and neither
+`private.toml` nor the keyring is read.
 
 #### 22.15.6 Two additions to api `"1"`, for every sandboxed plugin
 
@@ -2871,7 +2884,7 @@ overlays, and widgets that show the plugin's own data.
 | An update gives a switch that is on another meaning | It is off again, and the review says so |
 | A template goes on air by itself | Only the player's own designs are served; a template must be copied first |
 | A value carries a player's name to a stream, a phone or another program | A plugin's values are in one answer only, for this PC's own windows (`nothing_that_sends_names_the_plugin_values`, `plugin_values_are_on_no_bus_and_in_no_other_answer`). **Not covered:** the user captures the app's own window |
-| A value passes as a reading of the game, or acts | 22.11: its own names, "from Private plugin 1" on the panel, refused in every rule |
+| A value passes as a reading of the game, or acts | 22.11: its own names, "from Log counter" (the name of its plugin) on the panel, refused in every rule |
 | An old or missing number is taken as true | The four texts above; never 0 and never the last value |
 | A text value or a name hides or forges something | Cleaned and cut by the packs' rule, drawn as text; no markup |
 | An item takes the id of a built-in, a pack, another plugin or the player's | Ids are the host's; a taken one is left out there and refused again in the designer; the player's own wins |
@@ -2962,6 +2975,59 @@ the PC: the second question is asked.
 | `the_user_enters_the_address_of_the_server`, `the_address_goes_with_the_plugin_that_asked_for_it`, `the_address_is_in_no_output` | through the app's commands |
 | `pluginpackages.test.ts` | the page and the mock (`private=server`, `private=noaddress`) |
 
+#### 22.15.14 The plugin's own name, and the Store build (2027-01-01)
+
+**The name.** An installed private plugin is called by `[plugin] name` of its manifest wherever the app
+named the slot before: the list, the settings tree, its page, the search, the designer's groups, the
+questions, the review. It is read from the installed package, whose bytes the user's list of keys
+vouches for, and also while the plugin is off. Ids, saved designs, links and storage use the slot's id and the
+package's own id as before: nothing stored changes.
+
+It is the maker's text, so:
+
+- **The maker stands beside it.** The user's label of the key is next to the name on the list, the
+  page, the review and in every question that asks for a yes: "Uninstall Log counter (my key)?".
+  Without room it is "from Log counter" or "Plugin: Log counter".
+- **The slot's fixed name stays** ("Private plugin 1") for an empty slot, a package that does not read or
+  is not the installed one, a locked keyring, and a name that could mislead: one that equals a built-in
+  plugin's or an app part's (`APP_PARTS`) once case, spaces, punctuation and look-alike letters are
+  folded, or holds "StarOrg" or "Star Citizen" that way; one with a sign that the label of a link may not have
+  (22.16.1), so nothing hidden and nothing that turns the direction; one with nothing to see.
+- **No package is refused for its name.** What 2.3.0 took is still taken.
+- 40 characters at most, the rest is an ellipsis. Plain text, never markup.
+- **Two plugins that read alike** get the number of their slot: "Log counter (1)", "Log counter (2)".
+- **An update with another name** says so: "It is now called "X". It was called "Y"."
+- Logs, audit entries, Activity and the diagnostics report keep the slot's id or fixed name.
+
+| Threat | What stands against it |
+|---|---|
+| A plugin passes as a part of the app, or as StarOrg's | The fallback above; the maker beside it; the review's first line. **Not covered:** a name that only means the same ("Game telemetry"), or that of another program |
+| It takes the name of the other installed plugin | Both are numbered, and the maker is beside each |
+| It changes its name in an update | The review says both names |
+| The name breaks a line, hides or turns text | The signs of a link's label only; in a direction of its own in the dialogs |
+| The name carries something out | It is in no log, audit entry or report |
+
+**The Store build** has private plugins (section 15). Nothing else differs there, and what the package does
+by itself was read in the code and the docs, **not tried on an installed Store version**:
+
+- The data folder is the package's private one: its plugins are not those of a direct-download copy,
+  and an uninstall of the app deletes them.
+- The keyring is not private to the package (our reading). The entry with the secret and the counter that
+  `private.toml` is checked against is `private-plugin-keys-store` there and `private-plugin-keys` in
+  every other build, so the two copies do not read each other's list as changed.
+- Uninstalling the Store version deletes `private.toml` but not the entry. After a new install the list
+  reads as changed (`private_keys_unreadable`) until **Start the list anew**, like in every copy whose
+  folder was deleted by hand.
+
+| Test | Shows |
+|---|---|
+| the tests of `starorg-plugin-host/src/names.rs` | what is shown, folded, cut, numbered |
+| `an_update_with_another_name_says_so` | the review, the system's questions, the fallback |
+| `the_list_has_the_plugins_own_name`, `a_changed_package_keeps_the_slots_name` | through the app's commands |
+| `private_id_is_in_no_output` | the name is in the windows' answers alone |
+| `the_store_build_takes_private_plugins_by_its_constant` | the Store build |
+| `pluginpackages.test.ts` | the mock (`private=twins`, `private=update`), and that `APP_PARTS` has every screen and settings page |
+
 ### 22.16 Links into a plugin, and buttons on its page (2026-12-30)
 
 A website or another program can hand something to a plugin, and a plugin's page can lead
@@ -3049,7 +3115,7 @@ prompt of the password store then.
 
 | Found | Shown |
 |---|---|
-| The plugin runs, was given `links`, and the link is right | the question: the app's name of the plugin, the label in quotes, how many values there are, and each as plain text in the manifest's order. For a private plugin its own id too, because the app calls it "Private plugin 1". **Cancel** has the focus |
+| The plugin runs, was given `links`, and the link is right | the question: the plugin's name with the user's label of its maker, the link's label in quotes, how many values there are, and each as plain text in the manifest's order. For a private plugin its own id too, because its name is the maker's text. **Cancel** has the focus |
 | The plugin is off or may not run | that it is, and that nothing was done. **Show it in Plugins** is a press of the user's |
 | Anything else | one quiet line, the same for all: "A plugin link was ignored" |
 

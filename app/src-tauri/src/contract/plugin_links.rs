@@ -42,9 +42,12 @@ pub enum PluginLinkPending {
         ticket: u64,
         /// The plugin's row in `plugins_list`.
         id: String,
-        /// The app's own name of it.
+        /// What the lists call it: a private plugin's own name when there is one to show.
         plugin: String,
-        /// The id inside a private plugin's package, which its name does not say.
+        /// The user's label of a private plugin's maker. Beside the name, which is the maker's text.
+        #[serde(default)]
+        maker: Option<String>,
+        /// The id inside a private plugin's package.
         own_id: Option<String>,
         link: String,
         /// The package's words.
@@ -59,6 +62,8 @@ pub enum PluginLinkPending {
         ticket: u64,
         id: String,
         plugin: String,
+        #[serde(default)]
+        maker: Option<String>,
         own_id: Option<String>,
     },
     /// Show the plugin's page: the user allowed this link for good. Told once.
@@ -172,6 +177,16 @@ pub struct PluginOpened {
     pub screen: Option<OpenScreen>,
 }
 
+/// What the question shows of the plugin. None of it goes to Activity.
+pub struct Who {
+    /// What the lists call it.
+    pub shown: String,
+    /// The user's label of a private plugin's maker.
+    pub maker: Option<String>,
+    /// The id inside the package of a private plugin.
+    pub own_id: Option<String>,
+}
+
 /// The plugin a link names.
 pub enum Found {
     /// Nobody's id, a built-in's, or a plugin that was given no `links`.
@@ -179,8 +194,9 @@ pub enum Found {
     /// It is off or may not run.
     Off {
         slot: String,
+        /// The fixed name of its row, for Activity.
         name: String,
-        own_id: Option<String>,
+        who: Who,
     },
     On(FoundPlugin),
 }
@@ -188,10 +204,9 @@ pub enum Found {
 pub struct FoundPlugin {
     /// The id of its row.
     pub slot: String,
-    /// The app's own name of it.
+    /// The fixed name of its row, for Activity.
     pub name: String,
-    /// The id inside the package of a private plugin.
-    pub own_id: Option<String>,
+    pub who: Who,
     /// The SHA-256 of the package its links were read from.
     pub file: [u8; 32],
     pub links: Vec<LinkDecl>,
@@ -214,7 +229,7 @@ pub trait PluginLinkHost: Send + Sync {
     fn ask_again(&self, slot: &str, link: &str) -> CmdResult<()>;
     fn declared(&self, slot: &str) -> CmdResult<PluginLinks>;
     /// The user pressed the button `name` on the page of `slot`, shown from the package `file` (hex
-    /// digits). Returns the app's own name of the plugin too.
+    /// digits). Returns the fixed name of its row too, for Activity.
     fn open(&self, slot: &str, name: &str, file: &str) -> CmdResult<(PluginOpened, String)>;
 }
 

@@ -5,13 +5,16 @@
  * mock-plugins.ts.
  */
 import type * as T from './types';
-import { MAX_KEY_LABEL } from '../pluginPackages.ts';
+import { MAX_KEY_LABEL, rowName } from '../pluginPackages.ts';
+import { isPrivateSlot } from '../plugins.ts';
 
 const REFUSED = { code: 'invalid', message: 'not available in this version of the app' };
 const LEVELS: T.PluginLogPick[] = ['off', 'events', 'redacted', 'raw'];
 
 /** The Rust samples behind the scenario. */
 export interface PackagesSamples {
+  /** What a plugin is called once its package can be read again, by row. */
+  names?: Record<string, string>;
   /** A sign-in never comes back from the browser. */
   no_answer?: boolean;
   /** The next sign-in ends like this. */
@@ -65,7 +68,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
     const { p, k } = row(id);
     if (saved === 'keep' && k.installed?.saved_bytes) kept.push({ id: p.id, bytes: k.installed.saved_bytes });
     Object.assign(k, { installed: null, signed_in: false, sign_in_phase: 'none', needs_address: false, state: 'not_installed', text: 'not installed' });
-    Object.assign(p, { enabled: false, state: { state: 'off' }, activity: null });
+    Object.assign(p, { name: isPrivateSlot(p) ? rowName([], p.id) : p.name, enabled: false, state: { state: 'off' }, activity: null });
     for (const x of keys?.plugins ?? []) if (x.slot === id) Object.assign(x, { installed: false, address: null });
   };
   /** A damaged list is good again. */
@@ -76,6 +79,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
   /** What stopped it is gone: it runs again by itself. */
   const goOn = (p: T.PluginInfo) => {
     Object.assign(p.package!, { state: 'ready', text: '' });
+    p.name = samples?.names?.[p.id] ?? p.name;
     if (p.enabled) Object.assign(p, { state: { state: 'running' }, activity: 'Connected' });
   };
   const show = (r: T.PluginReview): T.PluginReview => {
@@ -106,6 +110,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
       if (r.levels.length > 0 !== (req.log !== undefined)) throw { code: 'needs-decision', message: "Pick what this plugin may read of the game's log." };
       const { p, k } = row(r.id);
       const asked = r.levels.at(-1)?.pick;
+      p.name = r.name;
       k.state = 'ready';
       k.text = '';
       k.installed = {

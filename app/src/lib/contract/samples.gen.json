@@ -36571,9 +36571,10 @@
     "id": "tools.starorg.private1",
     "label": "Add a note",
     "link": "add_note",
+    "maker": "my key",
     "opens_page": false,
     "own_id": "org.example.notes",
-    "plugin": "Private plugin 1",
+    "plugin": "Example notes",
     "t": "ask",
     "ticket": 3,
     "values": [
@@ -36593,8 +36594,9 @@
   "plugin_link_pending_none": null,
   "plugin_link_pending_off": {
     "id": "tools.starorg.private1",
+    "maker": "my key",
     "own_id": "org.example.notes",
-    "plugin": "Private plugin 1",
+    "plugin": "Example notes",
     "t": "off",
     "ticket": 4
   },
@@ -37380,7 +37382,7 @@
       }
     ],
     "louder": null,
-    "name": "Private plugin 1",
+    "name": "Example bridge",
     "origin": "private",
     "previous": null,
     "private": {
@@ -37393,7 +37395,7 @@
     "replaces_unpublished": false,
     "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
     "standing": "private",
-    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is the first one from this maker on this PC (key 00112233445566FF). Only install it if you trust whoever gave it to you.",
+    "standing_text": "Private plugin, not from StarOrg. StarOrg has not seen or checked this file. It is the first one from this maker on this PC (key 00112233445566FF). Only install it if you trust whoever gave it to you.",
     "ticket": 1,
     "version": "1.0.0"
   },
@@ -37427,7 +37429,7 @@
       }
     ],
     "louder": null,
-    "name": "Private plugin 1",
+    "name": "Example bridge",
     "origin": "private",
     "previous": null,
     "private": {
@@ -37439,7 +37441,7 @@
     "replaces_unpublished": false,
     "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
     "standing": "private",
-    "standing_text": "Private plugin. StarOrg has not seen or checked this file. It is signed with the key \"my key\" (00112233445566FF), which you trust.",
+    "standing_text": "Private plugin, not from StarOrg. StarOrg has not seen or checked this file. It is signed with the key \"my key\" (00112233445566FF), which you trust.",
     "ticket": 1,
     "version": "1.0.0"
   },

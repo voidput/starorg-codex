@@ -28,6 +28,9 @@ export function rowName(rows: readonly PluginInfo[], id: string): string {
   return rows.find((p) => p.id === id)?.name ?? (slot ? `Private plugin ${slot[1]}` : id);
 }
 
+/** A private plugin's name is its maker's text: the user's own label of that maker stands beside it, above all in a question. */
+export const withMaker = (name: string, label: string | null | undefined): string => (label ? `${name} (${label})` : name);
+
 /** Its package may run: always for a built-in plugin. */
 export const packageReady = (p: Pick<PluginInfo, 'package'>): boolean => !p.package || p.package.state === 'ready';
 

@@ -236,7 +236,7 @@ impl SlotPlugin {
     }
 
     /// What reads the game's log for the plugins.
-    #[cfg(all(test, not(feature = "store")))]
+    #[cfg(test)]
     pub(super) fn logs(&self) -> &Arc<super::services::log::LogHub> {
         self.services.logs()
     }

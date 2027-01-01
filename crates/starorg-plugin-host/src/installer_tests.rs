@@ -1958,6 +1958,7 @@ fn own_with(mut s: Setup) -> Own {
             max_wasm: 1 << 20,
             shared_host: |_| false,
         },
+        names: crate::names::AppNames::new(["Trade log"]),
     });
     Own {
         s,
@@ -2083,12 +2084,13 @@ fn private_install_needs_key_and_dialog() {
     // The review and its dialogs.
     let t = o.s.app.review_bundle(&bundle).unwrap();
     let r = &t.review;
+    assert_eq!(r.name, "Name in the package");
     assert_eq!((r.standing, r.origin), (Standing::Private, Origin::Private));
     assert_eq!(r.id.as_str(), PRIVATE_SLOTS[0]);
     assert_eq!(
         r.standing_text(),
         format!(
-            "Private plugin. StarOrg has not seen or checked this file. It is signed with the \
+            "Private plugin, not from StarOrg. StarOrg has not seen or checked this file. It is signed with the \
              key \"{LABEL}\" ({key_id}), which you trust."
         )
     );
@@ -2106,6 +2108,10 @@ fn private_install_needs_key_and_dialog() {
     assert_eq!(asked[0].yes, "Install");
     assert!(asked[0].text.contains(SHARE) && asked[0].text.contains("Version 1.0.0"));
     assert!(asked[1].text.contains("api.example.org"));
+    // The name is the maker's text: in quotes, or with the user's name for the maker beside it.
+    let quoted = "Name \"\u{2068}Name in the package\u{2069}\"";
+    assert!(asked[0].text.contains(quoted), "{}", asked[0].text);
+    assert_eq!(asked[1].title, format!("Name in the package ({LABEL})"));
     assert_eq!(o.state(0), PackageState::Ready);
 
     // One without the louder pair has its dialog too.
@@ -2390,6 +2396,66 @@ fn a_private_update_is_reviewed_and_never_goes_back() {
     let older = o.bundle("org.example.two", "0.9.0");
     assert_eq!(review(&older), private(PrivateError::LowerVersion));
     assert_eq!(o.keys.read().unwrap().keys()[0].id, key);
+}
+
+/// Spec 22.15.14: an update that is called something else says both names, and a name that could
+/// mislead refuses nothing.
+#[test]
+fn an_update_with_another_name_says_so() {
+    let o = own();
+    o.add(&o.key);
+    let called = |name: &str, version: &str| {
+        let toml = toml(SHARE, version, PRIVATE_CAPS).replace("Name in the package", name);
+        o.key.bundle(
+            version,
+            &[
+                ("plugin.toml", toml.as_bytes()),
+                ("plugin.wasm", b"\0asm\x01\0\0\0"),
+                ("LICENSE", b"MIT"),
+                ("THIRD_PARTY_NOTICES.md", b"None.\n"),
+            ],
+        )
+    };
+    let slot = o.install(&called("Flight notes", "1.0.0"));
+    let shown = || o.s.app.shown_name(&slot);
+    assert_eq!(shown().as_deref(), Some("Flight notes"));
+    assert!(!o.s.asked()[0].text.contains("It was called"));
+
+    let t =
+        o.s.app
+            .review_bundle(&called("Trip notes", "1.1.0"))
+            .unwrap();
+    let was = t.review.private.as_ref().unwrap().previous_name.as_deref();
+    assert_eq!((&*t.review.name, was), ("Trip notes", Some("Flight notes")));
+    assert!(!format!("{:?}", t.review.private).contains("notes"));
+    o.s.answers(&[true, true]);
+    o.s.app.install(t.number, None).unwrap();
+    let said = "It is now called \"\u{2068}Trip notes\u{2069}\". It was called \"\u{2068}Flight \
+                notes\u{2069}\".";
+    assert!(
+        o.s.asked()[0].text.contains(said),
+        "{}",
+        o.s.asked()[0].text
+    );
+    assert_eq!(shown().as_deref(), Some("Trip notes"));
+
+    // The same name again: nothing to say.
+    o.install(&called("Trip notes", "1.2.0"));
+    assert!(!o.s.asked()[0].text.contains("It was called"));
+    // The app's own: the slot's fixed name, which is the stub's.
+    o.install(&called("Trade Log", "1.3.0"));
+    assert!(o.s.asked()[0].text.contains("It was called"));
+    assert_eq!(shown(), None);
+    assert_eq!(o.state(0), PackageState::Ready);
+
+    // The question on the plugin's page has the maker too.
+    o.install(&called("Trip notes", "1.4.0"));
+    o.s.app.set_log(&slot, Pick::Off).unwrap();
+    o.s.answers(&[true, true]);
+    o.s.app.set_log(&slot, REDACTED.unwrap()).unwrap();
+    let title = format!("Trip notes ({LABEL})");
+    assert!(o.s.asked().iter().all(|a| a.title == title), "{title}");
+    assert!(!o.s.asked().is_empty());
 }
 
 /// The review names the place a private plugin signs in at, and says it again when that moves.

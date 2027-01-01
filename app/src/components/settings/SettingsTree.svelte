@@ -59,7 +59,7 @@
     void plugins.list;
     void pluginPackages.load();
   });
-  const nameOf = (p: PluginNode['plugin']) => { const l = p.package ? pluginPackages.label(p.id) : null; return l ? `${p.name} (${l})` : p.name; };
+  const nameOf = (p: PluginNode['plugin']) => pluginPackages.named(p);
   const tree = $derived(groupedTree(plugins.rows));
   /** The plugins in the tree's order, with how deep each sits (the narrow row). */
   const flat = $derived.by(() => {

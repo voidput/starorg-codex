@@ -39,7 +39,7 @@ export function createPluginLinksMock(rows: () => T.PluginInfo[], samples: Plugi
     const p = samples && rows().find((x) => x.package?.installed);
     if (!p || samples.ask.t !== 'ask') return { t: 'ignored' };
     const page = samples.links.links.find((l) => l.opens_page);
-    const who = { id: p.id, plugin: p.name, own_id: samples.ask.own_id };
+    const who = { id: p.id, plugin: p.name, maker: samples.ask.maker, own_id: samples.ask.own_id };
     switch (kind) {
       case 'ask':
         return { ...samples.ask, ...who, ticket: ticket++ };

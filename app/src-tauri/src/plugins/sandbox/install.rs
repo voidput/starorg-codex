@@ -52,7 +52,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(60);
 
 const PLUGIN_FILE: FileFilter = FileFilter {
     name: "StarOrg plugin",
-    extensions: &["starorg", "zip"],
+    extensions: &["zip", "starorg"],
 };
 
 /// The two requests of an install. Tests script it.
@@ -227,13 +227,16 @@ impl Side for AppSide {
     }
 }
 
+/// A plugin, which file it is, and the name its cockpit content is under.
+type Told = (&'static str, [u8; 32], Option<String>);
+
 /// The sandboxed plugins of this app.
 pub struct Store {
     installer: Installer,
     side: Arc<AppSide>,
     values: PluginValues,
-    /// The plugins whose cockpit content the windows were last told of, and which file each is.
-    told: Mutex<Vec<(&'static str, [u8; 32])>>,
+    /// The plugins whose cockpit content the windows were last told of.
+    told: Mutex<Vec<Told>>,
 }
 
 impl Store {
@@ -251,6 +254,7 @@ impl Store {
             packages,
             plugins,
             values,
+            names,
         } = registered;
         let data = packages.data()?.to_path_buf();
         if plugins.is_empty() || !super::in_this_flavour() {
@@ -263,6 +267,7 @@ impl Store {
                 .collect(),
             keys: keys.clone(),
             limits: super::private::LIMITS,
+            names,
         });
         if let (Some(keys), Some(host)) = (packages.private_keys(), host.upgrade()) {
             // A keyring that answers late: a plugin that waits for it can start now, and the page
@@ -306,6 +311,18 @@ impl Store {
 
     pub(super) fn packages(&self) -> &Packages {
         &self.side.packages
+    }
+
+    /// What the windows call the plugin of a row: a private one's own name when there is one to
+    /// show. For them and for questions only: logs, the audit list and the report have the stub's.
+    pub(super) fn name_of(&self, stub: &Manifest) -> String {
+        let own = self.installer.shown_name(&stub.id);
+        own.unwrap_or_else(|| stub.name.clone())
+    }
+
+    /// The user's label of the maker of the private plugin in `id`.
+    pub(super) fn maker(&self, id: &PluginId) -> Option<String> {
+        self.installer.maker(id)
     }
 
     #[cfg(test)]
@@ -506,6 +523,10 @@ impl PluginPackages for Store {
         })
     }
 
+    fn shown_name(&self, id: &str) -> Option<String> {
+        self.installer.shown_name(&PluginId::parse(id).ok()?)
+    }
+
     fn hides(&self, id: &str) -> bool {
         let packages = &self.side.packages;
         is_private_slot(id)
@@ -556,13 +577,14 @@ impl PluginPackages for Store {
                 continue;
             };
             let slug = checked.slug();
+            let name = self.name_of(&stub);
             for item in checked.content().iter().filter(|i| i.kind == grant) {
                 let Some(text) = item.text(slug.as_deref()) else {
                     continue;
                 };
                 out.push(PackDocument {
                     pack: slot.id.into(),
-                    pack_name: stub.name.clone(),
+                    pack_name: name.clone(),
                     id: document_id(checked.names_documents(), grant, &item.name),
                     kind,
                     name: item.name.clone(),
@@ -581,7 +603,7 @@ impl PluginPackages for Store {
             let id = PluginId::parse(p.slot().id).ok()?;
             let shown = self.shows_content(p, &id);
             let file = shown.then(|| self.side.packages.installed_file(&id))??;
-            Some((p.slot().id, file))
+            Some((p.slot().id, file, self.installer.shown_name(&id)))
         });
         let now: Vec<_> = shown.collect();
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
@@ -623,7 +645,7 @@ impl PluginPackages for Store {
             out.push(PluginValueSource {
                 id: slot.id.into(),
                 slug,
-                name: stub.name.clone(),
+                name: self.name_of(&stub),
                 installed: checked.is_some(),
                 values: checked
                     .iter()

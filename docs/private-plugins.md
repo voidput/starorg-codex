@@ -6,17 +6,17 @@ updated: 2027-01-01
 
 # Plugins from a file: install one, or make and sign your own
 
-A plugin file ends in `.starorg` or `.zip` and is signed by whoever made it: you, or somebody who gave
+A plugin file is a `.zip` (it may also end in `.starorg`) and is signed by whoever made it: you, or somebody who gave
 it to you. StarOrg never sees it, so only install one from somebody you trust. It can hold a small
 WebAssembly program, for example one that connects StarOrg Codex to a server you run, and cockpit
 content: themes, widgets, screens and overlay templates. Content alone needs no code.
 
-The Microsoft Store version takes no plugins from files. All other builds do, since 2.3.
+All builds take plugins from files since 2.3, the Microsoft Store version since the release after it.
 
 ## Install one
 
 1. **Settings > Add-ons > Plugins > Plugins from a file**: press **Install from a file** and pick the
-   file.
+   `.zip`. Do not unpack it.
 2. Read what it asks for, pick what it may read of the game's log if it asks, and press **Install**.
    Your system asks once more. If the plugin can send what it reads of the log to the internet, a
    second question says so.
@@ -33,6 +33,11 @@ updates are still reviewed, but the maker is no longer new. There is room for fo
 plugins.
 
 **Remove** at a maker also uninstalls their plugins.
+
+The plugin is called by its own name, with your name for its maker beside it. The name is the maker's
+text, so the app shows "Private plugin 1" or "2" instead when it could mislead: when it reads like a part
+of StarOrg Codex ("Live telemetry"), holds "StarOrg" or "Star Citizen", or has hidden or unusual signs. Spaces
+do not count: "Star organiser" holds "StarOrg" too. Two plugins with one name get a (1) and a (2).
 
 ## Make one
 
@@ -123,7 +128,7 @@ After installing it, turn it on and look at the line under its name:
 | Game.log reading is off | Live telemetry is off, or its **Read Game.log events** is |
 
 **Saved on this PC** on its page then shows a few bytes: the number. To see the number itself, open the
-designer: its items are under **Plugin: Private plugin 1** in the lists of parts, themes, screens and
+designer: its items are under **Plugin: Log counter** in the lists of parts, themes, screens and
 overlays. Put **Event counter** on a page of yours, or use a copy of **Counter desk**.
 
 ## What a private plugin may ask for

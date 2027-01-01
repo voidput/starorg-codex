@@ -1,7 +1,7 @@
 ---
 title: Release process
 tags: [release, ci]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Release process
@@ -109,8 +109,9 @@ The update from 1.13 is tested with a profile the released 1.13.0 wrote with eve
 nothing is lost and only what was on is on. On 2026-12-24 the real 1.13.0 also
 opened what 2.0 left and gave the same answers.
 
-Plugins from a file (feature `sandbox`) are in `default` since 2.3; the Store build compiles them
-and takes none ([release notes](release-notes-2.3.0.md)).
+Plugins from a file (feature `sandbox`) are in `default` since 2.3. The Store build took none in
+2.3 ([release notes](release-notes-2.3.0.md)) and takes them since; `PRIVATE_IN_STORE` in
+`app/src-tauri/src/plugins/sandbox/mod.rs` turns them off there if certification refuses.
 
 ## Release notes by hand
 

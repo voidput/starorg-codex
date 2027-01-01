@@ -23,7 +23,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use starorg_core::source::plugin_index::IndexVersion;
-use starorg_plugin_api::PluginId;
+use starorg_plugin_api::{Manifest, PluginId};
+use starorg_plugin_host::names::AppNames;
 use starorg_plugin_host::private::{KeySafe, KeyStore, Reserved};
 use starorg_plugin_host::sandbox::Totals;
 use starorg_plugin_host::sandbox::values::PluginValues;
@@ -43,8 +44,10 @@ pub const SANDBOX_IN_STORE: bool = true;
 /// And installs them from a file as well (spec 22.6); the official list stays with this off.
 pub const FILE_INSTALL_IN_STORE: bool = true;
 
-/// Private plugins (spec 22.15), signed with the user's own key: not in the Store build.
-pub const PRIVATE_IN_STORE: bool = false;
+/// Private plugins (spec 22.15), signed with the user's own or another maker's key: in the Store
+/// build too (spec section 15). `false` takes them out of it again, if certification refuses them.
+/// `tests/private_tests.rs` needs them on.
+pub const PRIVATE_IN_STORE: bool = true;
 
 /// Does this flavour of the app run sandboxed plugins?
 pub const fn in_this_flavour() -> bool {
@@ -72,6 +75,8 @@ pub struct Registered {
     pub plugins: Vec<Arc<SlotPlugin>>,
     /// The live values of the plugins that run.
     pub values: PluginValues,
+    /// The names no private plugin is shown with.
+    pub names: AppNames,
 }
 
 /// The rows for private plugins and what their keys are checked with.
@@ -119,6 +124,7 @@ fn register_with(
         .filter(|_| private_in_this_flavour())
         .zip(data.clone())
         .map(|(p, data)| Arc::new(KeyStore::new(data, p.safe, reserved(r, slots, own))));
+    let names = app_names(r, slots, own);
     let packages = Arc::new(Packages::new(data, developer, slots, keys));
     let totals = Totals::new();
     let mut plugins = Vec::with_capacity(slots.len() + own.len());
@@ -142,7 +148,17 @@ fn register_with(
         packages,
         plugins,
         values: services.values().clone(),
+        names,
     }
+}
+
+/// What a private plugin's own name may not read like (spec 22.15.14): every other plugin of this
+/// app, both private places, and the app's parts.
+fn app_names(r: &Registry, slots: &[SlotDef], private: &[SlotDef]) -> AppNames {
+    let stubs = slots.iter().chain(private).map(|s| s.stub);
+    let mut all = r.names();
+    all.extend(stubs.filter_map(|s| Manifest::parse(s).ok().map(|m| m.name)));
+    AppNames::new(all.iter().map(String::as_str).chain(private::APP_PARTS))
 }
 
 /// The keys and ids of this app, which no private plugin may use.

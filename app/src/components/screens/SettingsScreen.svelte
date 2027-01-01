@@ -47,6 +47,7 @@
   } from '@/lib/settings';
   import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
   import { pluginsSummary } from '@/lib/plugins';
+  import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -87,6 +88,8 @@
   const searching = $derived(settingsNav.query.trim() !== '');
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
 
+  /** The user's label of its maker, for a plugin from a file: the name is the maker's own text. */
+  const pluginMaker = $derived(settingsNav.plugin ? pluginPackages.label(settingsNav.plugin) : null);
   const pluginName = $derived(settingsNav.plugin && settingsNav.cat === 'addons' ? (plugins.rows.find((p) => p.id === settingsNav.plugin)?.name ?? 'Plugin') : null);
 
   const summaries = $derived.by((): Record<SettingsCat, string> => {
@@ -239,7 +242,7 @@
               <div class="grid gap-0.5">
                 {#if pluginName}
                   <nav aria-label="Where this is"><button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm text-[12px] outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-11" onclick={() => pickSection('addons', 'plugins')}>Add-ons > Plugins</button></nav>
-                  <h2 class="text-lg font-bold">{pluginName}</h2>
+                  <h2 class="text-lg font-bold break-words">{pluginName}{#if pluginMaker}<span class="text-muted-foreground font-normal">{' '}({pluginMaker})</span>{/if}</h2>
                 {:else}
                 <h2 class="flex flex-wrap items-center gap-2 text-lg font-bold">{current.name}{#if current.badge}<ToneBadge tone="warning" label={current.badge} />{/if}</h2>
                 <p class="text-muted-foreground">{current.desc}</p>

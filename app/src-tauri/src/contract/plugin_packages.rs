@@ -336,8 +336,8 @@ pub struct PluginReview {
     pub private: Option<PrivateReviewInfo>,
 }
 
-/// What a review says of a private plugin beside its rows. `id` and `name` of the review are the
-/// slot's: these are the only words of the package or the user in it.
+/// What a review says of a private plugin beside its rows. The `id` of the review is the slot's, its
+/// `name` what the plugin is called once it is installed.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrivateReviewInfo {
     /// The id inside the package.
@@ -351,6 +351,9 @@ pub struct PrivateReviewInfo {
     /// With `new_maker`: this key was on the list before and was taken off it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removed_before: bool,
+    /// What the installed version is called, when the update gives it another name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_name: Option<String>,
     /// It replaces another file with the same version.
     pub same_version: bool,
     /// The switches it brings, and those the update takes away.
@@ -424,6 +427,7 @@ impl From<&Ticket> for PluginReview {
                 label: p.label.clone(),
                 new_maker: p.new_maker.clone(),
                 removed_before: p.removed_before,
+                previous_name: p.previous_name.clone(),
                 same_version: p.same_version,
                 options: (r.options.iter())
                     .map(|o| PluginReviewOption {
@@ -706,7 +710,7 @@ pub struct PluginValueDef {
 pub struct PluginValueSource {
     pub id: String,
     pub slug: String,
-    /// The app's own name for it, never the package's.
+    /// What the lists call it: a private plugin's own name when there is one to show.
     pub name: String,
     /// Its package is there and whole.
     pub installed: bool,
@@ -728,6 +732,20 @@ pub fn not_available() -> AppError {
 pub trait PluginPackages: Send + Sync {
     /// `None`: `id` is no sandboxed plugin.
     fn package(&self, id: &str) -> Option<PluginPackage>;
+    /// What the windows call the private plugin in `id` (spec 22.15.14). `None`: the name of its
+    /// row. From the plugin host's thread too.
+    fn shown_name(&self, _id: &str) -> Option<String> {
+        None
+    }
+    /// Gives private plugins in `refs` the name they are shown with. Nothing requires one, so they
+    /// stand only where a list says who uses something.
+    fn name_refs(&self, refs: &mut [super::plugins::PluginRef]) {
+        for r in refs {
+            if let Some(name) = self.shown_name(&r.id) {
+                r.name = name;
+            }
+        }
+    }
     /// The row of `id` is left out of the served list: a private one with nothing in it, while
     /// Developer tools is off.
     fn hides(&self, _id: &str) -> bool {

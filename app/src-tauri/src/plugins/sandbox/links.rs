@@ -177,11 +177,14 @@ impl PluginLinkHost for Store {
             return Found::Unknown;
         };
         let (slot, name) = (row.stub.id.to_string(), row.stub.name.clone());
-        // The app calls every private plugin "Private plugin <n>"; its own id says which it is.
-        let own_id = row.plugin.slot().is_private().then(|| id.to_string());
+        let who = Who {
+            shown: self.name_of(&row.stub),
+            maker: self.maker(&row.stub.id),
+            own_id: row.plugin.slot().is_private().then(|| id.to_string()),
+        };
         let checked = row.plugin.enabled().then(|| self.ready(&row)).flatten();
         let Some(checked) = checked else {
-            return Found::Off { slot, name, own_id };
+            return Found::Off { slot, name, who };
         };
         let file = checked.file();
         Found::On(FoundPlugin {
@@ -189,7 +192,7 @@ impl PluginLinkHost for Store {
             links: checked.links().to_vec(),
             slot,
             name,
-            own_id,
+            who,
             file,
         })
     }

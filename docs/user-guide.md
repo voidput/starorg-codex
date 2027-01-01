@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # User guide
@@ -3804,11 +3804,11 @@ when the plugin they need is back on. Turning Live telemetry off removes its lin
 setup, because it needs a game channel. Turning on a plugin whose provider is off saves its
 switch and offers that setup.
 
-**Plugins from a file** (not in the Microsoft Store version). A plugin that you or somebody else made
+**Plugins from a file**. A plugin that you or somebody else made
 and signed. StarOrg has not checked it and cannot stop it: only install one from somebody you trust.
 [Plugins from a file](private-plugins.md) shows how to install one, and how to make your own.
 
-- **Install from a file** opens your system's file dialog for a `.starorg` or `.zip` file, then a
+- **Install from a file** opens your system's file dialog for a `.zip` (or `.starorg`) file, then a
   review: who signed it, each thing it asks for, and what it may read of the game's log, which you
   pick. Your system asks before anything is installed. Two such plugins fit. A new one is off until
   you switch it on.
@@ -3816,8 +3816,9 @@ and signed. StarOrg has not checked it and cannot stop it: only install one from
   with the one the maker gives you. Your yes puts them on **Makers you trust**; a no stores nothing.
 - **Makers you trust** has room for four. **Add a maker by hand** takes the text of a `.pub` file, for a
   plugin file that does not bring it.
-- They are called Private plugin 1 and 2, with the maker's name from your list. No text of the plugin's own is
-  shown but its id and, in quotes, the names of its links and buttons.
+- Each is called by its own name, with the maker's name from your list beside it. The name is the maker's
+  text: when it could pass for a part of the app, or cannot be read, you see Private plugin 1 or 2
+  instead. Two with the same name get a (1) and a (2), and an update that changes the name says so.
 - Each has a page, also while it is off: its state and what to do about it, **Connect** and
   **Disconnect** when it signs in somewhere, its options, what it may read of the log, what it has
   saved and the most its database may take, what it was allowed, **Update from a file** and

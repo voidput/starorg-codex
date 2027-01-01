@@ -68,7 +68,8 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
             json!(PluginLinkPending::Off {
                 ticket: 4,
                 id: "tools.starorg.private1".into(),
-                plugin: "Private plugin 1".into(),
+                plugin: "Example notes".into(),
+                maker: Some("my key".into()),
                 own_id: Some("org.example.notes".into()),
             }),
         ),
@@ -367,12 +368,12 @@ fn private_review() -> PluginReview {
     let own = review(None);
     PluginReview {
         id: "tools.starorg.private1".into(),
-        name: "Private plugin 1".into(),
+        name: "Example bridge".into(),
         key_id: PRIVATE_KEY_ID.into(),
         origin: PluginPackageOrigin::Private,
         standing: "private".into(),
         standing_text: format!(
-            "Private plugin. StarOrg has not seen or checked this file. It is signed with the \
+            "Private plugin, not from StarOrg. StarOrg has not seen or checked this file. It is signed with the \
              key \"my key\" ({PRIVATE_KEY_ID}), which you trust."
         ),
         content: Vec::new(),
@@ -381,6 +382,7 @@ fn private_review() -> PluginReview {
             label: "my key".into(),
             new_maker: None,
             removed_before: false,
+            previous_name: None,
             same_version: false,
             options: Vec::new(),
         }),
@@ -393,7 +395,7 @@ fn new_maker_review() -> PluginReview {
     let known = private_review();
     PluginReview {
         standing_text: format!(
-            "Private plugin. StarOrg has not seen or checked this file. It is the first one from \
+            "Private plugin, not from StarOrg. StarOrg has not seen or checked this file. It is the first one from \
              this maker on this PC (key {PRIVATE_KEY_ID}). Only install it if you trust whoever \
              gave it to you."
         ),
@@ -435,7 +437,8 @@ fn link_question() -> PluginLinkPending {
     PluginLinkPending::Ask {
         ticket: 3,
         id: "tools.starorg.private1".into(),
-        plugin: "Private plugin 1".into(),
+        plugin: "Example notes".into(),
+        maker: Some("my key".into()),
         own_id: Some("org.example.notes".into()),
         link: "add_note".into(),
         label: "Add a note".into(),

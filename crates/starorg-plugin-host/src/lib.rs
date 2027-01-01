@@ -28,6 +28,7 @@ mod host;
 pub mod installed;
 pub mod installer;
 mod link;
+pub mod names;
 mod options;
 pub mod package;
 pub mod private;

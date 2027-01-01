@@ -90,7 +90,15 @@ const shots = [
     await p.locator('[data-kept]').waitFor();
     await show(list(p));
   }, own('keys')],
-  ['list-installed', async (p) => show(list(p)), own('on')],
+  ['list-installed', async (p) => {
+    must((await list(p).getByText('Log counter').count()) > 0 && (await list(p).getByText('(my key)').count()) > 0, 'the list does not say its name and its maker');
+    must((await p.getByText('Private plugin 1').count()) === 0, 'the slot name is still shown');
+    await show(list(p));
+  }, own('on')],
+  ['list-same-names', async (p) => {
+    for (const n of [1, 2]) must((await list(p).getByText(`Log counter (${n})`).count()) > 0, 'two plugins with one name look the same');
+    await show(list(p));
+  }, own('twins')],
   ['list-both-places-taken', async (p) => show(list(p)), own('full')],
   ['list-keyring-missing', async (p) => show(list(p)), own('no-keyring')],
   ['list-keyring-back', async (p) => {
@@ -167,6 +175,9 @@ const shots = [
     await openPlugin(p);
     await p.getByRole('button', { name: 'Update from a file…' }).click();
     await dialog(p).getByRole('button', { name: 'Update…' }).waitFor();
+    const said = (await dialog(p).locator('[data-renamed]').textContent()).replace(/\s+/g, ' ');
+    must(said === 'It is now called “Log counter”. It was called “Event counter”.', said);
+    must((await dialog(p).getByRole('heading').first().textContent()).includes('Log counter (my key)'), 'the title does not name the maker');
   }, own('update')],
   ['review-cancelled', async (p) => {
     const b = list(p).getByRole('button', { name: 'Install from a file…' });
@@ -242,6 +253,7 @@ const shots = [
     await openPlugin(p);
     await p.getByRole('button', { name: 'Uninstall…' }).click();
     must(await dialog(p).getByRole('button', { name: 'Uninstall' }).isDisabled(), 'an answer was picked for the user');
+    await dialog(p).getByText('Uninstall Log counter (my key)?').waitFor();
   }, own('on')],
   ['page-uninstalled', async (p) => {
     await openPlugin(p);

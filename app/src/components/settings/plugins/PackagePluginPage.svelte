@@ -246,13 +246,13 @@
 {#if i}
   <SavedDialog
     bind:open={askUninstall}
-    title="Uninstall {p.name}?"
+    title="Uninstall {pluginPackages.named(p)}?"
     description="It stops, and its files, its permissions and its sign-in are deleted from this PC.{i.saved_bytes ? ` It has saved ${fmtSize(i.saved_bytes)}.` : ''}"
     confirmLabel="Uninstall"
     ask={i.saved_bytes > 0}
     {error}
     onconfirm={uninstall}
   />
-  <ActionDialog bind:open={askData} title="Delete the database of {p.name}?" description="Everything in it is gone for good. The plugin stays installed and starts with an empty one." confirmLabel="Delete" busyLabel="Deleting…" destructive onconfirm={() => orThrow(() => pluginsApi.deleteData(p.id))} />
-  <ActionDialog bind:open={askEmpty} title="Start with an empty database?" description="{p.name} begins again from nothing. The file that does not read is kept beside the new one, until you delete its data." confirmLabel="Start empty" destructive onconfirm={() => orThrow(() => pluginsApi.startEmpty(p.id))} />
+  <ActionDialog bind:open={askData} title="Delete the database of {pluginPackages.named(p)}?" description="Everything in it is gone for good. The plugin stays installed and starts with an empty one." confirmLabel="Delete" busyLabel="Deleting…" destructive onconfirm={() => orThrow(() => pluginsApi.deleteData(p.id))} />
+  <ActionDialog bind:open={askEmpty} title="Start with an empty database?" description="{pluginPackages.named(p)} begins again from nothing. The file that does not read is kept beside the new one, until you delete its data." confirmLabel="Start empty" destructive onconfirm={() => orThrow(() => pluginsApi.startEmpty(p.id))} />
 {/if}

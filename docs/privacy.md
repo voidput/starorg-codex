@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Privacy policy
@@ -214,12 +214,15 @@ built into the app and none is downloaded. The only way to add one is a file you
   the app* (only with "Allow game actions" on); *reads Live telemetry's sessions, missions and
   settings*; *fills* or *reads* a group of signals; *reads the 1.x bridge frame* (wallet and
   own handle removed).
-- **Plugins from a file** (not in the Microsoft Store version) are signed by whoever made them: you, or
+- **Plugins from a file** are signed by whoever made them: you, or
   somebody you trust. StarOrg does not see or check them, and nothing about them or their makers is sent to StarOrg or to anybody
   else. Such a plugin runs in a sandbox: it has no way to your files or your network but what you
   allowed in its review. At most that is the game's log with your handle and other players' names
-  in it (never the complete log), two named internet hosts, a sign-in you start at one of them, and
-  saved data on this PC. **A plugin that has both can send what it reads to those hosts**; the
+  in it (never the complete log), two internet hosts, a sign-in you start at one of them, and
+  saved data on this PC. The hosts are named by its maker and shown in the review, or one is a server whose
+  address you enter on the plugin's page: nothing is sent there before you said yes to the install and entered it.
+  Whoever runs a host can read what the plugin sends to it, and StarOrg does not run or check it. Turn
+  the plugin off, remove the address or uninstall it to end that. **A plugin that has both can send what it reads to those hosts**; the
   review says so, and the app does not check what it sends, only how much (16 MB a day). Its option **Sharing**, off at first, tells the plugin whether you
   want it to send; what holds a plugin back is its own switch and what you allowed. The makers
   you trust and what they signed are in `plugins/private.toml` in the app's data folder, guarded by an entry

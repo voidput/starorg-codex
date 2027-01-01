@@ -55,6 +55,7 @@ export interface PluginGrant {
 
 export interface PluginInfo {
   id: string;
+  /** The app's own, or the maker's for a private plugin: plain text, with the label of its maker beside it. */
   name: string;
   description: string;
   version: string;
@@ -297,7 +298,7 @@ export interface PluginReviewOption {
   change: string;
 }
 
-/** What a review says of a private plugin beside its rows. `id` and `name` of the review are the row's own. */
+/** What a review says of a private plugin beside its rows. The `id` of the review is the row's, its `name` what the plugin is called once it is installed. */
 export interface PrivateReviewInfo {
   /** The id inside the package. */
   own_id: string;
@@ -307,6 +308,8 @@ export interface PrivateReviewInfo {
   new_maker?: string;
   /** With `new_maker`: this key was on the list before and was taken off it. */
   removed_before?: boolean;
+  /** What the installed version is called, when the update gives it another name. */
+  previous_name?: string;
   /** Its own switches, in its maker's words; new and changed ones are off after the install. */
   options?: PluginReviewOption[];
   /** It replaces another file with the same version. */

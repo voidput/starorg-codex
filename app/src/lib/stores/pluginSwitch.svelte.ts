@@ -18,6 +18,7 @@ import { DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, offProvider, optionQuestio
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { app } from './app.svelte';
 import { dumpers } from './dumpers.svelte';
+import { pluginPackages } from './pluginPackages.svelte';
 import { plugins } from './plugins.svelte';
 
 export interface Confirm {
@@ -96,7 +97,7 @@ class PluginSwitch {
       if (p.id === DUMPERS_PLUGIN && on) void dumpers.load();
       if (this.settingUp === p.id) this.settingUp = null;
       if (r.outcome === 'needs_confirm') {
-        this.confirm = { text: pauseConfirm(p, r.pauses), run: () => this.set(p, false, true) };
+        this.confirm = { text: pauseConfirm({ ...p, name: pluginPackages.named(p) }, r.pauses.map((x) => ({ ...x, name: pluginPackages.named(x) }))), run: () => this.set(p, false, true) };
       } else if (r.outcome === 'needs_setup') {
         settingsNav.openPlugin(p.id);
         this.settingUp = p.id;
@@ -105,7 +106,7 @@ class PluginSwitch {
       } else if (on) {
         const now = r.list.plugins.find((x) => x.id === p.id);
         const provider = now ? offProvider(now, r.list) : null;
-        if (now && provider) this.confirm = { text: providerConfirm(now, provider), run: async () => settingsNav.openPlugin(provider.id) };
+        if (now && provider) this.confirm = { text: providerConfirm({ ...now, name: pluginPackages.named(now) }, provider), run: async () => settingsNav.openPlugin(provider.id) };
       }
     } catch (e) {
       const why = toContractError(e).message;

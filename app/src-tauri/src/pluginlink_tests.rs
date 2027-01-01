@@ -7,11 +7,14 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use starorg_plugin_api::Manifest;
 
 use super::*;
-use crate::contract::plugin_links::{FoundPlugin, PluginLinks, PluginOpened};
+use crate::contract::plugin_links::{FoundPlugin, PluginLinks, PluginOpened, Who};
 
 const ID: &str = "org.example.notes";
 const SLOT: &str = "tools.starorg.private1";
 const NAME: &str = "Private plugin 1";
+/// What the question calls it, in its maker's words.
+const SHOWN: &str = "Example notes";
+const MAKER: &str = "my key";
 
 const LINKS: &str = r#"
 [plugin]
@@ -192,14 +195,18 @@ const FILE: [u8; 32] = [7; 32];
 impl PluginLinkHost for Host {
     fn find(&self, id: &PluginId) -> Found {
         let (slot, name) = (SLOT.to_string(), NAME.to_string());
-        let own_id = Some(id.to_string());
+        let who = Who {
+            shown: SHOWN.into(),
+            maker: Some(MAKER.into()),
+            own_id: Some(id.to_string()),
+        };
         match id.as_str() {
             "org.example.panics" => panic!("made up"),
-            ID if self.off.load(Ordering::SeqCst) => Found::Off { slot, name, own_id },
+            ID if self.off.load(Ordering::SeqCst) => Found::Off { slot, name, who },
             ID => Found::On(FoundPlugin {
                 slot,
                 name,
-                own_id,
+                who,
                 file: FILE,
                 links: declared(),
                 always: self.always.lock().unwrap().clone(),
@@ -282,6 +289,7 @@ fn nothing_goes_to_the_plugin_before_the_yes() {
     let Some(PluginLinkPending::Ask {
         id,
         plugin,
+        maker,
         own_id,
         label,
         values,
@@ -291,11 +299,10 @@ fn nothing_goes_to_the_plugin_before_the_yes() {
     else {
         panic!()
     };
-    assert_eq!((id.as_str(), plugin.as_str()), (SLOT, NAME));
+    assert_eq!((id.as_str(), plugin.as_str()), (SLOT, SHOWN));
     assert_eq!(
-        own_id.as_deref(),
-        Some(ID),
-        "the name alone says \"plugin 1\""
+        (maker.as_deref(), own_id.as_deref()),
+        (Some(MAKER), Some(ID))
     );
     assert_eq!((label.as_str(), opens_page), ("Add a note", false));
     let shown: Vec<_> = values.iter().map(|v| (&*v.name, &*v.text)).collect();
@@ -495,6 +502,7 @@ fn the_lines_say_nothing_of_the_link() {
     ] {
         let line = c.send(&link(rest));
         assert!(line.contains(NAME) && !line.contains("secret"), "{line}");
+        assert!(!line.contains(SHOWN) && !line.contains(MAKER), "{line}");
         assert_eq!(c.pending(), Some(PluginLinkPending::Ignored));
     }
     let line = c.send("starorg-codex://plugin/secret");

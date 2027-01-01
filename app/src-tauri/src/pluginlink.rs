@@ -13,7 +13,7 @@
 //! links came lately: [`crate::deeplink`] brings the window forward before a plugin is even looked
 //! for, in every build and for every outcome.
 //!
-//! The Activity lines say the app's own name of the plugin and the link's name once the package
+//! The Activity lines say the fixed name of the plugin's row ("Private plugin 1") and the link's name once the package
 //! has declared it, never a value and never an id or name out of the link's text. Each begins with
 //! [`LINE`] or [`PRESS`], and the diagnostics report leaves the rest of such a line out
 //! ([`for_report`]).
@@ -254,7 +254,7 @@ fn shown(decl: &LinkDecl, values: &Values) -> Vec<PluginLinkValue> {
 #[derive(Clone)]
 struct Ask {
     slot: String,
-    /// The app's own name of the plugin.
+    /// The fixed name of its row, for Activity.
     plugin: String,
     /// The package file the link was checked against. After an update a yes does nothing.
     file: [u8; 32],
@@ -491,13 +491,14 @@ fn look(
     };
     let found = match host.map_or(Found::Unknown, |h| h.find(&link.plugin)) {
         Found::Unknown => return ignored(UNKNOWN_LINE.into()),
-        Found::Off { slot, name, own_id } => {
+        Found::Off { slot, name, who } => {
             let line = format!("{LINE}one for \"{name}\" was ignored: it is off or cannot run");
             let shown = PluginLinkPending::Off {
                 ticket,
                 id: slot,
-                plugin: name,
-                own_id,
+                plugin: who.shown,
+                maker: who.maker,
+                own_id: who.own_id,
             };
             return ((LogLevel::Warn, line), shown, None);
         }
@@ -522,8 +523,9 @@ fn look(
     let shown = PluginLinkPending::Ask {
         ticket,
         id: found.slot.clone(),
-        plugin: found.name.clone(),
-        own_id: found.own_id,
+        plugin: found.who.shown,
+        maker: found.who.maker,
+        own_id: found.who.own_id,
         link: decl.name.clone(),
         label: decl.label.clone(),
         values: shown(decl, &values),

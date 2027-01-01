@@ -1,6 +1,6 @@
 /**
  * Private plugins in the in-browser mock: `&plugins=private&private=<scenario>` (every shipped build
- * but the Microsoft Store's takes them). The rows are the two compiled-in slots; every id, key and address is made up.
+ * takes them). The rows are the two compiled-in slots; every id, key and address is made up.
  *
  * Scenarios: `on` (default: one installed, running and signed in), `signedout`, `noanswer` (nobody finishes the sign-in), `refused` and `failed` (how the next one ends), `full` (both
  * places taken), `keys` (a key, nothing installed), `empty` (no key; the file
@@ -10,7 +10,7 @@
  * `noaddress` (they have yet to; the file picked asks for one too), `content` (it brings cockpit
  * content, a live value and an option; the documents are what a script put in the page, see
  * `PluginSample`), `update` (the file picked
- * replaces what is there), `store` (a build that takes none), and any code of
+ * replaces what is there), `store` (a build that takes none), `twins` (two with one name), and any code of
  * `PluginPackage.state` (one installed plugin in that state).
  */
 import type * as T from './types';
@@ -60,11 +60,16 @@ export const STATE_TEXT: Record<string, string> = {
 export const USER_SERVER_TEXT =
   'Your server: this plugin can send to and read from one server whose address you enter on its page. Whoever runs that server can read what the plugin sends. StarOrg Codex does not check what it sends. It limits how often and how much: 16 MiB a day. The plugin is not told the address.';
 
+/** Made up, as their makers could write them. */
+const NAMES = ['Log counter', 'Example bridge'];
+/** Nobody can say then that the package is the one the user installed: the row has its own name. */
+const NAMELESS = ['needs_keyring', 'private_keys_unreadable', 'private_keys_not_opened', 'not_the_installed', 'installed_list_unreadable', 'installed_list_not_opened'];
+
 function row(n: number, installed: T.PluginInstalled | null, state = 'ready'): T.PluginInfo {
   const code = installed ? state : 'not_installed';
   return {
     id: `tools.starorg.private${n}`,
-    name: `Private plugin ${n}`,
+    name: installed && !NAMELESS.includes(state) ? NAMES[n - 1]! : `Private plugin ${n}`,
     description: 'A plugin you installed from a file.',
     version: installed?.version ?? '0.0.0',
     kinds: ['sink'],
@@ -126,6 +131,7 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
       one = null;
       break;
     case 'full':
+    case 'twins':
       two = installed({ version: '0.3.0', data: null, saved_bytes: 0, grants: ['log:events', 'storage:4096'], log: { now: 'events', asked: 'events' } });
       break;
     case 'content':
@@ -174,14 +180,17 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
   packages.list_unreadable = state === 'installed_list_unreadable';
   const rows = [row(1, one, state), row(2, two)];
   if (scenario === 'content') rows[0]!.options!.push({ key: 'from_zero', label: 'Start at zero', help: 'Off: it goes on from the number it had.', on: false, own: true });
+  if (scenario === 'twins') rows.forEach((r, n) => (r.name = `${NAMES[0]} (${n + 1})`));
+  if (scenario === 'update') rows[0]!.name = 'Event counter';
   const no_answer = scenario === 'noanswer';
   const sign_in_ends = scenario === 'refused' || scenario === 'failed' ? scenario : undefined;
   if (scenario === 'noaddress') Object.assign(rows[0]!.package!, { signed_in: false, needs_address: true });
   if (scenario === 'signedout' || no_answer || sign_in_ends) rows[0]!.package!.signed_in = false;
   if (scenario === 'store') for (const r of rows) r.state = { state: 'unavailable', why: 'store_build', provider: null };
-  for (const k of [keys, back]) if (k?.state === 'ok') rows.forEach((r, n) => r.package!.installed && k.plugins.push({ slot: r.id, own_id: n ? 'com.example.logcounter' : 'org.example.bridge', key_id: KEY, installed: true, address: scenario === 'server' && !n ? 'codex.example.org' : null }));
+  for (const k of [keys, back]) if (k?.state === 'ok') rows.forEach((r, n) => r.package!.installed && k.plugins.push({ slot: r.id, own_id: n ? 'org.example.bridge' : 'com.example.logcounter', key_id: KEY, installed: true, address: scenario === 'server' && !n ? 'codex.example.org' : null }));
   const base = (scenario === 'empty' ? newMaker : undefined) ?? review ?? samples.review;
-  const file: T.PluginReview = scenario === 'update' ? { ...base, id: rows[0]!.id, name: rows[0]!.name, version: '1.1.0', previous: '1.0.0', levels: [], dropped: ['data'], lines: base.lines.map((l, i) => ({ ...l, more: i === 0 })) } : { ...base, id: rows[one ? 1 : 0]!.id, name: rows[one ? 1 : 0]!.name };
+  const file: T.PluginReview = scenario === 'update' ? { ...base, id: rows[0]!.id, name: NAMES[0]!, version: '1.1.0', previous: '1.0.0', levels: [], dropped: ['data'], lines: base.lines.map((l, i) => ({ ...l, more: i === 0 })) } : { ...base, id: rows[one ? 1 : 0]!.id, name: base.name };
+  if (scenario === 'update' && file.private) file.private = { ...file.private, own_id: 'com.example.logcounter', previous_name: rows[0]!.name };
   if (scenario === 'noaddress')
     file.lines = [
       ...file.lines.filter((l) => l.kind !== 'net' && l.kind !== 'sign_in'),
@@ -193,9 +202,11 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
     const update = scenario === 'update';
     // An update: a changed theme, a widget as it was, and an overlay template that goes away.
     file.content = update ? sample.review.map((c) => (c.kind === 'panels' ? { ...c, change: 'same', document: null } : c.kind === 'overlays' ? { ...c, change: 'gone', document: null } : { ...c, change: 'changed' })) : sample.review;
+    file.name = NAMES[0]!;
     if (file.private)
       file.private = {
         ...file.private,
+        own_id: 'com.example.logcounter',
         options: [
           { label: 'Count jumps too', help: 'Off: only events.', change: update ? 'changed' : 'new' },
           ...(update ? [{ label: 'Count deaths', help: null, change: 'same' }, { label: 'Count landings', help: null, change: 'gone' }] : []),
@@ -212,5 +223,6 @@ export function privateScenario(samples: PackagesSamples, review: T.PluginReview
       { kind: 'opens', text: 'Button: "\u2068Where to mine\u2069" on this plugin\'s page shows Mining in StarOrg Codex when you press it.', more: true },
     ];
   }
-  return { ...samples, no_answer, sign_in_ends, keys_back: back, list: { ...samples.list, plugins: rows, packages }, review: file, keys: scenario === 'store' ? undefined : keys, kept: scenario === 'keys' ? { items: [{ id: rows[0]!.id, bytes: 3 * MIB }] } : { items: [] } };
+  const names = { [rows[0]!.id]: NAMES[0]! };
+  return { ...samples, names, no_answer, sign_in_ends, keys_back: back, list: { ...samples.list, plugins: rows, packages }, review: file, keys: scenario === 'store' ? undefined : keys, kept: scenario === 'keys' ? { items: [{ id: rows[0]!.id, bytes: 3 * MIB }] } : { items: [] } };
 }

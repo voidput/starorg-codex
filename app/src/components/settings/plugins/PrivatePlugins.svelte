@@ -100,7 +100,7 @@
   {#if plugins.list?.packages?.from_file}
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <Button size="sm" class="pointer-coarse:min-h-11" disabled={pluginPackages.busy.has('file') || (!!k && k.state !== 'ok')} onclick={() => void pluginPackages.fromFile('file')}><FileInput aria-hidden="true" /> {pluginPackages.busy.has('file') ? 'Reading the file…' : 'Install from a file…'}</Button>
-      <span class="text-muted-foreground text-[12px]">{free ? 'Pick a .starorg or .zip file. You see what it asks for before anything is installed.' : `${slots.length} of ${slots.length} places are taken: a file can only update what is installed.`}</span>
+      <span class="text-muted-foreground text-[12px]">{free ? 'Pick a .zip or .starorg file. You see what it asks for before anything is installed.' : `${slots.length} of ${slots.length} places are taken: a file can only update what is installed.`}</span>
     </div>
     {#if pluginPackages.errorOf('file')}<p class="text-destructive text-[12.5px]" role="alert">{pluginPackages.errorOf('file')}</p>{/if}
   {/if}

@@ -10,7 +10,7 @@ import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginKeptItem, type PluginList, type PluginLogPick, type PluginReview, type PrivateKeys } from '@/lib/contract/plugins';
-import { packagesHere, privateHere, privateOf } from '@/lib/pluginPackages';
+import { packagesHere, privateHere, privateOf, withMaker } from '@/lib/pluginPackages';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { app } from './app.svelte';
 import { plugins } from './plugins.svelte';
@@ -49,6 +49,11 @@ class PluginPackages {
   /** "my key" for a private row; null for any other. */
   label(id: string): string | null {
     return privateOf(this.keys, id).label;
+  }
+
+  /** Its name as a question says it: a private one with its maker. */
+  named(p: { id: string; name: string }): string {
+    return withMaker(p.name, this.label(p.id));
   }
 
   errorOf(about: string): string | null {
