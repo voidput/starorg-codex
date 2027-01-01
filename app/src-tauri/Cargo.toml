@@ -147,7 +147,7 @@ windows-registry = "0.6"
 # monitors' model names (src/monitor_models.rs, `Win32_Devices_Display`, whose lists need
 # `Win32_Graphics_Gdi`). The same windows 0.62 Tauri already links; only the bindings those calls
 # need.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "ApplicationModel",
   "Foundation_Collections",
   "Services_Store",
