@@ -17,6 +17,7 @@ comment; Dependabot (`github-actions`) moves the SHA and comment together. Each 
 | Scorecard (`scorecard.yml`) | push `main`, weekly Mon 06:41 UTC, manual | OpenSSF Scorecard; publishes the score and uploads SARIF to Code scanning. Never fails the build |
 | Notify Discord (`notify-discord.yml`) | `workflow_call` only | Posts a failure, recovery or release embed to the branch's Discord webhook; see [Discord notifications](#discord-notifications). GitHub-hosted runner only (public repo: never self-hosted) |
 | Release (`release.yml`) | push `main` | release-please + build matrix, `notify-release`; see [release process](release.md) |
+| Issues (`issues.yml`) | `workflow_call` from Release, daily 06:17 UTC, a new comment | Closes issues that are done; see [Issues that close themselves](#issues-that-close-themselves) |
 
 Two `rust` and `cli-deps` details for the 2.x plugin framework: `cli-deps` also fails when the CLI
 or `starorg-mcp` tree reaches `starorg-signals`, `starorg-plugin-api`, `starorg-plugin-host` or
@@ -68,6 +69,18 @@ gh secret list -R voidput/starorg-codex   # names only
 ```
 The URL is a credential: anyone holding it can post to the channel. Workflows pass it only through an env var and
 never print it; to rotate, delete the webhook in Discord and set the secret again.
+
+## Issues that close themselves
+
+- **A merged pull request** closes the issues it names with `Fixes #12` (GitHub's own; `Refs #12` closes nothing).
+- **A release** closes the open issues labelled `next release`, with a link to it, once its files are up. Put the label
+  on when the work is merged but should only count as done once players have it. A prerelease closes nothing. The run's
+  summary also lists open issues that the release's commits name, for a look by hand: they are never closed by it.
+- **A question without an answer:** `needs info` closes an issue as not planned after 30 days with nothing new. A comment
+  by whoever opened the issue takes the label off.
+
+Issues without one of the two labels are left alone. Script: `scripts/close-issues.sh`, test:
+`scripts/tests/close-issues.test.sh` (CI job `release scripts`).
 
 ## Dependabot
 `.github/dependabot.yml`: weekly (Monday) cargo (`/`), npm (`/app`) and github-actions (`/`). Minor/patch are grouped

@@ -1,0 +1,66 @@
+# Issues that close themselves (docs/ci.md). Called by release.yml once a release is complete, and
+# run every day for questions nobody answered. Only the labels "next release" and "needs info"
+# ever close an issue here; "Fixes #12" in a merged pull request is GitHub's own.
+name: Issues
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release whose issues are done
+        type: string
+        required: true
+  schedule:
+    - cron: "17 6 * * *"
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  released:
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: scripts/close-issues.sh release "$TAG"
+
+  waiting:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/close-issues.sh waiting 30
+
+  # An answer by whoever opened the issue takes "needs info" off. Reads no text of the comment.
+  answered:
+    if: >-
+      github.event_name == 'issue_comment' && !github.event.issue.pull_request
+      && github.event.comment.user.id == github.event.issue.user.id
+      && contains(github.event.issue.labels.*.name, 'needs info')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh issue edit "$NUMBER" --remove-label "needs info"
