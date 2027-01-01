@@ -7215,8 +7215,8 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- zbus 5.19.2
-- zbus_macros 5.19.2
+- zbus 5.19.3
+- zbus_macros 5.19.3
 - zbus_names 4.3.5
 - zvariant 5.15.2
 - zvariant_derive 5.15.1
