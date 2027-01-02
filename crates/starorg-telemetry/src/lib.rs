@@ -46,6 +46,7 @@ pub mod qtfloor;
 pub mod record;
 pub mod replay;
 pub mod schema;
+pub mod sent;
 pub mod shields;
 pub mod shipcaps;
 pub mod text;

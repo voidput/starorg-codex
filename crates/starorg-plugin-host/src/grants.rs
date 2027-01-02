@@ -73,6 +73,9 @@ pub(crate) fn implicit(m: &Manifest, in_use: bool) -> Vec<Grant> {
     if c.sign_in {
         add(Capability::SignIn, String::new());
     }
+    if c.user_server {
+        add(Capability::UserServer, String::new());
+    }
     for g in &c.secrets {
         add(Capability::Secrets, g.as_str().to_string());
     }
@@ -114,7 +117,7 @@ mod tests {
         let m = Manifest::parse(
             "[plugin]\nid = \"com.example.s\"\nname = \"S\"\ndescription = \"S.\"\n\
              version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
-             sign_in = true\nsecrets = [\"token\"]\nlog = \"redacted\"\n\
+             sign_in = true\nuser_server = true\nsecrets = [\"token\"]\nlog = \"redacted\"\n\
              data = \"1MiB\"\nvalues = 2\ncontent = [\"looks\"]\nmemory = \"1MiB\"\n\
              net = [\"api.example.org\", \"hooks.example.com/in/abc/\"]\n",
         )
@@ -126,6 +129,7 @@ mod tests {
                 "net:api.example.org",
                 "net:hooks.example.com/in/abc/",
                 "sign_in",
+                "user_server",
                 "secrets:token",
                 "log:redacted",
                 "data:1048576 bytes",

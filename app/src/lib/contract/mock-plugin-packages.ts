@@ -5,13 +5,16 @@
  * mock-plugins.ts.
  */
 import type * as T from './types';
-import { MAX_KEY_LABEL } from '../pluginPackages.ts';
+import { MAX_KEY_LABEL, rowName } from '../pluginPackages.ts';
+import { isPrivateSlot } from '../plugins.ts';
 
 const REFUSED = { code: 'invalid', message: 'not available in this version of the app' };
 const LEVELS: T.PluginLogPick[] = ['off', 'events', 'redacted', 'raw'];
 
 /** The Rust samples behind the scenario. */
 export interface PackagesSamples {
+  /** What a plugin is called once its package can be read again, by row. */
+  names?: Record<string, string>;
   /** A sign-in never comes back from the browser. */
   no_answer?: boolean;
   /** The next sign-in ends like this. */
@@ -29,6 +32,13 @@ export interface PackagesSamples {
   keys?: T.PrivateKeys;
   /** The same once the password store answers: what `private_keys_retry` finds. */
   keys_back?: T.PrivateKeys;
+}
+
+/** The host of what the user typed, roughly as `ServerAddress::parse` (crates/starorg-plugin-net/src/server.rs) takes it. */
+function hostOf(text: string): string {
+  const m = /^(?:https:\/\/)?([a-z0-9.-]+\.[a-z][a-z0-9-]+)(?::443)?(?:[/?#].*)?$/i.exec(text.trim());
+  if (!m || /\.(invalid|localhost|local)$/i.test(m[1]!)) throw { code: 'invalid', message: 'That is no address of a server on the internet. It looks like https://codex.example.org.' };
+  return m[1]!.toLowerCase();
 }
 
 /** `samples` undefined: every command answers as a build without sandboxed plugins. */
@@ -57,9 +67,9 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
   const remove = (id: string, saved: T.PluginSavedAnswer) => {
     const { p, k } = row(id);
     if (saved === 'keep' && k.installed?.saved_bytes) kept.push({ id: p.id, bytes: k.installed.saved_bytes });
-    Object.assign(k, { installed: null, signed_in: false, sign_in_phase: 'none', state: 'not_installed', text: 'not installed' });
-    Object.assign(p, { enabled: false, state: { state: 'off' }, activity: null });
-    for (const x of keys?.plugins ?? []) if (x.slot === id) x.installed = false;
+    Object.assign(k, { installed: null, signed_in: false, sign_in_phase: 'none', needs_address: false, state: 'not_installed', text: 'not installed' });
+    Object.assign(p, { name: isPrivateSlot(p) ? rowName([], p.id) : p.name, enabled: false, state: { state: 'off' }, activity: null });
+    for (const x of keys?.plugins ?? []) if (x.slot === id) Object.assign(x, { installed: false, address: null });
   };
   /** A damaged list is good again. */
   const flag = (name: 'list_unreadable' | 'stop_list_damaged') => {
@@ -69,6 +79,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
   /** What stopped it is gone: it runs again by itself. */
   const goOn = (p: T.PluginInfo) => {
     Object.assign(p.package!, { state: 'ready', text: '' });
+    p.name = samples?.names?.[p.id] ?? p.name;
     if (p.enabled) Object.assign(p, { state: { state: 'running' }, activity: 'Connected' });
   };
   const show = (r: T.PluginReview): T.PluginReview => {
@@ -99,6 +110,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
       if (r.levels.length > 0 !== (req.log !== undefined)) throw { code: 'needs-decision', message: "Pick what this plugin may read of the game's log." };
       const { p, k } = row(r.id);
       const asked = r.levels.at(-1)?.pick;
+      p.name = r.name;
       k.state = 'ready';
       k.text = '';
       k.installed = {
@@ -122,8 +134,10 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
       if (r.private && keys) {
         // A new maker's key goes on the list with their first plugin.
         if (r.private.new_maker && !keys.keys.some((x) => x.key_id === r.key_id)) keys.keys.push({ key_id: r.key_id, label: r.private.label, added_at: '2026-12-29T12:00:00Z' });
+        const address = k.installed.grants.includes('user_server') ? (keys.plugins.find((x) => x.slot === r.id)?.address ?? null) : null;
+        k.needs_address = k.installed.grants.includes('user_server') && !address;
         keys.plugins = keys.plugins.filter((x) => x.slot !== r.id);
-        keys.plugins.push({ slot: r.id, own_id: r.private.own_id, key_id: r.key_id, installed: true });
+        keys.plugins.push({ slot: r.id, own_id: r.private.own_id, key_id: r.key_id, installed: true, address });
       }
       kept = kept.filter((x) => x.id !== r.id);
       return now();
@@ -138,6 +152,17 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
       const { i } = installed(req.id);
       if (!i.data) throw { code: 'invalid', message: 'This plugin does not ask for that.' };
       i.data.limit = Math.max(i.data.used, Math.min(req.bytes, i.data.asked));
+      return now();
+    },
+    plugin_set_address: ({ req }: { req: { id: string; address: string | null } }): T.PluginList => {
+      const { k, i } = installed(req.id);
+      const own = keys?.plugins.find((x) => x.slot === req.id);
+      if (!own || !i.grants.includes('user_server')) throw { code: 'invalid', message: 'This plugin does not ask for that.' };
+      const host = req.address === null ? null : hostOf(req.address);
+      if (host !== own.address) {
+        own.address = host;
+        Object.assign(k, { needs_address: !host, signed_in: false, sign_in_phase: 'none' });
+      }
       return now();
     },
     plugin_delete_data: ({ req }: { req: { id: string } }): T.PluginList => {
@@ -158,6 +183,7 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
       const { p, k, i } = installed(req.id);
       if (!p.enabled || k.state !== 'ready' || !i.grants.includes('sign_in'))
         throw { code: 'invalid', message: 'The plugin does not run, or does not sign in anywhere. Turn it on, then press Connect.' };
+      if (k.needs_address) throw { code: 'invalid', message: 'Enter the address of your server first, then press Connect.' };
       if (samples?.no_answer) k.sign_in_phase = 'waiting';
       else if (samples?.sign_in_ends) k.sign_in_phase = samples.sign_in_ends;
       else Object.assign(k, { signed_in: true, sign_in_phase: 'none' });

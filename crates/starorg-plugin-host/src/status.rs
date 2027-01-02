@@ -22,6 +22,7 @@ pub enum Capability {
     /// The sandbox keys (plugin-sandbox spec section 5): only a first-party built-in has them
     /// (the registry refuses the rest).
     SignIn,
+    UserServer,
     Secrets,
     Log,
     Data,
@@ -44,6 +45,7 @@ impl Capability {
             Capability::Trusted => "trusted",
             Capability::Screen => "screen",
             Capability::SignIn => "sign_in",
+            Capability::UserServer => "user_server",
             Capability::Secrets => "secrets",
             Capability::Log => "log",
             Capability::Data => "data",

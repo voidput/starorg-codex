@@ -3440,7 +3440,7 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
 
 /// The catalogue's signals, and those a device does not get (34 of them are `nav.*`, which needs
 /// Navigation's own switch). The 23 `timers.*` it gets.
-const SIGNALS_ALL: usize = 362;
+const SIGNALS_ALL: usize = 365;
 const SIGNALS_HELD: usize = 83;
 
 /// The player's position: only with Navigation's switch for devices, and only what was asked for.
@@ -3546,6 +3546,7 @@ fn served_of(hidden: bool) -> Value {
             log_armistice: None,
             jump: None,
             recharge: &[],
+            sent: Default::default(),
         },
     );
     p.publish(e, Source::Mock, now as u64, batch);

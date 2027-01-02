@@ -636,6 +636,20 @@ const TOGGLES: [keyof MockState, string, string, string][] = [
   ['shields', 'v_power_toggle_shields', 'v_power_set_shields_on', 'v_power_set_shields_off'],
 ];
 
+/** As the app keeps it (Rust `starorg-telemetry` sent.rs): the action that sets a value is remembered, the game's blind toggle forgets it. */
+const SENT: [string, RegExp, Record<string, string>][] = [
+  ['doors', /^v_toggle_all_doors$/, { v_open_all_doors: 'OPEN', v_close_all_doors: 'CLOSED' }],
+  ['door_locks', /^v_toggle_all_doorlocks$/, { v_lock_all_doors: 'LOCKED', v_unlock_all_doors: 'UNLOCKED' }],
+  ['vtol', /^v_vtol_toggle$/, { v_vtol_on: 'ON', v_vtol_off: 'OFF' }],
+];
+function lastSent(was: Record<string, string>, action: string): Record<string, string> {
+  const s = SENT.find(([, flips, sets]) => flips.test(action) || Object.hasOwn(sets, action));
+  if (!s) return was;
+  const { [s[0]]: _, ...rest } = was;
+  const now = s[2][action];
+  return now ? { ...rest, [s[0]]: now } : rest;
+}
+
 export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockCtx) {
   const every =
     ctx.every ??
@@ -683,6 +697,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let link: L.LinkStatus = { state: 'disabled' };
   let stopTimer: (() => void) | null = null;
   const st: MockState = { lights: true, gear: false, shields: true };
+  /** What was last sent for the switches the game does not report, as the app keeps it. */
+  let sent: Record<string, string> = {};
   /** `telemetry_signals`'s sequence number. */
   let signalSeq = 0;
   const lastPress = new Map<string, number>();
@@ -886,6 +902,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     }
     if (streaming) session++;
     streaming = null;
+    sent = {};
     link = { state: 'disabled' };
   }
 
@@ -1094,6 +1111,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       session++;
       const me = session;
       streaming = clone(req);
+      sent = {};
       link = { state: 'connecting' };
       const t0 = Date.now();
       streamT0 = t0;
@@ -1208,6 +1226,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         else if (req.action === on) st[k] = true;
         else if (req.action === off) st[k] = false;
       }
+      if (replay === null) sent = lastSent(sent, req.action);
       ctx.log(`Game action ${req.action}: OK`, null);
       return { action: req.action, outcome: { status: 'OK', message: 'mock: accepted' }, refused: null, error: null };
     },
@@ -1458,7 +1477,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
       const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
       signalSeq += 1;
-      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo, position: data.position, seat: data.seatDemo ?? undefined });
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, sent, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo, position: data.position, seat: data.seatDemo ?? undefined });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

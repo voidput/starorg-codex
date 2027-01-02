@@ -9,7 +9,6 @@ import { addOffer, copyPart, stepPart, takeOffPart } from '../src/lib/designer/o
 import { canRedo, canUndo, record, redo, seal, startHistory, undo } from '../src/lib/designer/history.ts';
 import { SHOW_CHOICES, showChoice, showRule } from '../src/lib/designer/partOptions.ts';
 import { FOLLOW_RULES } from '../src/lib/designer/pageLogic.ts';
-import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { EDGE, clampAt, flagOf, forgetPlaces, inspectorStart, keepFlag, keepPlace, placeOf } from '../src/lib/designer/arrangeFloat.ts';
 
 const names = (p: OverlayPart) => p.panel ?? 'Alerts';

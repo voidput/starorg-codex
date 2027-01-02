@@ -25,6 +25,8 @@ export interface MockSignalsInput {
   lights: boolean;
   gear: boolean;
   shields: boolean;
+  /** What was last sent for the switches the game does not report (`control.sent.*`); left out: nothing. */
+  sent?: Readonly<Record<string, string>>;
   /** Unix ms now. */
   now: number;
   /** A counter that goes up with each answer that changed something. */
@@ -237,6 +239,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'control.power.thrusters': onOff(true),
     'control.power.weapons': onOff(true),
     'control.light_amp': onOff(false),
+    ...Object.fromEntries(['doors', 'door_locks', 'vtol'].map((k) => [`control.sent.${k}`, state(i.sent?.[k] ?? 'NONE')])),
     'control.g_meter': r1(1 + 2.5 * Math.abs(sin(4))),
     'control.quantum_drive': state('NOM'),
     'control.radar': state('NOM'),

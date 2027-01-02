@@ -104,6 +104,8 @@ const GRAMMAR: &[(&str, Form)] = &[
     ("net", Form::Many(|v| NetGrant::parse(v).is_some())),
     ("storage", Form::One(|v| storage_bytes(v).is_some())),
     ("sign_in", Form::Flag),
+    // Private plugins alone: one server whose address the user enters (spec 22.15.13).
+    ("user_server", Form::Flag),
     (
         "secrets",
         Form::Many(|v| SecretGrant::ALL.iter().any(|g| g.as_str() == v)),
@@ -274,7 +276,7 @@ impl Granted {
 
     /// Can it send anything off this PC (spec 22.4.5)? Decides whether "list too old" stops it.
     pub fn has_way_out(&self) -> bool {
-        ["net", "net_ws"].iter().any(|n| self.has(n))
+        ["net", "net_ws", "user_server"].iter().any(|n| self.has(n))
     }
 
     /// The grants a manifest asks for, in the strings `installed.toml` holds.
@@ -286,6 +288,7 @@ impl Granted {
         out.extend(c.secrets.iter().map(|g| format!("secrets:{}", g.as_str())));
         for (name, on) in [
             ("sign_in", c.sign_in),
+            ("user_server", c.user_server),
             ("links", c.links),
             ("opens", c.opens),
         ] {
@@ -313,6 +316,7 @@ impl Granted {
                 "net" => c.net.iter().any(|h| h == v),
                 "storage" => c.storage >= storage_bytes(v),
                 "sign_in" => c.sign_in,
+                "user_server" => c.user_server,
                 "secrets" => c.secrets.iter().any(|g| g.as_str() == v),
                 "links" => c.links,
                 "opens" => c.opens,

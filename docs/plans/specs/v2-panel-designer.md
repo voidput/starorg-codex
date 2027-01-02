@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -1159,7 +1159,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | The stock figures of the ship's hull (hit points, armour) |  | yes | the Ships screen has them; the frame sends a share only | No data as a signal |
 | Ten warning lights with flashing | yes | yes | `builtin-lamps` | have, large too (P2) |
 | Nine power switches, what is off in words | yes | yes | `builtin-power` (six), `builtin-power-large` (nine; Main reads UNKNOWN until the game confirms it); what is off by name in `builtin-ship-notes`, `builtin-switched-off` | have: Ship systems; the words on the dashboard's ship page |
-| Doors, door locks | yes |  | `control.doors`, `.door_locks` (unverified, read UNKNOWN) | have (P6, buttons) |
+| Doors, door locks | yes |  | `control.doors`, `.door_locks` (unverified, read UNKNOWN); `control.sent.*`, what was last sent | have (P6, two-way buttons) |
 | Trend lines |  | yes | `builtin-trends`, two charts over ten minutes | have: Ship systems |
 | **Combat** | | | | |
 | Shield faces with letters, off when the emitters are off | yes | yes, mfd | `builtin-shields`, `ship.power.shield_emitters` | v2, have, large too (P3) |
@@ -1308,6 +1308,26 @@ would open, doors and ports that would unlock. Switching on, closing and locking
 thrusters ask first, as before; the gear is a tap, as on the Cockpit page. Space or Enter held works
 the same, a click from assistive technology presses at once. What is sent is one plain press, also
 from a paired device (its body stays `{"action"}`). The Actions page and the quick bar stay taps.
+
+**Two-way button (2027-01-01)** (`lib/designer/twoWay.ts`, tests `designertwoway.test.ts`). One key for a switch: its
+face is the state now and its press does the opposite. No new element kind and no new field: a `button` with
+`states`, so saved designs, devices, the overlay, streams and the MCP guide read it as before.
+
+- **In the editor**: *Two-way button* at the top of *Controls*, a list of switches by name (`TWO_WAY`), which fills
+  in the state words, icons and both actions (`addTwoWay`). A test holds the table against `action_state_map.json`.
+- **Face**: the state is the large word. "Press: up" or "Hold: open" (`leadLine` in keys.ts) stands under it only
+  where the state keeps 80 % of its size; the line of a misleading label ("Press: Lock doors") is never left out.
+- **On its way** (`look: moving`, no action of its own) a key whose action follows its state takes no press,
+  in saved designs too (`MOVING_WORDS`). Before, it sent the button's own action there.
+- **Not reported by the game** (doors, door locks, VTOL): `control.sent.*` (v2-signals.md, version 10) in a `stack`. While it
+  is `NONE` or has no value, `else` shows both explicit keys. That is plainer than a question: nothing to
+  read, one press as before. Anything that reads `control.sent.*` (key, switch, lamp, value) is worded "Last sent: open"
+  and is never lit; a key has the look `sent`, a dotted edge. A narrow key puts it on two lines, a low one says "Sent: open", a very small one "Open?".
+- **Safety**: explicit actions only (ESP has just a toggle; its state is confirmed). The button's own action, for a
+  state nobody foresaw, is the harmless half. The risky halves keep their hold or question, as they follow from the
+  action and not from the state. A key just drawn ignores a press for 300 ms, as its place may have been another key's.
+- **Ready-made**: `builtin-doors` (two two-way keys for four), `builtin-gear-key` (gear and doors),
+  `builtin-gear-lights`, `builtin-switches`, `builtin-switches-large` (gear). Ids and sizes are unchanged.
 
 **Emotes in pages, a jump's speed, a hit (2026-12-29).** What the display's own pages still had and a panel had not:
 

@@ -31,7 +31,7 @@ export interface PackItem {
   name: string;
   /** From `packs/dev/`, read again while the designer is open. */
   local: boolean;
-  /** From an installed plugin's package; `packName` is the app's own name for it. */
+  /** From an installed plugin's package; `packName` is what the plugin list calls it. */
   plugin: boolean;
   /** The pack's licence as it says; null: none given. */
   license: string | null;

@@ -256,8 +256,26 @@ impl Own {
         wasm: &[u8],
         key: Option<&str>,
     ) -> Vec<u8> {
+        self.named("Marker name", own, version, caps, wasm, key)
+    }
+
+    /// With another name in the manifest; it asks for nothing.
+    fn called(&self, name: &str, own: &str, version: &str) -> Vec<u8> {
+        let wasm = guest("", WAITING, "", "(i64.const 0)");
+        self.named(name, own, version, "", &wasm, None)
+    }
+
+    fn named(
+        &self,
+        name: &str,
+        own: &str,
+        version: &str,
+        caps: &str,
+        wasm: &[u8],
+        key: Option<&str>,
+    ) -> Vec<u8> {
         let manifest = format!(
-            "[plugin]\nid = \"{own}\"\nname = \"Marker name\"\ndescription = \"Marker text\"\n\
+            "[plugin]\nid = \"{own}\"\nname = \"{name}\"\ndescription = \"Marker text\"\n\
              version = \"{version}\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n{caps}\n"
         );
         let members: [(&str, &[u8]); 4] = [
@@ -349,7 +367,7 @@ fn private_install_needs_key_and_dialog() {
     );
     assert_eq!(
         (review.id.as_str(), review.name.as_str()),
-        (PRIVATE_SLOTS[0], "Private plugin 1")
+        (PRIVATE_SLOTS[0], "Marker name")
     );
     assert!(review.standing_text.contains(LABEL));
     let private = review.private.as_ref().unwrap();
@@ -357,8 +375,8 @@ fn private_install_needs_key_and_dialog() {
         (private.own_id.as_str(), private.same_version),
         (OWN_ID, false)
     );
-    // Not the package's own name and text.
-    assert!(!json!(review).to_string().contains("Marker name"));
+    // Not the package's own text.
+    assert!(!json!(review).to_string().contains("Marker text"));
     let picks: Vec<_> = review.levels.iter().map(|l| l.pick).collect();
     let (off, events) = (PluginLogPick::Off, PluginLogPick::Events);
     assert_eq!(picks, [off, events, PluginLogPick::Redacted]);
@@ -788,7 +806,8 @@ fn a_freed_slot_hands_nothing_to_the_next_plugin() {
 }
 
 /// The id inside a private package, the user's name for the key and the host it sends to are for
-/// the review and the plugin's page alone. What serves other programs has no way to them:
+/// the review and the plugin's page alone. Its name is for the windows' lists too, and in nothing
+/// that is logged, counted, reported or kept. What serves other programs has no way to them:
 /// `nothing_that_sends_names_the_plugin_values` in `contract/tests_plugins.rs`.
 #[test]
 fn private_id_is_in_no_output() {
@@ -861,9 +880,14 @@ fn private_id_is_in_no_output() {
         ));
     }
     for (who, text) in outputs {
-        for marker in [OWN_ID, "markerplugin", LABEL, "Marker name", "Marker text"] {
+        for marker in [OWN_ID, "markerplugin", LABEL, "Marker text"] {
             assert!(!text.contains(marker), "{who}: {marker}");
         }
+        let for_the_windows = ["the list", "the list's Debug", "the cockpit", "the values"];
+        assert!(
+            for_the_windows.contains(&who) || !text.contains("Marker name"),
+            "{who}: its name"
+        );
         assert!(
             who == "installed.toml" || !text.contains(HOST),
             "{who}: the host"
@@ -1021,6 +1045,196 @@ fn uninstall_and_key_removal_delete_secrets() {
     assert_eq!(o.keyring.secrets(), 0);
     let left = std::fs::read_dir(o.dir.path().join("plugins/secrets"));
     assert_eq!(left.map_or(0, Iterator::count), 0);
+    o.a.rt.shutdown();
+}
+
+/// A package that signs in at the server the user enters.
+const USERS: &str = "storage = \"64KiB\"\nsign_in = true\nuser_server = true\n\
+                     secrets = [\"token\"]\n[sign_in]\nlogin = \"/auth/login\"\n\
+                     token = \"/auth/token\"\ntoken_body = \"form\"";
+const MINE: &str = "mine.users.example.org";
+
+impl Own {
+    fn address(&self, address: Option<&str>) -> crate::contract::types::CmdResult<PluginList> {
+        self.a.plugin_set_address(PluginAddressRequest {
+            id: PRIVATE_SLOTS[0].into(),
+            address: address.map(Into::into),
+        })
+    }
+
+    fn address_file(&self) -> PathBuf {
+        let name = format!("plugins/servers/{}.txt", PRIVATE_SLOTS[0]);
+        self.dir.path().join(name)
+    }
+
+    /// A sign-in at [`MINE`] that was kept before.
+    fn signed_in_at_mine(&self) {
+        let data = Some(self.dir.path().to_path_buf());
+        Vault::new(PRIVATE_SLOTS[0], data, self.keyring.clone()).put(MINE, TOKEN);
+        assert!(self.package(0).signed_in);
+    }
+}
+
+/// Spec 22.15.13, from the install to another address: nothing signs in before there is one, and
+/// a change starts the plugin afresh without the old sign-in.
+#[test]
+fn the_user_enters_the_address_of_the_server() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let open = r#"{"t":"sign_in_open","challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}"#;
+    let wasm = guest("", WAITING, &format!("[{open}]"), "(call $answer)");
+    o.install(&o.with_code(OWN_ID, "1.0.0", USERS, &wasm));
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    assert!(o.package(0).needs_address);
+    let e = o.a.plugin_sign_in(Own::id(0)).unwrap_err();
+    assert!(
+        e.message.contains("address of your server"),
+        "{}",
+        e.message
+    );
+
+    for bad in [
+        "",
+        "http://mine.users.example.org",
+        "https://mine.users.example.org:8443/",
+        "https://me:pw@mine.users.example.org/",
+        "https://192.0.2.7/",
+        "localhost",
+        "mine",
+        "user-server.invalid",
+    ] {
+        let e = o.address(Some(bad)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid, "{bad}");
+        assert!(
+            !e.message.contains("mine") && !e.message.contains("pw"),
+            "{bad}"
+        );
+        assert!(o.package(0).needs_address && !o.address_file().exists());
+    }
+    o.address(Some(" https://Mine.users.example.org/welcome?code=1#a "))
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(o.address_file()).unwrap(), MINE);
+    assert!(!o.package(0).needs_address);
+    // It was started afresh: this press reaches an instance that has the address.
+    o.says(0, Some("Waiting"));
+    o.a.plugin_sign_in(Own::id(0)).unwrap();
+    until("the browser opens", || o.opened.lock().unwrap().len() == 1);
+    let url = o.opened.lock().unwrap()[0].clone();
+    assert!(url.starts_with(&format!("https://{MINE}/auth/login?port=")));
+
+    // Another address: the sign-in that was for the first is gone.
+    o.signed_in_at_mine();
+    o.address(Some(MINE)).unwrap();
+    assert!(o.package(0).signed_in, "the same address changes nothing");
+    o.address(Some("other.users.example.org")).unwrap();
+    assert!(!o.package(0).signed_in);
+    assert_eq!(o.keyring.secrets(), 0);
+    o.says(0, Some("Waiting"));
+    assert_eq!(o.row(0).unwrap().state, PluginStateInfo::Running);
+    o.address(None).unwrap();
+    assert!(o.package(0).needs_address && !o.address_file().exists());
+    o.says(0, Some("Waiting"));
+    o.a.rt.shutdown();
+}
+
+/// The address goes with the plugin, whatever else the user keeps, and with a version that does
+/// not ask for it any more. Nobody else can be given one.
+#[test]
+fn the_address_goes_with_the_plugin_that_asked_for_it() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    for saved in [PluginSavedAnswer::Keep, PluginSavedAnswer::Delete] {
+        o.install(&o.bundle(OWN_ID, "1.0.0", USERS, WAITING));
+        assert!(
+            o.package(0).needs_address,
+            "nothing is left of the last one"
+        );
+        o.address(Some(MINE)).unwrap();
+        let id = PRIVATE_SLOTS[0].into();
+        o.a.plugin_uninstall(PluginUninstallRequest { id, saved })
+            .unwrap();
+        assert!(!o.address_file().exists(), "{saved:?}");
+    }
+    o.install(&o.bundle(OWN_ID, "1.0.0", USERS, WAITING));
+    o.address(Some(MINE)).unwrap();
+    o.signed_in_at_mine();
+    o.install(&o.bundle(OWN_ID, "1.1.0", USERS, WAITING));
+    assert!(o.address_file().exists() && o.package(0).signed_in);
+    o.install(&o.bundle(OWN_ID, "1.2.0", SIGNS_IN, WAITING));
+    assert!(!o.address_file().exists() && !o.package(0).signed_in);
+    assert!(!o.package(0).needs_address);
+    assert_eq!(code(o.address(Some(MINE))), ErrorCode::Invalid);
+    assert!(!o.address_file().exists());
+    // An update that leaves `user_server` out does not touch the sign-in of any other plugin.
+    o.signed_in(0);
+    o.install(&o.bundle(OWN_ID, "1.3.0", SIGNS_IN, WAITING));
+    assert!(o.package(0).signed_in);
+    o.a.rt.shutdown();
+}
+
+/// The address is in its file and in the one answer the main window asks for, and nowhere else.
+#[test]
+fn the_address_is_in_no_output() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let ask = r#"[{"t":"net_request","id":1,"host":"guess.example.org","method":"GET","path":"/"},{"t":"status","state":"waiting"}]"#;
+    let review = o.install(&o.bundle(OWN_ID, "1.0.0", USERS, ask));
+    o.address(Some(MINE)).unwrap();
+    o.switch(0, true);
+    o.says(0, Some("Waiting"));
+    until("it was refused something", || {
+        !o.a.rt.host().audit().is_empty()
+    });
+    let host = o.a.rt.host();
+    let keys = o.a.private_keys().unwrap();
+    assert_eq!(keys.plugins[0].address.as_deref(), Some(MINE));
+    let list = o.a.plugins_list().unwrap();
+    let request = PluginAddressRequest {
+        id: PRIVATE_SLOTS[0].into(),
+        address: Some(MINE.into()),
+    };
+    let outputs = [
+        ("the list", json!(list).to_string()),
+        ("the list's Debug", format!("{list:?}{:?}", host.list())),
+        (
+            "the audit list",
+            format!("{:?}{:?}", host.audit(), o.a.plugins_audit()),
+        ),
+        ("Activity", format!("{:?}", host.log_lines())),
+        ("the report", crate::plugins::diagnostics_section(host)),
+        (
+            "the report's packages",
+            crate::plugins::packages_section(host, o.a.plugins_packages()),
+        ),
+        ("the review", json!(review).to_string()),
+        ("the keys' Debug", format!("{keys:?}")),
+        ("the request's Debug", format!("{request:?}")),
+        (
+            "the address's Debug",
+            format!("{:?}", o.plugins.last().unwrap().server()),
+        ),
+    ];
+    for (who, text) in outputs {
+        assert!(!text.contains("users.example"), "{who}");
+    }
+    let mut at = vec![o.dir.path().to_path_buf()];
+    while let Some(dir) = at.pop() {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            assert!(!path.to_string_lossy().contains("users.example"));
+            if path.is_dir() {
+                at.push(path);
+            } else if path != o.address_file() {
+                let text = std::fs::read(&path).unwrap();
+                let text = String::from_utf8_lossy(&text);
+                assert!(!text.contains("users.example"), "{}", path.display());
+            }
+        }
+    }
     o.a.rt.shutdown();
 }
 
@@ -1193,7 +1407,7 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8], newer: &[u8]) {
 
     // Its widget's value under an id that is its own, in the document as in the answer.
     let [source] = o.sources().try_into().unwrap();
-    assert_eq!(source.name, "Private plugin 1");
+    assert_eq!(source.name, "Log counter");
     let id = format!("plugin.{}.events", source.slug);
     let read = || o.a.plugins_packages().unwrap().values().1;
     until("its number shows", || read().get(&id) == Some(&json!(3)));
@@ -1206,7 +1420,7 @@ fn the_sample_runs(o: &Own, key: &str, bundle: &[u8], newer: &[u8]) {
         let same = line.document.as_ref() == Some(&doc.text);
         assert!(same || line.kind == "looks", "{}", line.name);
     }
-    assert!(docs.iter().all(|d| d.pack_name == "Private plugin 1"));
+    assert!(docs.iter().all(|d| d.pack_name == "Log counter"));
 
     // Its link (docs/private-plugins.md), after the yes.
     let desk = LinkDesk::default();
@@ -1556,10 +1770,18 @@ fn a_link_reaches_the_running_plugin_after_the_yes() {
     let raw = format!("starorg-codex://plugin/{OWN_ID}/add?note=Zulu");
     desk.receive(&parse(&raw).unwrap(), Some(o.a.store.links()), now);
     let off = desk.pending(now).unwrap();
-    let PluginLinkPending::Off { id, own_id, .. } = &off else {
+    let PluginLinkPending::Off {
+        id,
+        plugin,
+        maker,
+        own_id,
+        ..
+    } = &off
+    else {
         panic!()
     };
     assert_eq!((&**id, own_id.as_deref()), (PRIVATE_SLOTS[0], Some(OWN_ID)));
+    assert_eq!((&**plugin, maker.as_deref()), ("Marker name", Some(LABEL)));
     let ticket = off.ticket().unwrap();
     desk.answer(ticket, PluginLinkAnswer::Cancel, None, now)
         .unwrap();
@@ -1598,7 +1820,7 @@ fn no_link_finds_a_plugin_by_another_id() {
     let Found::On(on) = found(&o, OWN_ID) else {
         panic!()
     };
-    assert_eq!(on.own_id.as_deref(), Some(OWN_ID));
+    assert_eq!(on.who.own_id.as_deref(), Some(OWN_ID));
     let unknown = |o: &Own, id: &str| assert!(matches!(found(o, id), Found::Unknown), "{id}");
     let built_ins = o.a.plugins_list().unwrap().plugins;
     for id in built_ins.iter().map(|p| p.id.as_str()) {
@@ -1673,6 +1895,87 @@ fn always_allow_ends_with_the_copy_it_was_said_for() {
     std::fs::write(o.dir.path().join("plugins/links.json"), "{").unwrap();
     o.install(&o.with_code(OWN_ID, "1.1.0", LINKS, &hears_zulu()));
     assert!(always().is_empty());
+    o.a.rt.shutdown();
+}
+
+/// Spec 22.15.14: the package's own name on the list, on and off, and the slot's where it could
+/// mislead or there is none.
+#[test]
+fn the_list_has_the_plugins_own_name() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    let name = |n: usize| o.row(n).unwrap().name;
+    assert_eq!([name(0), name(1)], ["Private plugin 1", "Private plugin 2"]);
+
+    let review = o.install(&o.called("Flight notes", OWN_ID, "1.0.0"));
+    assert_eq!(review.name, "Flight notes");
+    assert!(review.private.unwrap().previous_name.is_none());
+    assert!(!o.row(0).unwrap().enabled);
+    assert_eq!([name(0), name(1)], ["Flight notes", "Private plugin 2"]);
+    // The maker's label is in every dialog that names it.
+    let asked = o.a.desk.0.lock().unwrap().asked.clone();
+    let (_, text) = asked.last().unwrap();
+    assert!(
+        text.contains("Flight notes") && text.contains(LABEL),
+        "{text}"
+    );
+
+    // Two of one name, as the review says already.
+    let other = o.install(&o.called("flight-notes", "org.example.other", "1.0.0"));
+    assert_eq!(other.name, "flight-notes (2)");
+    assert_eq!([name(0), name(1)], ["Flight notes (1)", "flight-notes (2)"]);
+
+    // An update with another name says so, and ends the numbers.
+    let review = o.install(&o.called("Trip notes", OWN_ID, "1.1.0"));
+    let previous = review.private.unwrap().previous_name;
+    assert_eq!(previous.as_deref(), Some("Flight notes (1)"));
+    assert_eq!([name(0), name(1)], ["Trip notes", "flight-notes"]);
+
+    // Taken, and shown with the slot's name: the app's parts, StarOrg and hidden characters.
+    for (n, bad) in [
+        "Live Telemetry",
+        "Missions and stats",
+        "Missions & stats",
+        "StarOrg helper",
+        "Private plugin 2",
+        "Trip\u{202E}notes",
+        "\u{3164}",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        o.install(&o.called(bad, OWN_ID, &format!("1.2.{n}")));
+        assert_eq!(name(0), "Private plugin 1", "{bad:?}");
+    }
+
+    // The host's own list, which logs and the report are made from, never has any of it.
+    let host = o.a.rt.host().list();
+    let fixed = host.plugins.iter().find(|p| p.id == PRIVATE_SLOTS[1]);
+    assert_eq!(fixed.unwrap().name, "Private plugin 2");
+
+    // Nothing there any more, whatever was saved.
+    let saved = PluginSavedAnswer::Keep;
+    let id = PRIVATE_SLOTS[1].to_string();
+    o.a.plugin_uninstall(PluginUninstallRequest { id, saved })
+        .unwrap();
+    assert_eq!(name(1), "Private plugin 2");
+    o.a.rt.shutdown();
+}
+
+/// A package that does not read, or is not the one the user said yes to, is called by its slot.
+#[test]
+fn a_changed_package_keeps_the_slots_name() {
+    let o = own();
+    o.a.answer(&[true]);
+    o.add_key().unwrap();
+    o.install(&o.called("Flight notes", OWN_ID, "1.0.0"));
+    let packages = o.dir.path().join("plugins/packages");
+    let file = packages.join(format!("{}/1.0.0/package.scplugin", PRIVATE_SLOTS[0]));
+    assert!(file.is_file());
+    std::fs::write(file, b"something else").unwrap();
+    let o = o.restart();
+    assert_eq!(o.row(0).unwrap().name, "Private plugin 1");
     o.a.rt.shutdown();
 }
 

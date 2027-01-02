@@ -134,7 +134,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   timer: { about: 'Time left or a moment.', fields: { signal: req(signal('timer')), label, done_text: text(MAX_LABEL) } },
   list: { about: 'The latest entries of an event signal.', fields: { signal: req(signal('list')), rows: int(1, 12) } },
   button: {
-    about: 'A key: one press sends one game action.',
+    about: 'A key: one press sends one game action. For a switch make one two-way key, not a pair of keys: `states` that say the state now, each with the action that does the opposite, and the own `action` the harmless one. A state with look "moving" and no action takes no press. The game does not report doors, door locks and VTOL reliably: read `control.sent.doors`, `control.sent.door_locks` or `control.sent.vtol` there (what the app itself last sent, drawn as "Last sent: open"; NONE: nothing yet), in a `stack` whose `else` holds both keys, as the ready-made panel builtin-doors does, and never a toggle action.',
     fields: {
       action: req(action), label, icon, state: signal('button_state', 'Lit while this is on.'),
       states: list(MAX_STATES, { when: req(rule()), label: req(label), icon, tone: oneOf(TONES), look: oneOf(KEY_LOOKS), action: { ...action, about: 'Sent instead while the rule holds.' } }, 'What it shows instead, the first whose rule holds.'),

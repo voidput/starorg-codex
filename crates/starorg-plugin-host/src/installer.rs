@@ -33,13 +33,14 @@ use starorg_plugin_api::{ContentGrant, LogGrant, Manifest, PluginId, SettingFiel
 
 use crate::bundle;
 use crate::installed::{self, Given, Installed, InstalledEntry, InstalledError, Origin};
+use crate::names::{self, AppNames};
 use crate::package::{
     KeyId, MAX_PACKED, MAX_SIGNATURE, Package, PackageError, PluginKeys, PrivateLimits, Slot,
     read_file_package, read_package_within, read_private_package, wanted_app,
 };
 use crate::private::{KeyStore, PrivateError, PrivateKey, PrivateList, Unread};
 use crate::review::{
-    Ask, Facts, Pick, PrivateReview, Refusal, Review, asks, given, log_grant, review,
+    Ask, Facts, Pick, PrivateReview, Refusal, Review, asks, given, log_grant, review, with_maker,
 };
 use crate::sandbox::{Granted, InList, PackageFacts, PackageState, copy_of, package_state, unfit};
 use crate::saved::{self, DataState};
@@ -82,6 +83,10 @@ pub trait Side: Confirm {
     /// a package of it brought goes off, but those in `keep`. An error is a text for the window,
     /// and nothing is installed then.
     fn keep_switches(&self, id: &PluginId, keep: &[String]) -> Result<(), String>;
+    /// The server the user enters for the private plugin `id`, which is stopped; `None`: none. A
+    /// sign-in that is under way ends and the kept one is deleted before another address is there.
+    /// Without a change nothing happens. An error is a text for the window.
+    fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), String>;
     /// Something the plugin list shows has changed.
     fn changed(&self);
 }
@@ -108,6 +113,8 @@ pub struct Private {
     pub rows: Vec<PrivateRow>,
     pub keys: Arc<KeyStore>,
     pub limits: PrivateLimits,
+    /// The names no private plugin gets.
+    pub names: AppNames,
 }
 
 /// What a page or a review needs of a slot of either kind.
@@ -171,6 +178,8 @@ pub struct Asks {
     pub content: [usize; ContentGrant::ALL.len()],
     /// A private plugin's own switches.
     pub options: Vec<SettingField>,
+    /// The name in a private plugin's manifest, as its maker wrote it.
+    own_name: Option<String>,
 }
 
 /// The database of a plugin that may keep one, or that has one from an earlier version: then
@@ -674,6 +683,7 @@ impl Installer {
             over_old_list: place.over,
             new_maker: new_key.map(PrivateKey::fingerprint),
             removed_before: new_key.is_some_and(|k| list.has_rows_of(k)),
+            previous_name: None,
         }))
     }
 
@@ -723,14 +733,18 @@ impl Installer {
     ) -> Result<(Installed, Review), Refusal> {
         let (installed, index) = self.state()?;
         let row = self.known(package.id())?;
-        let private = self.private_review(package, new_key)?;
+        let mut private = self.private_review(package, new_key)?;
         // A copy that does not read can be updated; then every document counts as new.
         let old = installed::load(&self.data, &installed, package.id()).ok();
+        let mut name = row.stub.name.clone();
+        if let Some(p) = &mut private {
+            (name, p.previous_name) = self.names_of(package, old.as_ref(), &installed, row.stub)?;
+        }
         let review = review(
             package,
             origin,
             &Facts {
-                name: &row.stub.name,
+                name: &name,
                 sent_per_day: row.sent_per_day,
                 installed: &installed,
                 index: &index,
@@ -772,7 +786,11 @@ impl Installer {
             let on = (given.capabilities.iter()).filter(|c| !given.off.contains(c));
             let on: Vec<String> = on.cloned().collect();
             let mut all = Vec::from_iter(review.private_ask());
-            all.extend(asks(&review.name, &on, old.map(|_| p.package.version()))?);
+            all.extend(asks(
+                &review.asked_name(),
+                &on,
+                old.map(|_| p.package.version()),
+            )?);
             Ok((given, all))
         };
         let new_key = p.new_key.as_ref();
@@ -837,6 +855,9 @@ impl Installer {
         self.side
             .keep_switches(slot, keep)
             .map_err(Refusal::Other)?;
+        if !package.manifest.capabilities.user_server {
+            self.side.set_server(slot, None).map_err(Refusal::Other)?;
+        }
         let version = package.version();
         let over = review.over_old_list;
         let sha256 = package.sha256;
@@ -944,7 +965,12 @@ impl Installer {
             if on(&wanted) > asked.log {
                 return Err(Refusal::NotAsked);
             }
-            let asks = asks(&row.stub.name, &wanted.on(), None)?;
+            let name = (self.shown_name(id)).unwrap_or_else(|| row.stub.name.clone());
+            let name = match self.maker(id) {
+                Some(maker) => with_maker(&name, &maker),
+                None => name,
+            };
+            let asks = asks(&name, &wanted.on(), None)?;
             if !asks.iter().all(|a| self.side.confirm(a)) {
                 return Err(Refusal::Cancelled);
             }
@@ -966,6 +992,23 @@ impl Installer {
             .max(saved::data_used(&self.data, id));
         self.held(id, || self.change(id, |e| e.given.data_limit = Some(limit)))?;
         Ok(limit)
+    }
+
+    /// The address of the server the user enters, for a plugin that was given `user_server`;
+    /// `None` takes it away. The plugin is stopped meanwhile and starts afresh. `host` is checked
+    /// by the caller and is in no error.
+    pub fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), Refusal> {
+        let _work = self.begin()?;
+        self.known(id)?;
+        let installed = self.installed()?;
+        let entry = installed.get(id).ok_or(InstalledError::NotInstalled)?;
+        let given = Granted::parse(&entry.given.capabilities).unwrap_or_default();
+        if !given.has("user_server") {
+            return Err(Refusal::NotAsked);
+        }
+        self.held(id, || {
+            self.side.set_server(id, host).map_err(Refusal::Other)
+        })
     }
 
     /// Deletes the plugin's database; the plugin stays.
@@ -1445,6 +1488,81 @@ impl Installer {
         })
     }
 
+    /// What the app calls the private plugin in the slot `id` (spec 22.15.14): its own name, with
+    /// the slot's number when the other one has the same. `None`: the slot's fixed name, for an
+    /// empty slot, a package that does not read or is not the one on the key list, and a name that
+    /// could mislead. Fit for the plugin host's thread.
+    pub fn shown_name(&self, id: &PluginId) -> Option<String> {
+        let (installed, list) = self.private_lists(id)?;
+        let name = self.own_name(&installed, &list, id)?;
+        Some(self.beside_the_other(name, &installed, &list, id))
+    }
+
+    /// The user's label of the key that signed the private plugin in the slot `id`.
+    pub fn maker(&self, id: &PluginId) -> Option<String> {
+        let (installed, list) = self.private_lists(id)?;
+        let key = installed.get(id)?.signer.key_id();
+        Some(list.key(key)?.label.clone())
+    }
+
+    /// Both lists, when a private plugin is in the slot `id`: the keyring is asked only for one
+    /// that is there.
+    fn private_lists(&self, id: &PluginId) -> Option<(Installed, PrivateList)> {
+        self.private_row(id)?;
+        let installed = self.installed().ok()?;
+        installed.get(id)?;
+        let list = self.private.as_ref()?.keys.read().ok()?;
+        Some((installed, list))
+    }
+
+    /// The name of the installed package itself, whatever the other slot has.
+    fn own_name(&self, installed: &Installed, list: &PrivateList, id: &PluginId) -> Option<String> {
+        let entry = installed.get(id)?;
+        // The very file the user said yes to.
+        list.in_slot(id)
+            .filter(|p| p.key == entry.signer.key_id() && p.floor_sha256 == entry.sha256)?;
+        let declared = self.asks(installed, id, entry)?.own_name?;
+        self.private.as_ref()?.names.shown(&declared)
+    }
+
+    fn beside_the_other(
+        &self,
+        name: String,
+        installed: &Installed,
+        list: &PrivateList,
+        id: &PluginId,
+    ) -> String {
+        let same = (self.private_ids())
+            .filter(|other| *other != id)
+            .filter_map(|other| self.own_name(installed, list, other))
+            .any(|other| names::alike(&other, &name));
+        let place = self.private_ids().position(|i| i == id);
+        match place.filter(|_| same) {
+            Some(at) => names::numbered(&name, at + 1),
+            None => name,
+        }
+    }
+
+    /// The names a review gives the private `package`: once it is installed, and the one of the
+    /// version it replaces when that is another.
+    fn names_of(
+        &self,
+        package: &Package,
+        old: Option<&Package>,
+        installed: &Installed,
+        stub: &Manifest,
+    ) -> Result<(String, Option<String>), Refusal> {
+        let private = self.private.as_ref().ok_or(PackageError::UnknownKey)?;
+        let list = private.keys.read().map_err(PrivateError::from)?;
+        let name = |p: &Package| match p.own_name().and_then(|n| private.names.shown(n)) {
+            Some(name) => self.beside_the_other(name, installed, &list, &stub.id),
+            None => stub.name.clone(),
+        };
+        let now = name(package);
+        let was = old.map(name).filter(|was| *was != now);
+        Ok((now, was))
+    }
+
     /// The switches the installed private plugin `id` brings. Fit for the plugin host's thread.
     pub fn options(&self, id: &PluginId) -> Vec<SettingField> {
         let Ok(installed) = self.installed() else {
@@ -1477,6 +1595,7 @@ impl Installer {
                     true => p.manifest.settings.clone(),
                     false => Vec::new(),
                 },
+                own_name: p.own_name().map(str::to_string),
             }
         });
         cached.retain(|(i, ..)| i != id);

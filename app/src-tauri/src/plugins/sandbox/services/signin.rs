@@ -16,12 +16,13 @@ use starorg_plugin_host::sandbox::{Cx, EventSink, Outcome, Pushed, Service, Stop
 use starorg_plugin_net::signin::CALLBACK_TIMEOUT;
 use starorg_plugin_net::{
     CallbackListener, ExchangeAt, HttpAnswer, NamedService, PendingExchange, PostFailure, Secret,
-    SignInError, SignInStart, SignInTarget, Ticket,
+    ServerAddress, SignInError, SignInStart, SignInTarget, Ticket,
 };
 
 use super::lock;
-use super::net::{failed, hosts};
+use super::net::failed;
 use super::secrets::stands_in;
+use super::server::{counted, told, way};
 use super::usage::{Usage, today};
 use crate::contract::real::Browser;
 use crate::tokens::Keyring;
@@ -199,6 +200,8 @@ impl SignInDesk {
 pub struct SignInService {
     desk: Arc<SignInDesk>,
     at: SignIn,
+    /// The one the user entered, when `at` is there.
+    server: Option<ServerAddress>,
     browser: Browser,
     named: Arc<NamedService>,
     usage: Arc<Usage>,
@@ -224,6 +227,7 @@ impl SignInService {
         SignInService {
             desk,
             at,
+            server: None,
             browser,
             named,
             usage,
@@ -231,6 +235,12 @@ impl SignInService {
             changed,
             send: Arc::new(Ticket::send),
         }
+    }
+
+    /// With the server the user entered, for a plugin that has `user_server`.
+    pub fn with_server(mut self, server: Option<ServerAddress>) -> SignInService {
+        self.server = server;
+        self
     }
 
     /// With another way to send, for tests: none of them leaves this PC.
@@ -241,9 +251,9 @@ impl SignInService {
     }
 
     fn open(&self, challenge: &str, turn: u64, cx: &Cx<'_>) -> Result<(), SignInError> {
-        let granted = hosts(cx.granted);
         let at = &self.at;
-        let target = SignInTarget::named(&at.host, &at.login, &at.callback, &granted)
+        let to = way(&at.host, cx.granted, self.server.as_ref());
+        let target = SignInTarget::named(&to.host, &at.login, &at.callback, &to.granted)
             .ok_or(SignInError::InvalidParams)?;
         let listener = CallbackListener::bind()?;
         let start = SignInStart::new(target, listener.port(), challenge)?;
@@ -295,8 +305,10 @@ impl SignInService {
             let mut s = lock(&self.desk.0);
             (s.pending.take(), s.turn)
         };
+        let way = way(&self.at.host, cx.granted, self.server.as_ref());
+        let hidden = way.hidden;
         let to = ExchangeAt {
-            host: &self.at.host,
+            host: &way.host,
             path: &self.at.token,
             form: self.at.token_body == TokenBody::Form,
         };
@@ -304,10 +316,10 @@ impl SignInService {
             pending.ok_or(PostFailure::Refused)?,
             verifier,
             to,
-            &hosts(cx.granted),
+            &way.granted,
             cx.now,
         )?;
-        let (bytes, day) = (ticket.wire_len(), today());
+        let (bytes, day) = (counted(&ticket, &self.at.host), today());
         if !self.usage.send(bytes, self.sent_per_day, day) {
             return Err(PostFailure::RateLimited);
         }
@@ -326,6 +338,7 @@ impl SignInService {
                 if matches!(result, Err(PostFailure::Address(_))) {
                     usage.unsent(bytes, day);
                 }
+                let result = told(result, hidden);
                 // A good answer is not the end: the plugin has to keep something of it.
                 let ended = match &result {
                     Ok(a) if a.status == 200 => None,

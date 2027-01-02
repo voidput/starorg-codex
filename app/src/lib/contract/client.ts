@@ -445,6 +445,7 @@ export const COMMANDS = [
   'plugin_install',
   'plugin_set_log',
   'plugin_set_data_limit',
+  'plugin_set_address',
   'plugin_delete_data',
   'plugin_start_empty',
   'plugin_sign_in',

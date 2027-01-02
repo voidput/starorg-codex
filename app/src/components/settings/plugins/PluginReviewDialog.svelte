@@ -13,7 +13,7 @@
   import CodeText from './CodeText.svelte';
   import type { PluginLogPick } from '@/lib/contract/plugins';
   import { noKeys, reviewItems, type ReviewKeys } from '@/lib/designer/pluginReview';
-  import { ASKS_GITHUB, CONTENT_ONE, LOG_WORDS, changeWord, droppedText, shortHash } from '@/lib/pluginPackages';
+  import { ASKS_GITHUB, CONTENT_ONE, LOG_WORDS, changeWord, droppedText, shortHash, withMaker } from '@/lib/pluginPackages';
   import { pluginPackages } from '@/lib/stores/pluginPackages.svelte';
 
   const uid = $props.id();
@@ -37,7 +37,9 @@
   const boxed = $derived(r ? [published ? null : r.standing_text, level?.louder ?? r.louder].filter((t): t is string => !!t) : []);
   /** An official one that can send: the app then follows the stop list. */
   const follows = $derived(!!r && !r.private && lines.some((l) => l.kind === 'net' || l.kind === 'user_origin'));
-  const title = $derived(!r ? '' : r.previous ? `Update ${r.name}?` : `Install ${r.name}?`);
+  /** What it is called after the install, with the user's name for its maker: the name alone is the maker's text. */
+  const name = $derived(r ? withMaker(r.name, r.private?.label) : '');
+  const title = $derived(!r ? '' : r.previous ? `Update ${name}?` : `Install ${name}?`);
   const about = $derived(
     !r ? '' : !r.previous ? `Version ${r.version}. This is what it asks for.` : r.private?.same_version ? `Another file with the same version, ${r.version}. This is what it asks for.` : `Version ${r.previous} is replaced by ${r.version}. This is what it asks for.`,
   );
@@ -67,6 +69,7 @@
           </div>
         {/if}
         {#if published}<p>{r.standing_text}.</p>{/if}
+        {#if r.private?.previous_name}<p data-renamed>It is now called “<bdi>{r.name}</bdi>”. It was called “<bdi>{r.private.previous_name}</bdi>”.</p>{/if}
         {#if r.replaces_unpublished}<p>It replaces a copy that was not published.</p>{/if}
 
         {#if levels.length}

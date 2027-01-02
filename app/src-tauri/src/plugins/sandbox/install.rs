@@ -25,6 +25,7 @@ use starorg_plugin_host::review::{Ask, Refusal};
 use starorg_plugin_host::sandbox::PackageState;
 use starorg_plugin_host::sandbox::values::{self, PluginValue, PluginValues, Reading};
 use starorg_plugin_host::{Host, SetOutcome, bundle};
+use starorg_plugin_net::ServerAddress;
 
 use super::links::AlwaysLinks;
 use super::packages::Packages;
@@ -51,7 +52,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(60);
 
 const PLUGIN_FILE: FileFilter = FileFilter {
     name: "StarOrg plugin",
-    extensions: &["starorg", "zip"],
+    extensions: &["zip", "starorg"],
 };
 
 /// The two requests of an install. Tests script it.
@@ -182,12 +183,21 @@ impl Side for AppSide {
             .map_or(Ok(()), |p| p.forget_other_switches(keep))
     }
 
+    fn set_server(&self, id: &PluginId, host: Option<&str>) -> Result<(), String> {
+        let Some(plugin) = self.plugin(id) else {
+            return Ok(());
+        };
+        let address = host.map(ServerAddress::from_host).transpose();
+        plugin.set_server(address.map_err(|e| e.to_string())?.as_ref())
+    }
+
     fn removed(&self, id: &PluginId) -> Result<(), String> {
         // Every step, whatever became of the one before; what failed is said at the end. The
         // sign-in first, and whatever the user keeps of its data: it is not saved data.
         let plugin = self.plugin(id);
         let signed_out = plugin.map_or(Ok(()), |p| p.sign_out());
         // Another plugin may be next in a private slot.
+        let server = plugin.map_or(Ok(()), |p| p.forget_server());
         let private = plugin.filter(|p| p.slot().is_private());
         let switches = private.map_or(Ok(()), |p| p.forget_switches());
         let switches = switches.map_err(|why| format!("The plugin's options are kept: {why}"));
@@ -203,7 +213,7 @@ impl Side for AppSide {
         };
         let links = self.always.forget(id.as_str());
         let links = links.map_err(|e| format!("Its allowed links are kept: {e}"));
-        let steps = [signed_out, switches, off, links];
+        let steps = [signed_out, server, switches, off, links];
         let failed: Vec<String> = steps.into_iter().filter_map(Result::err).collect();
         match failed.is_empty() {
             true => Ok(()),
@@ -217,13 +227,16 @@ impl Side for AppSide {
     }
 }
 
+/// A plugin, which file it is, and the name its cockpit content is under.
+type Told = (&'static str, [u8; 32], Option<String>);
+
 /// The sandboxed plugins of this app.
 pub struct Store {
     installer: Installer,
     side: Arc<AppSide>,
     values: PluginValues,
-    /// The plugins whose cockpit content the windows were last told of, and which file each is.
-    told: Mutex<Vec<(&'static str, [u8; 32])>>,
+    /// The plugins whose cockpit content the windows were last told of.
+    told: Mutex<Vec<Told>>,
 }
 
 impl Store {
@@ -241,6 +254,7 @@ impl Store {
             packages,
             plugins,
             values,
+            names,
         } = registered;
         let data = packages.data()?.to_path_buf();
         if plugins.is_empty() || !super::in_this_flavour() {
@@ -253,6 +267,7 @@ impl Store {
                 .collect(),
             keys: keys.clone(),
             limits: super::private::LIMITS,
+            names,
         });
         if let (Some(keys), Some(host)) = (packages.private_keys(), host.upgrade()) {
             // A keyring that answers late: a plugin that waits for it can start now, and the page
@@ -296,6 +311,18 @@ impl Store {
 
     pub(super) fn packages(&self) -> &Packages {
         &self.side.packages
+    }
+
+    /// What the windows call the plugin of a row: a private one's own name when there is one to
+    /// show. For them and for questions only: logs, the audit list and the report have the stub's.
+    pub(super) fn name_of(&self, stub: &Manifest) -> String {
+        let own = self.installer.shown_name(&stub.id);
+        own.unwrap_or_else(|| stub.name.clone())
+    }
+
+    /// The user's label of the maker of the private plugin in `id`.
+    pub(super) fn maker(&self, id: &PluginId) -> Option<String> {
+        self.installer.maker(id)
     }
 
     #[cfg(test)]
@@ -491,8 +518,13 @@ impl PluginPackages for Store {
             sent_per_day,
             signed_in: plugin.is_signed_in(),
             sign_in_phase: plugin.sign_in_phase().into(),
+            needs_address: plugin.needs_address(),
             installed: self.installer.view(&id).as_ref().map(Into::into),
         })
+    }
+
+    fn shown_name(&self, id: &str) -> Option<String> {
+        self.installer.shown_name(&PluginId::parse(id).ok()?)
     }
 
     fn hides(&self, id: &str) -> bool {
@@ -545,13 +577,14 @@ impl PluginPackages for Store {
                 continue;
             };
             let slug = checked.slug();
+            let name = self.name_of(&stub);
             for item in checked.content().iter().filter(|i| i.kind == grant) {
                 let Some(text) = item.text(slug.as_deref()) else {
                     continue;
                 };
                 out.push(PackDocument {
                     pack: slot.id.into(),
-                    pack_name: stub.name.clone(),
+                    pack_name: name.clone(),
                     id: document_id(checked.names_documents(), grant, &item.name),
                     kind,
                     name: item.name.clone(),
@@ -570,7 +603,7 @@ impl PluginPackages for Store {
             let id = PluginId::parse(p.slot().id).ok()?;
             let shown = self.shows_content(p, &id);
             let file = shown.then(|| self.side.packages.installed_file(&id))??;
-            Some((p.slot().id, file))
+            Some((p.slot().id, file, self.installer.shown_name(&id)))
         });
         let now: Vec<_> = shown.collect();
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
@@ -612,7 +645,7 @@ impl PluginPackages for Store {
             out.push(PluginValueSource {
                 id: slot.id.into(),
                 slug,
-                name: stub.name.clone(),
+                name: self.name_of(&stub),
                 installed: checked.is_some(),
                 values: checked
                     .iter()
@@ -714,6 +747,20 @@ impl PluginPackages for Store {
         self.on(&req.id, |i, id| i.set_data_limit(id, req.bytes).map(drop))
     }
 
+    fn set_address(&self, req: PluginAddressRequest) -> CmdResult<()> {
+        let plugin = self.known(&req.id)?;
+        let address = match req.address.as_deref().map(ServerAddress::parse) {
+            None => None,
+            Some(Ok(address)) => Some(address),
+            Some(Err(why)) => return Err(AppError::new(ErrorCode::Invalid, why.to_string())),
+        };
+        if address.is_some() && plugin.server() == address {
+            return Ok(());
+        }
+        let host = address.as_ref().map(ServerAddress::expose_host);
+        self.on(&req.id, |i, id| i.set_server(id, host))
+    }
+
     fn delete_data(&self, id: &str) -> CmdResult<()> {
         self.on(id, Installer::delete_data)
     }
@@ -728,6 +775,10 @@ impl PluginPackages for Store {
 
     fn sign_in(&self, id: &str) -> CmdResult<()> {
         let plugin = self.known(id)?;
+        if plugin.needs_address() {
+            let text = "Enter the address of your server first, then press Connect.";
+            return Err(AppError::new(ErrorCode::Invalid, text));
+        }
         plugin.sign_in().map_err(|e| {
             let text = match e {
                 ClickError::NotRunning => {
@@ -780,6 +831,10 @@ impl PluginPackages for Store {
                 for p in &mut out.plugins {
                     p.installed = PluginId::parse(&p.slot)
                         .is_ok_and(|id| self.side.packages.is_installed(&id));
+                    let plugin = self.side.plugins.iter().find(|x| x.slot().id == p.slot);
+                    p.address = (plugin.filter(|_| p.installed))
+                        .and_then(|x| x.server())
+                        .map(|a| a.expose_host().into());
                 }
                 Ok(out)
             }

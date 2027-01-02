@@ -2,7 +2,8 @@
 //! requests to named hosts ([`net`]), its storage ([`storage`]) and database ([`data`], with the
 //! [`disk`]'s free space), its own live values ([`values`]), and what it used today
 //! ([`usage`]). A sign-in at a host the package names is [`signin`]'s, and what it brought is kept
-//! by [`secrets`]. Timers and `status` need none of these and are the runner's.
+//! by [`secrets`]. The address of the server the user enters for a private plugin is [`server`]'s.
+//! Timers and `status` need none of these and are the runner's.
 //!
 //! Every service is behind one kind of grant and is not started without it. What must outlast
 //! a start (rates, the day's count) is kept per id in [`Services`], for as long as the app runs.
@@ -13,6 +14,7 @@ pub mod links;
 pub mod log;
 pub mod net;
 pub mod secrets;
+pub mod server;
 pub mod signin;
 pub mod storage;
 pub mod usage;
@@ -28,7 +30,7 @@ use starorg_plugin_api::manifest::{SignIn, ValueDecl};
 use starorg_plugin_host::sandbox::Service;
 use starorg_plugin_host::sandbox::data::SqlClock;
 use starorg_plugin_host::sandbox::values::PluginValues;
-use starorg_plugin_net::{InFlight, NamedService, Resolve, SystemResolver};
+use starorg_plugin_net::{InFlight, NamedService, Resolve, ServerAddress, SystemResolver};
 
 use self::data::{DataHome, DataService, DataStart};
 use self::disk::FreeSpace;
@@ -36,6 +38,7 @@ use self::links::{HandError, LinkSink, LinksService};
 use self::log::{LogHub, LogService};
 use self::net::NetService;
 use self::secrets::{SecretsService, Vault};
+use self::server::{Place, ServerFile};
 use self::signin::{ClickError, SignInDesk, SignInParts, SignInPhase, SignInService};
 use self::storage::StorageService;
 use self::usage::{Usage, UsageService};
@@ -111,6 +114,8 @@ pub struct Start {
     pub slug: Option<String>,
     /// Where the package signs in: a host it names itself.
     pub sign_in: Option<SignIn>,
+    /// With the grant `user_server`: the address the user entered.
+    pub server: Option<ServerAddress>,
 }
 
 impl Services {
@@ -197,6 +202,46 @@ impl Services {
         kept.vault.map_or(Ok(()), |v| v.forget())
     }
 
+    fn server_file(&self, slot: &SlotDef) -> ServerFile {
+        ServerFile::new(self.data.as_deref(), slot.id)
+    }
+
+    /// The address the user entered for the plugin of `slot`.
+    pub fn server(&self, slot: &SlotDef) -> Option<ServerAddress> {
+        self.server_file(slot).read()
+    }
+
+    /// Another address, or none, for the plugin of `slot`, which is stopped. First the old one
+    /// goes, then the sign-in that was for it, and then the new one comes: an app that ends in
+    /// between leaves no address, never the old sign-in beside the new address. And a sign-in
+    /// the keyring does not delete is never handed out for another host ([`Vault::load`]).
+    /// Nothing happens without a change. Blocking.
+    pub fn set_server(
+        &self,
+        slot: &SlotDef,
+        address: Option<&ServerAddress>,
+    ) -> Result<(), String> {
+        let file = self.server_file(slot);
+        let same = match address {
+            Some(_) => file.read().as_ref() == address,
+            None => !file.is_there(),
+        };
+        if same {
+            return Ok(());
+        }
+        file.remove()?;
+        let signed_out = self.sign_out(slot);
+        if let Some(address) = address {
+            file.write(address)?;
+        }
+        signed_out.map_err(|why| format!("The address is changed. {why}"))
+    }
+
+    /// The plugin of `slot` is gone, and its sign-in with it.
+    pub fn forget_server(&self, slot: &SlotDef) -> Result<(), String> {
+        self.server_file(slot).remove()
+    }
+
     /// The user said yes to a link for the plugin of `slot`.
     pub fn hand_link(
         &self,
@@ -238,6 +283,7 @@ impl Services {
             declared,
             audit.clone(),
         );
+        let server = start.server.take();
         let mut all: Vec<Box<dyn Service>> = Vec::new();
         // Without a place to sign in at, nobody serves the two grants and the start is refused.
         if let (Some(at), Some(parts), Some(vault)) =
@@ -247,11 +293,11 @@ impl Services {
                 vault,
                 kept.desk.clone(),
                 kept.secret_changes,
-                at.host.clone(),
+                Place::new(&at.host, server.as_ref()),
                 audit.clone(),
                 changed.clone(),
             )));
-            all.push(Box::new(SignInService::new(
+            let sign_in = SignInService::new(
                 kept.desk,
                 at,
                 parts.browser.clone(),
@@ -259,17 +305,17 @@ impl Services {
                 kept.usage.clone(),
                 slot.sent_per_day,
                 changed.clone(),
-            )));
+            );
+            all.push(Box::new(sign_in.with_server(server.clone())));
         }
         let others: [Box<dyn Service>; 7] = [
             Box::new(LinksService(kept.links)),
             Box::new(DataService::new(home, start.data, audit, changed.clone())),
             Box::new(LogService::new(self.logs.clone(), start)),
-            Box::new(NetService::new(
-                kept.net,
-                kept.usage.clone(),
-                slot.sent_per_day,
-            )),
+            Box::new(
+                NetService::new(kept.net, kept.usage.clone(), slot.sent_per_day)
+                    .with_server(server),
+            ),
             Box::new(StorageService::new(
                 file,
                 kept.changes,

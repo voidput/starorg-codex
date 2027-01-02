@@ -239,6 +239,8 @@ impl From<&host::OptionStatus> for PluginOption {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginInfo {
     pub id: String,
+    /// The app's own, or the maker's for a private plugin (spec 22.15.14): plain text, and the
+    /// label of its maker belongs beside it.
     pub name: String,
     pub description: String,
     pub version: String,
@@ -474,6 +476,9 @@ pub trait PluginBackend {
             out.plugins.retain(|row| !p.hides(&row.id));
             for row in &mut out.plugins {
                 row.package = p.package(&row.id);
+                if let Some(name) = p.shown_name(&row.id) {
+                    row.name = name;
+                }
                 row.options.extend(p.options(&row.id));
             }
             // A slot with nothing in it uses nothing, whether or not its own row is shown.
@@ -483,6 +488,7 @@ pub trait PluginBackend {
             };
             for row in &mut out.plugins {
                 row.used_by.retain(|r| there(&r.id));
+                p.name_refs(&mut row.used_by);
             }
         } else {
             out.plugins.retain(|row| !is_private_slot(&row.id));
@@ -505,6 +511,9 @@ pub trait PluginBackend {
             .plugins_host()
             .set_enabled(&req.id, req.enabled, req.confirm);
         let mut out = PluginSetResult::from(&r);
+        if let Some(p) = self.plugins_packages() {
+            p.name_refs(&mut out.pauses);
+        }
         out.list = self.plugin_list(&r.list);
         Ok(out)
     }
@@ -572,6 +581,11 @@ pub trait PluginBackend {
     /// The user's limit for a plugin's database, held between what it uses and what it may ask.
     fn plugin_set_data_limit(&self, req: PluginDataLimitRequest) -> CmdResult<PluginList> {
         changed(self, |p| p.set_data_limit(req))
+    }
+
+    /// The server of a plugin that was given `user_server`. A change ends its sign-in.
+    fn plugin_set_address(&self, req: PluginAddressRequest) -> CmdResult<PluginList> {
+        changed(self, |p| p.set_address(req))
     }
 
     /// Deletes the plugin's database; the plugin stays.
@@ -718,6 +732,7 @@ package_commands! {
     plugin_install(req: PluginInstallRequest);
     plugin_set_log(req: PluginLogRequest);
     plugin_set_data_limit(req: PluginDataLimitRequest);
+    plugin_set_address(req: PluginAddressRequest);
     plugin_delete_data(req: PluginIdRequest);
     plugin_start_empty(req: PluginIdRequest);
     plugin_sign_in(req: PluginIdRequest);
@@ -759,6 +774,7 @@ pub const PLUGIN_COMMAND_NAMES: &[&str] = &[
     "plugin_install",
     "plugin_set_log",
     "plugin_set_data_limit",
+    "plugin_set_address",
     "plugin_delete_data",
     "plugin_start_empty",
     "plugin_sign_in",

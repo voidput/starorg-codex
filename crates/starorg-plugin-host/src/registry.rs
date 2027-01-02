@@ -221,6 +221,14 @@ impl Registry {
             .collect()
     }
 
+    /// The names of the plugins registered so far, as their manifests give them.
+    pub fn names(&self) -> Vec<String> {
+        let manifests = self.pending.iter().filter_map(|p| p.text);
+        manifests
+            .filter_map(|t| Manifest::parse(t).ok().map(|m| m.name))
+            .collect()
+    }
+
     /// The only way in during 2.0. A plugin that is unavailable is still registered.
     pub fn register_builtin(&mut self, plugin: Arc<dyn Plugin>) {
         self.register(plugin, PluginOrigin::BuiltIn);
@@ -361,6 +369,7 @@ impl Registry {
                             || caps.signal_sources.has(Source::Mock),
                     ),
                     ("sign_in", caps.sign_in),
+                    ("user_server", caps.user_server),
                     ("secrets", !caps.secrets.is_empty()),
                     ("log", caps.log.is_some()),
                     ("data", caps.data.is_some()),

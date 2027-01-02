@@ -187,8 +187,8 @@ pub struct PackDocument {
     pub local: bool,
     /// The pack's licence as it says (cleaned); `None`: none given.
     pub license: Option<String>,
-    /// From an installed plugin's package: `pack` is the plugin's id and `pack_name` the app's own
-    /// name for it.
+    /// From an installed plugin's package: `pack` is the plugin's id and `pack_name` what
+    /// the plugin list calls it.
     #[serde(default)]
     pub plugin: bool,
 }

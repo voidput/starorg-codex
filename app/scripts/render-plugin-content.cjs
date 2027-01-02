@@ -23,18 +23,18 @@ const FILES = [['look', 'looks', 'ember-desk'], ['panel', 'panels', 'event-count
 const text = (dir, name) => readFileSync(resolve(__dirname, `../../examples/private-plugin/content/${dir}/${name}.json`), 'utf8').replaceAll('"plugin.self.', `"plugin.${slug}.`);
 const sample = {
   documents: FILES.map(([kind, dir, name]) => ({
-    pack: ONE, pack_name: 'Private plugin 1', id: sha(`com.example.logcounter\0${kind}\0${name}`), kind, name,
+    pack: ONE, pack_name: 'Log counter', id: sha(`com.example.logcounter\0${kind}\0${name}`), kind, name,
     text: text(dir, name),
     local: false, plugin: true, license: null,
   })),
-  values: [{ id: ONE, slug, name: 'Private plugin 1', installed: true, values: [{ name: 'events', kind: { t: 'count' } }] }],
+  values: [{ id: ONE, slug, name: 'Log counter', installed: true, values: [{ name: 'events', kind: { t: 'count' } }] }],
 };
 sample.review = FILES.map(([kind, dir, name]) => ({ kind: dir, name, change: 'new', document: kind === 'look' ? null : text(dir, name) }));
 
 const must = (ok, why) => {
   if (!ok) throw new Error(why);
 };
-const FROM = 'Plugin: Private plugin 1';
+const FROM = 'Plugin: Log counter';
 const tab = (t) => `&telemetry=on&screen=tele-designer&dtab=${t}&designer=demo`;
 const plugins = '&screen=settings';
 const toPlugins = async (p) => {
@@ -76,15 +76,15 @@ const shots = [
   ['looks', tab('looks'), async (p) => void (await p.getByText(FROM).first().evaluate((n) => n.scrollIntoView({ block: 'start' })))],
   ['panels', tab('panels'), async (p) => {
     await p.getByText('Event counter').first().evaluate((n) => n.scrollIntoView({ block: 'center' }));
-    must((await p.getByText(/from Private plugin 1/).count()) > 0, 'the widget does not say whose value it shows');
+    must((await p.getByText(/from Log counter/).count()) > 0, 'the widget does not say whose value it shows');
   }],
   ['screens', tab('screens'), async (p) => void (await p.getByText('Counter desk').first().evaluate((n) => n.scrollIntoView({ block: 'center' })))],
   ['overlays', tab('overlays'), async (p) => {
-    const use = p.getByRole('button', { name: "Use Ember strip from Private plugin 1" });
+    const use = p.getByRole('button', { name: "Use Ember strip from Log counter" });
     await use.evaluate((n) => n.scrollIntoView({ block: 'center' }));
   }],
   ['overlay-copy', tab('overlays'), async (p) => {
-    await p.getByRole('button', { name: "Use Ember strip from Private plugin 1" }).click();
+    await p.getByRole('button', { name: "Use Ember strip from Log counter" }).click();
     await p.waitForTimeout(600);
     const saved = await p.evaluate(async () => {
       const { designer } = await import('/src/lib/designer/store.svelte.ts');

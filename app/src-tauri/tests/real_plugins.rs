@@ -168,7 +168,7 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
         "tools.starorg.dumpers",
     ];
     // The two places for plugins from a file, empty.
-    if cfg!(all(feature = "sandbox", not(feature = "store"))) {
+    if cfg!(feature = "sandbox") {
         want.extend(["tools.starorg.private1", "tools.starorg.private2"]);
     }
     assert_eq!(ids, want);

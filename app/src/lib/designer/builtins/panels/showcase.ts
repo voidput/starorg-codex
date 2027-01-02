@@ -5,6 +5,7 @@
  */
 import type { Choice, Element, Enabled, LevelsEl, ProgressEl, StackEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
+import { twoWay } from '../../twoWay.ts';
 import { JUMP_STEPS, MISSILE_LAMP, inShip, panels, pilotSeat } from '../_panels.ts';
 
 const inSeat: Enabled = { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' };
@@ -46,12 +47,12 @@ const reserveLevels = (style: LevelsEl['style'], more: LevelsEl['items'] = []): 
 };
 
 /** The same keys under each other, for a tall tile and a column. */
-const under = (keys: readonly Element[], heights: readonly number[]) => {
+const under = (keys: readonly (Element | ((at: [number, number, number, number]) => Element))[], heights: readonly number[]) => {
   let y = 0;
   const elements = keys.map((k, i) => {
     const at: [number, number, number, number] = [0, y, 24, heights[i]!];
     y += heights[i]!;
-    return { ...k, at } as Element;
+    return typeof k === 'function' ? k(at) : ({ ...k, at } as Element);
   });
   return { tall: { elements }, column: { elements } };
 };
@@ -59,22 +60,10 @@ const under = (keys: readonly Element[], heights: readonly number[]) => {
 const mode = (label: string, key: string, action: string, icon: Choice['icon']): Choice => ({ label, action, when: { signal: 'control.operator_mode', is: key }, icon });
 
 const gearKeys: Element[] = [
-  {
-    kind: 'button',
-    at: [0, 0, 8, 24],
-    action: 'v_toggle_landing_system',
-    label: 'Gear',
-    icon: 'plane-landing',
-    states: [
-      { when: { any: [{ signal: 'control.gear', is: 'DEPLOYING' }, { signal: 'control.gear', is: 'RETRACTING' }] }, label: 'MOVING', look: 'moving' },
-      { when: { signal: 'control.gear', is: 'DOWN' }, label: 'DOWN', look: 'on', action: 'v_retract_landing_system' },
-      { when: { signal: 'control.gear', is: 'UP' }, label: 'UP', action: 'v_deploy_landing_system' },
-    ],
-    enabled: inSeat,
-  },
+  twoWay('gear', [0, 0, 8, 24]),
   { kind: 'toggle', at: [8, 0, 8, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights', enabled: inSeat },
-  // The game does not report doors reliably (control.doors is unverified, as on Doors): the key toggles and shows no state.
-  { kind: 'button', at: [16, 0, 8, 24], action: 'v_toggle_all_doors', label: 'Doors', icon: 'door-open', enabled: inSeat },
+  // The game does not report doors reliably: what was last sent from here, and Open and Close until then.
+  twoWay('doors', [16, 0, 8, 24], 'column'),
 ];
 
 const powerKeys: Element[] = [
@@ -215,7 +204,7 @@ export default panels({
       size: { default: [10, 4], min: [9, 3], max: [24, 8] },
       needs: pilotSeat,
       elements: gearKeys,
-      shapes: under(gearKeys, [8, 8, 8]),
+      shapes: under([gearKeys[0]!, gearKeys[1]!, (at) => twoWay('doors', at, 'row')], [8, 8, 8]),
     },
     'builtin-power-keys': {
       name: 'Power switches',

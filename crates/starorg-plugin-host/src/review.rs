@@ -4,7 +4,8 @@
 //! Pure: no file and no network. A package from the official index and one from a file go
 //! through the same [`review`]; the origin is an argument. Every text is made here from the
 //! manifest's keys: no word comes from the package or the index, except the labels of its links
-//! and buttons, which stand in quotes (section 22.16). The name is the stub's.
+//! and buttons, which stand in quotes (section 22.16), and a private plugin's name, which
+//! [`crate::names`] let through (section 22.15.14). Any other name is the stub's.
 //!
 //! An update is compared with **what was given** (`installed.toml`), never with the old
 //! manifest: a declined log level stays declined.
@@ -144,7 +145,9 @@ impl Standing {
                 "Not checked yet: no connection to the official list. It will not start before \
                  that."
             }
-            Standing::Private => "Private plugin. StarOrg has not seen or checked this file.",
+            Standing::Private => {
+                "Private plugin, not from StarOrg. StarOrg has not seen or checked this file."
+            }
         }
     }
 }
@@ -229,9 +232,9 @@ pub struct LevelChoice {
     pub louder: Option<String>,
 }
 
-/// What the review of a private plugin says beside the rest (spec 22.15). The only place where a
-/// review has a word of the package (its id) and one of the user's (the key's label), so `Debug`
-/// leaves both out.
+/// What the review of a private plugin says beside the rest (spec 22.15): words of the package
+/// (its id, the name of the one before) and one of the user's (the key's label), so `Debug` leaves
+/// them out.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PrivateReview {
     /// The id inside the package.
@@ -247,6 +250,8 @@ pub struct PrivateReview {
     pub new_maker: Option<String>,
     /// That key installed something here before, so it was on the list and was taken off it.
     pub removed_before: bool,
+    /// What the app calls the installed version, when this one gets another name.
+    pub previous_name: Option<String>,
 }
 
 impl std::fmt::Debug for PrivateReview {
@@ -259,7 +264,7 @@ impl std::fmt::Debug for PrivateReview {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Review {
     pub id: PluginId,
-    /// The stub's name.
+    /// What the app calls it once it is installed: the stub's name, or a private plugin's own.
     pub name: String,
     pub version: Version,
     pub sha256: [u8; 32],
@@ -326,6 +331,14 @@ impl Review {
         }
     }
 
+    /// The name for a question that asks for a yes: a private plugin's has its maker beside it.
+    pub fn asked_name(&self) -> String {
+        match &self.private {
+            Some(p) => with_maker(&self.name, &p.label),
+            None => self.name.clone(),
+        }
+    }
+
     /// The dialog before every install or update of a private plugin, whatever it asks for.
     pub fn private_ask(&self) -> Option<Ask> {
         let p = self.private.as_ref()?;
@@ -334,20 +347,25 @@ impl Review {
             (Some(_), true) => "\n\nReplaces another file with the same version.".into(),
             (Some(v), false) => format!("\n\nReplaces version {v}."),
         };
+        let renamed = p.previous_name.as_ref().map_or_else(String::new, |was| {
+            let (now, was) = (quoted(&self.name), quoted(was));
+            format!("\n\nIt is now called {now}. It was called {was}.")
+        });
         let maker = p.new_maker.as_ref().map_or_else(String::new, |fingerprint| {
             format!(
                 "\n\nThe maker's key, fingerprint (SHA-256):\n{fingerprint}\n\nYour yes also puts this \
                  key on your list of makers you trust. Whoever holds it can make more plugins and \
                  updates that this PC will offer to install. StarOrg cannot stop them. After your \
                  yes at install, such a plugin can read the game's log with your handle and other \
-                 players' names, send that to an internet address it names, and sign you in there."
+                 players' names, send that to an internet address it names or you enter, and sign you in there."
             )
         });
         Some(Ask {
             title: "Install this private plugin?".into(),
             text: format!(
-                "{}\n\nId {}\nVersion {}\nFile {}{what}{maker}",
+                "{}\n\nName {}\nId {}\nVersion {}\nFile {}{what}{renamed}{maker}",
                 self.standing_text(),
+                quoted(&self.name),
                 p.own_id,
                 self.version,
                 short_hash(&self.sha256),
@@ -357,8 +375,14 @@ impl Review {
     }
 }
 
+/// The name of a private plugin with the user's own label of its maker's key beside it.
+pub fn with_maker(name: &str, label: &str) -> String {
+    format!("{name} ({label})")
+}
+
 /// What decides about a package beside the package itself.
 pub struct Facts<'a> {
+    /// What the app calls it.
     pub name: &'a str,
     /// Bytes the plugin may send in a day.
     pub sent_per_day: u64,
@@ -674,6 +698,9 @@ pub fn louder_line(on: &Granted) -> Option<String> {
     let mut to: Vec<String> = on.net().map(|n| n.host.to_string()).collect();
     to.sort();
     to.dedup();
+    if on.has("user_server") {
+        to.push("the server whose address you enter".into());
+    }
     Some(format!(
         "This plugin can read {} and can send to {}. What it reads can leave this PC.",
         list(&what),
@@ -783,9 +810,24 @@ fn lines(
             .any(|g| net_within(&entry(n.host, n.prefix), &entry(g.host, g.prefix)));
         add("net", text, !covered);
     }
+    if asked.has("user_server") {
+        let text = format!(
+            "Your server: this plugin can send to and read from one server whose address you enter \
+             on its page. Whoever runs that server can read what the plugin sends. StarOrg Codex \
+             does not check what it sends. It limits how often and how much: {} a day. The plugin \
+             is not told the address.",
+            size_text(per_day),
+        );
+        add("user_server", text, !given.has("user_server"));
+    }
     if asked.has("sign_in") {
         let at = &package.manifest.sign_in;
         let text = match at {
+            Some(_) if asked.has("user_server") => {
+                "Sign-in: this plugin can open your browser at the server whose address you enter \
+                 when you press Connect, and keep the sign-in it gets on this PC."
+                    .into()
+            }
             Some(at) => format!(
                 "Sign-in: this plugin can open your browser at `{}` when you press Connect, and \
                  keep the sign-in it gets on this PC.",

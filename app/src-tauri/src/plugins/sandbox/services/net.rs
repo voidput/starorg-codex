@@ -7,8 +7,9 @@ use std::sync::Arc;
 use starorg_plugin_api::wasm::{Action, ContentType, EventKind, HttpFailClass, HttpMethod, Opaque};
 use starorg_plugin_host::sandbox::{Cx, Granted, Outcome, Service, StopCause};
 use starorg_plugin_net::named::{BodyType, Method, NamedHost, NamedRequest, NamedService, Ticket};
-use starorg_plugin_net::{CheckError, HttpAnswer, PostFailure};
+use starorg_plugin_net::{CheckError, HttpAnswer, PostFailure, ServerAddress};
 
+use super::server::{counted, told, way};
 use super::usage::{Usage, today};
 
 /// Sends one request. Blocking.
@@ -18,6 +19,8 @@ pub struct NetService {
     named: Arc<NamedService>,
     usage: Arc<Usage>,
     sent_per_day: u64,
+    /// The one the user entered.
+    server: Option<ServerAddress>,
     send: Send,
 }
 
@@ -27,8 +30,14 @@ impl NetService {
             named,
             usage,
             sent_per_day,
+            server: None,
             send: Ticket::send,
         }
+    }
+
+    /// With the server the user entered, for a plugin that has `user_server`.
+    pub fn with_server(self, server: Option<ServerAddress>) -> NetService {
+        NetService { server, ..self }
     }
 
     /// With another way to send, for tests: none of them opens a connection.
@@ -38,8 +47,15 @@ impl NetService {
     }
 
     fn ask(&self, id: u32, request: NamedRequest, cx: &Cx<'_>) -> Result<(), PostFailure> {
-        let ticket = self.named.begin(request, &hosts(cx.granted), cx.now)?;
-        let (bytes, day) = (ticket.wire_len(), today());
+        let wrote = request.host;
+        let to = way(&wrote, cx.granted, self.server.as_ref());
+        let hidden = to.hidden;
+        let request = NamedRequest {
+            host: to.host,
+            ..request
+        };
+        let ticket = self.named.begin(request, &to.granted, cx.now)?;
+        let (bytes, day) = (counted(&ticket, &wrote), today());
         if !self.usage.send(bytes, self.sent_per_day, day) {
             return Err(PostFailure::RateLimited);
         }
@@ -51,7 +67,7 @@ impl NetService {
                 if matches!(result, Err(PostFailure::Address(_))) {
                     usage.unsent(bytes, day);
                 }
-                events.push(match result {
+                events.push(match told(result, hidden) {
                     Ok(a) => EventKind::Http {
                         id,
                         status: a.status,
@@ -99,7 +115,7 @@ impl Service for NetService {
     }
 
     fn grants(&self) -> &'static [&'static str] {
-        &["net"]
+        &["net", "user_server"]
     }
 
     fn on_action(&mut self, action: &Action, cx: &mut Cx<'_>) -> Outcome {

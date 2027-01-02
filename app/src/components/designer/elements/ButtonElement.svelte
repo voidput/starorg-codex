@@ -4,7 +4,8 @@
    * signal's, or that of the first of its `states` whose rule holds, which may also name the one
    * action a press then sends; `enabled` says when it can be pressed and why not. The real action is
    * the key's tooltip, and a line under the state where the words shown say something else. On a
-   * view-only screen and in the designer's previews it is drawn and presses nothing.
+   * view-only screen and in the designer's previews it is drawn and presses nothing. While its state is on
+   * its way a key whose action follows the state takes no press (keys.ts `buttonNow`).
    */
   import type { ButtonEl } from '@/lib/designer/panel';
   import { aboutAction, blockedBy, buttonHint, buttonNow, controlName, keyFace, keyName, type ButtonNow } from '@/lib/designer/keys';
@@ -30,7 +31,7 @@
   );
   // A key whose action follows its state cannot say what it would press while that is not known.
   const lost = $derived(!!el.states?.some((s) => s.action && s.action !== el.action) && now.face.look === 'unknown');
-  const reason = $derived(blockedBy(el.enabled, rule) ?? (lost ? (now.lost ? whyMissing(now.lost) : 'No data from the game') : null));
+  const reason = $derived(blockedBy(el.enabled, rule) ?? (lost ? (now.lost ? whyMissing(now.lost) : 'No data from the game') : (now.wait ?? null)));
   const real = $derived(humanName(now.action));
   const hint = $derived(buttonHint(el, name, real, now.face));
 </script>

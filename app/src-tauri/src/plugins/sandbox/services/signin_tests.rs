@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 
+use starorg_plugin_api::manifest::USER_SERVER_HOST;
 use starorg_plugin_api::wasm::{HttpRoute, SecretName};
 
 use super::super::secrets::Vault;
@@ -219,6 +220,7 @@ impl World {
                 slot.sent_per_day,
                 self.changed(),
             );
+            let own = own.with_server(self.services.server(slot));
             all[i] = Box::new(own.sending(Arc::new(move |t| to_this_pc(port, &t))));
             all
         })
@@ -583,6 +585,99 @@ fn secrets_are_per_slot_and_host() {
     ];
     let all: std::collections::BTreeSet<u128> = ids.into();
     assert_eq!(all.len(), ids.len());
+}
+
+/// Spec 22.15.13: the sign-in goes to the address the user entered, and no other address ever gets
+/// what was kept for it.
+#[test]
+fn a_sign_in_at_the_users_server_is_for_that_address_alone() {
+    const ONE: &str = "one.users.example.org";
+    const TWO: &str = "two.users.example.org";
+    const USERS: &[&str] = &["user_server", "sign_in", "secrets:token"];
+    let w = world();
+    let s = slot(ID, 1 << 20);
+    let at = || at(USER_SERVER_HOST);
+    let set = |host: &str| {
+        let address = ServerAddress::parse(host).unwrap();
+        w.services.set_server(&s, Some(&address))
+    };
+    // No address: nothing opens, nothing is sent, and the plugin runs on.
+    let mut rig = w.rig(&s, USERS, at());
+    w.services.sign_in(&s).unwrap();
+    rig.seen();
+    let opened = rig.act(vec![open()]);
+    assert_eq!(opened, [not_done(&SignInError::InvalidParams)]);
+    assert_eq!(rig.act(vec![exchange(1, VERIFIER)]), [refused(1)]);
+    rig.act(vec![keep(TOKEN)]);
+    rig.stop();
+    assert_eq!((w.opened(), w.asked()), (0, 0));
+
+    set(ONE).unwrap();
+    let mut rig = w.rig(&s, USERS, at());
+    w.connect(&s, &mut rig);
+    let url = lock(&w.opened)[0].clone();
+    let login = format!("https://{ONE}/auth/login?port=");
+    assert!(url.starts_with(&login), "{url}");
+    assert!(lock(&w.asked)[0].contains(&format!("\r\nhost: {ONE}\r\n")));
+    until("it is kept for that address", || {
+        w.kept_for(ID, ONE).as_deref() == Some(TOKEN)
+    });
+    rig.stop();
+    let told = [rig.told(), lock(&rig.audit).join("\n")];
+    assert!(
+        told.iter().all(|t| !t.contains("users.example")),
+        "{told:?}"
+    );
+    // The same address once more changes nothing.
+    set(ONE).unwrap();
+    let mut rig = w.rig(&s, USERS, at());
+    assert_eq!(rig.token().as_deref(), Some(TOKEN));
+    rig.stop();
+
+    // Another one: what was kept is gone before it is there.
+    set(TWO).unwrap();
+    assert!(!w.services.is_signed_in(&s));
+    assert!(lock(&w.keyring.entries).is_empty());
+    let mut rig = w.rig(&s, USERS, at());
+    assert_eq!(rig.token(), None);
+    // A sign-in that is under way ends with the address.
+    w.sign_in(&s, &mut rig);
+    let asked = w.asked();
+    set(ONE).unwrap();
+    assert_eq!(rig.act(vec![exchange(2, VERIFIER)]), [refused(2)]);
+    assert_eq!(w.asked(), asked);
+    rig.stop();
+
+    // A keyring that deletes nothing: it is said without the address, and still nobody gets it.
+    let mut rig = w.rig(&s, USERS, at());
+    w.connect(&s, &mut rig);
+    rig.stop();
+    w.keyring.stuck.store(true, Ordering::SeqCst);
+    let why = set(TWO).unwrap_err();
+    assert!(
+        !why.contains("users.example") && !why.contains(TOKEN),
+        "{why}"
+    );
+    assert!(w.services.server(&s).is_some());
+    let mut rig = w.rig(&s, USERS, at());
+    assert_eq!(rig.token(), None);
+    rig.stop();
+    w.keyring.stuck.store(false, Ordering::SeqCst);
+
+    // Even when the address changed behind the app's back: the sign-in is its host's.
+    set(ONE).unwrap();
+    w.services.kept(&s).vault.unwrap().put(ONE, TOKEN);
+    let file = w.dir.path().join(format!("plugins/servers/{ID}.txt"));
+    std::fs::write(&file, TWO).unwrap();
+    let mut rig = w.rig(&s, USERS, at());
+    assert_eq!(rig.token(), None);
+    assert!(lock(&w.keyring.entries).is_empty());
+    rig.stop();
+
+    // Taken away: the sign-in goes with it.
+    w.services.kept(&s).vault.unwrap().put(TWO, TOKEN);
+    w.services.set_server(&s, None).unwrap();
+    assert!(!file.exists() && lock(&w.keyring.entries).is_empty());
 }
 
 /// The list of entries does not read: what the app knows of is deleted, and it is said once.

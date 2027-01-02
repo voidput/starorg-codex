@@ -88,6 +88,40 @@ fn failure_codes_are_the_interfaces() {
     }
 }
 
+/// An address a user enters is a host a manifest could name, and never the stand-in for it.
+#[test]
+fn an_entered_address_is_a_net_host() {
+    use starorg_plugin_api::manifest::{USER_SERVER_HOST, net_entry};
+    use starorg_plugin_net::ServerAddress;
+    let long = format!("{}.org", "a".repeat(63));
+    for host in [
+        "api.example.org",
+        "a-1.example.org",
+        "xn--a.example.org",
+        &long,
+    ] {
+        assert!(ServerAddress::parse(host).is_ok(), "{host}");
+    }
+    let longer = format!("{}.org", "a".repeat(64));
+    for host in [
+        "192.0.2.7",
+        "127.1",
+        "localhost",
+        "a.localhost",
+        "a..org",
+        "a.org.",
+        "-a.org",
+        "a_b.org",
+        "*.a.org",
+        "a.org:8443",
+        USER_SERVER_HOST,
+        &longer,
+    ] {
+        assert!(net_entry(host).is_none(), "{host}");
+        assert!(ServerAddress::parse(host).is_err(), "{host}");
+    }
+}
+
 /// What a manifest's `[sign_in]` table takes, a sign-in can be started with.
 #[test]
 fn the_sign_in_table_fits_the_host() {

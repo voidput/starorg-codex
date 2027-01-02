@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -474,6 +474,24 @@ six shield faces of the player's own ship starts to recharge, worked out by
 - They go where `ship.shield` goes: windows, the stream overlay's panels that draw them, a paired
   device, plugins allowed to read `ship.*`. No field was added to the frame, so the bridge's frame and
   the stream overlay's bar are as before.
+
+**Version 10** (`CATALOGUE_VERSION` 10, 365 signals, 3 appended, family `control`, `Class::Plain`, need a ship):
+what this app itself last sent for switches the game does not report (`crates/starorg-telemetry/src/sent.rs`).
+
+| Signal | Kind | Set by |
+|---|---|---|
+| `control.sent.doors` | State `NONE`, `OPEN`, `CLOSED` | `v_open_all_doors`, `v_close_all_doors` |
+| `control.sent.door_locks` | State `NONE`, `LOCKED`, `UNLOCKED` | `v_lock_all_doors`, `v_unlock_all_doors` |
+| `control.sent.vtol` | State `NONE`, `ON`, `OFF` | `v_vtol_on`, `v_vtol_off` |
+
+- **Never what is so.** `control.doors`, `.door_locks` and `.vtol` stay the game's own, unverified. `verified` is
+  true here because the app knows what it sent; every screen words it as "Last sent".
+- **Recorded in one place**, `TelemetryHost::trigger`, which every press goes through (PC, paired device, bridge), and
+  only after the game answered `OK`. It is published at once and with every frame.
+- **The game's blind toggle** of the same switch, no answer or an unclear one: back to `NONE`. Refused or `FAILED`: as before.
+- **Kept for one seat** (vehicle by its entity name, role, seat name) **on one stream**: another ship or seat, standing up, a stale or
+  lost link, stop, a new stream and the app's start forget it. The answer to a press begun before that is dropped.
+  In memory only, in no file and no log; a replay reads `NONE`.
 
 ### 5. The bus
 

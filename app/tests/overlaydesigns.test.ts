@@ -15,7 +15,6 @@ import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { docForSave, dropOverlayDesign, loadLayouts, putOverlayDesign } from '../src/lib/designer/layouts.ts';
 import { builtinLogic, followStep, parseLogic, startFollow } from '../src/lib/designer/pageLogic.ts';
 import { ruleValue } from '../src/lib/designer/values.ts';
-import { GROUP_NOTES, partGroups } from '../src/lib/designer/partList.ts';
 
 const fx = JSON.parse(readFileSync(new URL('../../fixtures/overlay-design.json', import.meta.url), 'utf8'));
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v));

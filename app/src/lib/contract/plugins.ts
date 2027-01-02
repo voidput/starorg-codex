@@ -55,6 +55,7 @@ export interface PluginGrant {
 
 export interface PluginInfo {
   id: string;
+  /** The app's own, or the maker's for a private plugin: plain text, with the label of its maker beside it. */
   name: string;
   description: string;
   version: string;
@@ -224,6 +225,8 @@ export interface PluginPackage {
   signed_in: boolean;
   /** A new list comes when it changes, except that `waiting` turns into `failed` by itself when a step takes over 150 seconds. */
   sign_in_phase: PluginSignInPhase;
+  /** The user has yet to enter the address of its server: it cannot sign in before. The address itself is only in `private_keys`. */
+  needs_address: boolean;
   installed: PluginInstalled | null;
 }
 
@@ -295,7 +298,7 @@ export interface PluginReviewOption {
   change: string;
 }
 
-/** What a review says of a private plugin beside its rows. `id` and `name` of the review are the row's own. */
+/** What a review says of a private plugin beside its rows. The `id` of the review is the row's, its `name` what the plugin is called once it is installed. */
 export interface PrivateReviewInfo {
   /** The id inside the package. */
   own_id: string;
@@ -305,6 +308,8 @@ export interface PrivateReviewInfo {
   new_maker?: string;
   /** With `new_maker`: this key was on the list before and was taken off it. */
   removed_before?: boolean;
+  /** What the installed version is called, when the update gives it another name. */
+  previous_name?: string;
   /** Its own switches, in its maker's words; new and changed ones are off after the install. */
   options?: PluginReviewOption[];
   /** It replaces another file with the same version. */
@@ -329,6 +334,8 @@ export interface PrivatePluginInfo {
   own_id: string;
   key_id: string;
   installed: boolean;
+  /** The host name of the server the user entered for it, if it asks for one. */
+  address: string | null;
 }
 
 /** `private_keys`: the one answer, beside a review, that names the user's keys and the ids of what they signed. For the main window only. */
@@ -396,6 +403,7 @@ export interface PluginCommandMap {
   plugin_install: [{ req: PluginInstallRequest }, PluginList];
   plugin_set_log: [{ req: { id: string; log: PluginLogPick } }, PluginList];
   plugin_set_data_limit: [{ req: { id: string; bytes: number } }, PluginList];
+  plugin_set_address: [{ req: { id: string; address: string | null } }, PluginList];
   plugin_delete_data: [{ req: { id: string } }, PluginList];
   plugin_start_empty: [{ req: { id: string } }, PluginList];
   plugin_sign_in: [{ req: { id: string } }, PluginList];
@@ -426,6 +434,7 @@ export const PLUGIN_COMMANDS = [
   'plugin_install',
   'plugin_set_log',
   'plugin_set_data_limit',
+  'plugin_set_address',
   'plugin_delete_data',
   'plugin_start_empty',
   'plugin_sign_in',
@@ -462,6 +471,8 @@ export const pluginsApi = {
   install: (ticket: number, log?: PluginLogPick) => call('plugin_install', { req: { ticket, log } }),
   setLog: (id: string, log: PluginLogPick) => call('plugin_set_log', { req: { id, log } }),
   setDataLimit: (id: string, bytes: number) => call('plugin_set_data_limit', { req: { id, bytes } }),
+  /** The server of a private plugin that asks for one (`user_server`): a link or a host name as the user typed it; null takes it away. Another address deletes the sign-in and restarts the plugin. */
+  setAddress: (id: string, address: string | null) => call('plugin_set_address', { req: { id, address } }),
   deleteData: (id: string) => call('plugin_delete_data', { req: { id } }),
   startEmpty: (id: string) => call('plugin_start_empty', { req: { id } }),
   /** The user's press on Connect, and nothing else: the running plugin may open the browser once. `signed_in` changes when it is done. */

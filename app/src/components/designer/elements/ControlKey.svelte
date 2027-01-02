@@ -6,14 +6,15 @@
    *
    * The action may depend on a state, so it is fixed when the finger (or the key) goes down; if it
    * had changed in the 300 ms before that, the press is ignored and the key says so
-   * (lib/designer/keys.ts, the press guard).
+   * (lib/designer/keys.ts, the press guard). A key only just drawn counts as changed: it may have taken
+   * the place of another one under the finger.
    *
    * The risky half of a switch is held 0.6 s, not tapped (ActionButton `guard`, lib/cockpit/offHold.ts).
    */
   import { untrack } from 'svelte';
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
-  import { CHANGED_WORDS, guardAction, guardClick, guardDown, guardStart, guardUp, keyLine, pressOnly, type GuardState, type KeyFaceView } from '@/lib/designer/keys';
+  import { CHANGED_WORDS, MOVING_WORDS, guardAction, guardClick, guardDown, guardStart, guardUp, keyLine, pressOnly, type GuardState, type KeyFaceView } from '@/lib/designer/keys';
   import type { ButtonView } from '@/lib/cockpit/press';
   import KeyFace from './KeyFace.svelte';
   import { reportKeyOff } from '@/lib/designer/keysOff.svelte';
@@ -23,7 +24,7 @@
   // Its answers come with the control states: read while a key is drawn.
   $effect(() => controls.hold());
 
-  let guard = $state.raw<GuardState>(guardStart(untrack(() => action)));
+  let guard = $state.raw<GuardState>(guardStart(untrack(() => action), performance.now()));
   $effect.pre(() => {
     const a = action;
     untrack(() => (guard = guardAction(guard, a, performance.now())));
@@ -77,7 +78,8 @@
   const dim = $derived(reason !== null || !!now.disabled);
   /** Why it cannot be pressed now, if so. */
   const off = $derived(reason ?? now.disabled ?? null);
-  reportKeyOff(() => off);
+  // Its own word says that it moves: not in the panel's head too.
+  reportKeyOff(() => (off === MOVING_WORDS ? null : off));
   /** A spoken name of its own replaces the face's words, so it carries the line of what a press sends too. */
   const spoken = $derived(off || name !== null || (press && now.warns) ? [name ?? [face.label, face.word].filter(Boolean).join(' '), press, off ?? now.warns].filter(Boolean).join(', ') : null);
 </script>

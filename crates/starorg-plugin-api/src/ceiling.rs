@@ -130,6 +130,8 @@ pub fn within_ceiling(package: &Manifest, stub: &Manifest) -> Result<(), Ceiling
         ("capabilities.actions", !p.actions || s.actions),
         ("capabilities.hid", hid_ok),
         ("capabilities.sign_in", !p.sign_in || s.sign_in),
+        // For private plugins alone (section 22.15), whatever a stub says.
+        ("capabilities.user_server", !p.user_server),
         ("capabilities.secrets", subset(&p.secrets, &s.secrets)),
         ("capabilities.log", p.log <= s.log),
         ("capabilities.data", p.data <= s.data),
@@ -166,7 +168,7 @@ pub fn names_its_sign_in(package: &Manifest) -> Result<(), CeilingError> {
     Ok(())
 }
 
-/// The most a private plugin may have (section 22.15). A capability without a constant here is
+/// The most a private plugin may have (section 22.15): hosts, here. A capability without a constant here is
 /// never given to one, or is named in [`within_private_maximum`].
 pub const PRIVATE_NET: usize = 2;
 /// Its key-value storage, in bytes.
@@ -214,7 +216,8 @@ pub fn within_private_maximum(
         ("capabilities.signals", p.signals.is_empty()),
         (
             "capabilities.net",
-            p.net.len() <= PRIVATE_NET && p.net.iter().all(own_place),
+            // The server the user enters is one of the hosts.
+            p.net.len() + usize::from(p.user_server) <= PRIVATE_NET && p.net.iter().all(own_place),
         ),
         (
             "capabilities.storage",
@@ -227,6 +230,7 @@ pub fn within_private_maximum(
             subset(&p.secrets, &[SecretGrant::Token]),
         ),
         ("capabilities.log", p.log <= Some(PRIVATE_LOG)),
+        // `user_server` may be asked for, and counts as a host above: the user enters which.
         // `sign_in` and `data` may be asked for: the first opens the browser only at the user's
         // press, the second has the user's own limit.
         // `values` and `content` too: this PC's own windows alone read the first, the designer

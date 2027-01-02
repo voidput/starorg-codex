@@ -90,7 +90,15 @@ const shots = [
     await p.locator('[data-kept]').waitFor();
     await show(list(p));
   }, own('keys')],
-  ['list-installed', async (p) => show(list(p)), own('on')],
+  ['list-installed', async (p) => {
+    must((await list(p).getByText('Log counter').count()) > 0 && (await list(p).getByText('(my key)').count()) > 0, 'the list does not say its name and its maker');
+    must((await p.getByText('Private plugin 1').count()) === 0, 'the slot name is still shown');
+    await show(list(p));
+  }, own('on')],
+  ['list-same-names', async (p) => {
+    for (const n of [1, 2]) must((await list(p).getByText(`Log counter (${n})`).count()) > 0, 'two plugins with one name look the same');
+    await show(list(p));
+  }, own('twins')],
   ['list-both-places-taken', async (p) => show(list(p)), own('full')],
   ['list-keyring-missing', async (p) => show(list(p)), own('no-keyring')],
   ['list-keyring-back', async (p) => {
@@ -167,6 +175,9 @@ const shots = [
     await openPlugin(p);
     await p.getByRole('button', { name: 'Update from a file…' }).click();
     await dialog(p).getByRole('button', { name: 'Update…' }).waitFor();
+    const said = (await dialog(p).locator('[data-renamed]').textContent()).replace(/\s+/g, ' ');
+    must(said === 'It is now called “Log counter”. It was called “Event counter”.', said);
+    must((await dialog(p).getByRole('heading').first().textContent()).includes('Log counter (my key)'), 'the title does not name the maker');
   }, own('update')],
   ['review-cancelled', async (p) => {
     const b = list(p).getByRole('button', { name: 'Install from a file…' });
@@ -190,6 +201,32 @@ const shots = [
     await p.getByRole('button', { name: 'Connect…' }).waitFor();
     must((await p.getByText('Finish the sign-in').count()) === 0, 'it waits for the browser after Disconnect');
   }, own('signedout')],
+  ['page-address-missing', async (p) => {
+    await openPlugin(p);
+    must(await p.getByRole('button', { name: 'Connect…' }).isDisabled(), 'Connect works without an address');
+    await p.getByText('Enter the address of your server first').waitFor();
+  }, own('noaddress')],
+  ['page-address-refused', async (p) => {
+    await openPlugin(p);
+    await p.getByLabel('Address of your server').fill('http://192.0.2.7/');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await p.getByRole('alert').waitFor();
+    must((await p.getByLabel('Address of your server').inputValue()) === 'http://192.0.2.7/', 'what was typed is gone');
+  }, own('noaddress')],
+  ['page-address-entered', async (p) => {
+    await openPlugin(p);
+    await p.getByLabel('Address of your server').fill('https://codex.example.org/welcome?code=1');
+    await p.keyboard.press('Enter');
+    await p.locator('[data-address="set"]').waitFor();
+    await p.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'codex.example.org'));
+    must(await p.getByRole('button', { name: 'Connect…' }).isEnabled(), 'Connect is off with an address');
+  }, own('noaddress')],
+  ['page-address-removed', async (p) => {
+    await openPlugin(p);
+    await p.locator('[data-address="set"]').getByRole('button', { name: 'Remove' }).click();
+    await p.locator('[data-address="missing"]').waitFor();
+    must((await p.getByRole('button', { name: 'Disconnect' }).count()) === 0, 'the sign-in outlived the address');
+  }, own('server')],
   ['page-connect-waiting', async (p) => {
     await openPlugin(p);
     await p.getByRole('button', { name: 'Connect…' }).click();
@@ -216,6 +253,7 @@ const shots = [
     await openPlugin(p);
     await p.getByRole('button', { name: 'Uninstall…' }).click();
     must(await dialog(p).getByRole('button', { name: 'Uninstall' }).isDisabled(), 'an answer was picked for the user');
+    await dialog(p).getByText('Uninstall Log counter (my key)?').waitFor();
   }, own('on')],
   ['page-uninstalled', async (p) => {
     await openPlugin(p);

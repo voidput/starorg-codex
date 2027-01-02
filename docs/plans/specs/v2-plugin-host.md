@@ -522,7 +522,8 @@ A new half, `PluginBackend`, in `app/src-tauri/src/contract/plugins.rs`, added t
 plugin: there each answers "not available in this version of the app", and
 `PluginInfo.package` and `PluginList.packages` are absent. A thirteenth of the same kind,
 `plugins_repair_stop_list` (12-29, no request, answers `PluginList`), repairs a damaged stop list
-(plugin sandbox spec, section 14).
+(plugin sandbox spec, section 14). `plugin_set_address` (2027-01-01, `{id, address}`, answers `PluginList`)
+keeps the address of a private plugin's server (plugin sandbox spec, 22.15.13).
 
 Event `plugins` (`PLUGINS_EVENT`): the whole `PluginList` after every pass that changed a
 state, an activity line or a hold. The list is small; no partial updates.

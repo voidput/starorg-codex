@@ -1281,10 +1281,14 @@ fn every_id_of_this_app_is_reserved() {
     }
 }
 
+/// Every build takes private plugins, and the Store build only as long as its constant says so.
+/// What an app without them does is checked in a Store build with the constant off.
 #[test]
-fn private_is_off_in_the_store_build() {
-    const { assert!(!super::PRIVATE_IN_STORE) };
-    assert_eq!(super::private_in_this_flavour(), !cfg!(feature = "store"));
+fn the_store_build_takes_private_plugins_by_its_constant() {
+    assert_eq!(
+        super::private_in_this_flavour(),
+        super::PRIVATE_IN_STORE || !cfg!(feature = "store")
+    );
     if super::private_in_this_flavour() {
         return;
     }

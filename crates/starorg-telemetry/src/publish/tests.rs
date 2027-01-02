@@ -18,7 +18,11 @@ fn family(f: Family) -> Vec<SignalId> {
 #[test]
 fn control_table_equals_the_map() {
     let groups = &embedded().map.groups;
-    let ids = family(Family::Control);
+    // `control.sent.*` is the app's own (crate::sent), not a group of the map.
+    let ids: Vec<_> = family(Family::Control)
+        .into_iter()
+        .filter(|id| !id.as_str().starts_with("control.sent."))
+        .collect();
     assert_eq!(groups.len(), 35);
     assert_eq!(ids.len(), 35);
     assert_eq!(groups.iter().filter(|g| g.verified).count(), 15);
@@ -201,6 +205,7 @@ impl Rig {
                 log_armistice: None,
                 jump: None,
                 recharge: &[],
+                sent: Sent::default(),
             },
         ));
     }
@@ -248,6 +253,31 @@ fn a_mock_frame_fills_the_frame_families() {
             assert_ne!(rig.get(def.id), Value::NoData, "{}", def.id);
         }
     }
+}
+
+#[test]
+fn what_was_last_sent_reads_as_its_own_signals_beside_the_games() {
+    let rig = Rig::new();
+    let frame = frame_of(mock_raw(mock::MockState::default()));
+    rig.frame(&frame, Mode::Pilot, None);
+    for s in &sent::SWITCHES {
+        assert_eq!(rig.key(s.signal), "NONE", "{}", s.signal);
+        let keys = match sig(s.signal).def().kind {
+            Kind::State { keys } => keys,
+            other => panic!("{}: {other:?}", s.signal),
+        };
+        assert_eq!(keys, ["NONE", s.on, s.off], "{}", s.signal);
+    }
+    let game = rig.get("control.doors");
+    rig.put(sent_batch(Sent([Some(true), Some(false), None])));
+    assert_eq!(rig.key("control.sent.doors"), "OPEN");
+    assert_eq!(rig.key("control.sent.door_locks"), "UNLOCKED");
+    assert_eq!(rig.key("control.sent.vtol"), "NONE");
+    assert_eq!(
+        rig.get("control.doors"),
+        game,
+        "the game's own is left alone"
+    );
 }
 
 #[test]
@@ -423,6 +453,7 @@ fn armistice_prefers_the_frame() {
                 log_armistice: log,
                 jump: None,
                 recharge: &[],
+                sent: Sent::default(),
             },
         ));
         rig.get("game.armistice")
@@ -633,6 +664,7 @@ fn a_shield_face_says_when_it_recharges() {
                 log_armistice: None,
                 jump: None,
                 recharge,
+                sent: Sent::default(),
             },
         ));
     };

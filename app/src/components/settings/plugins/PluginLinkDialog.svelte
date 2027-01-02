@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * The question of a plugin link (docs/plans/specs/plugin-sandbox.md, section 22.16). Mounted once
-   * in App.svelte. Anybody can write such a link: the plugin is named by the app, the package's
-   * label stands in quotes, the values are plain text, Cancel has the focus, and the other button
+   * in App.svelte. Anybody can write such a link: the plugin's name has the user's own label of
+   * its maker beside it, the package's label stands in quotes, the values are plain text, Cancel has the focus, and the other button
    * takes no press in the first moment after the window came to the front. The box scrolls as a
    * whole: nobody gets to the buttons past a value that is out of sight.
    */
@@ -35,6 +35,7 @@
   }
 </script>
 
+{#snippet who(p: { plugin: string; maker: string | null })}<bdi>{p.plugin}</bdi>{#if p.maker}{' '}(<bdi>{p.maker}</bdi>){/if}{/snippet}
 {#snippet ownId(id: string | null)}
   {#if id}<p class="text-[13px]">The id of this private plugin is <span class="mono break-all" data-own-id>{id}</span>.</p>{/if}
 {/snippet}
@@ -51,7 +52,7 @@
   >
     {#if q?.t === 'off'}
       <Dialog.Header>
-        <Dialog.Title>{q.plugin} is not running</Dialog.Title>
+        <Dialog.Title>{@render who(q)} is not running</Dialog.Title>
         <Dialog.Description>A link for it was opened. The plugin is off or cannot run now, so nothing was done. A link never turns a plugin on.</Dialog.Description>
       </Dialog.Header>
       {@render ownId(q.own_id)}
@@ -61,7 +62,7 @@
       </Dialog.Footer>
     {:else if q}
       <Dialog.Header>
-        <Dialog.Title>{q.opens_page ? `Open the page of ${q.plugin}?` : `Give this link to ${q.plugin}?`}</Dialog.Title>
+        <Dialog.Title>{q.opens_page ? 'Open the page of' : 'Give this link to'} {@render who(q)}?</Dialog.Title>
         <Dialog.Description>A link from outside StarOrg Codex asks for this. Go on only if you opened it yourself.</Dialog.Description>
       </Dialog.Header>
       <div class="grid gap-3 text-[13px]">

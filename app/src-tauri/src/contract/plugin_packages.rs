@@ -254,6 +254,9 @@ pub struct PluginPackage {
     /// A new list comes when it changes, except that `waiting` turns into `failed` by itself when
     /// a step takes over 150 seconds.
     pub sign_in_phase: PluginSignInPhase,
+    /// It signs in at a server whose address the user has not entered yet
+    /// (`plugin_set_address`): Connect does nothing before that.
+    pub needs_address: bool,
     pub installed: Option<PluginInstalled>,
 }
 
@@ -333,8 +336,8 @@ pub struct PluginReview {
     pub private: Option<PrivateReviewInfo>,
 }
 
-/// What a review says of a private plugin beside its rows. `id` and `name` of the review are the
-/// slot's: these are the only words of the package or the user in it.
+/// What a review says of a private plugin beside its rows. The `id` of the review is the slot's, its
+/// `name` what the plugin is called once it is installed.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrivateReviewInfo {
     /// The id inside the package.
@@ -348,6 +351,9 @@ pub struct PrivateReviewInfo {
     /// With `new_maker`: this key was on the list before and was taken off it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removed_before: bool,
+    /// What the installed version is called, when the update gives it another name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_name: Option<String>,
     /// It replaces another file with the same version.
     pub same_version: bool,
     /// The switches it brings, and those the update takes away.
@@ -421,6 +427,7 @@ impl From<&Ticket> for PluginReview {
                 label: p.label.clone(),
                 new_maker: p.new_maker.clone(),
                 removed_before: p.removed_before,
+                previous_name: p.previous_name.clone(),
                 same_version: p.same_version,
                 options: (r.options.iter())
                     .map(|o| PluginReviewOption {
@@ -471,6 +478,9 @@ pub struct PrivatePluginInfo {
     pub own_id: String,
     pub key_id: String,
     pub installed: bool,
+    /// The host name of the server the user entered for it. Here and nowhere else: the plugin
+    /// list goes to every window and says only `needs_address`.
+    pub address: Option<String>,
 }
 
 impl std::fmt::Debug for PrivatePluginInfo {
@@ -515,6 +525,7 @@ impl From<&PrivateList> for PrivateKeys {
                     own_id: p.own_id.to_string(),
                     key_id: p.key.to_string(),
                     installed: false,
+                    address: None,
                 })
                 .collect(),
         }
@@ -597,6 +608,21 @@ pub struct PluginLogRequest {
 pub struct PluginDataLimitRequest {
     pub id: String,
     pub bytes: u64,
+}
+
+/// `plugin_set_address`: the server of a plugin that was given `user_server`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginAddressRequest {
+    pub id: String,
+    /// What the user typed or pasted; only its host name is kept. `None`: take it away.
+    pub address: Option<String>,
+}
+
+impl std::fmt::Debug for PluginAddressRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PluginAddressRequest({})", self.id)
+    }
 }
 
 /// What an uninstall does with what the plugin saved. The user answers; there is no default.
@@ -684,7 +710,7 @@ pub struct PluginValueDef {
 pub struct PluginValueSource {
     pub id: String,
     pub slug: String,
-    /// The app's own name for it, never the package's.
+    /// What the lists call it: a private plugin's own name when there is one to show.
     pub name: String,
     /// Its package is there and whole.
     pub installed: bool,
@@ -706,6 +732,20 @@ pub fn not_available() -> AppError {
 pub trait PluginPackages: Send + Sync {
     /// `None`: `id` is no sandboxed plugin.
     fn package(&self, id: &str) -> Option<PluginPackage>;
+    /// What the windows call the private plugin in `id` (spec 22.15.14). `None`: the name of its
+    /// row. From the plugin host's thread too.
+    fn shown_name(&self, _id: &str) -> Option<String> {
+        None
+    }
+    /// Gives private plugins in `refs` the name they are shown with. Nothing requires one, so they
+    /// stand only where a list says who uses something.
+    fn name_refs(&self, refs: &mut [super::plugins::PluginRef]) {
+        for r in refs {
+            if let Some(name) = self.shown_name(&r.id) {
+                r.name = name;
+            }
+        }
+    }
     /// The row of `id` is left out of the served list: a private one with nothing in it, while
     /// Developer tools is off.
     fn hides(&self, _id: &str) -> bool {
@@ -744,6 +784,7 @@ pub trait PluginPackages: Send + Sync {
     fn install(&self, req: PluginInstallRequest) -> CmdResult<()>;
     fn set_log(&self, req: PluginLogRequest) -> CmdResult<()>;
     fn set_data_limit(&self, req: PluginDataLimitRequest) -> CmdResult<()>;
+    fn set_address(&self, req: PluginAddressRequest) -> CmdResult<()>;
     fn delete_data(&self, id: &str) -> CmdResult<()>;
     fn start_empty(&self, id: &str) -> CmdResult<()>;
     fn uninstall(&self, req: PluginUninstallRequest) -> CmdResult<()>;

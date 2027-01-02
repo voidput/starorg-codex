@@ -1,7 +1,7 @@
 ---
 title: Microsoft Store listing (draft)
 tags: [docs]
-updated: 2026-12-30
+updated: 2027-01-01
 ---
 
 # Microsoft Store listing (draft)
@@ -49,6 +49,10 @@ While you play (experimental, off until you turn it on, for game version 5.0 and
   colours of your ship's maker.
 - On a stream: overlays for OBS on the same PC.
 - Packs: add sounds, looks, panels and screens from a file, and share your own. A pack is data only.
+- Plugins: you can add plugins from a .zip file, for example to connect the app to a server of
+  your own or to bring new widgets. They come from other makers, not from StarOrg, and StarOrg
+  does not check them. There is none until you add one, and a new one is off until you turn it on.
+  A plugin runs in a sandbox, and the app shows what it asks for before you say yes.
 
 For the curious: Developer mode adds an item finder over the game's records, data tables and a
 diff between builds, a game file browser, sounds and model export.
@@ -95,6 +99,7 @@ Requires a Star Citizen installation.
 - Skips changes while the game or a launcher update is running
 - Experimental live telemetry from your own game (5.0 and newer), with your own panels and screens for a second display (off by default)
 - No account and no usage reports; by default network only for prebuilt game data and text fixes, each with its own switch
+- Optional plugins from a .zip file, by other makers and not checked by StarOrg: in a sandbox, off until you turn them on
 - Optional LAN view for your phone or tablet and an OBS stream overlay (both off by default)
 
 ## Search terms
@@ -130,6 +135,26 @@ In order:
     fleet in order with names
 
 Do not include the Star Citizen logo or game art.
+
+## Notes for the certification tester
+
+Paste into the notes for certification of the submission, and attach or link the sample plugin
+(`examples/private-plugin`, packed as [the guide](private-plugins.md) shows) as a `.zip`:
+
+StarOrg Codex can add plugins from a file (Settings > Add-ons > Plugins > Plugins from a file). No
+plugin comes with the app, and the app offers, downloads or recommends none.
+
+To test: press "Install from a file", pick the sample .zip (do not unpack it), pick what it may read of the
+game's log, and press Install. Windows asks once more. The plugin is then in the list, off. Turn it on
+with its switch. "Uninstall" is at the end of its page.
+
+A plugin is a signed WebAssembly program that an interpreter inside the app runs. It creates no machine code,
+starts no program and has no access to files or to the network but the hosts its review named, or one
+server whose address the user enters. The review says that the plugin is not from StarOrg and not checked,
+and lists what it asks for. If it can send what it reads of the game's log to the internet, a second question says
+so. Turning it off, or uninstalling it, takes the permission back.
+
+The sample has no internet access. The game is not needed to install it.
 
 ## Other fields
 
