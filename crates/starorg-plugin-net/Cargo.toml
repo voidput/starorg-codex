@@ -18,7 +18,7 @@ thiserror.workspace = true
 # The PKCE S256 check of the plugin's verifier, and the random `state` of the callback.
 sha2.workspace = true
 getrandom.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 # The callback's query and the form body of an exchange.
 url = "2"
 # The same blocking HTTPS client as starorg-net, with a resolver that gives back only the
