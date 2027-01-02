@@ -1,5 +1,46 @@
 # Changelog
 
+## [2.4.0](https://github.com/voidput/starorg-codex/compare/v2.3.0...v2.4.0) (2027-01-02)
+
+## StarOrg Codex 2.4
+
+Your settings, blueprints, ships, cockpits, backups and installed plugins stay as they are.
+
+### New
+
+- A plugin from a file is called by its own name, with the name you gave its maker beside it, instead of Private plugin 1. If an update changes the name, the review says so first.
+- A plugin can work with a server of your own: you enter its address on the plugin's page. You can change or remove it there.
+- Plugins from a file also work in the Microsoft Store version. Pick the `.zip` under Settings > Add-ons > Plugins. They come from other makers, and StarOrg does not check them.
+
+- Two-way buttons for your cockpits: one key shows gear up or down, and a press does the other. In the Designer under Controls, for gear, lights, doors, shields, weapons and more.
+- The game does not report doors, door locks and VTOL reliably. Their key shows what you last sent, and both choices until then.
+- The ready-made gear, door and switch panels use the new buttons.
+
+### Changed
+
+- Opening doors, and turning shields or weapons off, takes a short hold on a two-way button.
+- A button that changes with its state takes no press while that state is moving.
+
+### For plugin makers
+
+- Plugins made for 2.3 keep working. One that lets the user enter a server needs `min_app = "2.4.0"`. The guide "Plugins from a file" shows how.
+
+### Fixed
+
+- Linux: a newer D-Bus library without a known security fault.
+
+### Features
+
+* **cockpit:** two-way buttons show a switch's state and do the opposite ([c8b758b](https://github.com/voidput/starorg-codex/commit/c8b758bb9628006f4c4530ce36221cdaf0ee4fcf))
+* plugins with their own name and server, and two-way cockpit buttons ([d5a8a7a](https://github.com/voidput/starorg-codex/commit/d5a8a7a570ff34eed59d40dcb50aab6ef4537bf3))
+* **plugins:** private plugins show their own name and work in the Store version ([c263606](https://github.com/voidput/starorg-codex/commit/c2636066555f543ab8dc1372d131f08d596f6443))
+* **plugins:** the user enters the server address of a private plugin ([3a47b99](https://github.com/voidput/starorg-codex/commit/3a47b99a2f45321d4c861f5814a1598220ed42d2))
+
+
+### Bug Fixes
+
+* clippy and the secret scan accept the cleaned-up plugin code ([2497195](https://github.com/voidput/starorg-codex/commit/2497195334704541c2bd2bcc72c6d47e6e3f431e))
+
 ## [2.3.0](https://github.com/voidput/starorg-codex/compare/v2.2.0...v2.3.0) (2026-12-31)
 
 ## StarOrg Codex 2.3
