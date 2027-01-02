@@ -4836,7 +4836,7 @@ dependencies = [
 name = "starorg-codex-app"
 version = "2.4.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "dbus",
  "getrandom 0.4.4",
  "gtk",
@@ -5037,7 +5037,7 @@ dependencies = [
 name = "starorg-plugin-net"
 version = "2.4.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.4.4",
  "serde_json",
  "sha2",

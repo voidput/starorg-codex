@@ -78,7 +78,7 @@ starorg-lan.workspace = true
 # password scheme. The CLI and the MCP server never link them (ci.yml cli-deps).
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 sha2.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 # Content packs (src/packs/, docs/plans/specs/v2-content-packs.md): reads and writes
 # `.codexpack` archives (zip). The same zip and deflate starorg-data already links (no new
 # crate in the lock file).
