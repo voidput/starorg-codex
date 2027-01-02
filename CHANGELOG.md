@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.4.0](https://github.com/voidput/starorg-codex/compare/v2.3.0...v2.4.0) (2027-01-02)
+
+
+### Features
+
+* **cockpit:** two-way buttons show a switch's state and do the opposite ([c8b758b](https://github.com/voidput/starorg-codex/commit/c8b758bb9628006f4c4530ce36221cdaf0ee4fcf))
+* plugins with their own name and server, and two-way cockpit buttons ([d5a8a7a](https://github.com/voidput/starorg-codex/commit/d5a8a7a570ff34eed59d40dcb50aab6ef4537bf3))
+* **plugins:** private plugins show their own name and work in the Store version ([c263606](https://github.com/voidput/starorg-codex/commit/c2636066555f543ab8dc1372d131f08d596f6443))
+* **plugins:** the user enters the server address of a private plugin ([3a47b99](https://github.com/voidput/starorg-codex/commit/3a47b99a2f45321d4c861f5814a1598220ed42d2))
+
+
+### Bug Fixes
+
+* clippy and the secret scan accept the cleaned-up plugin code ([2497195](https://github.com/voidput/starorg-codex/commit/2497195334704541c2bd2bcc72c6d47e6e3f431e))
+
 ## [2.3.0](https://github.com/voidput/starorg-codex/compare/v2.2.0...v2.3.0) (2026-12-31)
 
 ## StarOrg Codex 2.3
