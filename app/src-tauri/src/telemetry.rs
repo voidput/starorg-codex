@@ -5321,7 +5321,10 @@ mod tests {
         host.start_mock(target("PTU"), quiet());
         let seated = || {
             for _ in 0..1_000 {
-                if host.signals.press_begins("v_open_all_doors").is_some() {
+                // The seat is known a moment before its first frame is on the bus.
+                if host.signals.press_begins("v_open_all_doors").is_some()
+                    && sent_doors(&host).is_some()
+                {
                     return;
                 }
                 std::thread::sleep(Duration::from_millis(10));
